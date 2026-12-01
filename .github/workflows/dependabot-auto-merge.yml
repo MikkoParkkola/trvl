@@ -2,25 +2,30 @@ name: Dependabot auto-merge
 
 # Hands-off dependency maintenance: auto-merge patch + minor dependabot PRs
 # once CI passes. Major/breaking bumps are left open for human review.
-# Safe pattern: reads metadata + merges only; never checks out or runs PR code.
 #
-# Runs on pull_request: GitHub blocks pull_request_target in public repos from
-# 2026-12-02. Dependabot's pull_request runs get a read-only token unless
-# `permissions:` raises it, fork PRs always get a read-only token, and the
-# actor gate skips every run Dependabot did not trigger.
+# The trigger is pull_request since GitHub blocks pull_request_target in public
+# repos from 2026-12-02. With pull_request, this file and its action pins are
+# read from the PR, so the write token is kept away from third-party code:
+# - `metadata` runs dependabot/fetch-metadata holding a read-only token.
+# - `auto-merge` holds the write token, has no `uses:` steps, runs only gh,
+#   and skips any PR that changes a fetch-metadata pin (that PR's metadata
+#   came from the very action version it proposes).
+# Fork PRs only ever get a read-only token, both jobs skip runs Dependabot did
+# not trigger, and the PR's files are never checked out.
 
 on: pull_request
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  auto-merge:
-    if: ${{ github.actor == 'dependabot[bot]' }}
+  metadata:
     runs-on: ubuntu-latest
+    if: ${{ github.actor == 'dependabot[bot]' }}
+    outputs:
+      update-type: ${{ steps.meta.outputs.update-type }}
     permissions:
-      contents: write
-      pull-requests: write
+      pull-requests: read
+      contents: read
     steps:
       - name: Fetch dependabot metadata
         id: meta
@@ -28,9 +33,25 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+  auto-merge:
+    needs: metadata
+    if: ${{ github.actor == 'dependabot[bot]' && (needs.metadata.outputs.update-type == 'version-update:semver-patch' || needs.metadata.outputs.update-type == 'version-update:semver-minor') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
       - name: Enable auto-merge for patch + minor
-        if: ${{ steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor' }}
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: |
+          set -euo pipefail
+          # No diff, no merge: a gh error here stops the step.
+          changes="$(gh pr diff "$PR_URL")"
+          # grep reads a here-string; under pipefail a pipe could mask a match via SIGPIPE.
+          if grep -Eq '^[+-].*dependabot/fetch-metadata@' <<< "$changes"; then
+            echo "::notice::Leaving this PR for a human: it moves a dependabot/fetch-metadata pin."
+            exit 0
+          fi
+          gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
