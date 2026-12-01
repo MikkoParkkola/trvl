@@ -2,20 +2,32 @@ name: Dependabot auto-merge
 
 # Hands-off dependency maintenance: auto-merge patch + minor dependabot PRs
 # once CI passes. Major/breaking bumps are left open for human review.
-# Safe pattern: reads metadata + merges only; never checks out or runs PR code.
+#
+# The trigger is pull_request since GitHub blocks pull_request_target in public
+# repos from 2026-12-02. With pull_request, this file and its action pins are
+# read from the PR, so the write token is kept away from third-party code:
+# - `metadata` runs dependabot/fetch-metadata holding a read-only token.
+# - `auto-merge` holds the write token, has no `uses:` steps, runs only gh,
+#   and skips any PR that changes a fetch-metadata pin (that PR's metadata
+#   came from the very action version it proposes).
+# Fork PRs only ever get a read-only token, both jobs skip runs Dependabot did
+# not trigger, and the PR's files are never checked out.
 
-on: pull_request_target
+on: pull_request
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  auto-merge:
-    if: ${{ github.actor == 'dependabot[bot]' }}
+  metadata:
     runs-on: ubuntu-latest
+    if: ${{ github.actor == 'dependabot[bot]' }}
+    # Bounds a hung action: on timeout auto-merge still runs and holds the PR.
+    timeout-minutes: 5
+    outputs:
+      update-type: ${{ steps.meta.outputs.update-type }}
     permissions:
-      contents: write
-      pull-requests: write
+      pull-requests: read
+      contents: read
     steps:
       - name: Fetch dependabot metadata
         id: meta
@@ -23,9 +35,48 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Enable auto-merge for patch + minor
-        if: ${{ steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor' }}
-        run: gh pr merge --auto --squash "$PR_URL"
+  auto-merge:
+    needs: metadata
+    # Runs for every Dependabot update, so it can also switch auto-merge back
+    # off when a later push makes the PR ineligible. always(): it also runs when
+    # metadata fails, and the empty update type then holds the PR.
+    if: ${{ always() && github.actor == 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Auto-merge patch + minor, hold everything else
+        run: |
+          set -euo pipefail
+          hold() {
+            echo "::notice::Held for a human: $1"
+            # Head and arming state in one read; any gh error fails the job.
+            state="$(gh pr view "$PR_URL" --json headRefOid,autoMergeRequest --jq '"\(.headRefOid) \(.autoMergeRequest != null)"')"
+            # A newer push owns the decision and gets its own run; never undo its arming.
+            if [ "${state% *}" != "$HEAD_SHA" ]; then
+              exit 0
+            fi
+            # An earlier push may have armed auto-merge for this head; switch it off.
+            if [ "${state#* }" = true ]; then
+              gh pr merge --disable-auto "$PR_URL"
+            fi
+            exit 0
+          }
+          case "$UPDATE_TYPE" in
+            version-update:semver-patch | version-update:semver-minor) ;;
+            *) hold "update type is '${UPDATE_TYPE}'" ;;
+          esac
+          # An unreadable diff is a hold too: no merge, and an earlier arming is undone.
+          pr_diff="$(gh pr diff "$PR_URL")" || hold "the PR diff could not be read"
+          # Here-string, not a pipe: under pipefail an early-exiting grep -q could SIGPIPE the writer.
+          if grep -Eq '^[+-].*dependabot/fetch-metadata@' <<< "$pr_diff"; then
+            hold "it changes a dependabot/fetch-metadata pin"
+          fi
+          # Only the head this run judged may merge; a newer push gets its own run.
+          gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
         env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          UPDATE_TYPE: ${{ needs.metadata.outputs.update-type }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
