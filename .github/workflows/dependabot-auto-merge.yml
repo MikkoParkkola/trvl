@@ -3,8 +3,13 @@ name: Dependabot auto-merge
 # Hands-off dependency maintenance: auto-merge patch + minor dependabot PRs
 # once CI passes. Major/breaking bumps are left open for human review.
 # Safe pattern: reads metadata + merges only; never checks out or runs PR code.
+#
+# Runs on pull_request: GitHub blocks pull_request_target in public repos from
+# 2026-12-02. Dependabot's pull_request runs get a read-only token unless
+# `permissions:` raises it, fork PRs always get a read-only token, and the
+# actor gate skips every run Dependabot did not trigger.
 
-on: pull_request_target
+on: pull_request
 
 permissions:
   contents: read
