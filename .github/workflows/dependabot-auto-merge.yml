@@ -35,23 +35,40 @@ jobs:
 
   auto-merge:
     needs: metadata
-    if: ${{ github.actor == 'dependabot[bot]' && (needs.metadata.outputs.update-type == 'version-update:semver-patch' || needs.metadata.outputs.update-type == 'version-update:semver-minor') }}
+    # Runs for every Dependabot update, so it can also switch auto-merge back
+    # off when a later push makes the PR ineligible.
+    if: ${{ needs.metadata.result == 'success' && github.actor == 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
     steps:
-      - name: Enable auto-merge for patch + minor
+      - name: Auto-merge patch + minor, hold everything else
         run: |
           set -euo pipefail
-          # No diff, no merge: a gh error here stops the step.
-          changes="$(gh pr diff "$PR_URL")"
-          # grep reads a here-string; under pipefail a pipe could mask a match via SIGPIPE.
-          if grep -Eq '^[+-].*dependabot/fetch-metadata@' <<< "$changes"; then
-            echo "::notice::Leaving this PR for a human: it moves a dependabot/fetch-metadata pin."
+          hold() {
+            echo "::notice::Held for a human: $1"
+            # An earlier push may have armed auto-merge; switch it off. Any gh error fails the job.
+            armed="$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')"
+            if [ "$armed" = true ]; then
+              gh pr merge --disable-auto "$PR_URL"
+            fi
             exit 0
+          }
+          case "$UPDATE_TYPE" in
+            version-update:semver-patch | version-update:semver-minor) ;;
+            *) hold "update type is '${UPDATE_TYPE}'" ;;
+          esac
+          # If gh cannot return the diff, the job stops here, before any merge call.
+          pr_diff="$(gh pr diff "$PR_URL")"
+          # Here-string, not a pipe: under pipefail an early-exiting grep -q could SIGPIPE the writer.
+          if grep -Eq '^[+-].*dependabot/fetch-metadata@' <<< "$pr_diff"; then
+            hold "it changes a dependabot/fetch-metadata pin"
           fi
-          gh pr merge --auto --squash "$PR_URL"
+          # Only the head this run judged may merge; a newer push gets its own run.
+          gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
         env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          UPDATE_TYPE: ${{ needs.metadata.outputs.update-type }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
