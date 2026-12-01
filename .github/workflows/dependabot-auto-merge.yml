@@ -36,8 +36,9 @@ jobs:
   auto-merge:
     needs: metadata
     # Runs for every Dependabot update, so it can also switch auto-merge back
-    # off when a later push makes the PR ineligible.
-    if: ${{ needs.metadata.result == 'success' && github.actor == 'dependabot[bot]' }}
+    # off when a later push makes the PR ineligible. always(): it also runs when
+    # metadata fails, and the empty update type then holds the PR.
+    if: ${{ always() && github.actor == 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -59,8 +60,8 @@ jobs:
             version-update:semver-patch | version-update:semver-minor) ;;
             *) hold "update type is '${UPDATE_TYPE}'" ;;
           esac
-          # If gh cannot return the diff, the job stops here, before any merge call.
-          pr_diff="$(gh pr diff "$PR_URL")"
+          # An unreadable diff is a hold too: no merge, and an earlier arming is undone.
+          pr_diff="$(gh pr diff "$PR_URL")" || hold "the PR diff could not be read"
           # Here-string, not a pipe: under pipefail an early-exiting grep -q could SIGPIPE the writer.
           if grep -Eq '^[+-].*dependabot/fetch-metadata@' <<< "$pr_diff"; then
             hold "it changes a dependabot/fetch-metadata pin"
