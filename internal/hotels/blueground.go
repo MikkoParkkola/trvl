@@ -312,7 +312,7 @@ var bluegroundFold = strings.NewReplacer("ø", "o", "æ", "ae", "ł", "l", "đ",
 // bluegroundToken slugifies a single free-text token to lowercase hyphenated
 // ASCII (dropping accents/punctuation).
 func bluegroundToken(s string) string {
-	s = norm.NFD.String(bluegroundFold.Replace(strings.ToLower(strings.TrimSpace(s))))
+	s = bluegroundFold.Replace(norm.NFD.String(strings.ToLower(strings.TrimSpace(s))))
 	var b strings.Builder
 	prevHyphen := false
 	for _, r := range s {
