@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Every answer carries the date of the rule data behind it,
-// whichever rule produced it.
+// Every answer that comes from a rule carries the date of the rule data;
+// the no-rule default is checked separately below.
 func TestLookupStampsRulesReviewDate(t *testing.T) {
 	pairs := [][2]string{{"FI", "FI"}, {"FI", "SE"}, {"FI", "JP"}, {"US", "TH"}}
 	for _, p := range pairs {

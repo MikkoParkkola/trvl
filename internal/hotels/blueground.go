@@ -259,24 +259,30 @@ func (m bluegroundMarket) accepts(qualifier string) bool {
 	if q == "" {
 		return false
 	}
-	iso, isCountry := bluegroundCountryISO2[strings.ReplaceAll(q, "-", " ")]
+	iso, isCountry := bluegroundCountries[q]
 	if q == m.country || (isCountry && iso == m.country) || slices.Contains(m.regions, q) {
 		return true
 	}
-	if isCountry || bluegroundCountryCodes[q] || bluegroundUSStates[q] {
+	if isCountry || bluegroundUSStates[q] {
 		return false
 	}
 	return true
 }
 
-// bluegroundCountryCodes holds the ISO codes the country table maps to, so a
-// bare code such as "US" or "DE" counts as naming a country.
-var bluegroundCountryCodes = func() map[string]bool {
-	codes := make(map[string]bool, len(bluegroundCountryISO2))
-	for _, iso := range bluegroundCountryISO2 {
-		codes[iso] = true
+// bluegroundCountries maps a country token (an ISO code, trvl's English
+// country name, or a common alternative such as "usa" or "uk") to its
+// lowercase ISO code, so any country a user names can rule a market out.
+var bluegroundCountries = func() map[string]string {
+	countries := make(map[string]string, 2*len(models.CountryNames)+len(bluegroundCountryISO2))
+	for code, name := range models.CountryNames {
+		iso := strings.ToLower(code)
+		countries[iso] = iso
+		countries[bluegroundToken(name)] = iso
 	}
-	return codes
+	for name, iso := range bluegroundCountryISO2 {
+		countries[bluegroundToken(name)] = iso
+	}
+	return countries
 }()
 
 // bluegroundUSStates holds US state names and postal codes as tokens.
@@ -299,7 +305,7 @@ var bluegroundUSStates = func() map[string]bool {
 // bluegroundSlug picks the listing page for a location such as "Athens",
 // "Athens, Greece" or "Austin, TX". ok is false when the location is not one
 // of Blueground's markets; no page is guessed for other cities, so a 404 on a
-// market page stays a failure that says the table needs refreshing.
+// market page stays a failure (unexpected status) rather than "not served".
 func bluegroundSlug(location string) (slug string, ok bool) {
 	parts := strings.Split(location, ",")
 	key := bluegroundToken(parts[0])

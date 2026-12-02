@@ -86,7 +86,7 @@ func TestBluegroundMarketTableWellFormed(t *testing.T) {
 // means another place of the same name; a city outside the table is not one
 // of Blueground's markets.
 func TestBluegroundSlugRejectsOtherPlaces(t *testing.T) {
-	for _, in := range []string{"Paris, Texas", "Athens, Georgia", "Vienna, Virginia", "Paris, テキサス", "Barcelona", "Lisbon, Portugal", ""} {
+	for _, in := range []string{"Paris, Texas", "Athens, Georgia", "Vienna, Virginia", "Paris, Ontario, Canada", "Paris, テキサス", "Barcelona", "Lisbon, Portugal", ""} {
 		if got, ok := bluegroundSlug(in); ok {
 			t.Errorf("bluegroundSlug(%q) = %q, want no Blueground market", in, got)
 		}
