@@ -44,6 +44,7 @@ func TestLiveBluegroundMarketsMatchSitemap(t *testing.T) {
 	defer cancel()
 	body, err := bluegroundGet(ctx, bluegroundBaseURL+"/sitemap.xml")
 	if err != nil {
+		testutil.SkipIfTransient(t, err)
 		t.Fatalf("fetch sitemap index: %v", err)
 	}
 	var live []string
