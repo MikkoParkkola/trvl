@@ -4,7 +4,8 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Shipped
 
-- **v1.28.5** (2026-11-21): current release line. The daily heartbeat also reports the install date and a machine id shared by products on the same machine, its state files in `~/.trvl` are never written or read through a link, and on Windows a failed save keeps the existing file instead of deleting it. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.28.6** (2026-12-02): current release line. Google Flights and Hotels work behind an HTTP proxy (a contribution from @gillesforli), and provider statuses say what happened: Wizz Air's unserved routes read as no flights, Blueground knows its 22 cities, a Google cooldown names its retry time, keyed carriers read as not configured, and visa answers carry their rules date with Ireland and Cyprus outside Schengen. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.28.5** (2026-11-21): The daily heartbeat also reports the install date and a machine id shared by products on the same machine, its state files in `~/.trvl` are never written or read through a link, and on Windows a failed save keeps the existing file instead of deleting it. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.28.4** (2026-11-19): Booking.com's anti-bot wall is reported with reason `blocked` and triggers trvl's cookie recovery instead of failing with a parse error, the automatic cookie retry no longer reads browser cookies for a provider that declares none (or misspells the setting), and long sessions no longer hold network connections open. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.28.3** (2026-11-17): Looking up a hotel by name no longer treats the name as a city, a Google refusal during a room lookup is reported with when a retry can work, and each hotel seller's quote keeps its own terms, link and currency. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.28.2** (2026-11-17): Prices and savings are measured on the fare they are subtracted from: no flight hack lowers a bus fare, and no hotel night lowers a flight. Every MCP list tool stays under 50 KB, partial searches say what each missing provider did, ÖBB routes show their changes, and a Deutsche Bahn route DB cannot price says "DB sells no fares for this route; book with …" instead of "DB's price lookup failed: fares unavailable". See [CHANGELOG.md](CHANGELOG.md).
@@ -33,7 +34,7 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Next
 
-v1.28.5 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
+v1.28.6 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
 
 ## Meta
 
