@@ -211,9 +211,9 @@ func TestSearchBlueground_MockServer(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		switch {
-		case r.URL.Path == "/furnished-apartments-athens-gr":
-			http.Redirect(w, r, "/furnished-apartments-athens-greece", http.StatusMovedPermanently)
 		case r.URL.Path == "/furnished-apartments-athens-greece":
+			http.Redirect(w, r, "/furnished-apartments-athens-gr", http.StatusMovedPermanently)
+		case r.URL.Path == "/furnished-apartments-athens-gr":
 			_, _ = w.Write(listBody)
 		case strings.HasPrefix(r.URL.Path, "/p/"):
 			_, _ = w.Write(detailBody)
@@ -244,20 +244,6 @@ func TestSearchBlueground_MockServer(t *testing.T) {
 		}
 		if !strings.Contains(h.Description, "2-month min") {
 			t.Errorf("missing minStay in description: %q", h.Description)
-		}
-	}
-}
-
-func TestBluegroundSlug(t *testing.T) {
-	cases := map[string]string{
-		"Athens, Greece": "furnished-apartments-athens-gr",
-		"Paris, France":  "furnished-apartments-paris-fr",
-		"Athens":         "furnished-apartments-athens",
-		"":               "",
-	}
-	for in, want := range cases {
-		if got := bluegroundSlug(in); got != want {
-			t.Errorf("bluegroundSlug(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

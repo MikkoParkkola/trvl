@@ -175,8 +175,8 @@ func TestSearchFlightsCore_VuelingHonestStatusWhenUnconfigured(t *testing.T) {
 	if vy == nil {
 		t.Fatal("Vueling provider status not present in default merge — opt-in path not wired")
 	}
-	if vy.status != "skipped" {
-		t.Errorf("Vueling status = %q, want skipped (honest opt-in skip)", vy.status)
+	if vy.status != "not_configured" {
+		t.Errorf("Vueling status = %q, want not_configured (opt-in endpoint unset)", vy.status)
 	}
 	if vy.code != "AKAMAI_BLOCK" {
 		t.Errorf("Vueling fix_hint_code = %q, want AKAMAI_BLOCK", vy.code)

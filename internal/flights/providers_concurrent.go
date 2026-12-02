@@ -2,6 +2,7 @@ package flights
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/MikkoParkkola/trvl/internal/logredact"
@@ -131,6 +132,15 @@ func runWizzairProvider(ctx context.Context, client *batchexec.Client, origin, d
 		}}
 	}
 	flights, err := SearchWizzair(ctx, origin, destination, date, currency, opts)
+	if errors.Is(err, models.ErrNotApplicable) {
+		// Wizz answered that it does not fly this route: a checked empty
+		// result, so no breaker strike and the negative cache can record it.
+		return providerOutcome{succeeded: true, status: models.ProviderStatus{
+			ID:     "wizzair",
+			Name:   "Wizz Air",
+			Status: models.StatusCheckedNoHit,
+		}}
+	}
 	if err != nil {
 		slog.Warn("wizzair flight search failed", "origin", origin, "destination", destination, "date", date, "error", logredact.Err(err))
 		// wizzairFailureStatus renders a typed, actionable status; a 404
@@ -149,14 +159,16 @@ func runTransaviaProvider(ctx context.Context, client *batchexec.Client, origin,
 	if !transaviaSearchEligible(client, opts) {
 		fixHint := "search one-way; drop the alliance/airline filter"
 		reason := "options not supported by Transavia direct (round-trip / alliance filter / non-HV/TO airline filter)"
+		status := models.StatusSkipped
 		if !transaviaConfigured() {
+			status = models.StatusNotConfigured
 			reason = "Transavia is opt-in and requires a free developer API key"
 			fixHint = "set TRANSAVIA_API_KEY (free key from developer.transavia.com)"
 		}
 		return providerOutcome{status: models.ProviderStatus{
 			ID:      "transavia",
 			Name:    "Transavia",
-			Status:  "skipped",
+			Status:  status,
 			Error:   reason,
 			FixHint: fixHint,
 		}}
@@ -184,7 +196,9 @@ func runEasyjetProvider(ctx context.Context, client *batchexec.Client, origin, d
 		fixHint := "search one-way economy; drop the alliance/airline filter"
 		reason := "options not supported by easyJet direct (round-trip / non-economy cabin / alliance filter / non-U2 airline filter)"
 		fixHintCode := ""
+		status := models.StatusSkipped
 		if !easyjetConfigured() {
+			status = models.StatusNotConfigured
 			reason = "easyJet's public availability API is Akamai bot-defended (HTTP 403); it is opt-in and requires a reachable endpoint"
 			fixHint = "set EASYJET_API_BASE to an authorised partner endpoint or a self-hosted proxy that returns the JSON availability API"
 			fixHintCode = "AKAMAI_BLOCK"
@@ -192,7 +206,7 @@ func runEasyjetProvider(ctx context.Context, client *batchexec.Client, origin, d
 		return providerOutcome{status: models.ProviderStatus{
 			ID:          "easyjet",
 			Name:        "easyJet",
-			Status:      "skipped",
+			Status:      status,
 			Error:       reason,
 			FixHint:     fixHint,
 			FixHintCode: fixHintCode,
@@ -221,7 +235,9 @@ func runVuelingProvider(ctx context.Context, client *batchexec.Client, origin, d
 		fixHint := "search one-way economy; drop the alliance/airline filter"
 		reason := "options not supported by Vueling direct (round-trip / non-economy cabin / alliance filter / non-VY airline filter)"
 		fixHintCode := ""
+		status := models.StatusSkipped
 		if !vuelingConfigured() {
+			status = models.StatusNotConfigured
 			reason = "Vueling's public booking/availability engine is Akamai Bot Manager-defended; it is opt-in and requires a reachable endpoint"
 			fixHint = "set VUELING_API_BASE to an authorised partner endpoint or a self-hosted proxy that returns the JSON availability API"
 			fixHintCode = "AKAMAI_BLOCK"
@@ -229,7 +245,7 @@ func runVuelingProvider(ctx context.Context, client *batchexec.Client, origin, d
 		return providerOutcome{status: models.ProviderStatus{
 			ID:          "vueling",
 			Name:        "Vueling",
-			Status:      "skipped",
+			Status:      status,
 			Error:       reason,
 			FixHint:     fixHint,
 			FixHintCode: fixHintCode,
@@ -258,7 +274,9 @@ func runNorwegianProvider(ctx context.Context, client *batchexec.Client, origin,
 		fixHint := "search one-way economy; drop the alliance/airline filter"
 		reason := "options not supported by Norwegian direct (round-trip / non-economy cabin / alliance filter / non-DY airline filter)"
 		fixHintCode := ""
+		status := models.StatusSkipped
 		if !norwegianConfigured() {
+			status = models.StatusNotConfigured
 			reason = "Norwegian's public site/booking funnel is Cloudflare Bot Management-defended (HTTP 403 cf-mitigated:challenge); it is opt-in and requires a reachable endpoint"
 			fixHint = "set NORWEGIAN_API_BASE to an authorised partner endpoint or a self-hosted proxy that returns the JSON availability API"
 			fixHintCode = "CLOUDFLARE_BLOCK"
@@ -266,7 +284,7 @@ func runNorwegianProvider(ctx context.Context, client *batchexec.Client, origin,
 		return providerOutcome{status: models.ProviderStatus{
 			ID:          "norwegian",
 			Name:        "Norwegian",
-			Status:      "skipped",
+			Status:      status,
 			Error:       reason,
 			FixHint:     fixHint,
 			FixHintCode: fixHintCode,

@@ -225,8 +225,11 @@ type wizzValidationError struct {
 //
 //   - 404 -> ErrWizzVersionRotated: the {version} path segment rotated (the
 //     historical failure mode); the WIZZAIR_API_VERSION override restores it.
-//   - 4xx carrying JSON {"validationCodes":[...]} -> ErrWizzRejected: Wizz
-//     declined the request (e.g. "InvalidMarket" for a route it does not fly).
+//   - 400 whose only validation code is "InvalidMarket" -> ErrWizzRejected and
+//     models.ErrNotApplicable: Wizz does not fly the route, a definitive empty
+//     answer rather than a failure.
+//   - any other 4xx carrying JSON {"validationCodes":[...]} -> ErrWizzRejected:
+//     Wizz declined the request parameters.
 //   - any other 4xx/5xx whose body is NOT Wizz JSON (HTML, "Bad Request", a bot
 //     challenge) -> ErrWizzBlocked: the request was stopped at the CloudFront
 //     edge before reaching the API. Common from datacenter / CI IPs.
@@ -241,6 +244,9 @@ func classifyWizzStatus(host string, status int, body []byte) error {
 	if len(trimmed) > 0 && trimmed[0] == '{' {
 		var v wizzValidationError
 		if err := json.Unmarshal(trimmed, &v); err == nil && len(v.ValidationCodes) > 0 {
+			if status == http.StatusBadRequest && len(v.ValidationCodes) == 1 && v.ValidationCodes[0] == "InvalidMarket" {
+				return fmt.Errorf("wizzair: route not served (validationCodes %v): %w: %w", v.ValidationCodes, ErrWizzRejected, models.ErrNotApplicable)
+			}
 			return fmt.Errorf("wizzair: status %d, validationCodes %v: %w", status, v.ValidationCodes, ErrWizzRejected)
 		}
 	}
@@ -451,9 +457,11 @@ func wizzairFailureStatus(host string, err error) models.ProviderStatus {
 		st.FixHintCode = "WIZZ_BLOCKED"
 		st.FixHint = "Wizz Air edge-blocked the request (CloudFront 4xx). Common from datacenter/CI egress IPs Wizz treats as non-human; retry from a residential IP or an allowed egress."
 	}
+	// A route Wizz does not fly never reaches here: runWizzairProvider turns
+	// it into a checked empty answer first.
 	if errors.Is(err, ErrWizzRejected) {
-		st.FixHintCode = "WIZZ_MARKET_REJECTED"
-		st.FixHint = "Wizz Air declined the request (validationCodes, e.g. InvalidMarket): the route is not a market Wizz serves. Verify origin/destination are Wizz-served IATA codes."
+		st.FixHintCode = "WIZZ_REQUEST_REJECTED"
+		st.FixHint = "Wizz Air rejected the request parameters (see validationCodes); check the date and airport codes."
 	}
 	return st
 }

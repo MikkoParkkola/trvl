@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // TestWizzDefaultVersionWellFormed guards the wizzDefaultVersion constant
@@ -314,8 +316,8 @@ func TestSearchWizzair_LiveFixture_Parses(t *testing.T) {
 
 // TestSearchWizzair_400_InvalidMarket proves a structured Wizz validation refusal
 // (HTTP 400 {"validationCodes":["InvalidMarket"]}, captured live 2026-06-20 for a
-// route Wizz does not fly) surfaces the typed ErrWizzRejected sentinel and an
-// actionable WIZZ_MARKET_REJECTED status — not an opaque "unexpected status 400".
+// route Wizz does not fly) carries both ErrWizzRejected and models.ErrNotApplicable,
+// which the runner turns into a checked empty answer rather than a failure.
 func TestSearchWizzair_400_InvalidMarket(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -341,9 +343,8 @@ func TestSearchWizzair_400_InvalidMarket(t *testing.T) {
 	if !strings.Contains(err.Error(), "InvalidMarket") {
 		t.Errorf("error %q should echo the validationCodes", err)
 	}
-	st := wizzairFailureStatus(srv.URL, err)
-	if st.FixHintCode != "WIZZ_MARKET_REJECTED" {
-		t.Errorf("fix_hint_code = %q, want WIZZ_MARKET_REJECTED", st.FixHintCode)
+	if !errors.Is(err, models.ErrNotApplicable) {
+		t.Errorf("error %v should mark the route as not served", err)
 	}
 }
 

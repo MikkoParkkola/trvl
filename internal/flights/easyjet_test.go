@@ -174,8 +174,8 @@ func TestSearchFlightsCore_EasyjetHonestStatusWhenUnconfigured(t *testing.T) {
 	if ej == nil {
 		t.Fatal("easyJet provider status not present in default merge — opt-in path not wired")
 	}
-	if ej.status != "skipped" {
-		t.Errorf("easyJet status = %q, want skipped (honest opt-in skip)", ej.status)
+	if ej.status != "not_configured" {
+		t.Errorf("easyJet status = %q, want not_configured (opt-in endpoint unset)", ej.status)
 	}
 	if ej.code != "AKAMAI_BLOCK" {
 		t.Errorf("easyJet fix_hint_code = %q, want AKAMAI_BLOCK", ej.code)

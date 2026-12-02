@@ -250,7 +250,7 @@ func TestGetRoomAvailability_CityHintKeepsTheFanOut(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("room lookup: %v", err)
 	}
-	if got := paths(); !slices.Contains(got, "/furnished-apartments-vienna") {
+	if got := paths(); !slices.Contains(got, "/furnished-apartments-vienna-at") {
 		t.Fatalf("Blueground paths = %q, want the Vienna city page", got)
 	}
 }

@@ -24,11 +24,32 @@ type Requirement struct {
 type Result struct {
 	Success     bool        `json:"success"`
 	Requirement Requirement `json:"requirement"`
-	Error       string      `json:"error,omitempty"`
+	// RulesAsOf is the date of the rule data behind this answer (see the const).
+	RulesAsOf string `json:"rules_as_of,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
-// Lookup returns the visa requirement for the given passport and destination country codes.
+// RulesAsOf is the date the rule set below was compiled. No full re-check
+// has been recorded since; individual rules corrected later (Ireland, Cyprus,
+// the ETIAS note) are newer than it, never older. Move it only after every
+// rule has been checked against its source again.
+const RulesAsOf = "2026-04-12"
+
+// noRuleNotes is the answer when no rule covers the pair. It is a default, not
+// data, so it carries no RulesAsOf date.
+const noRuleNotes = "Visa likely required. Check the destination country's embassy for current requirements."
+
+// Lookup answers for a passport and destination code pair. An answer that
+// comes from a rule carries RulesAsOf; the no-rule default does not.
 func Lookup(passport, destination string) Result {
+	r := lookup(passport, destination)
+	if r.Success && r.Requirement.Notes != noRuleNotes {
+		r.RulesAsOf = RulesAsOf
+	}
+	return r
+}
+
+func lookup(passport, destination string) Result {
 	passport = strings.ToUpper(strings.TrimSpace(passport))
 	destination = strings.ToUpper(strings.TrimSpace(destination))
 
@@ -100,7 +121,7 @@ func Lookup(passport, destination string) Result {
 			Destination: destination,
 			Status:      "visa-required",
 			MaxStay:     "",
-			Notes:       "Visa likely required. Check the destination country's embassy for current requirements.",
+			Notes:       noRuleNotes,
 		},
 	}
 }
@@ -192,16 +213,16 @@ var groupRules = []groupRule{
 	{
 		passports: map[string]bool{"US": true, "CA": true, "AU": true, "NZ": true, "GB": true},
 		destinations: map[string]bool{
-			"AT": true, "BE": true, "BG": true, "HR": true, "CY": true,
+			"AT": true, "BE": true, "BG": true, "HR": true,
 			"CZ": true, "DK": true, "EE": true, "FI": true, "FR": true,
-			"DE": true, "GR": true, "HU": true, "IE": true, "IT": true,
+			"DE": true, "GR": true, "HU": true, "IT": true,
 			"LV": true, "LT": true, "LU": true, "MT": true, "NL": true,
 			"PL": true, "PT": true, "RO": true, "SK": true, "SI": true,
 			"ES": true, "SE": true, "IS": true, "NO": true, "CH": true,
 		},
 		status:  "visa-free",
 		maxStay: "90 days in 180-day period",
-		notes:   "Schengen area visa-free entry. ETIAS pre-authorization may be required from 2026.",
+		notes:   "Schengen area visa-free entry. ETIAS travel authorisation is planned; check whether it applies before you travel.",
 	},
 	// Strong passports → visa-on-arrival destinations.
 	{
@@ -230,6 +251,20 @@ var groupRules = []groupRule{
 
 // bilateral holds specific passport→destination overrides.
 var bilateral = map[string]Requirement{
+	// Ireland sits outside Schengen. British and Irish citizens share the
+	// Common Travel Area; other visitors get leave to land at the border.
+	"GB→IE": {Passport: "GB", Destination: "IE", Status: "freedom-of-movement", MaxStay: "unlimited", Notes: "Common Travel Area: British citizens may live, work and travel in Ireland without a visa."},
+	"IE→GB": {Passport: "IE", Destination: "GB", Status: "freedom-of-movement", MaxStay: "unlimited", Notes: "Common Travel Area: Irish citizens may live, work and travel in the UK without a visa."},
+	"US→IE": {Passport: "US", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: "Ireland is outside the Schengen area; days there do not count toward Schengen limits. The stay is granted at the border."},
+	"CA→IE": {Passport: "CA", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: "Ireland is outside the Schengen area; days there do not count toward Schengen limits. The stay is granted at the border."},
+	"AU→IE": {Passport: "AU", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: "Ireland is outside the Schengen area; days there do not count toward Schengen limits. The stay is granted at the border."},
+	"NZ→IE": {Passport: "NZ", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: "Ireland is outside the Schengen area; days there do not count toward Schengen limits. The stay is granted at the border."},
+	// Cyprus is in the EU but not in Schengen, so its 90/180 count is its own.
+	"US→CY": {Passport: "US", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."},
+	"CA→CY": {Passport: "CA", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."},
+	"AU→CY": {Passport: "AU", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."},
+	"NZ→CY": {Passport: "NZ", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."},
+	"GB→CY": {Passport: "GB", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."},
 	// US specifics
 	"US→JP": {Passport: "US", Destination: "JP", Status: "visa-free", MaxStay: "90 days", Notes: "Reciprocal visa waiver. Business and tourism."},
 	"US→GB": {Passport: "US", Destination: "GB", Status: "visa-free", MaxStay: "6 months", Notes: "Standard visitor visa waiver. No work permitted."},

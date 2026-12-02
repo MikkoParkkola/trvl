@@ -125,7 +125,7 @@ func TestGetRoomAvailability_EntityCityIsAnArea(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("room lookup: %v", err)
 	}
-	if got := paths(); !slices.Contains(got, "/furnished-apartments-vienna") {
+	if got := paths(); !slices.Contains(got, "/furnished-apartments-vienna-at") {
 		t.Fatalf("Blueground paths = %q, want the entity page's city searched as a place", got)
 	}
 }

@@ -128,7 +128,7 @@ func TestSearchHotelByName_CommaCityStillReachesRentalSites(t *testing.T) {
 		t.Fatal("Blueground got no request, want the city search for Vienna")
 	}
 	for _, p := range got {
-		if p != "/furnished-apartments-vienna" {
+		if p != "/furnished-apartments-vienna-at" {
 			t.Fatalf("Blueground paths = %q, want only the Vienna city page", got)
 		}
 	}

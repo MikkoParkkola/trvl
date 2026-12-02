@@ -261,8 +261,8 @@ func TestSearchFlightsCore_NorwegianHonestStatusWhenUnconfigured(t *testing.T) {
 	if dy == nil {
 		t.Fatal("Norwegian provider status not present in default merge — opt-in path not wired")
 	}
-	if dy.status != "skipped" {
-		t.Errorf("Norwegian status = %q, want skipped (honest opt-in skip)", dy.status)
+	if dy.status != "not_configured" {
+		t.Errorf("Norwegian status = %q, want not_configured (opt-in endpoint unset)", dy.status)
 	}
 	if dy.code != "CLOUDFLARE_BLOCK" {
 		t.Errorf("Norwegian fix_hint_code = %q, want CLOUDFLARE_BLOCK", dy.code)

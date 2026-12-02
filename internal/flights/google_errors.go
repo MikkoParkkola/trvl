@@ -13,10 +13,11 @@ import (
 // cooldown rather than other or blocked (MIK-8036).
 
 // googleRequestError describes a Google Flights request that was not answered:
-// skipped during a cooldown, or failed in transport.
+// skipped during a cooldown, or failed in transport. A cooldown skip keeps the
+// batchexec error in the chain, so its retry time reaches the user.
 func googleRequestError(err error) error {
 	if errors.Is(err, batchexec.ErrRefused) {
-		return fmt.Errorf("google flights cooling down: %w", models.ErrRateLimited)
+		return fmt.Errorf("google flights cooling down: %w: %w", models.ErrRateLimited, err)
 	}
 	return fmt.Errorf("request failed: %w", err)
 }
