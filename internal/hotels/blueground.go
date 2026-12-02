@@ -178,13 +178,11 @@ func SearchBlueground(ctx context.Context, location string, opts HotelSearchOpti
 	return results, nil
 }
 
-// bluegroundCountryISO2 maps full country names (the trailing token of a
-// "City, Country" location) to the ISO 3166-1 alpha-2 code Blueground now uses
-// in its requested listing slugs. Blueground may canonicalize that URL to a
-// full-country path (for example, athens-gr to athens-greece); the response URL
-// validator accepts only aliases that preserve both the exact city and country.
-// Covers Blueground's served markets; unmapped countries fall through to the
-// verbatim token.
+// bluegroundCountryISO2 maps common country names and alternatives ("usa",
+// "uk") to ISO 3166-1 alpha-2 codes. It feeds bluegroundCountries for the
+// qualifier check, the response URL validator (which accepts a redirect only
+// when it keeps both the exact city and country, as athens-greece to
+// athens-gr), and HousingAnywhere's country matching.
 var bluegroundCountryISO2 = map[string]string{
 	"usa": "us", "united states": "us", "united states of america": "us",
 	"uk": "gb", "united kingdom": "gb", "england": "gb",
