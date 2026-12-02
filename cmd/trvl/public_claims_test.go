@@ -10,8 +10,10 @@ import (
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/cars"
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/ground"
 	"github.com/MikkoParkkola/trvl/internal/hacks"
+	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/trip"
 	trvlmcp "github.com/MikkoParkkola/trvl/mcp"
 )
@@ -107,6 +109,24 @@ func marketedTransportProviderCount() int {
 	return len(seen)
 }
 
+// keylessProviderCount counts every provider that searches with no API key or
+// setup: ground, taxi estimates, and the keyless flight and hotel sources. The
+// README badge advertises this number because no keys is the default promise.
+func keylessProviderCount() int {
+	seen := make(map[string]struct{})
+	for _, list := range [][]string{
+		ground.MarketedProviderNames(),
+		trip.MarketedAdditionalProviderNames(),
+		flights.MarketedKeylessProviderNames(),
+		hotels.MarketedKeylessProviderNames(),
+	} {
+		for _, provider := range list {
+			seen[provider] = struct{}{}
+		}
+	}
+	return len(seen)
+}
+
 func registeredMCPToolCount(t *testing.T) int {
 	t.Helper()
 
@@ -183,11 +203,12 @@ func TestPublicDocsAdvertiseCurrentCounts(t *testing.T) {
 			// needs to keep its headline numbers honest.
 			path: filepath.Join("..", "..", "README.md"),
 			required: []string{
-				fmt.Sprintf("https://img.shields.io/badge/providers-%d-brightgreen", totalProviderCount),
+				fmt.Sprintf("https://img.shields.io/badge/keyless%%20providers-%d-brightgreen", keylessProviderCount()),
 				fmt.Sprintf("%d legacy-compatible capabilities", compatAliasCount),
 			},
 			forbidden: []string{
 				"https://img.shields.io/badge/providers-16-brightgreen",
+				"https://img.shields.io/badge/providers-24-brightgreen",
 				"31 travel tools for your AI assistant",
 				"62 travel tools for your AI assistant",
 				"standalone CLI with 31 commands",
