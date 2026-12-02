@@ -211,9 +211,9 @@ func TestSearchBlueground_MockServer(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		switch {
-		case r.URL.Path == "/furnished-apartments-athens-gr":
-			http.Redirect(w, r, "/furnished-apartments-athens-greece", http.StatusMovedPermanently)
 		case r.URL.Path == "/furnished-apartments-athens-greece":
+			http.Redirect(w, r, "/furnished-apartments-athens-gr", http.StatusMovedPermanently)
+		case r.URL.Path == "/furnished-apartments-athens-gr":
 			_, _ = w.Write(listBody)
 		case strings.HasPrefix(r.URL.Path, "/p/"):
 			_, _ = w.Write(detailBody)
@@ -247,7 +247,6 @@ func TestSearchBlueground_MockServer(t *testing.T) {
 		}
 	}
 }
-
 
 func TestSpotahomeCitySlug(t *testing.T) {
 	cases := map[string]string{

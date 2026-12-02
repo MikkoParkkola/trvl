@@ -10,11 +10,29 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
 
-// bluegroundSitemapMarkets is the market list read from Blueground's sitemap
-// index on 2026-12-02, the snapshot bluegroundMarkets was built from.
-var bluegroundSitemapMarkets = []string{
-	"ath", "atx", "ber", "bos", "bsl", "cai", "chi", "den", "lax", "mia", "nyc",
-	"par", "prg", "ruh", "san", "sea", "sfo", "tlv", "tyo", "vie", "wdc", "zrh",
+// bluegroundTableCodes lists the sitemap code of every market in the table.
+func bluegroundTableCodes() []string {
+	codes := make([]string, 0, len(bluegroundMarkets))
+	for _, m := range bluegroundMarkets {
+		codes = append(codes, m.code)
+	}
+	slices.Sort(codes)
+	return codes
+}
+
+// Each market carries a distinct three-letter sitemap code, so the live check
+// below can compare the table with Blueground code by code.
+func TestBluegroundMarketCodesDistinct(t *testing.T) {
+	codes := bluegroundTableCodes()
+	shape := regexp.MustCompile(`^[a-z]{3}$`)
+	for i, c := range codes {
+		if !shape.MatchString(c) {
+			t.Errorf("market code %q is not three lowercase letters", c)
+		}
+		if i > 0 && codes[i-1] == c {
+			t.Errorf("market code %q appears twice", c)
+		}
+	}
 }
 
 // TestLiveBluegroundMarketsMatchSitemap fails when Blueground opens or closes a
@@ -34,10 +52,7 @@ func TestLiveBluegroundMarketsMatchSitemap(t *testing.T) {
 	}
 	slices.Sort(live)
 	live = slices.Compact(live)
-	if !slices.Equal(live, bluegroundSitemapMarkets) {
-		t.Errorf("Blueground markets changed: sitemap lists %v, table was built from %v; refresh bluegroundMarkets", live, bluegroundSitemapMarkets)
-	}
-	if len(bluegroundMarkets) != len(bluegroundSitemapMarkets) {
-		t.Errorf("bluegroundMarkets has %d entries, the sitemap snapshot %d", len(bluegroundMarkets), len(bluegroundSitemapMarkets))
+	if table := bluegroundTableCodes(); !slices.Equal(live, table) {
+		t.Errorf("Blueground markets changed: sitemap lists %v, table has %v; refresh bluegroundMarkets", live, table)
 	}
 }

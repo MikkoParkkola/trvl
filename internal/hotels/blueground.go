@@ -198,10 +198,12 @@ var bluegroundCountryISO2 = map[string]string{
 	"saudi arabia": "sa", "egypt": "eg", "japan": "jp", "israel": "il",
 }
 
-// bluegroundMarket is one city Blueground rents in: its canonical listing page,
-// its ISO-3166 alpha-2 country, and the state names and codes a user may add
-// after the city ("Austin, TX").
+// bluegroundMarket is one city Blueground rents in: its code in Blueground's
+// sitemap index, its canonical listing page, its ISO-3166 alpha-2 country, and
+// the regions a user or geocoder may put after the city ("Austin, TX",
+// "Paris, Île-de-France").
 type bluegroundMarket struct {
+	code    string
 	slug    string
 	country string
 	regions []string
@@ -210,31 +212,32 @@ type bluegroundMarket struct {
 // bluegroundMarkets holds the 22 markets in Blueground's sitemap index
 // (https://www.theblueground.com/sitemap.xml, read 2026-12-02), keyed by city
 // token, with the page names Blueground itself links to. Refresh it from that
-// index when Blueground opens or closes a city: a city missing here is
-// reported as not served without any request.
+// index when Blueground opens or closes a city (TestLiveBluegroundMarkets-
+// MatchSitemap reports the difference): a city missing here is reported as
+// not served without any request.
 var bluegroundMarkets = map[string]bluegroundMarket{
-	"athens":        {"furnished-apartments-athens-greece", "gr", nil},
-	"austin":        {"furnished-apartments-austin-tx", "us", []string{"tx", "texas"}},
-	"basel":         {"furnished-apartments-basel-ch", "ch", nil},
-	"berlin":        {"furnished-apartments-berlin-de", "de", nil},
-	"boston":        {"furnished-apartments-boston-usa", "us", []string{"ma", "massachusetts"}},
-	"cairo":         {"furnished-apartments-cairo-egypt", "eg", nil},
-	"chicago":       {"furnished-apartments-chicago-usa", "us", []string{"il", "illinois"}},
-	"denver":        {"furnished-apartments-denver-usa", "us", []string{"co", "colorado"}},
-	"los-angeles":   {"furnished-apartments-los-angeles-usa", "us", []string{"ca", "california"}},
-	"miami":         {"furnished-apartments-miami-fl", "us", []string{"fl", "florida"}},
-	"new-york":      {"furnished-apartments-new-york-usa", "us", []string{"ny", "new-york"}},
-	"paris":         {"furnished-apartments-paris-fr", "fr", nil},
-	"prague":        {"furnished-apartments-prague-cz", "cz", nil},
-	"riyadh":        {"furnished-apartments-riyadh-saudi-arabia", "sa", nil},
-	"san-diego":     {"furnished-apartments-san-diego-usa", "us", []string{"ca", "california"}},
-	"san-francisco": {"furnished-apartments-san-francisco-bay-area-usa", "us", []string{"ca", "california"}},
-	"seattle":       {"furnished-apartments-seattle-usa", "us", []string{"wa", "washington"}},
-	"tel-aviv":      {"furnished-apartments-tel-aviv-israel", "il", nil},
-	"tokyo":         {"furnished-apartments-tokyo", "jp", nil},
-	"vienna":        {"furnished-apartments-vienna-at", "at", nil},
-	"washington":    {"furnished-apartments-washington-dc-usa", "us", []string{"dc", "district-of-columbia"}},
-	"zurich":        {"furnished-apartments-zurich-ch", "ch", nil},
+	"athens":        {"ath", "furnished-apartments-athens-greece", "gr", []string{"attica", "attiki"}},
+	"austin":        {"atx", "furnished-apartments-austin-tx", "us", []string{"tx", "texas", "travis-county"}},
+	"basel":         {"bsl", "furnished-apartments-basel-ch", "ch", []string{"bs", "basel-stadt", "basel-city"}},
+	"berlin":        {"ber", "furnished-apartments-berlin-de", "de", nil},
+	"boston":        {"bos", "furnished-apartments-boston-usa", "us", []string{"ma", "massachusetts", "suffolk-county"}},
+	"cairo":         {"cai", "furnished-apartments-cairo-egypt", "eg", []string{"cairo-governorate"}},
+	"chicago":       {"chi", "furnished-apartments-chicago-usa", "us", []string{"il", "illinois", "cook-county"}},
+	"denver":        {"den", "furnished-apartments-denver-usa", "us", []string{"co", "colorado", "denver-county"}},
+	"los-angeles":   {"lax", "furnished-apartments-los-angeles-usa", "us", []string{"ca", "california", "los-angeles-county"}},
+	"miami":         {"mia", "furnished-apartments-miami-fl", "us", []string{"fl", "florida", "miami-dade-county"}},
+	"new-york":      {"nyc", "furnished-apartments-new-york-usa", "us", []string{"ny", "new-york", "manhattan"}},
+	"paris":         {"par", "furnished-apartments-paris-fr", "fr", []string{"ile-de-france", "idf"}},
+	"prague":        {"prg", "furnished-apartments-prague-cz", "cz", []string{"hlavni-mesto-praha", "praha"}},
+	"riyadh":        {"ruh", "furnished-apartments-riyadh-saudi-arabia", "sa", []string{"riyadh-province"}},
+	"san-diego":     {"san", "furnished-apartments-san-diego-usa", "us", []string{"ca", "california", "san-diego-county"}},
+	"san-francisco": {"sfo", "furnished-apartments-san-francisco-bay-area-usa", "us", []string{"ca", "california", "bay-area"}},
+	"seattle":       {"sea", "furnished-apartments-seattle-usa", "us", []string{"wa", "washington", "king-county"}},
+	"tel-aviv":      {"tlv", "furnished-apartments-tel-aviv-israel", "il", []string{"tel-aviv-district"}},
+	"tokyo":         {"tyo", "furnished-apartments-tokyo", "jp", []string{"tokyo-to"}},
+	"vienna":        {"vie", "furnished-apartments-vienna-at", "at", []string{"wien"}},
+	"washington":    {"wdc", "furnished-apartments-washington-dc-usa", "us", []string{"dc", "district-of-columbia"}},
+	"zurich":        {"zrh", "furnished-apartments-zurich-ch", "ch", []string{"zh"}},
 }
 
 // bluegroundCityAliases maps other names users type to a market key. Local
@@ -246,32 +249,25 @@ var bluegroundCityAliases = map[string]string{
 	"tel-aviv-yafo": "tel-aviv",
 }
 
-// accepts reports whether a qualifier typed after the city fits this market.
-// A qualifier rules the market out only when it names a different country or
-// US state ("Paris, Texas", "Athens, Georgia"), or when it is in a script that
-// leaves no letters to compare. Anything else, such as a region a geocoder adds
-// ("Tokyo, Tokyo, Japan", "Paris, Île-de-France"), is not evidence against it.
-func (m bluegroundMarket) accepts(qualifier string) bool {
+// accepts reports whether a qualifier typed after the city fits this market:
+// blank, the city's own name ("Tokyo, Tokyo"), its country, or one of its
+// listed regions. Anything else ("Paris, Ontario", "Paris, Texas") may be
+// another place of the same name, and a wrong-country result is worse than a
+// missing one, so it rules the market out.
+func (m bluegroundMarket) accepts(city, qualifier string) bool {
 	if strings.TrimSpace(qualifier) == "" {
 		return true
 	}
 	q := bluegroundToken(qualifier)
-	if q == "" {
-		return false
+	if q == city || q == m.country || bluegroundCountries[q] == m.country {
+		return q != ""
 	}
-	iso, isCountry := bluegroundCountries[q]
-	if q == m.country || (isCountry && iso == m.country) || slices.Contains(m.regions, q) {
-		return true
-	}
-	if isCountry || bluegroundUSStates[q] {
-		return false
-	}
-	return true
+	return slices.Contains(m.regions, q)
 }
 
 // bluegroundCountries maps a country token (an ISO code, trvl's English
 // country name, or a common alternative such as "usa" or "uk") to its
-// lowercase ISO code, so any country a user names can rule a market out.
+// lowercase ISO code.
 var bluegroundCountries = func() map[string]string {
 	countries := make(map[string]string, 2*len(models.CountryNames)+len(bluegroundCountryISO2))
 	for code, name := range models.CountryNames {
@@ -283,23 +279,6 @@ var bluegroundCountries = func() map[string]string {
 		countries[bluegroundToken(name)] = iso
 	}
 	return countries
-}()
-
-// bluegroundUSStates holds US state names and postal codes as tokens.
-var bluegroundUSStates = func() map[string]bool {
-	states := map[string]bool{}
-	for _, s := range strings.Fields(`al alabama ak alaska az arizona ar arkansas ca california
-		co colorado ct connecticut de delaware fl florida ga georgia hi hawaii id idaho
-		il illinois in indiana ia iowa ks kansas ky kentucky la louisiana me maine
-		md maryland ma massachusetts mi michigan mn minnesota ms mississippi mo missouri
-		mt montana ne nebraska nv nevada nh new-hampshire nj new-jersey nm new-mexico
-		ny new-york nc north-carolina nd north-dakota oh ohio ok oklahoma or oregon
-		pa pennsylvania ri rhode-island sc south-carolina sd south-dakota tn tennessee
-		tx texas ut utah vt vermont va virginia wa washington wv west-virginia
-		wi wisconsin wy wyoming dc district-of-columbia`) {
-		states[s] = true
-	}
-	return states
 }()
 
 // bluegroundSlug picks the listing page for a location such as "Athens",
@@ -317,7 +296,7 @@ func bluegroundSlug(location string) (slug string, ok bool) {
 		return "", false
 	}
 	for _, q := range parts[1:] {
-		if !m.accepts(q) {
+		if !m.accepts(key, q) {
 			return "", false
 		}
 	}
@@ -329,7 +308,7 @@ func bluegroundSlug(location string) (slug string, ok bool) {
 var bluegroundFold = strings.NewReplacer(
 	"ä", "a", "å", "a", "á", "a", "à", "a", "â", "a", "ã", "a",
 	"ö", "o", "ø", "o", "ó", "o", "ô", "o", "ü", "u", "ú", "u", "û", "u",
-	"é", "e", "è", "e", "ê", "e", "ë", "e", "í", "i", "ï", "i",
+	"é", "e", "è", "e", "ê", "e", "ë", "e", "í", "i", "ï", "i", "î", "i",
 	"ç", "c", "ñ", "n", "ß", "ss",
 )
 
