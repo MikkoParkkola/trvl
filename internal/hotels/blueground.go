@@ -53,6 +53,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/providers"
+	"golang.org/x/text/unicode/norm"
 	"golang.org/x/time/rate"
 )
 
@@ -259,7 +260,7 @@ func (m bluegroundMarket) accepts(city, qualifier string) bool {
 		return true
 	}
 	q := bluegroundToken(qualifier)
-	if q == city || q == m.country || bluegroundCountries[q] == m.country {
+	if q == city || bluegroundCityAliases[q] == city || q == m.country || bluegroundCountries[q] == m.country {
 		return q != ""
 	}
 	return slices.Contains(m.regions, q)
@@ -303,19 +304,15 @@ func bluegroundSlug(location string) (slug string, ok bool) {
 	return m.slug, true
 }
 
-// bluegroundFold maps accented letters to plain ones so "Zürich" matches
-// "zurich" instead of losing the letter.
-var bluegroundFold = strings.NewReplacer(
-	"ä", "a", "å", "a", "á", "a", "à", "a", "â", "a", "ã", "a",
-	"ö", "o", "ø", "o", "ó", "o", "ô", "o", "ü", "u", "ú", "u", "û", "u",
-	"é", "e", "è", "e", "ê", "e", "ë", "e", "í", "i", "ï", "i", "î", "i",
-	"ç", "c", "ñ", "n", "ß", "ss",
-)
+// bluegroundFold covers letters that do not split into a base letter and an
+// accent mark; every other accent is stripped by the NFD pass in
+// bluegroundToken, so "Zürich" and "Hlavní město" keep all their letters.
+var bluegroundFold = strings.NewReplacer("ø", "o", "æ", "ae", "ł", "l", "đ", "d", "ß", "ss")
 
 // bluegroundToken slugifies a single free-text token to lowercase hyphenated
 // ASCII (dropping accents/punctuation).
 func bluegroundToken(s string) string {
-	s = bluegroundFold.Replace(strings.ToLower(strings.TrimSpace(s)))
+	s = norm.NFD.String(bluegroundFold.Replace(strings.ToLower(strings.TrimSpace(s))))
 	var b strings.Builder
 	prevHyphen := false
 	for _, r := range s {

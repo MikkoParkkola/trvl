@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 
@@ -42,23 +43,25 @@ func (p *pathRecorder) asked() []string {
 // A known market opens its canonical page whatever form the user typed.
 func TestBluegroundMarketSlugs(t *testing.T) {
 	want := map[string]string{
-		"Athens":                       "furnished-apartments-athens-greece",
-		"Athens, Greece":               "furnished-apartments-athens-greece",
-		"Paris":                        "furnished-apartments-paris-fr",
-		"Paris, France":                "furnished-apartments-paris-fr",
-		"Austin, TX":                   "furnished-apartments-austin-tx",
-		"Austin, Texas, USA":           "furnished-apartments-austin-tx",
-		"Zürich":                       "furnished-apartments-zurich-ch",
-		"New York City":                "furnished-apartments-new-york-usa",
-		"San Francisco":                "furnished-apartments-san-francisco-bay-area-usa",
-		"Washington, DC":               "furnished-apartments-washington-dc-usa",
-		"Washington, D.C.":             "furnished-apartments-washington-dc-usa",
-		"DC":                           "furnished-apartments-washington-dc-usa",
-		"New York, N.Y., U.S.A.":       "furnished-apartments-new-york-usa",
-		"Tokyo, Japan":                 "furnished-apartments-tokyo",
-		"Tokyo, Tokyo, Japan":          "furnished-apartments-tokyo",
-		"Paris, Île-de-France, France": "furnished-apartments-paris-fr",
-		"Tel Aviv":                     "furnished-apartments-tel-aviv-israel",
+		"Athens":                              "furnished-apartments-athens-greece",
+		"Athens, Greece":                      "furnished-apartments-athens-greece",
+		"Paris":                               "furnished-apartments-paris-fr",
+		"Paris, France":                       "furnished-apartments-paris-fr",
+		"Austin, TX":                          "furnished-apartments-austin-tx",
+		"Austin, Texas, USA":                  "furnished-apartments-austin-tx",
+		"Zürich":                              "furnished-apartments-zurich-ch",
+		"New York City":                       "furnished-apartments-new-york-usa",
+		"San Francisco":                       "furnished-apartments-san-francisco-bay-area-usa",
+		"Washington, DC":                      "furnished-apartments-washington-dc-usa",
+		"Washington, D.C.":                    "furnished-apartments-washington-dc-usa",
+		"DC":                                  "furnished-apartments-washington-dc-usa",
+		"New York, N.Y., U.S.A.":              "furnished-apartments-new-york-usa",
+		"Tokyo, Japan":                        "furnished-apartments-tokyo",
+		"Tokyo, Tokyo, Japan":                 "furnished-apartments-tokyo",
+		"Prague, Hlavní město Praha, Czechia": "furnished-apartments-prague-cz",
+		"Tel Aviv, Tel Aviv-Yafo, Israel":     "furnished-apartments-tel-aviv-israel",
+		"Paris, Île-de-France, France":        "furnished-apartments-paris-fr",
+		"Tel Aviv":                            "furnished-apartments-tel-aviv-israel",
 	}
 	for in, slug := range want {
 		got, ok := bluegroundSlug(in)
@@ -119,8 +122,8 @@ func TestSearchBluegroundMarketPage404Fails(t *testing.T) {
 	var site pathRecorder
 	site.serve(t)
 	_, err := SearchBlueground(context.Background(), "Athens", HotelSearchOptions{})
-	if err == nil || errors.Is(err, models.ErrNotApplicable) {
-		t.Fatalf("err = %v, want a failure that is not ErrNotApplicable", err)
+	if err == nil || errors.Is(err, models.ErrNotApplicable) || !strings.Contains(err.Error(), "404") {
+		t.Fatalf("err = %v, want an unexpected-status 404 failure, not ErrNotApplicable", err)
 	}
 	if got := site.asked(); len(got) != 1 || got[0] != "/furnished-apartments-athens-greece" {
 		t.Errorf("requested %v, want the Athens market page once", got)
