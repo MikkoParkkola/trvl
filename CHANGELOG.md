@@ -7,13 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.28.6] - 2026-12-02
+
+### Changed
+
+- The README badge counts the providers that search with no key or setup: 41 (22 ground, taxi estimates, 5 flight and 13 hotel sources), instead of 24 transport providers that included the keyed Skyscanner car hire (#871).
+
 ### Fixed
 
-- Wizz Air answering that it does not fly a route now reads as "checked, no flights" instead of "failed". The answer no longer counts against Wizz Air's failure limit, so a long session stops switching Wizz Air off on routes it does fly. Other Wizz Air rejections stay failures, with a hint that names the request rather than the route.
-- Blueground knows its 22 cities and opens the right page for each, so "Athens", "Austin, TX", "Washington, D.C." and "Zürich" find apartments. Any other city, or another place with the same name such as "Paris, Texas", reads as "not served" without a request instead of a failed one.
-- When Google Flights is cooling down after a refusal, the status says when a retry can work.
-- Transavia, easyJet, Vueling and Norwegian report `not_configured` when their key or endpoint is not set, instead of `skipped`, which now means only that the search options do not suit them.
-- Visa answers show the date of the rule data (`rules_as_of`). Ireland and Cyprus are no longer treated as part of Schengen: visitors from the US, Canada, Australia and New Zealand get Ireland's own 90-day rule, British and Irish citizens get the Common Travel Area, and Cyprus keeps its own 90-day count. The Schengen note no longer dates ETIAS to 2026.
+- Wizz Air answering that it does not fly a route now reads as "checked, no flights" instead of "failed". The answer no longer counts against Wizz Air's failure limit, so a long session stops switching Wizz Air off on routes it does fly. Other Wizz Air rejections stay failures, with a hint that names the request rather than the route (#875).
+- Blueground knows its 22 cities and opens the right page for each, so "Athens", "Austin, TX", "Washington, D.C." and "Zürich" find apartments. Any other city, or another place with the same name such as "Paris, Texas", reads as "not served" without a request instead of a failed one (#875).
+- When Google Flights is cooling down after a refusal, the status says when a retry can work (#875).
+- Transavia, easyJet, Vueling and Norwegian report `not_configured` when their key or endpoint is not set, instead of `skipped`, which now means only that the search options do not suit them (#875).
+- Visa answers show the date of the rule data (`rules_as_of`). Ireland and Cyprus are no longer treated as part of Schengen: visitors from the US, Canada, Australia and New Zealand get Ireland's own 90-day rule, British and Irish citizens get the Common Travel Area, and Cyprus keeps its own 90-day count. The Schengen note no longer dates ETIAS to 2026 (#875).
 - Behind an HTTP proxy, Google Flights and Hotels now work. Their client makes its own TLS connection and used to go straight to the destination, ignoring `HTTPS_PROXY`, so where the proxy is the only way out it failed with a DNS or network error. It now opens a `CONNECT` tunnel through the proxy, follows `NO_PROXY`, and still connects directly when no proxy applies. Eurostar, SNCF, Trainline and Eckerö Line use the same client, so they now reach the network through the proxy as well. A proxy on a private or loopback address needs `TRVL_ALLOW_PRIVATE_PROXY=1` here too, as it already did for the other providers. Cancelling a search ends a stalled proxy handshake at once (#796; thanks @gillesforli).
 
 ## [1.28.5] - 2026-11-21
@@ -1527,7 +1533,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.28.5...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.28.6...HEAD
+[1.28.6]: https://github.com/MikkoParkkola/trvl/compare/v1.28.5...v1.28.6
 [1.28.5]: https://github.com/MikkoParkkola/trvl/compare/v1.28.4...v1.28.5
 [1.28.4]: https://github.com/MikkoParkkola/trvl/compare/v1.28.3...v1.28.4
 [1.28.3]: https://github.com/MikkoParkkola/trvl/compare/v1.28.2...v1.28.3
