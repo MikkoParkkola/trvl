@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The README badge counts the providers that search with no key or setup: 41 (22 ground, taxi estimates, 5 flight and 13 hotel sources), instead of 24 transport providers that included the keyed Skyscanner car hire (#871).
+- The Dependabot auto-merge workflow runs on `pull_request`, because GitHub stops running `pull_request_target` in public repositories from 2026-12-02. The write token sits in a job with no third-party actions, so a proposed action update never runs with it; only patch and minor updates merge, as before (#869).
 
 ### Fixed
 
