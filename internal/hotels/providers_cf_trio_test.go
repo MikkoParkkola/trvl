@@ -248,19 +248,6 @@ func TestSearchBlueground_MockServer(t *testing.T) {
 	}
 }
 
-func TestBluegroundSlug(t *testing.T) {
-	cases := map[string]string{
-		"Athens, Greece": "furnished-apartments-athens-gr",
-		"Paris, France":  "furnished-apartments-paris-fr",
-		"Athens":         "furnished-apartments-athens",
-		"":               "",
-	}
-	for in, want := range cases {
-		if got := bluegroundSlug(in); got != want {
-			t.Errorf("bluegroundSlug(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
 
 func TestSpotahomeCitySlug(t *testing.T) {
 	cases := map[string]string{

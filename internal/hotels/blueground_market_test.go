@@ -1,0 +1,128 @@
+package hotels
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"sync"
+	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
+
+// pathRecorder is a stand-in Blueground site: it notes each path asked for
+// and serves a 404 for everything, so a test sees which page trvl would open.
+type pathRecorder struct {
+	mu    sync.Mutex
+	paths []string
+}
+
+func (p *pathRecorder) serve(t *testing.T) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		p.mu.Lock()
+		p.paths = append(p.paths, r.URL.Path)
+		p.mu.Unlock()
+		http.NotFound(rw, r)
+	}))
+	t.Cleanup(srv.Close)
+	keepEnabled, keepURL, keepClient := bluegroundEnabled, bluegroundBaseURL, bluegroundClient
+	bluegroundEnabled, bluegroundBaseURL, bluegroundClient = true, srv.URL, srv.Client()
+	t.Cleanup(func() { bluegroundEnabled, bluegroundBaseURL, bluegroundClient = keepEnabled, keepURL, keepClient })
+}
+
+func (p *pathRecorder) asked() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.paths...)
+}
+
+// A known market opens its canonical page whatever form the user typed.
+func TestBluegroundMarketSlugs(t *testing.T) {
+	want := map[string]string{
+		"Athens":                       "furnished-apartments-athens-greece",
+		"Athens, Greece":               "furnished-apartments-athens-greece",
+		"Paris":                        "furnished-apartments-paris-fr",
+		"Paris, France":                "furnished-apartments-paris-fr",
+		"Austin, TX":                   "furnished-apartments-austin-tx",
+		"Austin, Texas, USA":           "furnished-apartments-austin-tx",
+		"Zürich":                       "furnished-apartments-zurich-ch",
+		"New York City":                "furnished-apartments-new-york-usa",
+		"San Francisco":                "furnished-apartments-san-francisco-bay-area-usa",
+		"Washington, DC":               "furnished-apartments-washington-dc-usa",
+		"Washington, D.C.":             "furnished-apartments-washington-dc-usa",
+		"DC":                           "furnished-apartments-washington-dc-usa",
+		"New York, N.Y., U.S.A.":       "furnished-apartments-new-york-usa",
+		"Tokyo, Japan":                 "furnished-apartments-tokyo",
+		"Tokyo, Tokyo, Japan":          "furnished-apartments-tokyo",
+		"Paris, Île-de-France, France": "furnished-apartments-paris-fr",
+		"Tel Aviv":                     "furnished-apartments-tel-aviv-israel",
+	}
+	for in, slug := range want {
+		got, ok := bluegroundSlug(in)
+		if !ok || got != slug {
+			t.Errorf("bluegroundSlug(%q) = %q, %v; want %q", in, got, ok, slug)
+		}
+	}
+}
+
+// Every market slug is a plain lowercase page name, so a typo in the table
+// cannot slip in punctuation or spaces.
+func TestBluegroundMarketTableWellFormed(t *testing.T) {
+	shape := regexp.MustCompile(`^furnished-apartments-[a-z]+(-[a-z]+)*$`)
+	if len(bluegroundMarkets) != 22 {
+		t.Errorf("%d markets, want the 22 in Blueground's sitemap", len(bluegroundMarkets))
+	}
+	for city, m := range bluegroundMarkets {
+		if !shape.MatchString(m.slug) {
+			t.Errorf("market %q has malformed slug %q", city, m.slug)
+		}
+	}
+}
+
+// A qualifier naming somewhere else, or one with no Latin letters to compare,
+// means another place of the same name; a city outside the table is not one
+// of Blueground's markets.
+func TestBluegroundSlugRejectsOtherPlaces(t *testing.T) {
+	for _, in := range []string{"Paris, Texas", "Athens, Georgia", "Vienna, Virginia", "Paris, テキサス", "Barcelona", "Lisbon, Portugal", ""} {
+		if got, ok := bluegroundSlug(in); ok {
+			t.Errorf("bluegroundSlug(%q) = %q, want no Blueground market", in, got)
+		}
+	}
+}
+
+// A place Blueground does not serve reads as skipped / city not served and
+// costs no request.
+func TestSearchBluegroundUnservedCityIsNotServed(t *testing.T) {
+	for _, place := range []string{"Paris, Texas", "Barcelona"} {
+		var site pathRecorder
+		site.serve(t)
+		_, err := SearchBlueground(context.Background(), place, HotelSearchOptions{})
+		if !errors.Is(err, models.ErrNotApplicable) {
+			t.Fatalf("%s: err = %v, want ErrNotApplicable", place, err)
+		}
+		if got := site.asked(); len(got) != 0 {
+			t.Errorf("%s: requested %v for a city Blueground does not serve", place, got)
+		}
+		st := hotelProviderStatusFromError("blueground", "Blueground", err)
+		if st.Status != models.StatusSkipped || st.Reason != models.ReasonCityNotServed {
+			t.Errorf("%s: status %q reason %q, want skipped / city not served", place, st.Status, st.Reason)
+		}
+	}
+}
+
+// A 404 on one of the 22 market pages means the table is out of date, so it
+// stays a failure instead of hiding as "not served".
+func TestSearchBluegroundMarketPage404Fails(t *testing.T) {
+	var site pathRecorder
+	site.serve(t)
+	_, err := SearchBlueground(context.Background(), "Athens", HotelSearchOptions{})
+	if err == nil || errors.Is(err, models.ErrNotApplicable) {
+		t.Fatalf("err = %v, want a failure that is not ErrNotApplicable", err)
+	}
+	if got := site.asked(); len(got) != 1 || got[0] != "/furnished-apartments-athens-greece" {
+		t.Errorf("requested %v, want the Athens market page once", got)
+	}
+}

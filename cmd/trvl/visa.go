@@ -99,7 +99,11 @@ func printVisaResult(result visa.Result) error {
 	}
 
 	fmt.Println()
-	fmt.Println("  " + models.Dim("Data is advisory only. Always verify with the destination embassy before travel."))
+	note := "Data is advisory only. Always verify with the destination embassy before travel."
+	if result.RulesAsOf != "" {
+		note = "Rules as of " + result.RulesAsOf + ". " + note
+	}
+	fmt.Println("  " + models.Dim(note))
 	fmt.Println()
 	return nil
 }

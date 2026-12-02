@@ -45,6 +45,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -122,9 +123,9 @@ func SearchBlueground(ctx context.Context, location string, opts HotelSearchOpti
 	if strings.TrimSpace(location) == "" {
 		return nil, fmt.Errorf("blueground: location is required")
 	}
-	slug := bluegroundSlug(location)
-	if slug == "" {
-		return nil, fmt.Errorf("blueground: could not derive slug from %q", location)
+	slug, ok := bluegroundSlug(location)
+	if !ok {
+		return nil, fmt.Errorf("blueground: %q is not a Blueground market: %w", location, models.ErrNotApplicable)
 	}
 
 	slog.Debug("blueground search", "location", location, "slug", slug)
@@ -194,43 +195,142 @@ var bluegroundCountryISO2 = map[string]string{
 	"algeria": "dz", "greece": "gr", "portugal": "pt", "spain": "es",
 	"turkey": "tr", "türkiye": "tr", "mexico": "mx", "czechia": "cz",
 	"czech republic": "cz", "uae": "ae", "united arab emirates": "ae",
-	"saudi arabia": "sa", "egypt": "eg",
+	"saudi arabia": "sa", "egypt": "eg", "japan": "jp", "israel": "il",
 }
 
-// bluegroundSlug builds the listing slug from a "City, Country" location:
-// "Athens, Greece" -> "furnished-apartments-athens-gr". The country is mapped to
-// its ISO-3166 alpha-2 code (the form Blueground's listing pages now use);
-// unmapped countries keep their verbatim slug token. A bare city (no country)
-// yields a country-less slug that may 404 (handled non-fatally).
-func bluegroundSlug(location string) string {
-	loc := strings.TrimSpace(location)
-	city := loc
-	country := ""
-	if i := strings.LastIndex(loc, ","); i >= 0 {
-		city = strings.TrimSpace(loc[:i])
-		country = strings.TrimSpace(loc[i+1:])
-	}
-	citySlug := bluegroundToken(city)
-	if citySlug == "" {
-		return ""
-	}
-	if country == "" {
-		return "furnished-apartments-" + citySlug
-	}
-	countrySlug := bluegroundToken(country)
-	if iso, ok := bluegroundCountryISO2[strings.ToLower(country)]; ok {
-		countrySlug = iso
-	}
-	if countrySlug == "" {
-		return "furnished-apartments-" + citySlug
-	}
-	return "furnished-apartments-" + citySlug + "-" + countrySlug
+// bluegroundMarket is one city Blueground rents in: its canonical listing page,
+// its ISO-3166 alpha-2 country, and the state names and codes a user may add
+// after the city ("Austin, TX").
+type bluegroundMarket struct {
+	slug    string
+	country string
+	regions []string
 }
+
+// bluegroundMarkets holds the 22 markets in Blueground's sitemap index
+// (https://www.theblueground.com/sitemap.xml, read 2026-12-02), keyed by city
+// token, with the page names Blueground itself links to. Refresh it from that
+// index when Blueground opens or closes a city: a city missing here is
+// reported as not served without any request.
+var bluegroundMarkets = map[string]bluegroundMarket{
+	"athens":        {"furnished-apartments-athens-greece", "gr", nil},
+	"austin":        {"furnished-apartments-austin-tx", "us", []string{"tx", "texas"}},
+	"basel":         {"furnished-apartments-basel-ch", "ch", nil},
+	"berlin":        {"furnished-apartments-berlin-de", "de", nil},
+	"boston":        {"furnished-apartments-boston-usa", "us", []string{"ma", "massachusetts"}},
+	"cairo":         {"furnished-apartments-cairo-egypt", "eg", nil},
+	"chicago":       {"furnished-apartments-chicago-usa", "us", []string{"il", "illinois"}},
+	"denver":        {"furnished-apartments-denver-usa", "us", []string{"co", "colorado"}},
+	"los-angeles":   {"furnished-apartments-los-angeles-usa", "us", []string{"ca", "california"}},
+	"miami":         {"furnished-apartments-miami-fl", "us", []string{"fl", "florida"}},
+	"new-york":      {"furnished-apartments-new-york-usa", "us", []string{"ny", "new-york"}},
+	"paris":         {"furnished-apartments-paris-fr", "fr", nil},
+	"prague":        {"furnished-apartments-prague-cz", "cz", nil},
+	"riyadh":        {"furnished-apartments-riyadh-saudi-arabia", "sa", nil},
+	"san-diego":     {"furnished-apartments-san-diego-usa", "us", []string{"ca", "california"}},
+	"san-francisco": {"furnished-apartments-san-francisco-bay-area-usa", "us", []string{"ca", "california"}},
+	"seattle":       {"furnished-apartments-seattle-usa", "us", []string{"wa", "washington"}},
+	"tel-aviv":      {"furnished-apartments-tel-aviv-israel", "il", nil},
+	"tokyo":         {"furnished-apartments-tokyo", "jp", nil},
+	"vienna":        {"furnished-apartments-vienna-at", "at", nil},
+	"washington":    {"furnished-apartments-washington-dc-usa", "us", []string{"dc", "district-of-columbia"}},
+	"zurich":        {"furnished-apartments-zurich-ch", "ch", nil},
+}
+
+// bluegroundCityAliases maps other names users type to a market key. Local
+// city names (Wien, Praha) are already turned into English upstream.
+var bluegroundCityAliases = map[string]string{
+	"new-york-city": "new-york", "nyc": "new-york",
+	"san-francisco-bay-area": "san-francisco",
+	"washington-dc":          "washington", "dc": "washington",
+	"tel-aviv-yafo": "tel-aviv",
+}
+
+// accepts reports whether a qualifier typed after the city fits this market.
+// A qualifier rules the market out only when it names a different country or
+// US state ("Paris, Texas", "Athens, Georgia"), or when it is in a script that
+// leaves no letters to compare. Anything else, such as a region a geocoder adds
+// ("Tokyo, Tokyo, Japan", "Paris, Île-de-France"), is not evidence against it.
+func (m bluegroundMarket) accepts(qualifier string) bool {
+	if strings.TrimSpace(qualifier) == "" {
+		return true
+	}
+	q := bluegroundToken(qualifier)
+	if q == "" {
+		return false
+	}
+	iso, isCountry := bluegroundCountryISO2[strings.ReplaceAll(q, "-", " ")]
+	if q == m.country || (isCountry && iso == m.country) || slices.Contains(m.regions, q) {
+		return true
+	}
+	if isCountry || bluegroundCountryCodes[q] || bluegroundUSStates[q] {
+		return false
+	}
+	return true
+}
+
+// bluegroundCountryCodes holds the ISO codes the country table maps to, so a
+// bare code such as "US" or "DE" counts as naming a country.
+var bluegroundCountryCodes = func() map[string]bool {
+	codes := make(map[string]bool, len(bluegroundCountryISO2))
+	for _, iso := range bluegroundCountryISO2 {
+		codes[iso] = true
+	}
+	return codes
+}()
+
+// bluegroundUSStates holds US state names and postal codes as tokens.
+var bluegroundUSStates = func() map[string]bool {
+	states := map[string]bool{}
+	for _, s := range strings.Fields(`al alabama ak alaska az arizona ar arkansas ca california
+		co colorado ct connecticut de delaware fl florida ga georgia hi hawaii id idaho
+		il illinois in indiana ia iowa ks kansas ky kentucky la louisiana me maine
+		md maryland ma massachusetts mi michigan mn minnesota ms mississippi mo missouri
+		mt montana ne nebraska nv nevada nh new-hampshire nj new-jersey nm new-mexico
+		ny new-york nc north-carolina nd north-dakota oh ohio ok oklahoma or oregon
+		pa pennsylvania ri rhode-island sc south-carolina sd south-dakota tn tennessee
+		tx texas ut utah vt vermont va virginia wa washington wv west-virginia
+		wi wisconsin wy wyoming dc district-of-columbia`) {
+		states[s] = true
+	}
+	return states
+}()
+
+// bluegroundSlug picks the listing page for a location such as "Athens",
+// "Athens, Greece" or "Austin, TX". ok is false when the location is not one
+// of Blueground's markets; no page is guessed for other cities, so a 404 on a
+// market page stays a failure that says the table needs refreshing.
+func bluegroundSlug(location string) (slug string, ok bool) {
+	parts := strings.Split(location, ",")
+	key := bluegroundToken(parts[0])
+	if alias, found := bluegroundCityAliases[key]; found {
+		key = alias
+	}
+	m, found := bluegroundMarkets[key]
+	if !found {
+		return "", false
+	}
+	for _, q := range parts[1:] {
+		if !m.accepts(q) {
+			return "", false
+		}
+	}
+	return m.slug, true
+}
+
+// bluegroundFold maps accented letters to plain ones so "Zürich" matches
+// "zurich" instead of losing the letter.
+var bluegroundFold = strings.NewReplacer(
+	"ä", "a", "å", "a", "á", "a", "à", "a", "â", "a", "ã", "a",
+	"ö", "o", "ø", "o", "ó", "o", "ô", "o", "ü", "u", "ú", "u", "û", "u",
+	"é", "e", "è", "e", "ê", "e", "ë", "e", "í", "i", "ï", "i",
+	"ç", "c", "ñ", "n", "ß", "ss",
+)
 
 // bluegroundToken slugifies a single free-text token to lowercase hyphenated
 // ASCII (dropping accents/punctuation).
 func bluegroundToken(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
+	s = bluegroundFold.Replace(strings.ToLower(strings.TrimSpace(s)))
 	var b strings.Builder
 	prevHyphen := false
 	for _, r := range s {
@@ -238,11 +338,13 @@ func bluegroundToken(s string) string {
 		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
 			b.WriteRune(r)
 			prevHyphen = false
-		case r == ' ' || r == ',' || r == '-' || r == '/' || r == '.':
+		case r == ' ' || r == ',' || r == '-' || r == '/':
 			if !prevHyphen && b.Len() > 0 {
 				b.WriteByte('-')
 				prevHyphen = true
 			}
+		case r == '.':
+			// Abbreviation dots vanish, so "D.C." and "U.S.A." read as dc, usa.
 		}
 	}
 	return strings.Trim(b.String(), "-")

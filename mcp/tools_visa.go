@@ -47,7 +47,8 @@ func visaOutputSchema() interface{} {
 					"notes":       schemaString(),
 				},
 			},
-			"error": schemaString(),
+			"rules_as_of": schemaString(),
+			"error":       schemaString(),
 		},
 		"required": []string{"success", "requirement"},
 	}
@@ -142,6 +143,10 @@ func buildVisaSummary(result visa.Result) string {
 		_, _ = fmt.Fprintf(&sb, "\n  %s\n", req.Notes)
 	}
 
-	sb.WriteString("\n  Note: Data is advisory only. Always verify with the destination embassy before travel.")
+	sb.WriteString("\n  Note: ")
+	if result.RulesAsOf != "" {
+		_, _ = fmt.Fprintf(&sb, "rules as of %s. ", result.RulesAsOf)
+	}
+	sb.WriteString("Data is advisory only. Always verify with the destination embassy before travel.")
 	return sb.String()
 }
