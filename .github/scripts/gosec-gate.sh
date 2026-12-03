@@ -85,6 +85,7 @@ summary="$(
           | sort_by(.file)
         ),
         unresolved: ($actual | map(select(.file | startswith("/"))) | length),
+        files: ($rep[0].Stats.files // 0),
         active_entries: ($entries | length),
         baselined: ($entries | map(.count) | add // 0)
       }
@@ -126,6 +127,14 @@ if [ "$(get '.compile_errors | length')" -ne 0 ]; then
   echo "error: gosec could not compile some packages, so the scan is incomplete:" >&2
   get '.compile_errors[] | "  \(.file)"' >&2
   echo "Fix the build first; a partial scan cannot clear this gate." >&2
+  status=1
+fi
+
+# A report that counts no scanned files proves nothing, however clean it looks:
+# the old runner replaced gosec's report with an empty one on exit 0, and the
+# gate passed while gosec type-checked nothing (#895).
+if [ "$(get .files)" -le 0 ]; then
+  echo "error: the gosec report counts no scanned files, so nothing was checked" >&2
   status=1
 fi
 
