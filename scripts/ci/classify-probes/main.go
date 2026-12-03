@@ -227,7 +227,7 @@ func main() {
 	if len(os.Args) > 1 {
 		path = os.Args[1]
 	}
-	f, err := os.Open(filepath.Clean(path)) // #nosec G304 -- the CI step names its own go test -json output file here; reading that file is this tool's job.
+	f, err := os.Open(filepath.Clean(path)) // #nosec G304 G703 -- the CI step names its own go test -json output file here; reading that file is this tool's job.
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
