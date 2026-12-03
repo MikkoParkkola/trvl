@@ -152,6 +152,9 @@ func parseSwissTransportConnections(body []byte, from, to string) ([]models.Grou
 			route.Legs = append(route.Legs, leg)
 		}
 		route.Type = swissTransportRouteType(route.Legs)
+		if route.Type == "" {
+			continue // nothing ridden: a walk-only answer is not a connection
+		}
 		routes = append(routes, route)
 	}
 	return routes, nil
@@ -171,22 +174,28 @@ func swissTransportLegType(category string) string {
 	}
 }
 
-// swissTransportRouteType is the one mode all ridden legs share, else mixed.
+// swissTransportRouteType follows classifyTransitousType: rail with a bus leg
+// is mixed, rail with trams or boats stays train; "" when nothing is ridden.
 func swissTransportRouteType(legs []models.GroundLeg) string {
-	mode := ""
+	seen := map[string]bool{}
 	for _, l := range legs {
-		switch {
-		case l.Type == "walk":
-		case mode == "":
-			mode = l.Type
-		case mode != l.Type:
-			return "mixed"
+		if l.Type != "walk" {
+			seen[l.Type] = true
 		}
 	}
-	if mode == "" {
+	switch {
+	case seen["train"] && seen["bus"]:
+		return "mixed"
+	case seen["train"]:
+		return "train"
+	case len(seen) == 1:
+		for mode := range seen {
+			return mode
+		}
+	case len(seen) > 1:
 		return "mixed"
 	}
-	return mode
+	return ""
 }
 
 // swissTransportDuration parses "00d02:51:00", falling back to the times.

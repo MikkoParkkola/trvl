@@ -152,9 +152,9 @@ func withSwissTransportServer(t *testing.T, h http.Handler) {
 
 func TestSearchSwissTransportUsesStationIDs(t *testing.T) {
 	fixture := readSwissFixture(t)
-	var gotFrom, gotTo string
+	queries := make(chan [2]string, 1)
 	withSwissTransportServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotFrom, gotTo = r.URL.Query().Get("from"), r.URL.Query().Get("to")
+		queries <- [2]string{r.URL.Query().Get("from"), r.URL.Query().Get("to")}
 		_, _ = w.Write(fixture)
 	}))
 	routes, err := SearchSwissTransport(context.Background(), "Zurich", "Geneva", "2026-12-17")
@@ -164,8 +164,8 @@ func TestSearchSwissTransportUsesStationIDs(t *testing.T) {
 	if len(routes) != 4 {
 		t.Errorf("routes = %d, want 4", len(routes))
 	}
-	if gotFrom != "8503000" || gotTo != "8501008" {
-		t.Errorf("query from/to = %q/%q, want UIC ids", gotFrom, gotTo)
+	if q := <-queries; q != [2]string{"8503000", "8501008"} {
+		t.Errorf("query from/to = %q, want UIC ids", q)
 	}
 }
 
@@ -173,10 +173,10 @@ func TestSearchSwissTransportUsesStationIDs(t *testing.T) {
 // by name. A pair with no Swiss endpoint never reaches the opendata host.
 func TestSwissTransportGate(t *testing.T) {
 	var calls atomic.Int32
-	var fromSeen string
+	fromSeen := make(chan string, 4)
 	record := func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		fromSeen = r.URL.Query().Get("from")
+		fromSeen <- r.URL.Query().Get("from")
 		_, _ = w.Write([]byte(`{"connections":[]}`))
 	}
 	withSwissTransportServer(t, http.HandlerFunc(record))
@@ -198,11 +198,11 @@ func TestSwissTransportGate(t *testing.T) {
 		t.Error("pairs with one Swiss endpoint gated out")
 	}
 	_, villageErr := SearchSwissTransport(ctx, "Wengen", "Bern", day)
-	switch {
-	case villageErr != nil:
+	if villageErr != nil {
 		t.Fatalf("Wengen→Bern: %v", villageErr)
-	case fromSeen != "Wengen":
-		t.Errorf("from = %q; an unknown town must reach the API by name", fromSeen)
+	}
+	if from := <-fromSeen; from != "Wengen" {
+		t.Errorf("from = %q; an unknown town must reach the API by name", from)
 	}
 }
 
