@@ -103,11 +103,11 @@ func unclassifiedGoogleFetches(fset *token.FileSet, file *ast.File) []string {
 			switch n := n.(type) {
 			case *ast.CallExpr:
 				if sel, ok := n.Fun.(*ast.SelectorExpr); ok {
-					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "client" && (sel.Sel.Name == "Get" || sel.Sel.Name == "GetStealth" || sel.Sel.Name == "GetWithCookie" || sel.Sel.Name == "BatchExecute") && fetch == nil {
-						fetch = n
-					}
 					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "client" && (sel.Sel.Name == "Get" || sel.Sel.Name == "GetStealth" || sel.Sel.Name == "GetWithCookie" || sel.Sel.Name == "BatchExecute") {
 						fetches++
+						if fetch == nil {
+							fetch = n
+						}
 					}
 				}
 			case *ast.Ident:
@@ -121,7 +121,9 @@ func unclassifiedGoogleFetches(fset *token.FileSet, file *ast.File) []string {
 			return true
 		})
 		// Counted per request, so a checked first request cannot cover an
-		// unchecked retry in the same function.
+		// unchecked retry in the same function. Like the rest of this guard it
+		// is a syntactic tripwire, not dataflow: checks repeated on one
+		// request can still cover another.
 		if fetch != nil && (quota < fetches || callErr < fetches) {
 			out = append(out, fset.Position(fetch.Pos()).String()+": Google fetch in "+fn.Name.Name+" without QuotaRefusal and googleCallErr for each request")
 		}
