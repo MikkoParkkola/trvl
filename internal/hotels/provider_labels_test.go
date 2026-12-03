@@ -24,7 +24,7 @@ func TestBestRoomSource_CreditsFetcherKeepsSeller(t *testing.T) {
 		ProviderURL:     "https://www.hotels.com/ho123",
 		PriceBasis:      models.PriceBasisRoomNightly,
 		PriceConfidence: models.PriceConfidenceRoomLevel,
-	}})
+	}}, "", nil)
 	if !ok {
 		t.Fatal("bestRoomSource found no priced room")
 	}
@@ -41,7 +41,7 @@ func TestBestRoomSource_CreditsFetcherKeepsSeller(t *testing.T) {
 
 // An untagged room never gets a guessed provider id or a seller name.
 func TestBestRoomSource_UntaggedRoomIsUnknown(t *testing.T) {
-	src, _ := bestRoomSource([]models.Room{{Name: "Room", Price: 50, Currency: "EUR", Provider: "Hotels.com"}})
+	src, _ := bestRoomSource([]models.Room{{Name: "Room", Price: 50, Currency: "EUR", Provider: "Hotels.com"}}, "", nil)
 	if src.Provider != "unknown" {
 		t.Errorf("Provider = %q, want unknown", src.Provider)
 	}
@@ -58,7 +58,7 @@ func TestBestRoomSource_NoSellerWhenFetcherSells(t *testing.T) {
 		{"Google Hotels", "google_hotels"},
 		{"Booking.com", "booking.com"},
 	} {
-		src, _ := bestRoomSource([]models.Room{{Name: "Room", Price: 50, Currency: "EUR", Provider: tc.seller, Source: tc.source}})
+		src, _ := bestRoomSource([]models.Room{{Name: "Room", Price: 50, Currency: "EUR", Provider: tc.seller, Source: tc.source}}, "", nil)
 		if src.Provider != tc.source || src.Seller != "" {
 			t.Errorf("seller %q: got provider %q seller %q, want %s and no seller", tc.seller, src.Provider, src.Seller, tc.source)
 		}
@@ -161,7 +161,7 @@ func TestMergeRoomTypes_OneSellerPerRoom(t *testing.T) {
 	if len(m.InventoryOptions) != 2 || m.InventoryOptions[1].TotalPrice != 190 {
 		t.Errorf("InventoryOptions = %+v, want Booking's 190 quote kept", m.InventoryOptions)
 	}
-	src, _ := bestRoomSource([]models.Room{roomTypeToModelRoom(m)})
+	src, _ := bestRoomSource([]models.Room{roomTypeToModelRoom(m)}, "", nil)
 	if src.Price != 100 || src.Provider != "google_hotels" || src.Seller != "Hotels.com" {
 		t.Errorf("published %v by %q (seller %q), want 100 by google_hotels (Hotels.com)", src.Price, src.Provider, src.Seller)
 	}
@@ -232,7 +232,7 @@ func TestGetRoomAvailability_WatchSeesOneSellerPerRoom(t *testing.T) {
 		t.Errorf("watch would report %v under %q, want Hotels.com's 120", suite.Price, suite.Provider)
 	}
 	// What the headline would publish from the same room.
-	src, _ := bestRoomSource([]models.Room{roomTypeToModelRoom(*suite)})
+	src, _ := bestRoomSource([]models.Room{roomTypeToModelRoom(*suite)}, "", nil)
 	if src.Price != 120 || src.Provider != "google_hotels" || src.Seller != "Hotels.com" {
 		t.Errorf("headline would publish %v by %q (seller %q), want 120 by google_hotels (Hotels.com)", src.Price, src.Provider, src.Seller)
 	}
@@ -295,7 +295,7 @@ func TestRoomConvertersTagSource(t *testing.T) {
 	}
 	// The headline room names the same quote it is tagged with, so no seller
 	// other than the fetcher appears.
-	if src, _ := bestRoomSource([]models.Room{roomTypeToModelRoom(sp[0])}); src.Provider != "trivago" || src.Seller != "" {
+	if src, _ := bestRoomSource([]models.Room{roomTypeToModelRoom(sp[0])}, "", nil); src.Provider != "trivago" || src.Seller != "" {
 		t.Errorf("search page headline: provider %q seller %q, want trivago and no seller", src.Provider, src.Seller)
 	}
 }

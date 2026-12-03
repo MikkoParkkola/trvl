@@ -345,15 +345,22 @@ func chromedpSNCFResponses(ctx context.Context, bookingURL string, fromStation, 
 			mu.Lock()
 			key := bffKey
 			mu.Unlock()
+			var outcomes []string
 			for _, bffPath := range sncfBFFPaths {
 				raw, err := evaluateSNCFFetch(ctx, t, bffPath.path, bffPath.bodyFn(fromStation.Code, toStation.Code, date), key)
 				if err != nil {
-					slog.Debug("browser scraper sncf fetch failed", "path", bffPath.path, "err", logredact.Err(err))
+					outcomes = append(outcomes, bffPath.path+": "+logredact.Err(err))
 					continue
+				}
+				if len(decodeBrowserJSONBodies([]string{raw})) == 0 {
+					outcomes = append(outcomes, bffPath.path+": "+sncfFetchFailure(raw))
 				}
 				mu.Lock()
 				raws = append(raws, raw)
 				mu.Unlock()
+			}
+			if len(outcomes) == len(sncfBFFPaths) {
+				slog.Warn("browser scraper sncf: every BFF fetch failed", "paths", strings.Join(outcomes, "; "))
 			}
 			return nil
 		}),
@@ -392,9 +399,23 @@ if (response.status !== 200) {
 return text;
 })()`, jsString(endpoint), string(headersJSON), jsString(body))
 
-	// Matches v0.16, which never awaited this async IIFE either; awaiting the
-	// promise is tracked in #739 so the dependency move changes no results.
-	return chromedp.Evaluate[string](js)(ctx, t)
+	// The IIFE is async: without EvalAwaitPromise the result is the Promise
+	// itself and never the response text (#739).
+	return chromedp.Evaluate[string](js, chromedp.EvalAwaitPromise)(ctx, t)
+}
+
+// sncfFetchFailure names why an in-page BFF answer is unusable: the HTTP
+// status the script reported, or that the body was not JSON.
+func sncfFetchFailure(raw string) string {
+	// The body is not logged: a provider can echo request data in it.
+	var e struct {
+		HTTPError int `json:"_httpError"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(raw)), &e) == nil && e.HTTPError != 0 {
+		return fmt.Sprintf("HTTP %d", e.HTTPError)
+	}
+	// The script returns raw text only for HTTP 200.
+	return "HTTP 200, not a BFF answer"
 }
 
 func decodeBrowserJSONBodies(raws []string) []map[string]any {

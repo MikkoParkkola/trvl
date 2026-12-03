@@ -20,6 +20,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -56,11 +57,18 @@ func main() {
 		fail(2, "%v", err)
 	}
 
-	leaks := 0
-	var failed []string
+	leaks, retries := 0, 0
+	var failed, tracerFailed []string
 	for i, pkg := range pkgs {
-		hits, err := checkPackage(pkg, filepath.Join(dir, strconv.Itoa(i)))
-		if err != nil {
+		hits, retried, err := checkPackage(pkg, filepath.Join(dir, strconv.Itoa(i)))
+		if retried {
+			retries++
+		}
+		switch {
+		case errors.Is(err, errTracer):
+			tracerFailed = append(tracerFailed, pkg)
+			fmt.Fprintf(os.Stderr, "offline-guard: %s: tracer error twice; the trace is incomplete, so the package is unchecked: %v\n", pkg, err)
+		case err != nil:
 			failed = append(failed, pkg)
 			fmt.Fprintf(os.Stderr, "offline-guard: %s: %v\n", pkg, err)
 		}
@@ -73,8 +81,13 @@ func main() {
 		}
 	}
 	_ = os.RemoveAll(dir) // os.Exit below skips deferred calls
-	fmt.Printf("offline-guard: %d packages checked, %d reached outside hosts, %d failed\n", len(pkgs), leaks, len(failed))
-	if leaks > 0 || len(failed) > 0 {
+	summary := fmt.Sprintf("offline-guard: %d packages, %d reached outside hosts, %d failed, %d tracer errors (unchecked)",
+		len(pkgs), leaks, len(failed), len(tracerFailed))
+	if retries > 0 {
+		summary += fmt.Sprintf(", %d tracer retries", retries)
+	}
+	fmt.Println(summary)
+	if leaks > 0 || len(failed) > 0 || len(tracerFailed) > 0 {
 		os.Exit(1)
 	}
 }
@@ -130,9 +143,40 @@ func readExempt(r io.Reader) (map[string]bool, error) {
 	return exempt, sc.Err()
 }
 
-// checkPackage runs one package's short tests under strace, writing one trace
-// file per thread under dir, and returns the outside targets they reached.
-func checkPackage(pkg, dir string) ([]string, error) {
+// errTracer marks a run that strace itself broke: the trace is truncated, so
+// it can prove neither a pass nor a failure.
+var errTracer = errors.New("tracer error")
+
+// testOutput receives the traced go test output as it streams; tests silence it
+// so a stub's fake FAIL lines never reach a real log.
+var testOutput io.Writer = os.Stdout
+
+// goFailRe matches any line by which go test reports a failed package or test.
+var goFailRe = regexp.MustCompile(`(?m)^(FAIL|--- FAIL|panic:|WARNING: DATA RACE)`)
+
+// isTracerError reports whether a failed run's output shows strace breaking
+// rather than a test (#801): a "strace:" diagnostic and no go test failure
+// line. Whether the tracer died before or after an "ok", the trace may be
+// incomplete; any failure line makes it a real test failure instead.
+func isTracerError(out string) bool {
+	return strings.Contains("\n"+out, "\nstrace: ") && !goFailRe.MatchString(out)
+}
+
+// checkPackage runs one package's short tests under strace and returns the
+// outside targets they reached. A tracer crash is re-run once in a fresh trace
+// directory; a test failure never is. Hits from a crashed attempt are kept.
+func checkPackage(pkg, dir string) (hits []string, retried bool, err error) {
+	hits, err = tracePackage(pkg, dir)
+	if !errors.Is(err, errTracer) {
+		return hits, false, err
+	}
+	fmt.Fprintf(os.Stderr, "offline-guard: %s: %v; re-running once\n", pkg, err)
+	more, err := tracePackage(pkg, dir+"-retry")
+	return append(hits, more...), true, err
+}
+
+// tracePackage runs the tests once, writing one trace file per thread under dir.
+func tracePackage(pkg, dir string) ([]string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -140,19 +184,33 @@ func checkPackage(pkg, dir string) ([]string, error) {
 	// from go list or the CI workflow.
 	cmd := exec.Command("strace", "-f", "-ff", "-yy", "-v", "--seccomp-bpf",
 		"-e", "trace=connect,sendto,sendmsg,sendmmsg,write,writev", "-o", filepath.Join(dir, "t"),
-		"go", "test", "-short", "-count=1", pkg)
+		"go", "test", "-short", "-count=1", "-json=false", pkg)
 	// Dependencies are downloaded before the run; module fetches must not
-	// count as test traffic.
+	// count as test traffic. -json=false overrides a GOFLAGS=-json, whose
+	// output the failure-line check below cannot read.
 	cmd.Env = append(os.Environ(), "GOPROXY=off")
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	// One comparable writer for both streams, so exec writes from one
+	// goroutine and the copy needs no lock.
+	var out bytes.Buffer
+	w := io.MultiWriter(testOutput, &out)
+	cmd.Stdout, cmd.Stderr = w, w
 	runErr := cmd.Run()
 	if runErr != nil {
-		runErr = fmt.Errorf("go test under strace: %w", runErr)
+		if isTracerError(out.String()) {
+			runErr = fmt.Errorf("%w: %w", errTracer, runErr)
+		} else {
+			runErr = fmt.Errorf("go test under strace: %w", runErr)
+		}
 	}
 
 	files, err := filepath.Glob(filepath.Join(dir, "t.*"))
 	if err != nil {
 		return nil, err
+	}
+	if len(files) == 0 && runErr == nil {
+		// strace always traces the go command itself; no file means nothing
+		// was observed, which must never read as a clean package.
+		runErr = errors.New("strace wrote no trace files")
 	}
 	var hits []string
 	for _, f := range files {

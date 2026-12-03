@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	_ "time/tzdata" // Windows has no system zone database; oebbZone needs Europe/Vienna
 
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 
@@ -523,7 +524,7 @@ func searchOebbShop(ctx context.Context, fromStation, toStation oebbStation, dt 
 	sectionless := 0 // connections with neither sections nor switches
 
 	for _, c := range connections {
-		// Parse departure and arrival from ISO 8601 strings, strip timezone suffix.
+		// Departure and arrival as RFC 3339 with the station offset (#816).
 		depTime := oebbShopParseTime(c.From.Departure)
 		arrTime := oebbShopParseTime(c.To.Arrival)
 
@@ -643,25 +644,42 @@ func oebbPricesNotice(err error) *models.ProviderNotice {
 	}
 }
 
+// oebbZone is the clock every station in the ÖBB table keeps: Central European
+// time with EU summer time. The shop writes station wall clock with no offset.
+var oebbZone = mustLoadZone("Europe/Vienna")
+
+func mustLoadZone(name string) *time.Location {
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		panic(err) // time/tzdata is linked in, so a known zone always loads
+	}
+	return loc
+}
+
 // oebbShopParseTime normalises an ISO 8601 datetime string from the shop API
-// into the canonical "2006-01-02T15:04:05" format used by GroundStop.Time.
-// The shop API may append a timezone offset (e.g. "+02:00") which we strip.
+// (and transport.opendata.ch) to RFC 3339 with an offset, so its instant
+// compares with other providers' times (#816). A given offset is kept; a time
+// without one is read as Vienna wall clock.
+// ponytail: the repeated hour when summer time ends reads as its first
+// occurrence; a train in that hour one night a year can be an hour off.
 func oebbShopParseTime(s string) string {
 	if s == "" {
 		return ""
 	}
-	// Try full RFC3339 first.
-	if t, err := time.Parse(time.RFC3339, s); err == nil {
-		return t.Format("2006-01-02T15:04:05")
-	}
-	// Try without timezone.
 	for _, layout := range []string{
+		time.RFC3339,
 		"2006-01-02T15:04:05-0700", // transport.opendata.ch: offset without a colon
+	} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.Format(time.RFC3339)
+		}
+	}
+	for _, layout := range []string{
 		"2006-01-02T15:04:05.000",
 		"2006-01-02T15:04:05",
 	} {
-		if t, err := time.Parse(layout, s); err == nil {
-			return t.Format("2006-01-02T15:04:05")
+		if t, err := time.ParseInLocation(layout, s, oebbZone); err == nil {
+			return t.Format(time.RFC3339)
 		}
 	}
 	// Return as-is if unparseable (best-effort).

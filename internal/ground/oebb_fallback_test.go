@@ -84,8 +84,8 @@ func TestSearchOebb_ShopBlockedFallsBackToTimetable(t *testing.T) {
 	from, _ := LookupOebbStation("prague")
 	to, _ := LookupOebbStation("vienna")
 	for _, w := range []struct{ dep, arr, train, booking string }{
-		{"2026-11-17T06:01:00", "2026-11-17T10:21:00", "RGJ 1031", buildOebbBookingURL(from, to, "2026-11-17")},
-		{"2026-11-17T06:37:00", "2026-11-17T10:54:00", "RJ 53", oebbFixtureClickout(t, oebbTripFixture, "063700")},
+		{"2026-11-17T06:01:00+01:00", "2026-11-17T10:21:00+01:00", "RGJ 1031", buildOebbBookingURL(from, to, "2026-11-17")},
+		{"2026-11-17T06:37:00+01:00", "2026-11-17T10:54:00+01:00", "RJ 53", oebbFixtureClickout(t, oebbTripFixture, "063700")},
 	} {
 		r, ok := byTimes[w.dep+" "+w.arr]
 		if !ok {
@@ -201,10 +201,10 @@ func TestSearchOebb_ShopFaresAreLive(t *testing.T) {
 	if len(routes) != 2 || len(byDep) != 2 {
 		t.Fatalf("got %d routes (%d departures), want 2", len(routes), len(byDep))
 	}
-	if r := byDep["2026-11-17T08:37:00"]; r.Price != 29.9 || r.PriceProvenance != models.PriceLive {
+	if r := byDep["2026-11-17T08:37:00+01:00"]; r.Price != 29.9 || r.PriceProvenance != models.PriceLive {
 		t.Errorf("priced 08:37: %v %q, want 29.9 live", r.Price, r.PriceProvenance)
 	}
-	if r := byDep["2026-11-17T09:37:00"]; r.Price != 0 || (r.PriceProvenance != "" && r.PriceProvenance != models.PriceUnavailable) {
+	if r := byDep["2026-11-17T09:37:00+01:00"]; r.Price != 0 || (r.PriceProvenance != "" && r.PriceProvenance != models.PriceUnavailable) {
 		t.Errorf("unpriced 09:37: %v %q, want 0 and unavailable", r.Price, r.PriceProvenance)
 	}
 }
@@ -251,9 +251,9 @@ func TestSearchOebb_TimetableFallbackIsRailOnly(t *testing.T) {
 		got[r.Departure.Time+" "+r.Arrival.Time] = strings.Join(names, "+")
 	}
 	want := map[string]string{
-		"2026-11-17T06:01:00 2026-11-17T10:21:00": "RGJ 1031",
-		"2026-11-17T06:01:00 2026-11-17T10:51:00": "RGJ 1031+REX 1 (Train-No. 22327)",
-		"2026-11-17T06:37:00 2026-11-17T10:54:00": "RJ 53",
+		"2026-11-17T06:01:00+01:00 2026-11-17T10:21:00+01:00": "RGJ 1031",
+		"2026-11-17T06:01:00+01:00 2026-11-17T10:51:00+01:00": "RGJ 1031+REX 1 (Train-No. 22327)",
+		"2026-11-17T06:37:00+01:00 2026-11-17T10:54:00+01:00": "RJ 53",
 	}
 	for k, legs := range want {
 		if got[k] != legs {

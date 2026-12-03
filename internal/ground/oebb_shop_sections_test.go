@@ -110,11 +110,11 @@ func TestSearchOebbShop_TransfersAndLegs(t *testing.T) {
 
 	want := []models.GroundLeg{
 		{Type: "train", Provider: "EC 333", Duration: 225,
-			Departure: models.GroundStop{City: "Prague", Station: "Praha hl.n.", Time: "2026-11-20T10:21:00"},
-			Arrival:   models.GroundStop{Station: "Linz/Donau Hbf", Time: "2026-11-20T14:06:00"}},
+			Departure: models.GroundStop{City: "Prague", Station: "Praha hl.n.", Time: "2026-11-20T10:21:00+01:00"},
+			Arrival:   models.GroundStop{Station: "Linz/Donau Hbf", Time: "2026-11-20T14:06:00+01:00"}},
 		{Type: "train", Provider: "RJX 65", Duration: 75,
-			Departure: models.GroundStop{Station: "Linz/Donau Hbf", Time: "2026-11-20T14:17:00"},
-			Arrival:   models.GroundStop{City: "Vienna", Station: "Wien Hbf (Bahnsteige 3-12)", Time: "2026-11-20T15:32:00"}},
+			Departure: models.GroundStop{Station: "Linz/Donau Hbf", Time: "2026-11-20T14:17:00+01:00"},
+			Arrival:   models.GroundStop{City: "Vienna", Station: "Wien Hbf (Bahnsteige 3-12)", Time: "2026-11-20T15:32:00+01:00"}},
 	}
 	got := by["10:21"].Legs
 	if len(got) != len(want) {
@@ -265,8 +265,8 @@ func TestSearchOebbShop_SwitchesWithoutSections(t *testing.T) {
 func TestSortGroundRoutes_KnownTransfersBeforeUnknown(t *testing.T) {
 	base := models.GroundRoute{Provider: "oebb", Type: "train", Price: 30, Currency: "EUR", PriceProvenance: models.PriceLive,
 		Duration: 252, BookingURL: "https://tickets.oebb.at/x",
-		Departure: models.GroundStop{City: "Prague", Time: "2026-11-20T09:37:00"},
-		Arrival:   models.GroundStop{City: "Vienna", Time: "2026-11-20T13:49:00"}}
+		Departure: models.GroundStop{City: "Prague", Time: "2026-11-20T09:37:00+01:00"},
+		Arrival:   models.GroundStop{City: "Vienna", Time: "2026-11-20T13:49:00+01:00"}}
 	oneChange := base
 	oneChange.Transfers = 1
 	for _, c := range []struct {

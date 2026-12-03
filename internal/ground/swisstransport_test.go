@@ -45,9 +45,9 @@ func TestParseSwissTransportConnections(t *testing.T) {
 	if r.Departure.City != "Zurich" || r.Arrival.City != "Geneva" {
 		t.Errorf("cities = %q -> %q", r.Departure.City, r.Arrival.City)
 	}
-	// Local wall-clock without offset: the form the ÖBB provider emits, so the
+	// The source offset is kept, as the ÖBB provider now gives one too, so the
 	// same train from both providers shares one identity key.
-	if r.Departure.Time != "2026-12-17T08:04:00" || r.Arrival.Time != "2026-12-17T10:55:00" {
+	if r.Departure.Time != "2026-12-17T08:04:00+01:00" || r.Arrival.Time != "2026-12-17T10:55:00+01:00" {
 		t.Errorf("times = %q -> %q", r.Departure.Time, r.Arrival.Time)
 	}
 	if r.Duration != 171 || r.Transfers != 1 {

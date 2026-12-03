@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A Google quota refusal that arrives as an HTTP 200 now reads as a rate limit in the flight price grid, the explore search and hotel reviews. Before, the grid reported a parse error or told you to try a narrower date range, explore returned an empty list, and reviews failed with a decode error. A refused review lookup no longer goes on to scrape the hotel page inside the cooldown (#821).
 - The nightly live probes skip, instead of failing, when Google answers a raw request with HTTP 429 or a quota body, and a real error in a probe variant now fails that variant instead of only being logged. Every test that calls `RequireLiveProbe` carries `Probe` in its name, so the nightly `-run Probe` runs it; seven such tests were never selected before. The result classifier is Go with offline fixtures instead of untested inline Python (#737).
+- Agoda's place lookup accepts only a city. For a place with no city entry, such as the Cotswolds or Lake Bled, it used to send the first region, hotel or landmark number as the city: a region number returned hotels from an unrelated city (the Cotswolds' returned Rocky Hill, Connecticut), and a hotel or area number was refused with HTTP 400, which read as an anti-bot block. Such a place now gets no Agoda results and the other providers answer. `AGODA_CITY_ID` still overrides the lookup (#820).
+- A room lookup that already has a verified Booking.com rate no longer spends a SerpAPI search or an Agoda lookup to find one (#828).
+- A hotel's headline room is chosen by price in the requested currency. Rooms in another currency are converted first. Amounts in two different currencies, or with no currency stated, are never compared as raw numbers: a room that cannot be converted ranks after the converted ones. Before, the raw numbers were compared, so EUR 95 beat USD 100 even when USD 100 was the cheaper room (#829).
+- The same train sold by ÖBB and listed by Deutsche Bahn shows as one route with both sources. ÖBB times now carry the station's UTC offset, and Deutsche Bahn names foreign trains such as "RJ 55" (#816).
+- `trvl route` measures a change of trains, `--depart-after` and `--arrive-by` on the local clock when a provider gives no UTC offset, so the answer no longer depends on which provider supplied the leg (#816).
+- The SNCF browser fallback waits for its in-page request and logs each request's HTTP status when all of them fail. Before, it read a pending result and silently got nothing (#739).
+- A browser cookie harvest no longer fails because a DNS lookup was cancelled while the browser closed: a cancelled or timed-out lookup is not recorded as a policy refusal (#740).
 
 ## [1.29.0] - 2026-12-03
 
@@ -29,7 +36,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - ÖBB fares are labelled EUR, the currency the shop quotes in. Before, a search in CHF or another currency put that label on euro amounts.
 - The MCP provider catalog described Airbnb as needing a GraphQL API key; it now points at the built-in definition.
-- Agoda's place lookup accepts only a city. For a place with no city entry, such as the Cotswolds or Lake Bled, it used to send the first region, hotel or landmark number as the city: a region number returned hotels from an unrelated city (the Cotswolds' returned Rocky Hill, Connecticut), and a hotel or area number was refused with HTTP 400, which read as an anti-bot block. Such a place now gets no Agoda results and the other providers answer. `AGODA_CITY_ID` still overrides the lookup (#820).
 
 ## [1.28.6] - 2026-12-02
 

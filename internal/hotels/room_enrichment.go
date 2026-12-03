@@ -2,6 +2,7 @@ package hotels
 
 import (
 	"context"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -175,12 +176,13 @@ func enrichHotelRooms(ctx context.Context, hotels []models.HotelResult, opts Hot
 		close(results)
 	}()
 
+	conv := trustConverter(ctx) // results are read one at a time below
 	for r := range results {
 		hotels[r.index].RoomTypes = r.rooms
 		// Feed the strongest drilled room into the price sources so the
 		// verified room price can win the headline when the caller re-runs
 		// FinalizeHotelPriceTrust (the "verified leads" rule).
-		if src, ok := bestRoomSource(r.candidates); ok {
+		if src, ok := bestRoomSource(r.candidates, opts.Currency, conv); ok {
 			hotels[r.index].Sources = append(hotels[r.index].Sources, src)
 		}
 	}
@@ -192,20 +194,57 @@ func enrichHotelRooms(ctx context.Context, hotels []models.HotelResult, opts Hot
 // price-confidence tier, then cheapest nightly within tier) so a verified,
 // all-in room price can become the headline. Returns false when no room carries
 // a usable price.
-func bestRoomSource(rooms []models.Room) (models.PriceSource, bool) {
+//
+// Within a tier, amounts are compared in currency, the search's requested
+// currency: a room in another currency is converted with conv first (#829).
+// Two rooms whose amounts cannot be put in one currency are not compared at
+// all: a room comparable in currency ranks ahead, and otherwise the first in
+// order stays. The source keeps the room's own price and currency.
+func bestRoomSource(rooms []models.Room, currency string, conv func(amount float64, from, to string) (float64, bool)) (models.PriceSource, bool) {
+	target := strings.ToUpper(strings.TrimSpace(currency))
+	type key struct {
+		rank       int
+		amount     float64
+		currency   string // the currency amount is in
+		comparable bool   // amount is in target
+	}
+	keyOf := func(rm models.Room) key {
+		p := roomHeadlinePrice(rm)
+		cur := strings.ToUpper(strings.TrimSpace(rm.Currency))
+		k := key{rank: priceConfidenceRank(rm.PriceConfidence), amount: p, currency: cur}
+		switch {
+		case target == "":
+		case cur == target:
+			k.comparable = true
+		case cur != "" && conv != nil:
+			if c, ok := conv(p, cur, target); ok && c > 0 && !math.IsInf(c, 0) && !math.IsNaN(c) {
+				k.amount, k.currency, k.comparable = c, target, true
+			}
+		}
+		return k
+	}
+	better := func(a, b key) bool {
+		if a.rank != b.rank {
+			return a.rank > b.rank
+		}
+		if a.comparable != b.comparable {
+			return a.comparable
+		}
+		// Raw amounts compare only within one named currency: two rooms with
+		// no currency may be in different ones.
+		return a.currency != "" && a.currency == b.currency && a.amount < b.amount
+	}
+
 	var best models.Room
-	bestRank := 0
+	var bestKey key
 	found := false
 	for _, rm := range rooms {
-		price := roomHeadlinePrice(rm)
-		if price <= 0 {
+		if roomHeadlinePrice(rm) <= 0 {
 			continue
 		}
-		rank := priceConfidenceRank(rm.PriceConfidence)
-		if !found || rank > bestRank || (rank == bestRank && price < roomHeadlinePrice(best)) {
-			best = rm
-			bestRank = rank
-			found = true
+		k := keyOf(rm)
+		if !found || better(k, bestKey) {
+			best, bestKey, found = rm, k, true
 		}
 	}
 	if !found {
