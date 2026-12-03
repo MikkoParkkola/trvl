@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A room lookup that already has a verified Booking.com rate no longer spends a SerpAPI search or an Agoda lookup to find one (#828).
+- A hotel's headline room is chosen by price in the requested currency. Rooms in another currency are converted first; a room whose currency cannot be converted is never ranked ahead on its raw number. Before, the raw numbers were compared, so EUR 95 beat USD 100 even when USD 100 was the cheaper room (#829).
+
 ## [1.29.0] - 2026-12-03
 
 ### Added
