@@ -125,6 +125,10 @@ release_homebrew_stays_formula_only_until_notarized() {
 secret_scan_image_is_digest_pinned() {
   # Only the trufflehog step's own lines count: from its `uses:` to the next step.
   local step action image
+  # Exactly one trufflehog reference in the file, so step-shaped text inside
+  # some other block (a run: script, a comment) cannot stand in for the real
+  # step: a second match fails the check instead of being picked.
+  [ "$(grep -c 'trufflesecurity/trufflehog@' .github/workflows/ci.yaml)" = 1 ] || return 1
   step="$(awk '/^ *- uses: trufflesecurity\/trufflehog@/ { on = 1; print; next } on && /^ *- / { exit } on { print }' .github/workflows/ci.yaml)"
   action="$(printf '%s\n' "${step}" | sed -n 's/^ *- uses: trufflesecurity\/trufflehog@[0-9a-f]\{40\} # v\([0-9.]*\)$/\1/p')"
   # Only a direct key of the step's own `with:` (at the step's key indent, not

@@ -14,7 +14,7 @@ fail=0
 # exist and internal/gone does not.
 tree="$(mktemp -d)"
 trap 'rm -rf "$tree"' EXIT
-for d in internal/a internal/a.b "internal/my pkg" internal/b; do
+for d in internal/a internal/a.b "internal/my pkg" internal/b "internal/br[ak]"; do
 	mkdir -p "$tree/$d" && : >"$tree/$d/x.go"
 done
 : >"$tree/main.go"
@@ -60,6 +60,8 @@ expect "a package moved whole, tests and all, needs nothing in its old place" ""
 	"D internal/gone/x.go" "D internal/gone/x_test.go" "A internal/b/x.go" "A internal/b/x_test.go"
 expect "a deleted file in a surviving package still needs a test" "internal/b|" \
 	"D internal/b/old.go"
+expect "a glob character in a directory name is not a pattern" "internal/br[ak]|" \
+	"M internal/br[ak]/x.go"
 expect "no changes" ""
 
 exit "$fail"
