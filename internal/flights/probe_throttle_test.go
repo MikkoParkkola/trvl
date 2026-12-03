@@ -49,16 +49,19 @@ func (p *probeThrottle) checkResponse(t testing.TB, status int, body []byte, err
 		// The client already retried; a gateway or server error is noise.
 		err = fmt.Errorf("HTTP %d: temporarily unavailable", status)
 	}
+	if err == nil && status != http.StatusOK && status != http.StatusBadRequest {
+		// An edge block (403) reads as transient like everywhere else in the
+		// probes; any other status fails below.
+		err = fmt.Errorf("unexpected HTTP %d", status)
+	}
 	p.check(t, err)
 	if err != nil {
 		t.Fatalf("request failed: %v", err)
 	}
-	if status != http.StatusOK && status != http.StatusBadRequest {
-		t.Fatalf("unexpected HTTP %d", status)
-	}
 }
 
-// googleThrottled mirrors the client's stop rule (batchexec shouldStopGoogle):
+// googleThrottled mirrors the client's stop rule (batchexec shouldStopGoogle, kept
+// unexported); TestCheckResponseClassifiesThrottling pins the two cases:
 // a 429, or a 200 whose body is a quota refusal.
 func googleThrottled(status int, body []byte) bool {
 	return status == http.StatusTooManyRequests || (status == http.StatusOK && batchexec.QuotaRefusal(status, body))

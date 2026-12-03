@@ -52,7 +52,8 @@ func TestCheckResponseClassifiesThrottling(t *testing.T) {
 		{name: "real error", err: errors.New("unexpected flight data format"), fail: true},
 		{name: "plain 200", status: 200, body: []byte(`)]}'` + "\n[]")},
 		{name: "exploratory 400", status: 400},
-		{name: "unexpected 403", status: 403, fail: true},
+		{name: "edge block 403", status: 403, skip: true, marksThrottle: true},
+		{name: "unexpected 404", status: 404, fail: true},
 		{name: "server error 503", status: 503, skip: true, marksThrottle: true},
 	}
 	for _, c := range cases {
