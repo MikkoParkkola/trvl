@@ -156,4 +156,8 @@ func TestRunProviderTasks_CancelledSearchLeavesBreakerAlone(t *testing.T) {
 	if flightBreaker.Tripped("ryanair") {
 		t.Error("a cancelled search counted as a provider failure")
 	}
+	flightBreaker.RecordFailure("ryanair")
+	if !flightBreaker.Tripped("ryanair") {
+		t.Error("the cancelled search wiped the failures recorded before it")
+	}
 }
