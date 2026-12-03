@@ -44,6 +44,8 @@ func structField(v reflect.Value, i int) reflect.Value {
 	if !f.CanAddr() {
 		return reflect.Value{}
 	}
+	// #nosec G103 -- test helper only: reads unexported fields of an addressable
+	// value the test owns, to check clones; never used on untrusted memory.
 	return reflect.NewAt(f.Type(), unsafe.Pointer(f.UnsafeAddr())).Elem()
 }
 
