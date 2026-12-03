@@ -211,7 +211,7 @@ func sortedKeys(m map[string]bool) []string {
 }
 
 func appendFile(path, text string) error {
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 -- path is $GITHUB_STEP_SUMMARY or $GITHUB_OUTPUT, set by the Actions runner.
 	if err != nil {
 		return err
 	}
