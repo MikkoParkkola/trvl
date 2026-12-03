@@ -21,11 +21,11 @@ cat >"$tmp/baseline.json" <<'JSON'
 JSON
 
 report() {
-  # report <outfile> <json-array-of-issues> [<golang-errors-object>]
-  local errs=${3:-}
+  # report <outfile> <json-array-of-issues> [<golang-errors-object>] [<files>]
+  local errs=${3:-} files=${4:-12}
   [ -n "$errs" ] || errs='{}'
-  printf '{"Issues": %s, "Golang errors": %s, "Stats": {"found": 0}}\n' \
-    "$2" "$errs" >"$1"
+  printf '{"Issues": %s, "Golang errors": %s, "Stats": {"files": %s, "found": 0}}\n' \
+    "$2" "$errs" "$files" >"$1"
 }
 
 issue() {
@@ -129,6 +129,33 @@ case "$LAST_OUTPUT" in
   *) echo "FAIL: root mismatch was not diagnosed as such" >&2
      failures=$((failures + 1)) ;;
 esac
+
+# 11. A report that scanned no files cannot clear the gate, even with no
+#     findings and no errors (#895).
+report "$tmp/nofiles.json" "[]" "" 0
+expect "a scan of zero files fails the build" 1 "$tmp/nofiles.json"
+printf '{"Issues": [], "Golang errors": {}, "Stats": {"found": 0}}\n' >"$tmp/nostats.json"
+expect "a report without a file count fails the build" 1 "$tmp/nostats.json"
+
+# 12. gosec exits 0 while every package failed to type-check (#895: Go 1.27
+#     export data that gosec's loader could not read). The runner must keep
+#     gosec's own report so the gate sees the errors. A stub stands in for
+#     gosec: it writes such a report and exits 0.
+cat >"$tmp/fake-gosec" <<'STUB'
+#!/usr/bin/env bash
+while [ "$#" -gt 0 ]; do [ "$1" = "-out" ] && out=$2; shift; done
+printf '{"Issues":[],"Golang errors":{"/repo/internal/a/x.go":[{"line":1,"column":1,"error":"could not import context (export data version 5 is greater than maximum supported version 4)"}]},"Stats":{"files":363,"found":0}}\n' >"$out"
+exit 0
+STUB
+chmod +x "$tmp/fake-gosec"
+(cd "$tmp" && GOSEC="$tmp/fake-gosec" "$here/gosec-run.sh" "$tmp/run" linux >/dev/null)
+expect "gosec exit 0 with type errors fails the build" 1 "$tmp/run/gosec-report.linux.json"
+
+# 13. gosec writes no report at all: the runner's sentinel fails the gate.
+printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/silent-gosec"
+chmod +x "$tmp/silent-gosec"
+(cd "$tmp" && GOSEC="$tmp/silent-gosec" "$here/gosec-run.sh" "$tmp/silent" linux >/dev/null)
+expect "gosec that writes nothing fails the build" 1 "$tmp/silent/gosec-report.linux.json"
 
 if [ "$failures" -ne 0 ]; then
   printf '\n%s gosec-gate test(s) failed\n' "$failures" >&2
