@@ -4,7 +4,8 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Shipped
 
-- **v1.29.0** (2026-12-03): current release line. Swiss trains get timetables and ÖBB fares with no key, and Airbnb ships built in but stays off until `trvl providers enable airbnb`. Map-area searches cover the whole place, not a fixed box around its centre. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.29.1** (2026-12-03): current release line. Fixes from an issue sweep: Japanese, South Korean and Singaporean passports read as visa-free for Schengen, Ireland and Cyprus; Google quota refusals in the flight price grid, explore, hotel pages and reviews read as rate limits instead of empty or broken answers; ÖBB and Deutsche Bahn no longer list the same train twice; Booking.com rates are no longer dropped or overwritten when rooms merge; Agoda searches only real cities. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.29.0** (2026-12-03): Swiss trains get timetables and ÖBB fares with no key, and Airbnb ships built in but stays off until `trvl providers enable airbnb`. Map-area searches cover the whole place, not a fixed box around its centre. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.28.6** (2026-12-02): Google Flights and Hotels work behind an HTTP proxy (a contribution from @gillesforli), and provider statuses say what happened: Wizz Air's unserved routes read as no flights, Blueground knows its 22 cities, a Google cooldown names its retry time, keyed carriers read as not configured, and visa answers carry their rules date with Ireland and Cyprus outside Schengen. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.28.5** (2026-11-21): The daily heartbeat also reports the install date and a machine id shared by products on the same machine, its state files in `~/.trvl` are never written or read through a link, and on Windows a failed save keeps the existing file instead of deleting it. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.28.4** (2026-11-19): Booking.com's anti-bot wall is reported with reason `blocked` and triggers trvl's cookie recovery instead of failing with a parse error, the automatic cookie retry no longer reads browser cookies for a provider that declares none (or misspells the setting), and long sessions no longer hold network connections open. See [CHANGELOG.md](CHANGELOG.md).
@@ -35,7 +36,7 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Next
 
-v1.29.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
+v1.29.1 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
 
 ## Meta
 

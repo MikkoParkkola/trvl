@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.29.1] - 2026-12-03
+
 ### Fixed
 
 - A remembered "no flights" for a low-cost carrier is no longer reused for a search that carrier cannot serve (business class, an alliance filter or another airline filter): the carrier reads as skipped, as it does without the memory. The memory is now per exact date and party size, so no flight on the 15th no longer hides the 16th, and a sold-out search for nine no longer hides seats for one (#873).
@@ -1571,7 +1573,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.29.0...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.29.1...HEAD
+[1.29.1]: https://github.com/MikkoParkkola/trvl/compare/v1.29.0...v1.29.1
 [1.29.0]: https://github.com/MikkoParkkola/trvl/compare/v1.28.6...v1.29.0
 [1.28.6]: https://github.com/MikkoParkkola/trvl/compare/v1.28.5...v1.28.6
 [1.28.5]: https://github.com/MikkoParkkola/trvl/compare/v1.28.4...v1.28.5
