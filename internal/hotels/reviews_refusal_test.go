@@ -81,6 +81,11 @@ func TestGetHotelReviewsWithClient_RefusalSkipsPageScrape(t *testing.T) {
 	if !errors.Is(err, models.ErrRateLimited) {
 		t.Fatalf("cooldown err = %v, want models.ErrRateLimited", err)
 	}
+	// The skip must come from the batchexecute call itself, not a page-scrape
+	// fallback that happens to be skipped by the same cooldown.
+	if !strings.Contains(err.Error(), "review batchexecute request") {
+		t.Fatalf("cooldown err = %v, want the batchexecute skip, not a fallback error", err)
+	}
 	if n := hits.Load(); n != 1 {
 		t.Fatalf("upstream requests = %d after a cooldown call, want 1", n)
 	}
