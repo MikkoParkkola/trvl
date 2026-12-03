@@ -159,6 +159,104 @@ func TestMergeRoomTypesKeepsEveryBookingRateOfOneRoom(t *testing.T) {
 			t.Fatalf("options = %v, want all three Booking.com rates", got)
 		}
 	})
+
+	// The adopted quote must not come back as an extra Booking.com option
+	// under the Google room's spelling of the name (#890).
+	t.Run("unpriced google room with spaced name lists each booking rate once", func(t *testing.T) {
+		google := []RoomType{{Name: " Double Room ", Source: "google_hotels"}}
+		merged := mergeRoomTypes(google, []RoomType{flexible, nonRef})
+		if len(merged) != 1 {
+			t.Fatalf("merged %d rooms, want 1", len(merged))
+		}
+		booking := 0
+		for _, q := range merged[0].InventoryOptions {
+			if q.Provider == "Booking.com" {
+				booking++
+			}
+		}
+		if got := rateNames(merged[0]); booking != 2 || got["Booking.com/Flexible"] != 1 || got["Booking.com/Non-refundable"] != 1 {
+			t.Fatalf("options = %v (%d Booking.com), want Flexible and Non-refundable once each", got, booking)
+		}
+	})
+}
+
+// TestAppendRoomInventoryOptionDistinctRates: quotes that share every display
+// field are still different rates when their rate IDs or boards differ, and a
+// verified one never overwrites a different rate (#890). Without IDs or boards
+// on both sides the old duplicate rule holds.
+func TestAppendRoomInventoryOptionDistinctRates(t *testing.T) {
+	yes := true
+	base := RoomType{Name: "Double Room", NightlyPrice: 150, TotalPrice: 300, Currency: "EUR", Provider: "Booking.com", RatePlanName: "Standard"}
+	with := func(rateID, board string, verified bool) models.RoomInventoryQuote {
+		r := base
+		r.RateID, r.Board = rateID, board
+		if verified {
+			r.TaxesFeesIncluded = &yes
+		}
+		return roomInventoryQuote(r)
+	}
+
+	if opts := appendRoomInventoryOption([]models.RoomInventoryQuote{with("A", "", false)}, with("B", "", false)); len(opts) != 2 {
+		t.Fatalf("different rate IDs merged: %+v", opts)
+	}
+	original := []models.RoomInventoryQuote{with("A", "", false)}
+	opts := appendRoomInventoryOption(original, with("B", "", true))
+	if len(opts) != 2 || opts[0].RateID != "A" || opts[1].RateID != "B" {
+		t.Fatalf("verified rate B overwrote rate A: %+v", opts)
+	}
+	if opts := appendRoomInventoryOption([]models.RoomInventoryQuote{with("", "Room only", false)}, with("", "Breakfast included", false)); len(opts) != 2 {
+		t.Fatalf("different boards merged: %+v", opts)
+	}
+	// One side without an ID or board is the same rate seen twice.
+	opts = appendRoomInventoryOption([]models.RoomInventoryQuote{with("", "", false)}, with("A", "Room only", true))
+	if len(opts) != 1 || !verifiedHeadline(opts[0]) {
+		t.Fatalf("same rate with and without an ID, want one verified quote: %+v", opts)
+	}
+	if opts := appendRoomInventoryOption([]models.RoomInventoryQuote{with("A", "", false)}, with("A", "", false)); len(opts) != 1 {
+		t.Fatalf("same rate ID listed twice: %+v", opts)
+	}
+	if opts := appendRoomInventoryOption([]models.RoomInventoryQuote{with("A", "", false)}, with("a", "", false)); len(opts) != 2 {
+		t.Fatalf("rate IDs differing only in case merged: %+v", opts)
+	}
+	// A verified quote with no board replacing its unverified twin keeps the
+	// board the twin knew, so a later rate with another board stays separate.
+	opts = appendRoomInventoryOption([]models.RoomInventoryQuote{with("", "Room only", false)}, with("", "", true))
+	if len(opts) != 1 || opts[0].Board != "Room only" || !verifiedHeadline(opts[0]) {
+		t.Fatalf("verified replacement lost the known board: %+v", opts)
+	}
+	if opts = appendRoomInventoryOption(opts, with("", "Breakfast included", false)); len(opts) != 2 {
+		t.Fatalf("rate with another board dropped after the replacement: %+v", opts)
+	}
+
+	// A verified quote that fits two listed rates stays separate and never
+	// lends its verification to either.
+	two := []models.RoomInventoryQuote{with("", "Room only", false), with("", "Breakfast included", false)}
+	opts = appendRoomInventoryOption(two, with("", "", true))
+	if len(opts) != 3 || verifiedHeadline(opts[0]) || verifiedHeadline(opts[1]) || opts[0].Board != "Room only" || opts[1].Board != "Breakfast included" {
+		t.Fatalf("ambiguous verified quote was pinned to a listed rate: %+v", opts)
+	}
+	// The kept verified record gains a rate ID only the later twin carried.
+	opts = appendRoomInventoryOption([]models.RoomInventoryQuote{with("", "", true)}, with("A", "", false))
+	if len(opts) != 1 || opts[0].RateID != "A" || !verifiedHeadline(opts[0]) {
+		t.Fatalf("verified record did not keep the twin's rate ID: %+v", opts)
+	}
+	// Opposite breakfast flags are two rates even with no board or ID.
+	no := false
+	withBreakfast, without := with("", "", false), with("", "", false)
+	withBreakfast.BreakfastIncluded, without.BreakfastIncluded = &yes, &no
+	if opts := appendRoomInventoryOption([]models.RoomInventoryQuote{without}, withBreakfast); len(opts) != 2 {
+		t.Fatalf("opposite breakfast terms merged: %+v", opts)
+	}
+	// Rate IDs are opaque: surrounding spaces make a different ID.
+	if opts := appendRoomInventoryOption([]models.RoomInventoryQuote{with("A", "", false)}, with(" A", "", false)); len(opts) != 2 {
+		t.Fatalf("rate IDs differing in spaces merged: %+v", opts)
+	}
+	// A verified quote with rate ID A lands on rate A, not on an earlier
+	// record that left the ID out.
+	opts = appendRoomInventoryOption([]models.RoomInventoryQuote{with("", "", false), with("A", "", false)}, with("A", "", true))
+	if len(opts) != 2 || verifiedHeadline(opts[0]) || !verifiedHeadline(opts[1]) || opts[1].RateID != "A" {
+		t.Fatalf("verified rate A did not replace its exact twin: %+v", opts)
+	}
 }
 
 // TestAppendRoomInventoryOptionKeepsVerifiedDuplicate: the same rate seen
