@@ -93,10 +93,13 @@ func getReviewsViaPageScrape(ctx context.Context, client *batchexec.Client, hote
 
 	status, body, err := client.Get(ctx, entityURL)
 	if err != nil {
-		return nil, fmt.Errorf("entity page request: %w", err)
+		return nil, googleCallErr("entity page request", err)
 	}
 	if status == 403 {
 		return nil, batchexec.ErrBlocked
+	}
+	if batchexec.QuotaRefusal(status, body) {
+		return nil, googleCooldownErr(ctx, client, "google hotel review page", status)
 	}
 	if status != 200 {
 		return nil, fmt.Errorf("entity page returned status %d", status)
