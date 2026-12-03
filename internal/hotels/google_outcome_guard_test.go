@@ -98,7 +98,7 @@ func unclassifiedGoogleFetches(fset *token.FileSet, file *ast.File) []string {
 			continue
 		}
 		var fetch ast.Node
-		var quota, callErr bool
+		var fetches, quota, callErr int
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.CallExpr:
@@ -106,19 +106,24 @@ func unclassifiedGoogleFetches(fset *token.FileSet, file *ast.File) []string {
 					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "client" && (sel.Sel.Name == "Get" || sel.Sel.Name == "GetStealth" || sel.Sel.Name == "GetWithCookie" || sel.Sel.Name == "BatchExecute") && fetch == nil {
 						fetch = n
 					}
+					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "client" && (sel.Sel.Name == "Get" || sel.Sel.Name == "GetStealth" || sel.Sel.Name == "GetWithCookie" || sel.Sel.Name == "BatchExecute") {
+						fetches++
+					}
 				}
 			case *ast.Ident:
 				switch n.Name {
 				case "QuotaRefusal":
-					quota = true
+					quota++
 				case "googleCallErr":
-					callErr = true
+					callErr++
 				}
 			}
 			return true
 		})
-		if fetch != nil && (!quota || !callErr) {
-			out = append(out, fset.Position(fetch.Pos()).String()+": Google fetch in "+fn.Name.Name+" without both QuotaRefusal and googleCallErr")
+		// Counted per request, so a checked first request cannot cover an
+		// unchecked retry in the same function.
+		if fetch != nil && (quota < fetches || callErr < fetches) {
+			out = append(out, fset.Position(fetch.Pos()).String()+": Google fetch in "+fn.Name.Name+" without QuotaRefusal and googleCallErr for each request")
 		}
 	}
 	return out
@@ -195,6 +200,8 @@ func TestGoogleOutcomeGuard_Fixtures(t *testing.T) {
 		"no http refusal": `func f(client *batchexec.Client) error { _, _, err := client.Get(nil, ""); return googleCallErr("x", err) }`,
 		"no transport":    `func f(client *batchexec.Client) bool { s, b, _ := client.BatchExecute(nil, ""); return batchexec.QuotaRefusal(s, b) }`,
 		"stealth fetch":   `func f(client *batchexec.Client) error { _, _, err := client.GetStealth(nil, "", nil); return googleCallErr("x", err) }`,
+		"unchecked retry": `func f(client *batchexec.Client) error { s, b, err := client.GetStealth(nil, "", nil); if batchexec.QuotaRefusal(s, b) { return googleCallErr("x", err) }; s, b, err = client.GetWithCookie(nil, "", ""); return googleCallErr("y", err) }`,
+		"unwrapped retry": `func f(client *batchexec.Client) error { s, b, err := client.GetStealth(nil, "", nil); if batchexec.QuotaRefusal(s, b) { return googleCallErr("x", err) }; s, b, err = client.GetWithCookie(nil, "", ""); _ = batchexec.QuotaRefusal(s, b); return err }`,
 		"cookie retry":    `func f(client *batchexec.Client) error { _, _, err := client.GetWithCookie(nil, "", ""); return googleCallErr("x", err) }`,
 	}
 	for name, body := range fixtures {

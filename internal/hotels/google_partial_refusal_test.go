@@ -100,23 +100,28 @@ func TestSearchHotels_SecondarySortRefusalMarksGooglePartial(t *testing.T) {
 }
 
 func TestSearchHotels_AnsweredZeroThenRefusedIsRateLimited(t *testing.T) {
+	ran := false
 	stubGooglePages(t, func(offset int, sort string) (parseResult, error) {
 		if offset == 0 && sort == "" {
 			return parseResult{}, nil
 		}
+		ran = true
 		return parseResult{}, errGoogleQuota
 	})
 	res, err := SearchHotels(context.Background(), "Corfu", HotelSearchOptions{
 		CheckIn: "2027-08-10", CheckOut: "2027-08-17", Currency: "EUR", MaxPages: 2,
 	})
-	if err != nil && !errors.Is(err, models.ErrRateLimited) {
-		t.Fatalf("search: %v", err)
+	if !ran {
+		t.Fatal("precondition: no request after the empty first page was refused")
 	}
-	if res == nil {
-		return // the whole search reported the refusal; nothing claims completeness
+	if err != nil {
+		if !errors.Is(err, models.ErrRateLimited) {
+			t.Fatalf("err = %v, want a rate limit", err)
+		}
+		return
 	}
-	if row := googleRowOf(t, res.ProviderStatuses); row.Status != models.StatusRateLimited {
-		t.Fatalf("google_hotels row = %+v, want rate_limited", row)
+	if row := googleRowOf(t, res.ProviderStatuses); row.Status != models.StatusRateLimited || row.Results != 0 {
+		t.Fatalf("google_hotels row = %+v, want rate_limited with 0 rows", row)
 	}
 }
 
