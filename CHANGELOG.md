@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-03
+
 ### Added
 
 - Swiss train timetables from transport.opendata.ch (`swiss_transport`, no key) when either end of the trip is one of 32 Swiss stations; the other end can be any station name. Each search asks for up to 8 connections from 08:00. The keyless badge reads 42.
@@ -1550,7 +1552,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.28.6...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.29.0...HEAD
+[1.29.0]: https://github.com/MikkoParkkola/trvl/compare/v1.28.6...v1.29.0
 [1.28.6]: https://github.com/MikkoParkkola/trvl/compare/v1.28.5...v1.28.6
 [1.28.5]: https://github.com/MikkoParkkola/trvl/compare/v1.28.4...v1.28.5
 [1.28.4]: https://github.com/MikkoParkkola/trvl/compare/v1.28.3...v1.28.4
