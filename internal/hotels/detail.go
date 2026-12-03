@@ -15,19 +15,28 @@ import (
 //
 // Returns a deduplicated, human-readable slice of amenity names.
 func FetchHotelAmenities(ctx context.Context, hotelID string) ([]string, error) {
+	return fetchHotelAmenitiesWithClient(ctx, DefaultClient(), hotelID)
+}
+
+// fetchHotelAmenitiesFn is the enrichment seam; tests count fetch starts.
+var fetchHotelAmenitiesFn = FetchHotelAmenities
+
+func fetchHotelAmenitiesWithClient(ctx context.Context, client *batchexec.Client, hotelID string) ([]string, error) {
 	if hotelID == "" {
 		return nil, fmt.Errorf("hotel ID is required")
 	}
 
-	client := DefaultClient()
 	entityURL := fmt.Sprintf("https://www.google.com/travel/hotels/entity/%s?hl=en-US&gl=us", hotelID)
 
 	status, body, err := client.Get(ctx, entityURL)
 	if err != nil {
-		return nil, fmt.Errorf("hotel detail request: %w", err)
+		return nil, googleCallErr("hotel detail request", err)
 	}
 	if status == 403 {
 		return nil, batchexec.ErrBlocked
+	}
+	if batchexec.QuotaRefusal(status, body) {
+		return nil, googleCooldownErr(ctx, client, "google hotel detail page", status)
 	}
 	if status != 200 {
 		return nil, fmt.Errorf("hotel detail page returned status %d", status)

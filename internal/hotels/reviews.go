@@ -2,7 +2,6 @@ package hotels
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -37,20 +36,27 @@ func GetHotelReviews(ctx context.Context, hotelID string, opts ReviewOptions) (*
 }
 
 func getHotelReviewsWithClient(ctx context.Context, client *batchexec.Client, hotelID string, opts ReviewOptions) (*models.HotelReviewResult, error) {
+	var call googleCall // records both requests so a refusal is never replaced (#834)
+
 	// Try batchexecute first.
 	result, err := getReviewsViaBatchExecute(ctx, client, hotelID, opts)
+	call.note(0, err)
 	if err == nil && result != nil && len(result.Reviews) > 0 {
 		return result, nil
 	}
-	// A refusal armed Google's cooldown; the page scrape would only be
-	// skipped inside it, and would hide the refusal behind its own error.
-	if errors.Is(err, models.ErrRateLimited) {
+	// A refusal that armed Google's cooldown: the page request would only be
+	// skipped inside it.
+	if googleCooldown(err) {
 		return nil, fmt.Errorf("hotel reviews: %w", err)
 	}
 
 	// Fall back to page scraping.
 	result, err = getReviewsViaPageScrape(ctx, client, hotelID, opts)
+	call.note(0, err)
 	if err != nil {
+		if r := call.refusal(); r != nil {
+			return nil, fmt.Errorf("hotel reviews: %w", r)
+		}
 		return nil, fmt.Errorf("hotel reviews: %w", err)
 	}
 
