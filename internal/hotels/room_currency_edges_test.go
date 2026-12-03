@@ -45,6 +45,7 @@ func TestBestRoomSource_OrderAndEdgeCases(t *testing.T) {
 		{"missing currency ranks after requested, reversed", []models.Room{eur, blank}, "eur"},
 		{"dearer same currency second", []models.Room{eur, eur2}, "eur"},
 		{"dearer same currency first", []models.Room{eur2, eur}, "eur"},
+		{"two missing currencies keep the first", []models.Room{blank, {Name: "blank2", NightlyPrice: 5, PriceConfidence: v}}, "blank"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := pick(t, "EUR", fixedRates, tc.rooms...); got != tc.want {

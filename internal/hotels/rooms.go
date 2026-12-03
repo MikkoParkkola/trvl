@@ -223,8 +223,8 @@ func GetRoomAvailabilityWithOpts(ctx context.Context, opts RoomSearchOptions) (*
 	// so both gates count it (#828).
 	bookingVerified := hasVerifiedRoom(bookingRooms)
 
-	// SerpAPI is the richest room source we have (named rooms, verified
-	// tax-inclusive prices, refundability) but every lookup spends metered
+	// SerpAPI is the richest room source we have (named rooms, stay totals,
+	// refundability) but every lookup spends metered
 	// quota. Consult it only when the free Google paths could not produce a
 	// verified room-level price -- i.e. nothing at all, or only sub-verified
 	// lead-ins / "similar" matches. This upgrades a weak Google result (e.g. a

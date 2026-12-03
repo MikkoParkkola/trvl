@@ -549,14 +549,10 @@ func mergeRoomTypes(google, booking []RoomType) []RoomType {
 	}
 
 	// Index Google rooms by lowercase name for matching.
-	type indexedRoom struct {
-		index int
-		room  RoomType
-	}
-	googleByName := make(map[string]indexedRoom, len(google))
+	googleByName := make(map[string]int, len(google))
 	for i, r := range google {
 		key := strings.ToLower(strings.TrimSpace(r.Name))
-		googleByName[key] = indexedRoom{index: i, room: r}
+		googleByName[key] = i
 	}
 
 	merged := make([]RoomType, len(google))
@@ -566,9 +562,11 @@ func mergeRoomTypes(google, booking []RoomType) []RoomType {
 
 	for _, br := range booking {
 		bKey := strings.ToLower(strings.TrimSpace(br.Name))
-		if gr, found := googleByName[bKey]; found {
-			// Merge: enrich Google room with Booking data.
-			enriched := gr.room
+		if gi, found := googleByName[bKey]; found {
+			// Merge: enrich Google room with Booking data. Start from the
+			// room as merged so far, so a second Booking rate for the same
+			// room adds its quote instead of replacing the first (#828).
+			enriched := merged[gi]
 			enriched.InventoryOptions = appendRoomInventoryOption(enriched.InventoryOptions, roomInventoryQuote(enriched))
 			enriched.InventoryOptions = appendRoomInventoryOption(enriched.InventoryOptions, roomInventoryQuote(br))
 			if br.Description != "" && enriched.Description == "" {
@@ -595,7 +593,7 @@ func mergeRoomTypes(google, booking []RoomType) []RoomType {
 			if !roomHasPrice(enriched) && roomHasPrice(br) {
 				enriched = adoptQuote(enriched, br)
 			}
-			merged[gr.index] = enriched
+			merged[gi] = enriched
 			matched[bKey] = true
 		}
 	}

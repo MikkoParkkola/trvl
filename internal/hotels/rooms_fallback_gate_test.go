@@ -104,3 +104,27 @@ func TestRoomFallbacksSkipWhenBookingRoomVerified(t *testing.T) {
 		})
 	}
 }
+
+// TestMergeRoomTypesKeepsEveryBookingRateOfOneRoom: two Booking.com rates for
+// the same room name both land on the matched Google room. The second must
+// not replace the first, or a verified rate seen by the fallback gates would
+// vanish from the result (#828 review).
+func TestMergeRoomTypesKeepsEveryBookingRateOfOneRoom(t *testing.T) {
+	yes := true
+	google := []RoomType{{Name: "Double Room", Price: 140, Currency: "EUR", Source: "google_hotels", Provider: "Google Hotels"}}
+	booking := []RoomType{
+		{Name: "Double Room", Price: 150, NightlyPrice: 150, TotalPrice: 300, TaxesFeesIncluded: &yes,
+			Currency: "EUR", Provider: "Booking.com", Source: "booking.com", RatePlanName: "Flexible"},
+		{Name: "Double Room", Price: 120, Currency: "EUR", Provider: "Booking.com", Source: "booking.com", RatePlanName: "Non-refundable"},
+	}
+	if !hasVerifiedRoom(booking) {
+		t.Fatal("fixture: the first Booking.com rate must be verified")
+	}
+	merged := mergeRoomTypes(google, booking)
+	if len(merged) != 1 {
+		t.Fatalf("merged %d rooms, want 1", len(merged))
+	}
+	if !hasVerifiedRoom(merged) {
+		t.Fatalf("verified Booking.com rate lost in merge; options = %+v", merged[0].InventoryOptions)
+	}
+}

@@ -230,7 +230,9 @@ func bestRoomSource(rooms []models.Room, currency string, conv func(amount float
 		if a.comparable != b.comparable {
 			return a.comparable
 		}
-		return a.currency == b.currency && a.amount < b.amount
+		// Raw amounts compare only within one named currency: two rooms with
+		// no currency may be in different ones.
+		return a.currency != "" && a.currency == b.currency && a.amount < b.amount
 	}
 
 	var best models.Room
