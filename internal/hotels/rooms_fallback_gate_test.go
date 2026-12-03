@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/serpapi"
 )
 
@@ -111,20 +112,85 @@ func TestRoomFallbacksSkipWhenBookingRoomVerified(t *testing.T) {
 // vanish from the result (#828 review).
 func TestMergeRoomTypesKeepsEveryBookingRateOfOneRoom(t *testing.T) {
 	yes := true
-	google := []RoomType{{Name: "Double Room", Price: 140, Currency: "EUR", Source: "google_hotels", Provider: "Google Hotels"}}
-	booking := []RoomType{
-		{Name: "Double Room", Price: 150, NightlyPrice: 150, TotalPrice: 300, TaxesFeesIncluded: &yes,
-			Currency: "EUR", Provider: "Booking.com", Source: "booking.com", RatePlanName: "Flexible"},
-		{Name: "Double Room", Price: 120, Currency: "EUR", Provider: "Booking.com", Source: "booking.com", RatePlanName: "Non-refundable"},
+	flexible := RoomType{Name: "Double Room", Price: 150, NightlyPrice: 150, TotalPrice: 300, TaxesFeesIncluded: &yes,
+		Currency: "EUR", Provider: "Booking.com", Source: "booking.com", RatePlanName: "Flexible"}
+	nonRef := RoomType{Name: "Double Room", Price: 120, Currency: "EUR", Provider: "Booking.com", Source: "booking.com", RatePlanName: "Non-refundable"}
+	totalOnly := RoomType{Name: "Double Room", TotalPrice: 260, Currency: "EUR", Provider: "Booking.com", Source: "booking.com", RatePlanName: "Package"}
+
+	rateNames := func(r RoomType) map[string]int {
+		n := map[string]int{}
+		for _, q := range r.InventoryOptions {
+			n[q.Provider+"/"+q.ProviderRateName]++
+		}
+		return n
 	}
-	if !hasVerifiedRoom(booking) {
-		t.Fatal("fixture: the first Booking.com rate must be verified")
+
+	t.Run("priced google room keeps its quote once and every booking rate", func(t *testing.T) {
+		google := []RoomType{{Name: " Double Room ", Price: 140, Currency: "EUR", Source: "google_hotels", Provider: "Google Hotels"}}
+		merged := mergeRoomTypes(google, []RoomType{flexible, nonRef})
+		if len(merged) != 1 {
+			t.Fatalf("merged %d rooms, want 1", len(merged))
+		}
+		got := rateNames(merged[0])
+		want := map[string]int{"Google Hotels/": 1, "Booking.com/Flexible": 1, "Booking.com/Non-refundable": 1}
+		for k, v := range want {
+			if got[k] != v {
+				t.Fatalf("options = %v, want %v", got, want)
+			}
+		}
+		if len(merged[0].InventoryOptions) != 3 {
+			t.Fatalf("options = %v, want exactly 3", got)
+		}
+		if merged[0].Price != 140 || merged[0].Provider != "Google Hotels" {
+			t.Fatalf("priced Google room changed its own quote: %+v", merged[0])
+		}
+		if !hasVerifiedRoom(merged) {
+			t.Fatal("verified Booking.com rate lost in merge")
+		}
+	})
+
+	t.Run("unpriced google room adopts a later verified nightly rate over an earlier total-only one", func(t *testing.T) {
+		google := []RoomType{{Name: "Double Room", Source: "google_hotels"}}
+		merged := mergeRoomTypes(google, []RoomType{totalOnly, flexible, nonRef})
+		if merged[0].RatePlanName != "Flexible" || merged[0].NightlyPrice != 150 {
+			t.Fatalf("adopted %q (nightly %v), want the verified Flexible rate", merged[0].RatePlanName, merged[0].NightlyPrice)
+		}
+		if got := rateNames(merged[0]); got["Booking.com/Package"] != 1 || got["Booking.com/Non-refundable"] != 1 || got["Booking.com/Flexible"] != 1 {
+			t.Fatalf("options = %v, want all three Booking.com rates", got)
+		}
+	})
+}
+
+// TestAppendRoomInventoryOptionKeepsVerifiedDuplicate: the same rate seen
+// twice, first without and then with taxes included, keeps the verified one.
+func TestAppendRoomInventoryOptionKeepsVerifiedDuplicate(t *testing.T) {
+	yes := true
+	plain := roomInventoryQuote(RoomType{Name: "Double Room", NightlyPrice: 150, TotalPrice: 300, Currency: "EUR", Provider: "Booking.com"})
+	verified := roomInventoryQuote(RoomType{Name: "Double Room", NightlyPrice: 150, TotalPrice: 300, TaxesFeesIncluded: &yes, Currency: "EUR", Provider: "Booking.com"})
+	opts := appendRoomInventoryOption(nil, plain)
+	opts = appendRoomInventoryOption(opts, verified)
+	if len(opts) != 1 || !verifiedHeadline(opts[0]) {
+		t.Fatalf("options = %+v, want one verified quote", opts)
 	}
-	merged := mergeRoomTypes(google, booking)
-	if len(merged) != 1 {
-		t.Fatalf("merged %d rooms, want 1", len(merged))
+	opts = appendRoomInventoryOption(opts, plain)
+	if len(opts) != 1 || !verifiedHeadline(opts[0]) {
+		t.Fatalf("a later unverified duplicate replaced the verified quote: %+v", opts)
 	}
-	if !hasVerifiedRoom(merged) {
-		t.Fatalf("verified Booking.com rate lost in merge; options = %+v", merged[0].InventoryOptions)
+}
+
+// TestAppendRoomInventoryOptionVerifiedTotalAndNoAliasing: a verified stay
+// total with no nightly rate also replaces its unverified twin, and the swap
+// never writes into the caller's slice.
+func TestAppendRoomInventoryOptionVerifiedTotalAndNoAliasing(t *testing.T) {
+	yes := true
+	plain := roomInventoryQuote(RoomType{Name: "Suite", TotalPrice: 500, Currency: "EUR", Provider: "Booking.com"})
+	verified := roomInventoryQuote(RoomType{Name: "Suite", TotalPrice: 500, TaxesFeesIncluded: &yes, Currency: "EUR", Provider: "Booking.com"})
+	original := []models.RoomInventoryQuote{plain}
+	got := appendRoomInventoryOption(original, verified)
+	if len(got) != 1 || got[0].PriceConfidence != models.PriceConfidenceVerified {
+		t.Fatalf("options = %+v, want the verified stay total", got)
+	}
+	if original[0].PriceConfidence == models.PriceConfidenceVerified {
+		t.Fatal("the caller's slice was modified")
 	}
 }
