@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A Google quota refusal that arrives as an HTTP 200 now reads as a rate limit in the flight price grid, the explore search and hotel reviews. Before, the grid reported a parse error or told you to try a narrower date range, explore returned an empty list, and reviews failed with a decode error. A refused review lookup no longer goes on to scrape the hotel page inside the cooldown (#821).
+
 ## [1.29.0] - 2026-12-03
 
 ### Added
