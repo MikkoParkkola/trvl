@@ -18,7 +18,7 @@ import (
 //
 // Route: HEL -> LHR, three weeks ahead. All probes hit segment[5] (verified position).
 //
-// Run: go test ./internal/flights/ -run TestProbeAllianceCodes -v -count=1 -timeout 300s
+// Run: TRVL_TEST_LIVE_PROBES=1 go test ./internal/flights/ -run TestProbeAllianceCodes -v -count=1 -timeout 300s
 func TestProbeAllianceCodes(t *testing.T) {
 	testutil.RequireLiveProbe(t)
 	throttle := &probeThrottle{}

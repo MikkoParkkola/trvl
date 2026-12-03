@@ -28,29 +28,33 @@ func (p *probeThrottle) skipIfThrottled(t *testing.T) {
 
 // check records and skips on transient errors; a nil or real error falls
 // through to the caller's own assertions.
-func (p *probeThrottle) check(t *testing.T, err error) {
+func (p *probeThrottle) check(t testing.TB, err error) {
 	t.Helper()
 	if testutil.IsTransientProbeErr(err) {
 		p.hit.Store(true)
-		testutil.SkipIfTransient(t, err)
+		t.Skipf("skipping: transient provider noise (not a regression): %v", err)
 	}
 }
 
 // checkResponse classifies one raw Google call: throttling skips (a transient
 // error, an HTTP 429, or a 200 quota body, which the raw client returns with a
-// nil error), and any other error fails t (#737). A non-200 answer that is not
-// throttling (e.g. 400 for an exploratory shape) is left to the caller.
+// nil error), and any other error or unexpected status fails t (#737). HTTP
+// 400 is left to the caller: exploratory shapes expect it.
 func (p *probeThrottle) checkResponse(t testing.TB, status int, body []byte, err error) {
 	t.Helper()
-	if !testutil.IsTransientProbeErr(err) && err == nil && googleThrottled(status, body) {
+	if err == nil && googleThrottled(status, body) {
 		err = fmt.Errorf("HTTP %d: rate limited (Google quota refusal)", status)
 	}
-	if testutil.IsTransientProbeErr(err) {
-		p.hit.Store(true)
-		t.Skipf("skipping: transient provider noise (not a regression): %v", err)
+	if err == nil && status >= 500 {
+		// The client already retried; a gateway or server error is noise.
+		err = fmt.Errorf("HTTP %d: temporarily unavailable", status)
 	}
+	p.check(t, err)
 	if err != nil {
 		t.Fatalf("request failed: %v", err)
+	}
+	if status != http.StatusOK && status != http.StatusBadRequest {
+		t.Fatalf("unexpected HTTP %d", status)
 	}
 }
 

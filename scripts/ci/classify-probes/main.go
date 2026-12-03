@@ -21,10 +21,11 @@ import (
 )
 
 type event struct {
-	Action  string `json:"Action"`
-	Package string `json:"Package"`
-	Test    string `json:"Test"`
-	Output  string `json:"Output"`
+	Action     string `json:"Action"`
+	Package    string `json:"Package"`
+	ImportPath string `json:"ImportPath"` // build-output events
+	Test       string `json:"Test"`
+	Output     string `json:"Output"`
 }
 
 type key struct{ pkg, test string }
@@ -55,6 +56,11 @@ func classify(r io.Reader, exitCode string) (report, error) {
 		switch ev.Action {
 		case "output":
 			out[k] = append(out[k], ev.Output)
+		case "build-output":
+			// Compiler diagnostics arrive keyed by import path ("pkg [pkg.test]");
+			// file them under the package so a build failure shows its cause.
+			pkg, _, _ := strings.Cut(ev.ImportPath, " ")
+			out[key{pkg, ""}] = append(out[key{pkg, ""}], ev.Output)
 		case "fail":
 			if ev.Test != "" {
 				fails = append(fails, k)
@@ -135,8 +141,8 @@ func classify(r io.Reader, exitCode string) (report, error) {
 	var body []string
 	for _, l := range leaf {
 		tail := strings.TrimSpace(strings.Join(lastN(out[l], 15), ""))
-		if len(tail) > 1500 {
-			tail = tail[len(tail)-1500:]
+		if r := []rune(tail); len(r) > 1500 { // characters, not bytes
+			tail = string(r[len(r)-1500:])
 		}
 		name := l.test
 		if name == "" {

@@ -55,6 +55,31 @@ func TestPackagePanicReported(t *testing.T) {
 	}
 }
 
+// A build failure reports the compiler diagnostic, which go test -json sends
+// as build-output events keyed by import path.
+func TestBuildFailureShowsCompilerOutput(t *testing.T) {
+	rep := classifyFixture(t, "build_failure.json", "1")
+	if !rep.Failed || rep.Title != "Live probe failure: ground" {
+		t.Fatalf("failed=%v title=%q", rep.Failed, rep.Title)
+	}
+	if !strings.Contains(rep.Alert, "undefined: oebbZone") {
+		t.Errorf("alert = %q, want the compiler diagnostic", rep.Alert)
+	}
+}
+
+// The alert tail is cut on a character boundary.
+func TestAlertTailKeepsCharacters(t *testing.T) {
+	line := `{"Action":"output","Package":"p/q","Test":"TestProbeX","Output":"` + strings.Repeat("ä", 1600) + `\n"}` + "\n" +
+		`{"Action":"fail","Package":"p/q","Test":"TestProbeX"}` + "\n"
+	rep, err := classify(strings.NewReader(line), "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rep.Alert, strings.Repeat("ä", 1500)) || strings.ContainsRune(rep.Alert, '�') {
+		t.Error("alert tail split a character or lost the last 1500")
+	}
+}
+
 // A non-zero exit with no parsed failure still fails the night.
 func TestUnparsedNonZeroExitFails(t *testing.T) {
 	rep := classifyFixture(t, "unparsed_exit.json", "2")

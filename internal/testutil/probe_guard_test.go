@@ -119,7 +119,7 @@ func TestLiveProbesRouteErrorsThroughTransientGate(t *testing.T) {
 			return err
 		}
 		s := string(src)
-		if !strings.Contains(s, "RequireLiveProbe(") {
+		if !strings.Contains(s, "RequireLiveProbe") {
 			return nil
 		}
 		rel, _ := filepath.Rel(root, path)
