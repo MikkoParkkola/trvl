@@ -51,11 +51,12 @@ func TestResolveAgodaCityIDRefusesNonCitySuggestions(t *testing.T) {
 			t.Setenv("AGODA_CITY_ID", "")
 
 			id, err := resolveAgodaCityID(context.Background(), "anywhere")
-			if err == nil || id != 0 {
+			if err == nil || id != 0 || !strings.Contains(err.Error(), "no city suggestion") {
 				t.Fatalf("resolveAgodaCityID = %d, %v; want 0 and a no-city error", id, err)
 			}
-			if _, err := SearchAgoda(context.Background(), "anywhere", HotelSearchOptions{CheckIn: "2027-03-10", CheckOut: "2027-03-12", Currency: "EUR"}); err == nil {
-				t.Fatal("SearchAgoda succeeded with no city suggestion")
+			_, err = SearchAgoda(context.Background(), "anywhere", HotelSearchOptions{CheckIn: "2027-03-10", CheckOut: "2027-03-12", Currency: "EUR"})
+			if err == nil || !strings.Contains(err.Error(), "no city suggestion") {
+				t.Fatalf("SearchAgoda error = %v, want the no-city error", err)
 			}
 			if n := searches.Load(); n != 0 {
 				t.Fatalf("citySearch posted %d times with no city resolved", n)
