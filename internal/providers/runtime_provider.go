@@ -92,7 +92,10 @@ func describeGraphQLError(msg, code string) string {
 	return fmt.Sprintf("<graphql error, %d-byte message%s; set %s=1 to include it>", len(msg), withheld, BodySnippetEnv)
 }
 
-func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, location string, lat, lon float64, checkin, checkout, currency string, guests int, filters *HotelFilterParams) ([]models.HotelResult, error) {
+func (rt *Runtime) searchProviderPage(ctx context.Context, cfg *ProviderConfig, q pageQuery) ([]models.HotelResult, []string, *providerClient, error) {
+	location, lat, lon := q.location, q.lat, q.lon
+	checkin, checkout, currency := q.checkin, q.checkout, q.currency
+	guests, filters := q.guests, q.filters
 	// Pick up on-disk edits without an MCP restart. If the file mtime has
 	// advanced since we last parsed it, ReloadIfChanged swaps in the fresh
 	// config; we then drop the cached providerClient so its HTTP client,
@@ -119,7 +122,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 
 	// Rate limit.
 	if err := pc.limiter.Wait(ctx); err != nil {
-		return nil, fmt.Errorf("rate limit: %w", err)
+		return nil, nil, nil, fmt.Errorf("rate limit: %w", err)
 	}
 
 	// Build variable map early — the preflight URL may contain ${city_id}
@@ -127,35 +130,9 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 	// the preflight request fires. Without this, Booking's WAF rejects
 	// requests because cookies obtained for one dest_id (e.g. Paris) are
 	// tied to that city and fail when the actual search targets another.
-	neLat := lat + boundingBoxOffset
-	neLon := lon + boundingBoxOffset
-	swLat := lat - boundingBoxOffset
-	swLon := lon - boundingBoxOffset
-
-	// Compute num_nights from checkin/checkout for providers that need it
-	// (e.g. Hostelworld's num-nights query param).
-	numNights := "1"
-	if tIn, err := models.ParseDate(checkin); err == nil {
-		if tOut, err := models.ParseDate(checkout); err == nil {
-			if n := int(tOut.Sub(tIn).Hours() / 24); n > 0 {
-				numNights = strconv.Itoa(n)
-			}
-		}
-	}
-
-	vars := map[string]string{
-		"${checkin}":    checkin,
-		"${checkout}":   checkout,
-		"${currency}":   currency,
-		"${guests}":     strconv.Itoa(guests),
-		"${lat}":        strconv.FormatFloat(lat, 'f', 6, 64),
-		"${lon}":        strconv.FormatFloat(lon, 'f', 6, 64),
-		"${ne_lat}":     strconv.FormatFloat(neLat, 'f', 6, 64),
-		"${ne_lon}":     strconv.FormatFloat(neLon, 'f', 6, 64),
-		"${sw_lat}":     strconv.FormatFloat(swLat, 'f', 6, 64),
-		"${sw_lon}":     strconv.FormatFloat(swLon, 'f', 6, 64),
-		"${location}":   location,
-		"${num_nights}": numNights,
+	vars, nights := searchVars(location, lat, lon, checkin, checkout, currency, guests, filters)
+	if q.cursor != "" {
+		vars["${cursor}"] = q.cursor
 	}
 
 	// Resolve provider-specific city ID. First check the static lookup
@@ -208,7 +185,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 		// WAF that can still be cleared on a retry) keep their existing recovery
 		// path and are not short-circuited here.
 		if !browserCookiesApplied && cfg.Auth != nil && cfg.Auth.BrowserEscapeHatch {
-			return nil, fmt.Errorf("browser cookies missing for %s: no cookies found for the configured browser (kooky auto-detects from an installed, logged-in browser)", cfg.ID)
+			return nil, nil, nil, fmt.Errorf("browser cookies missing for %s: no cookies found for the configured browser (kooky auto-detects from an installed, logged-in browser)", cfg.ID)
 		}
 	}
 
@@ -229,7 +206,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 			slog.Info("skipping preflight: browser cookies already loaded, no extractions needed",
 				"provider", cfg.ID)
 		} else if _, err := rt.runPreflight(ctx, pc, vars); err != nil {
-			return nil, fmt.Errorf("preflight: %w", err)
+			return nil, nil, nil, fmt.Errorf("preflight: %w", err)
 		}
 	}
 
@@ -287,7 +264,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 	if len(cfg.QueryParams) > 0 {
 		u, err := url.Parse(endpoint)
 		if err != nil {
-			return nil, fmt.Errorf("parse endpoint: %w", err)
+			return nil, nil, nil, fmt.Errorf("parse endpoint: %w", err)
 		}
 		q := u.Query()
 		for k, v := range cfg.QueryParams {
@@ -333,7 +310,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 
 	req, err := http.NewRequestWithContext(ctx, cfg.Method, endpoint, bodyReader)
 	if err != nil {
-		return nil, fmt.Errorf("create request: %w", err)
+		return nil, nil, nil, fmt.Errorf("create request: %w", err)
 	}
 
 	// Add headers in deterministic order when header_order is configured.
@@ -389,7 +366,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 	// Send request.
 	resp, err := pc.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("http request: %w", redactError(err))
+		return nil, nil, nil, fmt.Errorf("http request: %w", redactError(err))
 	}
 	// Close this first body, not whatever resp holds at return: the 429 retry
 	// loop and the challenge-recovery retries replace resp, and doSearchRequest
@@ -399,7 +376,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 
 	body, err := decompressBody(resp, maxResponseBytes)
 	if err != nil {
-		return nil, fmt.Errorf("read response: %w", err)
+		return nil, nil, nil, fmt.Errorf("read response: %w", err)
 	}
 	slog.Debug("search response", "provider", cfg.ID, "status", resp.StatusCode, "body_len", len(body),
 		"content_encoding", resp.Header.Get("Content-Encoding"))
@@ -414,16 +391,16 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 		select {
 		case <-time.After(delay):
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, nil, nil, ctx.Err()
 		}
 		var retryErr error
 		resp, body, retryErr = doSearchRequest(ctx, pc.client, req)
 		if retryErr != nil {
-			return nil, retryErr
+			return nil, nil, nil, retryErr
 		}
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
-		return nil, fmt.Errorf("rate limit: %d retries exhausted (http 429): %s", maxRetries429, describeBody(body, resp, 200))
+		return nil, nil, nil, fmt.Errorf("rate limit: %d retries exhausted (http 429): %s", maxRetries429, describeBody(body, resp, 200))
 	}
 
 	// Detect Akamai/AWS WAF challenge pages. HTTP 202 is in the 2xx range so
@@ -480,12 +457,12 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 		}
 
 		if !recovered {
-			return nil, fmt.Errorf("http %d: WAF/JS challenge page — all cookie recovery tiers failed (provider %s)%s", resp.StatusCode, cfg.ID, wafActionNote(resp.Header))
+			return nil, nil, nil, fmt.Errorf("http %d: WAF/JS challenge page — all cookie recovery tiers failed (provider %s)%s", resp.StatusCode, cfg.ID, wafActionNote(resp.Header))
 		}
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("http %d: %s", resp.StatusCode, describeBody(body, resp, 200))
+		return nil, nil, nil, fmt.Errorf("http %d: %s", resp.StatusCode, describeBody(body, resp, 200))
 	}
 
 	// If the provider embeds its API response inside an HTML body (e.g.
@@ -494,7 +471,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 	if pattern := cfg.ResponseMapping.BodyExtractPattern; pattern != "" {
 		re, err := regexp.Compile(pattern)
 		if err != nil {
-			return nil, fmt.Errorf("compile body_extract_pattern: %w", err)
+			return nil, nil, nil, fmt.Errorf("compile body_extract_pattern: %w", err)
 		}
 		m := re.FindSubmatch(body)
 		if len(m) < 2 {
@@ -502,7 +479,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 				"provider", cfg.ID,
 				"body_len", len(body),
 				"body_prefix", describeBody(body, resp, 300))
-			return nil, fmt.Errorf("body_extract_pattern %q did not match response body", pattern)
+			return nil, nil, nil, fmt.Errorf("body_extract_pattern %q did not match response body", pattern)
 		}
 		slog.Debug("body_extract_pattern matched", "provider", cfg.ID, "extract_len", len(m[1]))
 		body = m[1]
@@ -511,7 +488,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 	// Parse JSON.
 	var raw any
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, fmt.Errorf("parse json: %w", err)
+		return nil, nil, nil, fmt.Errorf("parse json: %w", err)
 	}
 
 	// Unwrap Airbnb Niobe SSR cache: {"niobeClientData":[[key, {data:...}]]}
@@ -610,7 +587,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 					if msg == "" && code == "" {
 						msg = "unknown graphql error"
 					}
-					return nil, fmt.Errorf("graphql error: %s", describeGraphQLError(msg, code))
+					return nil, nil, nil, fmt.Errorf("graphql error: %s", describeGraphQLError(msg, code))
 				}
 			}
 			// Partial success: log the errors at debug level but continue
@@ -664,7 +641,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 			}
 			topKeys = fmt.Sprintf(" (top-level keys: %v)", keys)
 		}
-		return nil, fmt.Errorf("results_path %q did not resolve to an array%s; body: %s",
+		return nil, nil, nil, fmt.Errorf("results_path %q did not resolve to an array%s; body: %s",
 			cfg.ResponseMapping.ResultsPath, topKeys, describeBody(body, resp, 400))
 	}
 
@@ -676,6 +653,9 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 		// range (e.g. Booking GraphQL returns 0-5, Hostelworld 0-100).
 		if scale := cfg.ResponseMapping.RatingScale; scale > 0 && h.Rating > 0 {
 			h.Rating = h.Rating * scale
+		}
+		if cfg.ID == "airbnb" {
+			normalizeAirbnbListing(item, &h, nights)
 		}
 		src := models.PriceSource{
 			Provider: cfg.ID,
@@ -732,11 +712,8 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 			}
 		}
 
-		// Construct Airbnb booking URL from hotel_id. Airbnb search results
-		// expose demandStayListing.id but no booking URL field. The canonical
-		// listing URL is https://www.airbnb.com/rooms/{id}.
-		if h.BookingURL == "" && cfg.ID == "airbnb" && h.HotelID != "" {
-			h.BookingURL = "https://www.airbnb.com/rooms/" + h.HotelID
+		// normalizeAirbnbListing built the room URL from the listing number.
+		if cfg.ID == "airbnb" {
 			src.BookingURL = h.BookingURL
 		}
 
@@ -774,15 +751,17 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, loca
 	// the detail page to extract the JSON-LD aggregateRating. This only
 	// fires for providers that produce booking URLs (currently Booking.com).
 	// Capped at 5 enrichments per search to limit latency.
-	enrichRatings(ctx, pc.client, hotels, cfg)
-
-	// Description enrichment: Airbnb search results never contain listing
-	// descriptions — they are only available on the individual listing (PDP)
-	// pages. Fetch the top N Airbnb listing pages in parallel and extract
-	// the description from the embedded Niobe SSR cache.
-	if cfg.ID == "airbnb" {
-		enrichAirbnbDescriptions(ctx, pc.client, hotels)
+	if cfg.ID != "airbnb" { // Airbnb listing pages go through enrichAirbnbFromSearch, under the rate limit
+		enrichRatings(ctx, pc.client, hotels, cfg)
 	}
 
-	return hotels, nil
+	var cursors []string
+	if path := cfg.ResponseMapping.PageCursorsPath; path != "" {
+		list, _ := jsonPath(raw, path).([]any)
+		for _, c := range list {
+			s, _ := c.(string)
+			cursors = append(cursors, s)
+		}
+	}
+	return hotels, cursors, pc, nil
 }

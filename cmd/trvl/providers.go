@@ -250,8 +250,9 @@ func enableShippedProvider(reg *providers.Registry, id string, acceptTOS bool) e
 	if shipped == nil {
 		return fmt.Errorf("provider %q is not shipped with this binary; contribute a reviewed JSON definition or use a fork", id)
 	}
+	_, _ = fmt.Fprintf(os.Stderr, shippedProviderNotice, shipped.EndpointDomain())
 	if !acceptTOS {
-		if !term.IsTerminal(int(os.Stdin.Fd())) {
+		if interactive := term.IsTerminal(int(os.Stdin.Fd())); !interactive {
 			return fmt.Errorf("enabling a shipped provider non-interactively requires --accept-tos")
 		}
 		_, _ = fmt.Fprintf(os.Stderr, "Enable reviewed provider %q at %s? [y/N]: ", shipped.Name, shipped.EndpointDomain())

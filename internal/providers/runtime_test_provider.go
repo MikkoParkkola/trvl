@@ -81,35 +81,7 @@ func TestProvider(ctx context.Context, cfg *ProviderConfig, location string, lat
 	// Build variable map early — the preflight URL may contain ${city_id}
 	// etc. that must be resolved before cookie seeding and preflight.
 	// This mirrors searchProvider's early variable construction.
-	neLat := lat + boundingBoxOffset
-	neLon := lon + boundingBoxOffset
-	swLat := lat - boundingBoxOffset
-	swLon := lon - boundingBoxOffset
-
-	// Compute num_nights from checkin/checkout (mirrors searchProvider).
-	numNights := "1"
-	if tIn, err := time.Parse("2006-01-02", checkin); err == nil {
-		if tOut, err := time.Parse("2006-01-02", checkout); err == nil {
-			if n := int(tOut.Sub(tIn).Hours() / 24); n > 0 {
-				numNights = strconv.Itoa(n)
-			}
-		}
-	}
-
-	vars := map[string]string{
-		"${checkin}":    checkin,
-		"${checkout}":   checkout,
-		"${currency}":   currency,
-		"${guests}":     strconv.Itoa(guests),
-		"${lat}":        strconv.FormatFloat(lat, 'f', 6, 64),
-		"${lon}":        strconv.FormatFloat(lon, 'f', 6, 64),
-		"${ne_lat}":     strconv.FormatFloat(neLat, 'f', 6, 64),
-		"${ne_lon}":     strconv.FormatFloat(neLon, 'f', 6, 64),
-		"${sw_lat}":     strconv.FormatFloat(swLat, 'f', 6, 64),
-		"${sw_lon}":     strconv.FormatFloat(swLon, 'f', 6, 64),
-		"${location}":   location,
-		"${num_nights}": numNights,
-	}
+	vars, nights := searchVars(location, lat, lon, checkin, checkout, currency, guests, nil)
 
 	// Resolve provider-specific city ID. Static lookup first, then dynamic
 	// resolver (same behaviour as searchProvider so test_provider faithfully
@@ -399,6 +371,9 @@ func TestProvider(ctx context.Context, cfg *ProviderConfig, location string, lat
 		// Apply rating normalization (mirrors searchProvider behavior).
 		if scale := cfg.ResponseMapping.RatingScale; scale > 0 && h.Rating > 0 {
 			h.Rating = h.Rating * scale
+		}
+		if cfg.ID == "airbnb" {
+			normalizeAirbnbListing(arr[0], &h, nights)
 		}
 		sample := map[string]any{
 			"name":     h.Name,
