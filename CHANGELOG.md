@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A Google quota refusal that arrives as an HTTP 200 now reads as a rate limit in the flight price grid, the explore search and hotel reviews. Before, the grid reported a parse error or told you to try a narrower date range, explore returned an empty list, and reviews failed with a decode error. A refused review lookup no longer goes on to scrape the hotel page inside the cooldown (#821).
+
+## [1.29.0] - 2026-12-03
+
 ### Added
 
 - Swiss train timetables from transport.opendata.ch (`swiss_transport`, no key) when either end of the trip is one of 32 Swiss stations; the other end can be any station name. Each search asks for up to 8 connections from 08:00. The keyless badge reads 42.
@@ -22,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - ÖBB fares are labelled EUR, the currency the shop quotes in. Before, a search in CHF or another currency put that label on euro amounts.
 - The MCP provider catalog described Airbnb as needing a GraphQL API key; it now points at the built-in definition.
+- Agoda's place lookup accepts only a city. For a place with no city entry, such as the Cotswolds or Lake Bled, it used to send the first region, hotel or landmark number as the city: a region number returned hotels from an unrelated city (the Cotswolds' returned Rocky Hill, Connecticut), and a hotel or area number was refused with HTTP 400, which read as an anti-bot block. Such a place now gets no Agoda results and the other providers answer. `AGODA_CITY_ID` still overrides the lookup (#820).
 
 ## [1.28.6] - 2026-12-02
 
@@ -1550,7 +1557,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.28.6...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.29.0...HEAD
+[1.29.0]: https://github.com/MikkoParkkola/trvl/compare/v1.28.6...v1.29.0
 [1.28.6]: https://github.com/MikkoParkkola/trvl/compare/v1.28.5...v1.28.6
 [1.28.5]: https://github.com/MikkoParkkola/trvl/compare/v1.28.4...v1.28.5
 [1.28.4]: https://github.com/MikkoParkkola/trvl/compare/v1.28.3...v1.28.4
