@@ -60,6 +60,9 @@ func TestGetHotelPrices_FallbackKeepsTheStrongestRefusal(t *testing.T) {
 	opts.Location = "Hotel Sacher, Vienna"
 
 	_, err := GetHotelPricesWithOpts(context.Background(), opts)
+	if n < 2 {
+		t.Fatalf("precondition: %d candidate searches ran, want the refusal and a later block", n)
+	}
 	if !errors.Is(err, batchexec.ErrRefused) {
 		t.Fatalf("err = %v, want the cooldown refusal kept over a later plain block", err)
 	}
@@ -68,8 +71,10 @@ func TestGetHotelPrices_FallbackKeepsTheStrongestRefusal(t *testing.T) {
 // A candidate that yields the hotel's price still wins over an earlier
 // refusal.
 func TestGetHotelPrices_FallbackPriceWinsOverRefusal(t *testing.T) {
+	refused := false
 	priceFallbackWorld(t, func(loc string) (parseResult, error) {
 		if loc == "Vienna" || loc == "Wien" {
+			refused = true
 			return parseResult{}, errGoogleQuota
 		}
 		return parseResult{Hotels: []models.HotelResult{{Name: "Hotel Sacher Wien", HotelID: "/g/11b6d4_v_4", Price: 410, Currency: "EUR"}}}, nil
@@ -78,6 +83,9 @@ func TestGetHotelPrices_FallbackPriceWinsOverRefusal(t *testing.T) {
 	opts.Location = "Hotel Sacher, Vienna"
 
 	res, err := GetHotelPricesWithOpts(context.Background(), opts)
+	if !refused {
+		t.Fatal("precondition: the refused city candidate never ran")
+	}
 	if err != nil || res == nil || len(res.Providers) == 0 || res.Providers[0].Price != 410 {
 		t.Fatalf("res = %+v, err = %v; want the 410 EUR fallback price", res, err)
 	}

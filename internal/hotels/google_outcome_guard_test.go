@@ -85,8 +85,8 @@ func googleOutcomeViolations(fset *token.FileSet, name string, file *ast.File) [
 	return out
 }
 
-// unclassifiedGoogleFetches flags a function that calls client.Get or
-// client.BatchExecute without both refusal checks: googleCallErr for a
+// unclassifiedGoogleFetches flags a function that calls client.Get, GetStealth,
+// GetWithCookie or BatchExecute without both refusal checks: googleCallErr for a
 // transport error or cooldown skip, and batchexec.QuotaRefusal for a refusal
 // the client returns as an HTTP status with a nil error (#834). Booking.com's
 // page fetch and the cooldown probe are exempt by file.
@@ -103,7 +103,7 @@ func unclassifiedGoogleFetches(fset *token.FileSet, file *ast.File) []string {
 			switch n := n.(type) {
 			case *ast.CallExpr:
 				if sel, ok := n.Fun.(*ast.SelectorExpr); ok {
-					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "client" && (sel.Sel.Name == "Get" || sel.Sel.Name == "BatchExecute") && fetch == nil {
+					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "client" && (sel.Sel.Name == "Get" || sel.Sel.Name == "GetStealth" || sel.Sel.Name == "GetWithCookie" || sel.Sel.Name == "BatchExecute") && fetch == nil {
 						fetch = n
 					}
 				}
@@ -194,6 +194,8 @@ func TestGoogleOutcomeGuard_Fixtures(t *testing.T) {
 		"refusal wrapper": `var y = googleRefusal`,
 		"no http refusal": `func f(client *batchexec.Client) error { _, _, err := client.Get(nil, ""); return googleCallErr("x", err) }`,
 		"no transport":    `func f(client *batchexec.Client) bool { s, b, _ := client.BatchExecute(nil, ""); return batchexec.QuotaRefusal(s, b) }`,
+		"stealth fetch":   `func f(client *batchexec.Client) error { _, _, err := client.GetStealth(nil, "", nil); return googleCallErr("x", err) }`,
+		"cookie retry":    `func f(client *batchexec.Client) error { _, _, err := client.GetWithCookie(nil, "", ""); return googleCallErr("x", err) }`,
 	}
 	for name, body := range fixtures {
 		t.Run(name, func(t *testing.T) {
