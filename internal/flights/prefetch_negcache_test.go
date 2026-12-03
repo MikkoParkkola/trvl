@@ -15,17 +15,17 @@ import (
 func TestFlightNegCache_StoresAndServesCleanNoResult(t *testing.T) {
 	t.Setenv("TRVL_NEGCACHE", "1")
 
-	key := "ryanair|HEL|AGP|2026-07"
+	key := flightNegKey("ryanair", "HEL", "AGP", "2026-07-15", 1)
 	flightNegCache.Mark(key) // simulate a prior clean no-result
 	t.Cleanup(func() { flightNegCache = cache.NewNegativeCache(flightNegCacheTTL) })
 
 	var ran atomic.Int32
-	run := withFlightNegCache("ryanair", "HEL", "AGP", "2026-07-15", func(ctx context.Context) providerOutcome {
+	run := carrierTask("ryanair", true, "HEL", "AGP", "2026-07-15", 1, func(ctx context.Context) providerOutcome {
 		ran.Add(1)
 		return providerOutcome{succeeded: true, flights: []models.FlightResult{{Provider: "ryanair"}}}
 	})
 
-	out := run(context.Background())
+	out := run.run(context.Background())
 	if ran.Load() != 0 {
 		t.Fatal("provider should NOT be queried when route is negatively cached")
 	}
@@ -53,11 +53,11 @@ func TestFlightNegCache_MarksOnlyCleanNoResult(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			flightNegCache = cache.NewNegativeCache(flightNegCacheTTL)
-			key := cache.NegativeKey("wizzair", "HEL", "TLL", "2026-09-01")
-			run := withFlightNegCache("wizzair", "HEL", "TLL", "2026-09-01", func(ctx context.Context) providerOutcome {
+			key := flightNegKey("wizzair", "HEL", "TLL", "2026-09-01", 1)
+			run := carrierTask("wizzair", true, "HEL", "TLL", "2026-09-01", 1, func(ctx context.Context) providerOutcome {
 				return tt.outcome
 			})
-			run(context.Background())
+			run.run(context.Background())
 			if got := flightNegCache.Seen(key); got != tt.wantMark {
 				t.Errorf("Seen() = %v, want %v", got, tt.wantMark)
 			}
@@ -71,12 +71,12 @@ func TestFlightNegCache_Disabled(t *testing.T) {
 	t.Cleanup(func() { flightNegCache = cache.NewNegativeCache(flightNegCacheTTL) })
 
 	var ran atomic.Int32
-	flightNegCache.Mark("ryanair|HEL|AGP|2026-07")
-	run := withFlightNegCache("ryanair", "HEL", "AGP", "2026-07-15", func(ctx context.Context) providerOutcome {
+	flightNegCache.Mark(flightNegKey("ryanair", "HEL", "AGP", "2026-07-15", 1))
+	run := carrierTask("ryanair", true, "HEL", "AGP", "2026-07-15", 1, func(ctx context.Context) providerOutcome {
 		ran.Add(1)
 		return providerOutcome{succeeded: true}
 	})
-	run(context.Background())
+	run.run(context.Background())
 	if ran.Load() != 1 {
 		t.Fatal("provider MUST run when negative cache is disabled")
 	}
