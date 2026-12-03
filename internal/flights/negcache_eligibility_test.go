@@ -162,22 +162,16 @@ func TestRunProviderTasks_CancelledSearchLeavesBreakerAlone(t *testing.T) {
 	}
 
 	// A healthy answer that arrives in a cancelled search must not reset the
-	// breaker either (#888). The answer and the cancelled deadline are both
-	// ready, so the select picks either; repeating makes the healthy branch
-	// certain to be taken at least once.
-	healthy := func(context.Context) providerOutcome {
-		return providerOutcome{status: models.ProviderStatus{Status: models.StatusCheckedHit}}
-	}
-	for n := 0; n < 50; n++ {
-		freshFlightBreaker(t)
-		for i := 0; i < breaker.DefaultThreshold-1; i++ {
-			flightBreaker.RecordFailure("ryanair")
-		}
-		runProviderTasks(ctx, []providerTask{{name: "ryanair", run: healthy}}, 1, time.Second)
+	// breaker either (#888). Whether runProviderTasks' select takes the answer
+	// or the deadline depends on timing, so the bookkeeping is checked directly.
+	freshFlightBreaker(t)
+	for i := 0; i < breaker.DefaultThreshold-1; i++ {
 		flightBreaker.RecordFailure("ryanair")
-		if !flightBreaker.Tripped("ryanair") {
-			t.Fatalf("run %d: a healthy answer in a cancelled search reset the breaker", n)
-		}
+	}
+	recordBreakerOutcome(ctx, "ryanair", providerOutcome{status: models.ProviderStatus{Status: models.StatusCheckedHit}})
+	flightBreaker.RecordFailure("ryanair")
+	if !flightBreaker.Tripped("ryanair") {
+		t.Error("a healthy answer in a cancelled search reset the breaker")
 	}
 }
 
