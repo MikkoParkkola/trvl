@@ -67,13 +67,15 @@ func priceGridRefusal(status int, body []byte) error {
 // Like CalendarGraph, this endpoint requires Google city codes rather than
 // raw IATA airport codes. The grid is limited to 200 cells maximum.
 func SearchPriceGrid(ctx context.Context, origin, dest string, opts GridOptions) (*models.PriceGrid, error) {
+	return searchPriceGridWithClient(ctx, DefaultClient(), origin, dest, opts)
+}
+
+func searchPriceGridWithClient(ctx context.Context, client *batchexec.Client, origin, dest string, opts GridOptions) (*models.PriceGrid, error) {
 	opts.defaults()
 
 	if origin == "" || dest == "" {
 		return nil, fmt.Errorf("origin and destination are required")
 	}
-
-	client := DefaultClient()
 
 	// Resolve IATA codes to Google city codes.
 	srcCode, err := batchexec.ResolveCityCode(ctx, client, origin)
