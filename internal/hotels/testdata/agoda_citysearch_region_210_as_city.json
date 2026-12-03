@@ -1,0 +1,494 @@
+{
+ "data": {
+  "citySearch": {
+   "properties": [
+    {
+     "propertyId": 4656553,
+     "content": {
+      "informationSummary": {
+       "displayName": "Holiday Inn Express Hartford South - Rocky Hill By IHG",
+       "rating": 3,
+       "propertyType": "Hotel",
+       "geoInfo": {
+        "latitude": 41.6771354675293,
+        "longitude": -72.65262603759766
+       },
+       "address": {
+        "countryCode": "US",
+        "country": {
+         "name": "United States"
+        },
+        "city": {
+         "name": "Rocky Hill (CT)"
+        }
+       },
+       "propertyLinks": {
+        "propertyPage": "/holiday-inn-express-hartford-south-rocky-hill/hotel/rocky-hill-ct-us.html"
+       }
+      },
+      "reviews": {
+       "contentReview": [
+        {
+         "cumulative": {
+          "reviewCount": 53,
+          "score": 8.8
+         }
+        },
+        {
+         "cumulative": {
+          "reviewCount": 437,
+          "score": 8.6
+         }
+        },
+        {
+         "cumulative": {
+          "reviewCount": 106,
+          "score": 8.3
+         }
+        },
+        {
+         "cumulative": {
+          "reviewCount": 106,
+          "score": 8.7
+         }
+        }
+       ]
+      },
+      "images": {
+       "hotelImages": [
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/4656553/0/62d7595b13119d6add5def20447b1dad.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/4656553/-1/d7630b11c0e3f75e20b362eaaf40d125.jpg?va=1&ca=7&ce=1"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//q-xx.bstatic.com/xdata/images/hotel/max500/234902870.jpg?k=44da840ef3144ceb42292efd82601da94247a8660e36a554316e43a07da80ca2&o="
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/4656553/0/6b4ab0f786f7c1473836bebf3067e527.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/4656553/0/30fb7cff2fb7557c9db55e89dec9128e.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/4656553/0/1c380b5c0e75fb71b354fd2cb6ae6134.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//q-xx.bstatic.com/xdata/images/hotel/max500/234902621.jpg?k=e2efffa910a80f7e69bff9cbfe46dcca59d6dbc3979d5097550317e0997537e5&o="
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/4656553/0/7dc25cf385d665139827a34b85f877c4.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/4656553/0/d17eee551af6f0662021a31732ef22e5.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/4656553/32083417/656ef8d12c2adb61933eea3d43b47112.jpeg?va=1&ce=3"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "pricing": {
+      "offers": [
+       {
+        "roomOffers": [
+         {
+          "room": {
+           "pricing": [
+            {
+             "currency": "EUR",
+             "price": {
+              "perRoomPerNight": {
+               "exclusive": {
+                "display": 135.51,
+                "crossedOutPrice": 0
+               },
+               "inclusive": {
+                "display": 155.84,
+                "crossedOutPrice": 0
+               }
+              }
+             }
+            }
+           ],
+           "payment": {
+            "cancellation": {
+             "cancellationType": "NonRefundable"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "propertyId": 2453012,
+     "content": {
+      "informationSummary": {
+       "displayName": "Howard Johnson by Wyndham Hartford South \u2013 Rocky Hill",
+       "rating": 2,
+       "propertyType": "Hotel",
+       "geoInfo": {
+        "latitude": 41.67841339111328,
+        "longitude": -72.65190887451172
+       },
+       "address": {
+        "countryCode": "US",
+        "country": {
+         "name": "United States"
+        },
+        "city": {
+         "name": "Rocky Hill (CT)"
+        }
+       },
+       "propertyLinks": {
+        "propertyPage": "/howard-johnson-by-wyndham-rocky-hill/hotel/rocky-hill-ct-us.html"
+       }
+      },
+      "reviews": {
+       "contentReview": [
+        {
+         "cumulative": {
+          "reviewCount": 61,
+          "score": 8.5
+         }
+        },
+        {
+         "cumulative": {
+          "reviewCount": 170,
+          "score": 8
+         }
+        },
+        {
+         "cumulative": {
+          "reviewCount": 58,
+          "score": 7.7
+         }
+        },
+        {
+         "cumulative": {
+          "reviewCount": 101,
+          "score": 8.2
+         }
+        }
+       ]
+      },
+      "images": {
+       "hotelImages": [
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/2453012/0/c96ad6d84b030ffcbd1d223fdbb58059.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/4340069/29678691/d9c08c4652d69d0f6f2926b3202e4ed4.jpg?va=1&ca=9&ce=1"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/2453012/0/bd8196139e991e5035419dce4c914e48.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/2453012/0/af17eab326a991ac2cda901ab03cd0b5.jpeg?va=1"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/2453012/0/35c71ccfe72fc2fd87795414802b7b30.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/2453012/34465608/640cbcf62a8a5e211e75a757413e0f77.jpeg?va=1"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/2453012/0/32cd423eaa25dc068fb11d95d5caddc3.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/2453012/0/ca63e839c41adc5d295762ea81dbe80f.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/4340069/34276631/588b87960946efc2355ff899f07b7307.jpg?va=1&ca=9&ce=1"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/2453012/0/3ade8b8aee517699f5bdd3f05a2f1376.jpeg?va=1"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "pricing": {
+      "offers": [
+       {
+        "roomOffers": [
+         {
+          "room": {
+           "pricing": [
+            {
+             "currency": "EUR",
+             "price": {
+              "perRoomPerNight": {
+               "exclusive": {
+                "display": 82.22,
+                "crossedOutPrice": 0
+               },
+               "inclusive": {
+                "display": 94.55,
+                "crossedOutPrice": 0
+               }
+              }
+             }
+            }
+           ],
+           "payment": {
+            "cancellation": {
+             "cancellationType": "FreeCancellation"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "propertyId": 2544468,
+     "content": {
+      "informationSummary": {
+       "displayName": "Sheraton Hartford South Hotel",
+       "rating": 3.5,
+       "propertyType": "Hotel",
+       "geoInfo": {
+        "latitude": 41.64939498901367,
+        "longitude": -72.6670150756836
+       },
+       "address": {
+        "countryCode": "US",
+        "country": {
+         "name": "United States"
+        },
+        "city": {
+         "name": "Rocky Hill (CT)"
+        }
+       },
+       "propertyLinks": {
+        "propertyPage": "/sheraton-hartford-south-hotel_8/hotel/rocky-hill-ct-us.html"
+       }
+      },
+      "reviews": {
+       "contentReview": [
+        {
+         "cumulative": {
+          "reviewCount": 9,
+          "score": 7.2
+         }
+        },
+        {
+         "cumulative": {
+          "reviewCount": 93,
+          "score": 7.6
+         }
+        },
+        {
+         "cumulative": {
+          "reviewCount": 206,
+          "score": 8.6
+         }
+        },
+        {
+         "cumulative": {
+          "reviewCount": 99,
+          "score": 8.1
+         }
+        }
+       ]
+      },
+      "images": {
+       "hotelImages": [
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/2544468/0/578cf48b0a8a4dfade6fc580f6a0dc6e.jpeg?va=1"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/5075757/1666526709/23d76b38379def95d4ed5a436f29fa9f.jpeg?va=1&ce=4"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/2544468/0/ecd8f00d902ce9f5e86f5bb5764eb556.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//q-xx.bstatic.com/xdata/images/hotel/max500/491517769.jpg?k=ae88f7f63302fd861d3c848fdba5042a3491a46446ceacf72b72c62d1698dec9&o="
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/5075757/0/3e1ce3e24a0372a6e091bb5c91989a10.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/5075757/0/0ce4729d5551f349bc85f692ce54b401.jpeg?va=1&ce=4"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/5075757/0/6d9b096b41a557c6c6c21c35defe2868.jpeg?va=1&ce=3"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/5075757/1666526698/0bc7375f25d71530ce0ed532112c4ca1.jpeg?va=1&ce=4"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/5075757/0/9a5ebf807fc8dd2719f0dba34a8789ff.jpeg?va=1&ce=4"
+          }
+         ]
+        },
+        {
+         "urls": [
+          {
+           "value": "//pix8.agoda.net/hotelImages/5075757/0/7b7515b7aa9cfd011b4eb863df58e2c5.jpeg?va=1&ce=3"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "pricing": {
+      "offers": [
+       {
+        "roomOffers": [
+         {
+          "room": {
+           "pricing": [
+            {
+             "currency": "EUR",
+             "price": {
+              "perRoomPerNight": {
+               "exclusive": {
+                "display": 151.91,
+                "crossedOutPrice": 0
+               },
+               "inclusive": {
+                "display": 174.7,
+                "crossedOutPrice": 0
+               }
+              }
+             }
+            }
+           ],
+           "payment": {
+            "cancellation": {
+             "cancellationType": "NonRefundable"
+            }
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

@@ -64,6 +64,9 @@ func doExploreRequest(ctx context.Context, client *batchexec.Client, encoded str
 	if status == 403 {
 		return nil, batchexec.ErrBlocked
 	}
+	if batchexec.QuotaRefusal(status, body) {
+		return nil, fmt.Errorf("google explore refused (HTTP %d): %w", status, models.ErrRateLimited)
+	}
 	if status != 200 {
 		return nil, fmt.Errorf("unexpected status %d", status)
 	}
