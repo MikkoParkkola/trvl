@@ -1,0 +1,9 @@
+{"Action":"run","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestBagsProbe"}
+{"Action":"run","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestBagsProbe/[1,0]_carryon"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestBagsProbe/[1,0]_carryon","Output":"    bags_probe_test.go:94: request failed: unexpected flight data format\n"}
+{"Action":"fail","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestBagsProbe/[1,0]_carryon","Elapsed":0.4}
+{"Action":"fail","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestBagsProbe","Elapsed":0.5}
+{"Action":"run","Package":"github.com/MikkoParkkola/trvl/internal/hotels","Test":"TestProbeBluegroundMarketsMatchSitemap"}
+{"Action":"pass","Package":"github.com/MikkoParkkola/trvl/internal/hotels","Test":"TestProbeBluegroundMarketsMatchSitemap","Elapsed":2.1}
+{"Action":"fail","Package":"github.com/MikkoParkkola/trvl/internal/flights","Elapsed":1.0}
+{"Action":"pass","Package":"github.com/MikkoParkkola/trvl/internal/hotels","Elapsed":2.2}

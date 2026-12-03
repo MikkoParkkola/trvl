@@ -35,12 +35,13 @@ func TestGetWeatherTool_Definition(t *testing.T) {
 	}
 }
 
-func TestHandleGetWeather_Success(t *testing.T) {
+func TestProbeHandleGetWeather_Success(t *testing.T) {
 	t.Parallel()
 	testutil.RequireLiveProbe(t)
 	content, structured, err := handleGetWeather(context.Background(), map[string]any{
 		"city": "Rome",
 	}, nil, nil, nil)
+	testutil.SkipIfTransient(t, err)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

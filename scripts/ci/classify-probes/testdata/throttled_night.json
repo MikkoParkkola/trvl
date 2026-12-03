@@ -1,0 +1,13 @@
+{"Action":"start","Package":"github.com/MikkoParkkola/trvl/internal/flights"}
+{"Action":"run","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFiltersProbe"}
+{"Action":"run","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFiltersProbe/stops"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFiltersProbe/stops","Output":"    filters_probe_test.go:175: skipping: transient provider noise (not a regression): HTTP 429: rate limited (Google quota refusal)\n"}
+{"Action":"skip","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFiltersProbe/stops","Elapsed":0.4}
+{"Action":"run","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFiltersProbe/airlines"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFiltersProbe/airlines","Output":"    filters_probe_test.go:161: skipping: Google throttled an earlier call in this probe run (not a regression)\n"}
+{"Action":"skip","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFiltersProbe/airlines","Elapsed":0}
+{"Action":"pass","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFiltersProbe","Elapsed":0.5}
+{"Action":"run","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestProbeNativeRoundTrip"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestProbeNativeRoundTrip","Output":"    roundtrip_native_probe_test.go:45: skipping: transient provider noise (not a regression): HTTP 429: rate limited (Google quota refusal)\n"}
+{"Action":"skip","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestProbeNativeRoundTrip","Elapsed":0.3}
+{"Action":"pass","Package":"github.com/MikkoParkkola/trvl/internal/flights","Elapsed":1.2}

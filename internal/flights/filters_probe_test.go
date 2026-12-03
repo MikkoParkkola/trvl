@@ -28,6 +28,7 @@ import (
 // the wire format. A 400 on an exploratory probe is expected and only logged.
 func TestFiltersProbe(t *testing.T) {
 	testutil.RequireLiveProbe(t)
+	throttle := &probeThrottle{}
 
 	client := batchexec.NewClient()
 	client.SetNoCache(true)
@@ -63,7 +64,7 @@ func TestFiltersProbe(t *testing.T) {
 			{name: "[0,6]_redeye", value: []any{0, 6}, expectOK: true},
 			{name: "[12,18]_afternoon", value: []any{12, 18}, expectOK: true},
 		}
-		results := runSegmentProbes(t, client, "HEL", "LHR", searchDate, baseOpts, 2, probes)
+		results := runSegmentProbes(t, throttle, client, "HEL", "LHR", searchDate, baseOpts, 2, probes)
 		analyzeResults(t, "DEPART_TIME", results)
 	})
 
@@ -79,7 +80,7 @@ func TestFiltersProbe(t *testing.T) {
 			{name: "[1,nil]", value: []any{1, nil}},                   // exploratory
 			{name: "[nil,1]", value: []any{nil, 1}},                   // exploratory
 		}
-		results := runSegmentProbes(t, client, "HEL", "LHR", searchDate, baseOpts, 13, probes)
+		results := runSegmentProbes(t, throttle, client, "HEL", "LHR", searchDate, baseOpts, 13, probes)
 		analyzeResults(t, "EMISSIONS_seg13", results)
 	})
 
@@ -92,7 +93,7 @@ func TestFiltersProbe(t *testing.T) {
 			{name: "1_scalar", value: 1},
 			{name: "[1]_array", value: []any{1}},
 		}
-		results := runSegmentProbes(t, client, "HEL", "LHR", searchDate, baseOpts, 14, probes)
+		results := runSegmentProbes(t, throttle, client, "HEL", "LHR", searchDate, baseOpts, 14, probes)
 		analyzeResults(t, "EMISSIONS_seg14", results)
 	})
 
@@ -107,7 +108,7 @@ func TestFiltersProbe(t *testing.T) {
 			{name: "str_STAR_ALLIANCE_PROD", value: []any{"STAR_ALLIANCE"}, expectOK: true},
 			{name: "str_ONEWORLD_PROD", value: []any{"ONEWORLD"}, expectOK: true},
 		}
-		results := runSegmentProbes(t, client, "HEL", "LHR", searchDate, baseOpts, 5, probes)
+		results := runSegmentProbes(t, throttle, client, "HEL", "LHR", searchDate, baseOpts, 5, probes)
 		analyzeResults(t, "ALLIANCE_seg5", results)
 	})
 
@@ -122,7 +123,7 @@ func TestFiltersProbe(t *testing.T) {
 			{name: "nested_str", value: []any{[]any{"STAR_ALLIANCE"}}},
 			{name: "scalar_str", value: "STAR_ALLIANCE"},
 		}
-		results := runSettingsProbes(t, client, "HEL", "LHR", searchDate, baseOpts, 25, probes)
+		results := runSettingsProbes(t, throttle, client, "HEL", "LHR", searchDate, baseOpts, 25, probes)
 		analyzeResults(t, "ALLIANCE_pos25", results)
 	})
 }
@@ -152,12 +153,13 @@ type probeResult struct {
 
 // runSegmentProbes patches a position inside segment[0] (the outbound segment,
 // located at outer[1][13][0]) and fires the request.
-func runSegmentProbes(t *testing.T, client *batchexec.Client, origin, dest, date string, opts SearchOptions, segPos int, probes []filterProbe) []probeResult {
+func runSegmentProbes(t *testing.T, throttle *probeThrottle, client *batchexec.Client, origin, dest, date string, opts SearchOptions, segPos int, probes []filterProbe) []probeResult {
 	t.Helper()
 	results := make([]probeResult, len(probes))
 
 	for i, p := range probes {
 		t.Run(p.name, func(t *testing.T) {
+			throttle.skipIfThrottled(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 
@@ -170,11 +172,7 @@ func runSegmentProbes(t *testing.T, client *batchexec.Client, origin, dest, date
 			}
 
 			status, body, err := client.SearchFlights(ctx, encoded)
-			if err != nil {
-				t.Logf("FAILED %s: %v", p.name, err)
-				results[i] = probeResult{name: p.name, err: err}
-				return
-			}
+			throttle.checkResponse(t, status, body, err)
 
 			count := 0
 			if status == 200 {
@@ -199,12 +197,13 @@ func runSegmentProbes(t *testing.T, client *batchexec.Client, origin, dest, date
 
 // runSettingsProbes patches a position in outer[1] (the settings array) and
 // fires the request.
-func runSettingsProbes(t *testing.T, client *batchexec.Client, origin, dest, date string, opts SearchOptions, settingsPos int, probes []filterProbe) []probeResult {
+func runSettingsProbes(t *testing.T, throttle *probeThrottle, client *batchexec.Client, origin, dest, date string, opts SearchOptions, settingsPos int, probes []filterProbe) []probeResult {
 	t.Helper()
 	results := make([]probeResult, len(probes))
 
 	for i, p := range probes {
 		t.Run(p.name, func(t *testing.T) {
+			throttle.skipIfThrottled(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 
@@ -217,11 +216,7 @@ func runSettingsProbes(t *testing.T, client *batchexec.Client, origin, dest, dat
 			}
 
 			status, body, err := client.SearchFlights(ctx, encoded)
-			if err != nil {
-				t.Logf("FAILED %s: %v", p.name, err)
-				results[i] = probeResult{name: p.name, err: err}
-				return
-			}
+			throttle.checkResponse(t, status, body, err)
 
 			count := 0
 			if status == 200 {

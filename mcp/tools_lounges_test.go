@@ -46,12 +46,13 @@ func TestHandleSearchLounges_InvalidIATA(t *testing.T) {
 	}
 }
 
-func TestHandleSearchLounges_Success(t *testing.T) {
+func TestProbeHandleSearchLounges_Success(t *testing.T) {
 	t.Parallel()
 	testutil.RequireLiveProbe(t)
 	content, structured, err := handleSearchLounges(context.Background(), map[string]any{
 		"airport": "HEL",
 	}, nil, nil, nil)
+	testutil.SkipIfTransient(t, err)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

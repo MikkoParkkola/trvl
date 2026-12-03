@@ -50,6 +50,7 @@ func TestHandleSearchAccommodationsLiveNoKeyProbe(t *testing.T) {
 	defer cancel()
 
 	content, structured, err := handleSearchAccommodations(ctx, args, nil, nil, nil)
+	testutil.SkipIfTransient(t, err)
 	if err != nil {
 		t.Fatalf("handleSearchAccommodations live no-key probe: %v", err)
 	}

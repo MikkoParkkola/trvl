@@ -36,7 +36,7 @@ func TestHandleSearchRestaurants_MissingParams(t *testing.T) {
 	}
 }
 
-func TestHandleSearchRestaurants_Success(t *testing.T) {
+func TestProbeHandleSearchRestaurants_Success(t *testing.T) {
 	t.Parallel()
 	testutil.RequireLiveProbe(t)
 	content, structured, err := handleSearchRestaurants(context.Background(), map[string]any{
@@ -44,6 +44,7 @@ func TestHandleSearchRestaurants_Success(t *testing.T) {
 		"query":    "pizza",
 		"limit":    3,
 	}, nil, nil, nil)
+	testutil.SkipIfTransient(t, err)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

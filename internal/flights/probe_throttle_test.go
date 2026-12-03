@@ -2,6 +2,8 @@ package flights
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -26,12 +28,44 @@ func (p *probeThrottle) skipIfThrottled(t *testing.T) {
 
 // check records and skips on transient errors; a nil or real error falls
 // through to the caller's own assertions.
-func (p *probeThrottle) check(t *testing.T, err error) {
+func (p *probeThrottle) check(t testing.TB, err error) {
 	t.Helper()
 	if testutil.IsTransientProbeErr(err) {
 		p.hit.Store(true)
-		testutil.SkipIfTransient(t, err)
+		t.Skipf("skipping: transient provider noise (not a regression): %v", err)
 	}
+}
+
+// checkResponse classifies one raw Google call: throttling skips (a transient
+// error, an HTTP 429, or a 200 quota body, which the raw client returns with a
+// nil error), and any other error or unexpected status fails t (#737). HTTP
+// 400 is left to the caller: exploratory shapes expect it.
+func (p *probeThrottle) checkResponse(t testing.TB, status int, body []byte, err error) {
+	t.Helper()
+	if err == nil && googleThrottled(status, body) {
+		err = fmt.Errorf("HTTP %d: rate limited (Google quota refusal)", status)
+	}
+	if err == nil && status >= 500 {
+		// The client already retried; one server error skips this call only,
+		// without marking the run throttled for the probes after it.
+		t.Skipf("skipping: transient provider noise (not a regression): HTTP %d", status)
+	}
+	if err == nil && status != http.StatusOK && status != http.StatusBadRequest {
+		// An edge block (403) reads as transient like everywhere else in the
+		// probes; any other status fails below.
+		err = fmt.Errorf("unexpected HTTP %d", status)
+	}
+	p.check(t, err)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+}
+
+// googleThrottled mirrors the client's stop rule (batchexec shouldStopGoogle, kept
+// unexported); TestCheckResponseClassifiesThrottling pins the two cases:
+// a 429, or a 200 whose body is a quota refusal.
+func googleThrottled(status int, body []byte) bool {
+	return status == http.StatusTooManyRequests || (status == http.StatusOK && batchexec.QuotaRefusal(status, body))
 }
 
 // probeBaseline runs the production-path sanity search with one jittered retry

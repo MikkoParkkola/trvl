@@ -1,0 +1,6 @@
+{"ImportPath":"github.com/MikkoParkkola/trvl/internal/ground [github.com/MikkoParkkola/trvl/internal/ground.test]","Action":"build-output","Output":"# github.com/MikkoParkkola/trvl/internal/ground [github.com/MikkoParkkola/trvl/internal/ground.test]\n"}
+{"ImportPath":"github.com/MikkoParkkola/trvl/internal/ground [github.com/MikkoParkkola/trvl/internal/ground.test]","Action":"build-output","Output":"internal/ground/oebb.go:12:2: undefined: oebbZone\n"}
+{"ImportPath":"github.com/MikkoParkkola/trvl/internal/ground [github.com/MikkoParkkola/trvl/internal/ground.test]","Action":"build-fail"}
+{"Action":"start","Package":"github.com/MikkoParkkola/trvl/internal/ground"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/ground","Output":"FAIL\tgithub.com/MikkoParkkola/trvl/internal/ground [build failed]\n"}
+{"Action":"fail","Package":"github.com/MikkoParkkola/trvl/internal/ground","Elapsed":0,"FailedBuild":"github.com/MikkoParkkola/trvl/internal/ground [github.com/MikkoParkkola/trvl/internal/ground.test]"}

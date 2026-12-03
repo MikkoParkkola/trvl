@@ -1,0 +1,3 @@
+not json: go: downloading github.com/example/mod v1.0.0
+{"Action":"run","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFlightsProbe"}
+{"Action":"pass","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFlightsProbe","Elapsed":3.0}

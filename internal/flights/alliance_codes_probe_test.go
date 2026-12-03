@@ -9,18 +9,19 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
 
-// TestAllianceCodes probes the Google Flights batchexecute API to determine:
+// TestProbeAllianceCodes probes the Google Flights batchexecute API to determine:
 //
 //  1. Whether numeric alliance codes (1, 2, 3) work at segment[5]
 //  2. Whether string-number codes ("1", "2", "3") work
 //  3. Whether multi-alliance is AND (intersection) or OR (union)
 //  4. Whether alliance names are case-sensitive
 //
-// Route: HEL -> LHR, 2026-06-15. All probes hit segment[5] (verified position).
+// Route: HEL -> LHR, three weeks ahead. All probes hit segment[5] (verified position).
 //
-// Run: go test ./internal/flights/ -run TestAllianceCodes -v -count=1 -timeout 300s
-func TestAllianceCodes(t *testing.T) {
+// Run: TRVL_TEST_LIVE_PROBES=1 go test ./internal/flights/ -run TestProbeAllianceCodes -v -count=1 -timeout 300s
+func TestProbeAllianceCodes(t *testing.T) {
 	testutil.RequireLiveProbe(t)
+	throttle := &probeThrottle{}
 
 	client := batchexec.NewClient()
 	client.SetNoCache(true)
@@ -29,8 +30,8 @@ func TestAllianceCodes(t *testing.T) {
 	const (
 		origin = "HEL"
 		dest   = "LHR"
-		date   = "2026-06-15"
 	)
+	date := time.Now().AddDate(0, 0, 21).Format("2006-01-02")
 	t.Logf("Route: %s -> %s, date: %s", origin, dest, date)
 
 	baseOpts := SearchOptions{Adults: 1}
@@ -63,7 +64,7 @@ func TestAllianceCodes(t *testing.T) {
 			{name: "str_2", value: []any{"2"}},
 			{name: "str_3", value: []any{"3"}},
 		}
-		results := runSegmentProbes(t, client, origin, dest, date, baseOpts, 5, probes)
+		results := runSegmentProbes(t, throttle, client, origin, dest, date, baseOpts, 5, probes)
 
 		t.Log("")
 		t.Logf("=== NUMERIC CODES RESULTS (baseline=%d) ===", baseline)
@@ -91,7 +92,7 @@ func TestAllianceCodes(t *testing.T) {
 			{name: "ONEWORLD", value: []any{"ONEWORLD"}, expectOK: true},
 			{name: "SKYTEAM", value: []any{"SKYTEAM"}, expectOK: true},
 		}
-		results := runSegmentProbes(t, client, origin, dest, date, baseOpts, 5, probes)
+		results := runSegmentProbes(t, throttle, client, origin, dest, date, baseOpts, 5, probes)
 
 		t.Log("")
 		t.Logf("=== STRING CODES RESULTS (baseline=%d) ===", baseline)
@@ -113,7 +114,7 @@ func TestAllianceCodes(t *testing.T) {
 			{name: "OW+ST_combined", value: []any{"ONEWORLD", "SKYTEAM"}, expectOK: true},
 			{name: "all_three", value: []any{"STAR_ALLIANCE", "ONEWORLD", "SKYTEAM"}, expectOK: true},
 		}
-		results := runSegmentProbes(t, client, origin, dest, date, baseOpts, 5, probes)
+		results := runSegmentProbes(t, throttle, client, origin, dest, date, baseOpts, 5, probes)
 
 		t.Log("")
 		t.Logf("=== MULTI-ALLIANCE RESULTS (baseline=%d) ===", baseline)
@@ -145,7 +146,7 @@ func TestAllianceCodes(t *testing.T) {
 			{name: "Star_Alliance_mixed", value: []any{"Star_Alliance"}},
 			{name: "StarAlliance_nounderscore", value: []any{"StarAlliance"}},
 		}
-		results := runSegmentProbes(t, client, origin, dest, date, baseOpts, 5, probes)
+		results := runSegmentProbes(t, throttle, client, origin, dest, date, baseOpts, 5, probes)
 
 		t.Log("")
 		t.Logf("=== CASE SENSITIVITY RESULTS (baseline=%d) ===", baseline)
