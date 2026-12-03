@@ -157,7 +157,12 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 			// closes it so the provider is retried normally. A cached answer or
 			// a skip made no upstream call, so it changes nothing; nor does a
 			// search the caller cancelled or ran out of time on, which says
-			// nothing about the provider (and can beat a cached answer here).
+			// nothing about the provider.
+			//
+			// An answer that lands exactly as the slice runs out races the
+			// deadline in the select above, and either may win. Both outcomes
+			// are honest (a real answer, or "outcome unknown"), so the tie is
+			// left to the select (#888).
 			switch {
 			case !outcomeLive(outcomes[i]), ctx.Err() != nil:
 			case outcomeFailed(outcomes[i]):

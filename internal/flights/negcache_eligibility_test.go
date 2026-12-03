@@ -160,6 +160,25 @@ func TestRunProviderTasks_CancelledSearchLeavesBreakerAlone(t *testing.T) {
 	if !flightBreaker.Tripped("ryanair") {
 		t.Error("the cancelled search wiped the failures recorded before it")
 	}
+
+	// A healthy answer that arrives in a cancelled search must not reset the
+	// breaker either (#888). The answer and the cancelled deadline are both
+	// ready, so the select picks either; repeating makes the healthy branch
+	// certain to be taken at least once.
+	healthy := func(context.Context) providerOutcome {
+		return providerOutcome{status: models.ProviderStatus{Status: models.StatusCheckedHit}}
+	}
+	for n := 0; n < 50; n++ {
+		freshFlightBreaker(t)
+		for i := 0; i < breaker.DefaultThreshold-1; i++ {
+			flightBreaker.RecordFailure("ryanair")
+		}
+		runProviderTasks(ctx, []providerTask{{name: "ryanair", run: healthy}}, 1, time.Second)
+		flightBreaker.RecordFailure("ryanair")
+		if !flightBreaker.Tripped("ryanair") {
+			t.Fatalf("run %d: a healthy answer in a cancelled search reset the breaker", n)
+		}
+	}
 }
 
 // A remembered miss is resolved when the task is built, so even a provider
@@ -174,6 +193,9 @@ func TestCarrierTask_CacheHitBeatsAnExpiredDeadline(t *testing.T) {
 	}
 	var ran atomic.Int32
 	task := carrierTask("ryanair", true, "HEL", "AGP", "2026-07-15", 1, skippedRyanair(&ran))
+	if !task.local {
+		t.Fatal("a warm cache hit was built as a timed upstream task")
+	}
 	out := runProviderTasks(context.Background(), []providerTask{task}, 1, 0)
 	if out[0].status.Status != models.StatusCheckedNoHit || ran.Load() != 0 {
 		t.Fatalf("status %q after %d runs, want the remembered checked_no_hit", out[0].status.Status, ran.Load())
@@ -200,5 +222,8 @@ func TestCarrierTask_CacheHitWithOpenBreaker(t *testing.T) {
 	out := runProviderTasks(context.Background(), []providerTask{carrierTask("ryanair", true, "HEL", "AGP", "2026-07-15", 1, skippedRyanair(&ran))}, 1, time.Second)
 	if out[0].status.Status != models.StatusCheckedNoHit || ran.Load() != 0 {
 		t.Errorf("status %q after %d runs, want the remembered checked_no_hit", out[0].status.Status, ran.Load())
+	}
+	if !flightBreaker.Tripped("ryanair") {
+		t.Error("the cache hit closed the open breaker")
 	}
 }
