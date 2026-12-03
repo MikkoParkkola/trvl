@@ -107,11 +107,30 @@ func TestAirbnbBuiltinParsesSearchPage(t *testing.T) {
 	if h.Lat == 0 || h.Lon == 0 {
 		t.Errorf("coordinates missing: %v,%v", h.Lat, h.Lon)
 	}
+	// The discounted row (price inside orderedComponents) and the recorded
+	// price sources must carry nightly amounts too: the headline is read back
+	// from the source later.
+	if d := hotels[0]; math.Abs(d.Price-255.0/3) > 0.01 || len(d.Sources) != 1 || math.Abs(d.Sources[0].Price-255.0/3) > 0.01 {
+		t.Errorf("discounted listing price %v, sources %+v; want nightly 255/3 in both", d.Price, d.Sources)
+	}
+	if len(h.Sources) != 1 || h.Sources[0].BookingURL != h.BookingURL {
+		t.Errorf("source = %+v, want the room URL recorded", h.Sources)
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(paths) < 2 {
-		t.Fatalf("got %d requests, want page one plus a cursor page", len(paths))
+	// Only search-page requests; listing-page enrichment hits /rooms/.
+	var searchQueries []string
+	for i, p := range paths {
+		if strings.HasPrefix(p, "/s/") {
+			searchQueries = append(searchQueries, queries[i])
+		}
+	}
+	if len(searchQueries) != 2 {
+		t.Fatalf("got %d search requests, want page one plus one cursor page", len(searchQueries))
+	}
+	if !strings.Contains(searchQueries[1], "cursor=eyJzZyI6") {
+		t.Errorf("second search request %q lacks the fixture's second cursor", searchQueries[1])
 	}
 	if paths[0] != "/s/Lisbon--Portugal/homes" {
 		t.Errorf("path = %q, want /s/Lisbon--Portugal/homes", paths[0])
@@ -245,7 +264,7 @@ func TestLiveAirbnbBuiltin(t *testing.T) {
 		t.Fatal(err)
 	}
 	hotels, err := NewRuntime(emptyLegacyRegistry(t)).searchProvider(context.Background(), &cfg, "Lisbon, Portugal", 38.72, -9.14,
-		"2027-02-10", "2027-02-13", "EUR", 2, nil)
+		time.Now().AddDate(0, 0, 45).Format("2006-01-02"), time.Now().AddDate(0, 0, 48).Format("2006-01-02"), "EUR", 2, nil)
 	if err != nil {
 		testutil.SkipIfTransient(t, err)
 		t.Fatalf("live airbnb: %v", err)

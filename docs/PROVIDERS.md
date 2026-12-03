@@ -19,8 +19,9 @@ is disabled until the user explicitly enables it.
 `airbnb` fetches Airbnb's public search page with no key and reads the listing data the
 page embeds. It is off by default because Airbnb's robots.txt disallows automated search;
 `trvl providers enable airbnb` turns it on and records that you accept responsibility for
-Airbnb's terms. It searches the place's whole map area (from OpenStreetMap's geocoder, never
-less than about 33 × 26 km around the centre), reads a second results page when the search
+Airbnb's terms. It searches the place's map area from OpenStreetMap's geocoder, never
+smaller than ±0.15° around the centre and never more than ±1°, clipped at the poles and
+the date line. It reads a second results page when the search
 budget allows, and reports nightly prices (Airbnb shows stay totals). Listing descriptions
 are fetched only within the same 0.5 requests-per-second limit. Being off by default, it is
 not counted among the keyless providers in the README badge.

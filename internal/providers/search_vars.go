@@ -23,7 +23,8 @@ func stayNights(from, to string) int {
 
 // searchVars builds the ${var} substitutions every provider request starts
 // from, and returns the number of nights. Search and the test_provider
-// diagnostic both use it so the two build identical requests.
+// diagnostic share it; the diagnostic passes no bounds, so it always uses the
+// fixed box around the centre.
 func searchVars(location string, lat, lon float64, checkin, checkout, currency string, guests int, filters *HotelFilterParams) (map[string]string, int) {
 	nights := stayNights(checkin, checkout)
 	var bounds *Bounds
@@ -133,8 +134,8 @@ func airbnbListingNumber(id string) string {
 	if err != nil {
 		return ""
 	}
-	_, n, ok := strings.Cut(string(raw), ":")
-	if !ok || !isDigits(n) {
+	kind, n, ok := strings.Cut(string(raw), ":")
+	if !ok || kind != "DemandStayListing" || !isDigits(n) {
 		return ""
 	}
 	return n

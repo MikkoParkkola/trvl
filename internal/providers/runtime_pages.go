@@ -28,6 +28,11 @@ type pageQuery struct {
 const (
 	followUpPageTimeout = 4 * time.Second
 	followUpPageReserve = 6 * time.Second
+
+	// Listing-page enrichment gets at most enrichmentTimeout and stops
+	// enrichmentReserve before the caller's deadline.
+	enrichmentTimeout = 3 * time.Second
+	enrichmentReserve = 2 * time.Second
 )
 
 // searchProvider runs one provider search: page one, then as many further
@@ -40,6 +45,11 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, plac
 	if err != nil {
 		return nil, err
 	}
+	// Page one may have reloaded an edited definition; later pages, the
+	// page cap and enrichment follow the same one.
+	if pc != nil && pc.config != nil {
+		cfg = pc.config
+	}
 
 	maxPages := cfg.ResponseMapping.MaxPages
 	if f != nil && f.MaxPages > 0 && f.MaxPages < maxPages {
@@ -49,7 +59,7 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, plac
 	for _, h := range hotels {
 		seen[h.HotelID] = true
 	}
-	for page := 1; page < maxPages && page < len(cursors); page++ {
+	for page := 1; page < maxPages && page < len(cursors) && cursors[page] != ""; page++ {
 		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < followUpPageReserve {
 			slog.Info("not fetching further pages: search budget nearly spent", "provider", cfg.ID, "pages", page)
 			break
@@ -73,8 +83,18 @@ func (rt *Runtime) searchProvider(ctx context.Context, cfg *ProviderConfig, plac
 	}
 
 	// Airbnb search results carry no descriptions; each listing page does.
+	// They are optional, so they only get time the caller can spare and
+	// always leave enough to hand the listings back.
 	if cfg.ID == "airbnb" && pc != nil {
-		enrichAirbnbFromSearch(ctx, pc, cfg.Endpoint, hotels)
+		budget := enrichmentTimeout
+		if deadline, ok := ctx.Deadline(); ok {
+			budget = min(budget, time.Until(deadline)-enrichmentReserve)
+		}
+		if budget > 0 {
+			enrichCtx, cancel := context.WithTimeout(ctx, budget)
+			enrichAirbnbFromSearch(enrichCtx, pc, cfg.Endpoint, hotels)
+			cancel()
+		}
 	}
 	return hotels, nil
 }
