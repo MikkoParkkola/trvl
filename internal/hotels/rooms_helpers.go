@@ -93,6 +93,10 @@ func roomEffectivePrice(r RoomType) float64 {
 	return r.TotalPrice
 }
 
+// agodaRoomLevelFn is the room lookup's Agoda fallback. A variable so tests can
+// count it apart from the Agoda leg of the search-page fallback's hotel search.
+var agodaRoomLevelFn = tryAgodaRoomLevel
+
 // tryAgodaRoomLevel consults Agoda for the hotel's room-level rate so the
 // drill-into-one-hotel path includes Agoda alongside Google, SerpAPI, and
 // Booking. Agoda's search response already carries per-room-per-night inventory
@@ -545,14 +549,10 @@ func mergeRoomTypes(google, booking []RoomType) []RoomType {
 	}
 
 	// Index Google rooms by lowercase name for matching.
-	type indexedRoom struct {
-		index int
-		room  RoomType
-	}
-	googleByName := make(map[string]indexedRoom, len(google))
+	googleByName := make(map[string]int, len(google))
 	for i, r := range google {
 		key := strings.ToLower(strings.TrimSpace(r.Name))
-		googleByName[key] = indexedRoom{index: i, room: r}
+		googleByName[key] = i
 	}
 
 	merged := make([]RoomType, len(google))
@@ -562,10 +562,15 @@ func mergeRoomTypes(google, booking []RoomType) []RoomType {
 
 	for _, br := range booking {
 		bKey := strings.ToLower(strings.TrimSpace(br.Name))
-		if gr, found := googleByName[bKey]; found {
-			// Merge: enrich Google room with Booking data.
-			enriched := gr.room
-			enriched.InventoryOptions = appendRoomInventoryOption(enriched.InventoryOptions, roomInventoryQuote(enriched))
+		if gi, found := googleByName[bKey]; found {
+			// Merge: enrich Google room with Booking data. Start from the
+			// room as merged so far, so a second Booking rate for the same
+			// room adds its quote instead of replacing the first (#828). The
+			// Google room's own quote goes in once, from the original room.
+			enriched := merged[gi]
+			if !matched[bKey] {
+				enriched.InventoryOptions = appendRoomInventoryOption(enriched.InventoryOptions, roomInventoryQuote(google[gi]))
+			}
 			enriched.InventoryOptions = appendRoomInventoryOption(enriched.InventoryOptions, roomInventoryQuote(br))
 			if br.Description != "" && enriched.Description == "" {
 				enriched.Description = br.Description
@@ -587,11 +592,14 @@ func mergeRoomTypes(google, booking []RoomType) []RoomType {
 			// above. Splicing them made the headline, the room watch, the
 			// confidence tier and the readiness verdict each read a different
 			// seller (#808, #823). An unpriced Google room takes Booking's whole
-			// quote: price, seller, link and rate terms, its own replaced.
-			if !roomHasPrice(enriched) && roomHasPrice(br) {
+			// quote: price, seller, link and rate terms, its own replaced. Of
+			// several Booking rates it adopts the first, unless a later one is
+			// verified and can headline where the adopted one cannot.
+			if !roomHasPrice(google[gi]) && roomHasPrice(br) &&
+				(!roomHasPrice(enriched) || (!verifiedHeadline(roomInventoryQuote(enriched)) && verifiedHeadline(roomInventoryQuote(br)))) {
 				enriched = adoptQuote(enriched, br)
 			}
-			merged[gr.index] = enriched
+			merged[gi] = enriched
 			matched[bKey] = true
 		}
 	}
@@ -647,18 +655,23 @@ func hasVerifiedRoom(rooms []RoomType) bool {
 	for _, r := range rooms {
 		// The room's own quote must be able to headline too: a verified stay
 		// total with no nightly amount is no reason to skip the fallbacks.
-		if q := roomInventoryQuote(r); q.PriceConfidence == models.PriceConfidenceVerified && quoteCanHeadline(q) {
+		if verifiedHeadline(roomInventoryQuote(r)) {
 			return true
 		}
 		// A merged room keeps another seller's verified quote here; it
 		// counts only if it can become the headline.
 		for _, q := range r.InventoryOptions {
-			if q.PriceConfidence == models.PriceConfidenceVerified && quoteCanHeadline(q) {
+			if verifiedHeadline(q) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// verifiedHeadline reports whether a quote is verified and can headline.
+func verifiedHeadline(q models.RoomInventoryQuote) bool {
+	return q.PriceConfidence == models.PriceConfidenceVerified && quoteCanHeadline(q)
 }
 
 func roomInventoryQuote(room RoomType) models.RoomInventoryQuote {
@@ -723,7 +736,7 @@ func appendRoomInventoryOption(options []models.RoomInventoryQuote, quote models
 		strings.TrimRight(strings.TrimRight(strconv.FormatFloat(quote.TotalPrice, 'f', 2, 64), "0"), "."),
 		quote.CancellationPolicy,
 	}, "|"))
-	for _, existing := range options {
+	for i, existing := range options {
 		existingKey := strings.ToLower(strings.Join([]string{
 			existing.Provider,
 			existing.ProviderRoomName,
@@ -734,6 +747,15 @@ func appendRoomInventoryOption(options []models.RoomInventoryQuote, quote models
 			existing.CancellationPolicy,
 		}, "|"))
 		if existingKey == key {
+			// The same rate seen twice keeps the record that says it is
+			// verified, so a duplicate never erases a verified rate. The
+			// slice may be shared with a caller's room, so it is copied
+			// before the swap.
+			if quote.PriceConfidence == models.PriceConfidenceVerified && existing.PriceConfidence != models.PriceConfidenceVerified {
+				out := append([]models.RoomInventoryQuote(nil), options...)
+				out[i] = quote
+				return out
+			}
 			return options
 		}
 	}
