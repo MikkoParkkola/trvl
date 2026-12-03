@@ -150,6 +150,13 @@ STUB
 chmod +x "$tmp/fake-gosec"
 (cd "$tmp" && GOSEC="$tmp/fake-gosec" "$here/gosec-run.sh" "$tmp/run" linux >/dev/null)
 expect "gosec exit 0 with type errors fails the build" 1 "$tmp/run/gosec-report.linux.json"
+# Failing is not enough: a runner that swapped in an empty report would also
+# fail, on the zero-file check. The failure must come from gosec's own report.
+case "$LAST_OUTPUT" in
+  *"could not compile"*"internal/a/x.go"*) ;;
+  *) echo "FAIL: the runner did not keep gosec's own report (type errors not seen)" >&2
+     failures=$((failures + 1)) ;;
+esac
 
 # 13. gosec writes no report at all: the runner's sentinel fails the gate.
 printf '#!/usr/bin/env bash\nexit 0\n' >"$tmp/silent-gosec"
