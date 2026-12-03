@@ -286,16 +286,7 @@ func withFlightNegCache(provider, origin, destination, date string, adults int, 
 			return run(ctx)
 		}
 		if negCacheEnabled() && flightNegCache.Seen(key) {
-			return providerOutcome{
-				succeeded: true,
-				cached:    true,
-				status: models.ProviderStatus{
-					ID:      provider,
-					Name:    provider,
-					Status:  models.StatusCheckedNoHit,
-					Results: 0,
-				},
-			}
+			return negCacheHit(provider)
 		}
 		out := run(ctx)
 		if negCacheEnabled() && out.succeeded && len(out.flights) == 0 {
@@ -305,11 +296,29 @@ func withFlightNegCache(provider, origin, destination, date string, adults int, 
 	}
 }
 
-// carrierTask is a point-to-point carrier's task: its eligibility for this
-// request both bypasses the breaker (see runProviderTasks) and the negative
-// cache, so an unservable request always reads as the carrier's own skip.
+// negCacheHit is the answer for a remembered "no flights".
+func negCacheHit(provider string) providerOutcome {
+	return providerOutcome{
+		succeeded: true,
+		cached:    true,
+		status: models.ProviderStatus{
+			ID:      provider,
+			Name:    provider,
+			Status:  models.StatusCheckedNoHit,
+			Results: 0,
+		},
+	}
+}
+
+// carrierTask is a point-to-point carrier's task. A request the carrier cannot
+// serve, or one with a remembered "no flights", is answered locally (see
+// runProviderTasks): the first reads as the carrier's own skip, the second
+// is resolved now so it never runs against the provider's deadline.
 func carrierTask(name string, eligible bool, origin, destination, date string, adults int, run func(context.Context) providerOutcome) providerTask {
-	return providerTask{name: name, ineligible: !eligible, run: withFlightNegCache(name, origin, destination, date, adults, eligible, run)}
+	if eligible && negCacheEnabled() && flightNegCache.Seen(flightNegKey(name, origin, destination, date, adults)) {
+		return providerTask{name: name, local: true, run: func(context.Context) providerOutcome { return negCacheHit(name) }}
+	}
+	return providerTask{name: name, local: !eligible, run: withFlightNegCache(name, origin, destination, date, adults, eligible, run)}
 }
 
 // flightNegKey is per exact date and party size: a route with no flight on
@@ -467,10 +476,10 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	// order so the merged status list and downstream merge stay deterministic
 	// regardless of completion order.
 	tasks := []providerTask{
-		{name: "kiwi", ineligible: !kiwiSearchEligible(client, opts), run: func(ctx context.Context) providerOutcome {
+		{name: "kiwi", local: !kiwiSearchEligible(client, opts), run: func(ctx context.Context) providerOutcome {
 			return runKiwiProvider(ctx, client, origin, destination, date, currency, opts)
 		}},
-		{name: "skiplagged", ineligible: !skiplaggedSearchEligible(client, opts), run: func(ctx context.Context) providerOutcome {
+		{name: "skiplagged", local: !skiplaggedSearchEligible(client, opts), run: func(ctx context.Context) providerOutcome {
 			return runSkiplaggedProvider(ctx, client, origin, destination, date, opts)
 		}},
 		carrierTask("ryanair", ryanairSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {

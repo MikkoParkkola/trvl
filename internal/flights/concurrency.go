@@ -71,13 +71,14 @@ type providerOutcome struct {
 
 // providerTask names a unit of provider work. run is invoked with a
 // per-provider timeout context and must be self-contained (no shared writes);
-// it returns the outcome rather than mutating caller state. ineligible marks a
-// request the provider cannot serve: run only returns its skip status, so the
-// breaker neither blocks nor counts it.
+// it returns the outcome rather than mutating caller state. local marks a task
+// whose run answers without calling the provider (its skip for a request it
+// cannot serve, or a remembered "no flights"): it runs inline, outside the
+// breaker and the per-provider timer.
 type providerTask struct {
-	name       string
-	ineligible bool
-	run        func(ctx context.Context) providerOutcome
+	name  string
+	local bool
+	run   func(ctx context.Context) providerOutcome
 }
 
 // runProviderTasks executes tasks concurrently with bounded parallelism and
@@ -105,9 +106,9 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 
 	for i, task := range tasks {
 		i, task := i, task
-		if task.ineligible {
-			// The provider cannot serve this request; run only builds its skip
-			// status. That answer beats "circuit broken", and it is not a live
+		if task.local {
+			// No upstream call: a skip beats "circuit broken", a remembered
+			// answer cannot lose a race to a deadline, and neither is a live
 			// answer for the breaker to count.
 			outcomes[i] = task.run(ctx)
 			continue
@@ -137,26 +138,18 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 			case out := <-done:
 				outcomes[i] = out
 			case <-tctx.Done():
-				// select picks at random when both are ready, so take an answer
-				// that arrived as the deadline fired (a cache hit, say) first.
-				select {
-				case out := <-done:
-					outcomes[i] = out
-				default:
-					// The provider exceeded its slice of the budget. Record a
-					// typed timeout outcome so the result reports "outcome
-					// unknown" rather than a fabricated empty. The orphaned
-					// goroutine drains into the buffered channel and exits
-					// without blocking.
-					outcomes[i] = providerOutcome{
-						status: models.ProviderStatus{
-							ID:     task.name,
-							Name:   task.name,
-							Status: models.StatusTimeout,
-							Error:  tctx.Err().Error(),
-						},
-						err: tctx.Err(),
-					}
+				// The provider exceeded its slice of the budget. Record a typed
+				// timeout outcome so the result reports "outcome unknown" rather
+				// than a fabricated empty. The orphaned goroutine drains into the
+				// buffered channel and exits without blocking.
+				outcomes[i] = providerOutcome{
+					status: models.ProviderStatus{
+						ID:     task.name,
+						Name:   task.name,
+						Status: models.StatusTimeout,
+						Error:  tctx.Err().Error(),
+					},
+					err: tctx.Err(),
 				}
 			}
 			// Feed live outcomes back to the breaker: a failure (error, timeout,

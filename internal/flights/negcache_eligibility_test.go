@@ -93,7 +93,7 @@ func TestRunProviderTasks_SkipLeavesBreakerAlone(t *testing.T) {
 		flightBreaker.RecordFailure("ryanair")
 	}
 	var ran atomic.Int32
-	runProviderTasks(context.Background(), []providerTask{{name: "ryanair", ineligible: true, run: skippedRyanair(&ran)}}, 1, time.Second)
+	runProviderTasks(context.Background(), []providerTask{{name: "ryanair", local: true, run: skippedRyanair(&ran)}}, 1, time.Second)
 	flightBreaker.RecordFailure("ryanair")
 	if !flightBreaker.Tripped("ryanair") {
 		t.Error("a skipped outcome reset the breaker's failure count")
@@ -108,7 +108,7 @@ func TestRunProviderTasks_IneligibleBypassesOpenBreaker(t *testing.T) {
 		flightBreaker.RecordFailure("ryanair")
 	}
 	var ran atomic.Int32
-	out := runProviderTasks(context.Background(), []providerTask{{name: "ryanair", ineligible: true, run: skippedRyanair(&ran)}}, 1, time.Second)
+	out := runProviderTasks(context.Background(), []providerTask{{name: "ryanair", local: true, run: skippedRyanair(&ran)}}, 1, time.Second)
 	if out[0].status.Status != models.StatusSkipped {
 		t.Errorf("status %q, want skipped", out[0].status.Status)
 	}
@@ -159,5 +159,30 @@ func TestRunProviderTasks_CancelledSearchLeavesBreakerAlone(t *testing.T) {
 	flightBreaker.RecordFailure("ryanair")
 	if !flightBreaker.Tripped("ryanair") {
 		t.Error("the cancelled search wiped the failures recorded before it")
+	}
+}
+
+// A remembered miss is resolved when the task is built, so even a provider
+// slice that has already run out cannot turn it into a timeout or a breaker
+// strike.
+func TestCarrierTask_CacheHitBeatsAnExpiredDeadline(t *testing.T) {
+	freshFlightNegCache(t)
+	freshFlightBreaker(t)
+	flightNegCache.Mark(flightNegKey("ryanair", "HEL", "AGP", "2026-07-15", 1))
+	for i := 0; i < breaker.DefaultThreshold-1; i++ {
+		flightBreaker.RecordFailure("ryanair")
+	}
+	var ran atomic.Int32
+	task := carrierTask("ryanair", true, "HEL", "AGP", "2026-07-15", 1, skippedRyanair(&ran))
+	out := runProviderTasks(context.Background(), []providerTask{task}, 1, 0)
+	if out[0].status.Status != models.StatusCheckedNoHit || ran.Load() != 0 {
+		t.Fatalf("status %q after %d runs, want the remembered checked_no_hit", out[0].status.Status, ran.Load())
+	}
+	if flightBreaker.Tripped("ryanair") {
+		t.Error("the cache hit counted as a failure")
+	}
+	flightBreaker.RecordFailure("ryanair")
+	if !flightBreaker.Tripped("ryanair") {
+		t.Error("the cache hit reset the breaker's failure count")
 	}
 }
