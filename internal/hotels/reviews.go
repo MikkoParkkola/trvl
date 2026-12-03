@@ -63,7 +63,7 @@ func getReviewsViaBatchExecute(ctx context.Context, client *batchexec.Client, ho
 
 	status, body, err := client.BatchExecute(ctx, encoded)
 	if err != nil {
-		return nil, fmt.Errorf("review batchexecute request: %w", err)
+		return nil, googleCallErr("review batchexecute request", err)
 	}
 	if status == 403 {
 		return nil, batchexec.ErrBlocked

@@ -47,11 +47,22 @@ func TestGetHotelReviewsWithClient_RefusalSkipsPageScrape(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := getHotelReviewsWithClient(context.Background(), batchexec.NewTestClient(srv.URL), "ChIJtest", ReviewOptions{Limit: 5, Sort: "newest"})
+	client := batchexec.NewTestClient(srv.URL)
+	_, err := getHotelReviewsWithClient(context.Background(), client, "ChIJtest", ReviewOptions{Limit: 5, Sort: "newest"})
 	if !errors.Is(err, models.ErrRateLimited) {
 		t.Fatalf("err = %v, want models.ErrRateLimited", err)
 	}
 	if n := hits.Load(); n != 1 {
 		t.Fatalf("upstream requests = %d, want 1 (no page scrape after a refusal)", n)
+	}
+
+	// Inside the cooldown the client skips the request; that skip is a
+	// rate limit too, never a page-scrape fallback's own error.
+	_, err = getHotelReviewsWithClient(context.Background(), client, "ChIJtest", ReviewOptions{Limit: 5, Sort: "newest"})
+	if !errors.Is(err, models.ErrRateLimited) {
+		t.Fatalf("cooldown err = %v, want models.ErrRateLimited", err)
+	}
+	if n := hits.Load(); n != 1 {
+		t.Fatalf("upstream requests = %d after a cooldown call, want 1", n)
 	}
 }
