@@ -69,8 +69,48 @@ var oebbStations = map[string]oebbStation{
 	"zurich": {ExtID: "8503000", Number: 8503000, Name: "Zürich HB", City: "Zurich"},
 	"zürich": {ExtID: "8503000", Number: 8503000, Name: "Zürich HB", City: "Zurich"},
 	"geneva": {ExtID: "8501008", Number: 8501008, Name: "Genève", City: "Geneva"},
+	"genève": {ExtID: "8501008", Number: 8501008, Name: "Genève", City: "Geneva"},
+	"geneve": {ExtID: "8501008", Number: 8501008, Name: "Genève", City: "Geneva"},
+	"genf":   {ExtID: "8501008", Number: 8501008, Name: "Genève", City: "Geneva"},
+	"berne":  {ExtID: "8507000", Number: 8507000, Name: "Bern", City: "Bern"},
 	"basel":  {ExtID: "8500010", Number: 8500010, Name: "Basel SBB", City: "Basel"},
 	"bern":   {ExtID: "8507000", Number: 8507000, Name: "Bern", City: "Bern"},
+	// The shop prices Swiss domestic trips too (SBB, BLS, RhB, MGB, BOB),
+	// keyed by the UIC number; names and numbers match transport.opendata.ch.
+	"lugano":         {ExtID: "8505300", Number: 8505300, Name: "Lugano", City: "Lugano"},
+	"lucerne":        {ExtID: "8505000", Number: 8505000, Name: "Luzern", City: "Lucerne"},
+	"luzern":         {ExtID: "8505000", Number: 8505000, Name: "Luzern", City: "Lucerne"},
+	"lausanne":       {ExtID: "8501120", Number: 8501120, Name: "Lausanne", City: "Lausanne"},
+	"interlaken":     {ExtID: "8507492", Number: 8507492, Name: "Interlaken Ost", City: "Interlaken"},
+	"zermatt":        {ExtID: "8501689", Number: 8501689, Name: "Zermatt", City: "Zermatt"},
+	"st. moritz":     {ExtID: "8509253", Number: 8509253, Name: "St. Moritz", City: "St. Moritz"},
+	"st moritz":      {ExtID: "8509253", Number: 8509253, Name: "St. Moritz", City: "St. Moritz"},
+	"chur":           {ExtID: "8509000", Number: 8509000, Name: "Chur", City: "Chur"},
+	"st. gallen":     {ExtID: "8506302", Number: 8506302, Name: "St. Gallen", City: "St. Gallen"},
+	"st gallen":      {ExtID: "8506302", Number: 8506302, Name: "St. Gallen", City: "St. Gallen"},
+	"sankt gallen":   {ExtID: "8506302", Number: 8506302, Name: "St. Gallen", City: "St. Gallen"},
+	"winterthur":     {ExtID: "8506000", Number: 8506000, Name: "Winterthur", City: "Winterthur"},
+	"montreux":       {ExtID: "8501300", Number: 8501300, Name: "Montreux", City: "Montreux"},
+	"locarno":        {ExtID: "8505400", Number: 8505400, Name: "Locarno", City: "Locarno"},
+	"brig":           {ExtID: "8501609", Number: 8501609, Name: "Brig", City: "Brig"},
+	"visp":           {ExtID: "8501605", Number: 8501605, Name: "Visp", City: "Visp"},
+	"grindelwald":    {ExtID: "8507380", Number: 8507380, Name: "Grindelwald", City: "Grindelwald"},
+	"lauterbrunnen":  {ExtID: "8507384", Number: 8507384, Name: "Lauterbrunnen", City: "Lauterbrunnen"},
+	"thun":           {ExtID: "8507100", Number: 8507100, Name: "Thun", City: "Thun"},
+	"biel":           {ExtID: "8504300", Number: 8504300, Name: "Biel/Bienne", City: "Biel"},
+	"bienne":         {ExtID: "8504300", Number: 8504300, Name: "Biel/Bienne", City: "Biel"},
+	"fribourg":       {ExtID: "8504100", Number: 8504100, Name: "Fribourg/Freiburg", City: "Fribourg"},
+	"neuchâtel":      {ExtID: "8504221", Number: 8504221, Name: "Neuchâtel", City: "Neuchâtel"},
+	"neuchatel":      {ExtID: "8504221", Number: 8504221, Name: "Neuchâtel", City: "Neuchâtel"},
+	"sion":           {ExtID: "8501506", Number: 8501506, Name: "Sion", City: "Sion"},
+	"davos":          {ExtID: "8509073", Number: 8509073, Name: "Davos Platz", City: "Davos"},
+	"engelberg":      {ExtID: "8508399", Number: 8508399, Name: "Engelberg", City: "Engelberg"},
+	"schaffhausen":   {ExtID: "8503424", Number: 8503424, Name: "Schaffhausen", City: "Schaffhausen"},
+	"zug":            {ExtID: "8502204", Number: 8502204, Name: "Zug", City: "Zug"},
+	"bellinzona":     {ExtID: "8505213", Number: 8505213, Name: "Bellinzona", City: "Bellinzona"},
+	"arosa":          {ExtID: "8509157", Number: 8509157, Name: "Arosa", City: "Arosa"},
+	"zurich airport": {ExtID: "8503016", Number: 8503016, Name: "Zürich Flughafen", City: "Zurich Airport"},
+	"geneva airport": {ExtID: "8501026", Number: 8501026, Name: "Genève-Aéroport", City: "Geneva Airport"},
 
 	// Italy (served by ÖBB/Trenitalia Railjet)
 	"venice":  {ExtID: "8300137", Number: 8300137, Name: "Venezia Santa Lucia", City: "Venice"},
@@ -374,7 +414,7 @@ func oebbShopGetPrices(ctx context.Context, token string, connectionIDs []string
 // two cities. The shop (shop.oebbtickets.at) is the only source of fares; when
 // it refuses or fails, the HAFAS timetable still answers with the same
 // trains-only departures, unpriced, and a ProviderNotice says why.
-func SearchOebb(ctx context.Context, from, to, date, currency string) ([]models.GroundRoute, error) {
+func SearchOebb(ctx context.Context, from, to, date, _ string) ([]models.GroundRoute, error) {
 	fromStation, ok := LookupOebbStation(from)
 	if !ok {
 		return nil, fmt.Errorf("no ÖBB station for %q: %w", from, models.ErrNotApplicable)
@@ -384,9 +424,9 @@ func SearchOebb(ctx context.Context, from, to, date, currency string) ([]models.
 		return nil, fmt.Errorf("no ÖBB station for %q: %w", to, models.ErrNotApplicable)
 	}
 
-	if currency == "" {
-		currency = "EUR"
-	}
+	// The shop quotes euros whatever display currency was asked for; label
+	// the source currency and let the ground normalizer convert it.
+	const currency = "EUR"
 
 	dt, err := models.ParseDate(date)
 	if err != nil {
@@ -616,6 +656,7 @@ func oebbShopParseTime(s string) string {
 	}
 	// Try without timezone.
 	for _, layout := range []string{
+		"2006-01-02T15:04:05-0700", // transport.opendata.ch: offset without a colon
 		"2006-01-02T15:04:05.000",
 		"2006-01-02T15:04:05",
 	} {

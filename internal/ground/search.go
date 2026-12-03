@@ -456,6 +456,17 @@ func searchByNameCore(ctx context.Context, from, to, date string, opts SearchOpt
 		}
 	}
 
+	// Swiss timetables (transport.opendata.ch): needs a known Swiss endpoint.
+	if useProvider("swiss_transport") {
+		if HasSwissTransportRoute(from, to) {
+			launchProvider(&wg, results, "swiss_transport", func() ([]models.GroundRoute, error) {
+				return SearchSwissTransport(ctx, from, to, date)
+			})
+		} else {
+			notServed("swiss_transport")
+		}
+	}
+
 	// Digitransit (VR Finnish Railways) — only if at least one city has a Finnish station.
 	// vr and digitransit name the same provider: excluding either suppresses it.
 	vrExcluded := !providerEnabled("vr", nil, opts.ExcludeProviders) || !providerEnabled("digitransit", nil, opts.ExcludeProviders)
