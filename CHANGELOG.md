@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - ÖBB fares are labelled EUR, the currency the shop quotes in. Before, a search in CHF or another currency put that label on euro amounts.
 - The MCP provider catalog described Airbnb as needing a GraphQL API key; it now points at the built-in definition.
+- Agoda's place lookup accepts only a city. For a place with no city entry, such as the Cotswolds or Lake Bled, it used to send the first region, hotel or landmark number as the city: a region number returned hotels from an unrelated city (the Cotswolds' returned Rocky Hill, Connecticut), and a hotel or area number was refused with HTTP 400, which read as an anti-bot block. Such a place now gets no Agoda results and the other providers answer. `AGODA_CITY_ID` still overrides the lookup (#820).
 
 ## [1.28.6] - 2026-12-02
 
