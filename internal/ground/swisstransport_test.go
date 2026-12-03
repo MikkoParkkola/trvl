@@ -77,6 +77,30 @@ func TestSwissTransportTypeFromCategories(t *testing.T) {
 	}
 }
 
+func TestSwissTransportRouteTypeRules(t *testing.T) {
+	leg := func(mode string) models.GroundLeg { return models.GroundLeg{Type: mode} }
+	for _, c := range []struct {
+		legs []models.GroundLeg
+		want string
+	}{
+		{[]models.GroundLeg{leg("train"), leg("tram")}, "train"},
+		{[]models.GroundLeg{leg("train"), leg("ferry")}, "train"},
+		{[]models.GroundLeg{leg("train"), leg("walk"), leg("bus")}, "mixed"},
+		{[]models.GroundLeg{leg("tram"), leg("ferry")}, "mixed"},
+		{[]models.GroundLeg{leg("walk")}, ""},
+	} {
+		if got := swissTransportRouteType(c.legs); got != c.want {
+			t.Errorf("%v: got %q, want %q", c.legs, got, c.want)
+		}
+	}
+	walkOnly := []byte(`{"connections":[{"from":{"station":{"name":"A"},"departure":"2026-12-17T08:00:00+0100"},
+	"to":{"station":{"name":"B"},"arrival":"2026-12-17T08:10:00+0100"},"duration":"00d00:10:00",
+	"sections":[{"walk":{},"departure":{"station":{"name":"A"}},"arrival":{"station":{"name":"B"}}}]}]}`)
+	if routes, _ := parseSwissTransportConnections(walkOnly, "A", "B"); len(routes) != 0 {
+		t.Errorf("walk-only answer kept as %d routes", len(routes))
+	}
+}
+
 // serveOebbZurichGeneva serves the ÖBB shop responses recorded for the same
 // Zürich→Genève morning as the transport.opendata.ch fixture.
 func serveOebbZurichGeneva(t *testing.T) {
@@ -154,7 +178,11 @@ func TestSearchSwissTransportUsesStationIDs(t *testing.T) {
 	fixture := readSwissFixture(t)
 	queries := make(chan [2]string, 1)
 	withSwissTransportServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		queries <- [2]string{r.URL.Query().Get("from"), r.URL.Query().Get("to")}
+		select { // never block the handler: extra requests fail the count check instead
+		case queries <- [2]string{r.URL.Query().Get("from"), r.URL.Query().Get("to")}:
+		default:
+			t.Error("unexpected extra request")
+		}
 		_, _ = w.Write(fixture)
 	}))
 	routes, err := SearchSwissTransport(context.Background(), "Zurich", "Geneva", "2026-12-17")
@@ -176,7 +204,11 @@ func TestSwissTransportGate(t *testing.T) {
 	fromSeen := make(chan string, 4)
 	record := func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		fromSeen <- r.URL.Query().Get("from")
+		select {
+		case fromSeen <- r.URL.Query().Get("from"):
+		default:
+			t.Error("unexpected extra request")
+		}
 		_, _ = w.Write([]byte(`{"connections":[]}`))
 	}
 	withSwissTransportServer(t, http.HandlerFunc(record))
