@@ -151,14 +151,15 @@ var errTracer = errors.New("tracer error")
 // so a stub's fake FAIL lines never reach a real log.
 var testOutput io.Writer = os.Stdout
 
-// goResultRe matches any line by which go test reports a package outcome.
-var goResultRe = regexp.MustCompile(`(?m)^(ok\s|\?\s|FAIL|--- FAIL|panic:|WARNING: DATA RACE)`)
+// goFailRe matches any line by which go test reports a failed package or test.
+var goFailRe = regexp.MustCompile(`(?m)^(FAIL|--- FAIL|panic:|WARNING: DATA RACE)`)
 
-// isTracerError reports whether a failed run's output shows strace dying
-// before the test binary reported anything (#801): a "strace:" diagnostic and
-// no go test result line. A run with any result line is a real outcome.
+// isTracerError reports whether a failed run's output shows strace breaking
+// rather than a test (#801): a "strace:" diagnostic and no go test failure
+// line. Whether the tracer died before or after an "ok", the trace may be
+// incomplete; any failure line makes it a real test failure instead.
 func isTracerError(out string) bool {
-	return strings.Contains("\n"+out, "\nstrace: ") && !goResultRe.MatchString(out)
+	return strings.Contains("\n"+out, "\nstrace: ") && !goFailRe.MatchString(out)
 }
 
 // checkPackage runs one package's short tests under strace and returns the

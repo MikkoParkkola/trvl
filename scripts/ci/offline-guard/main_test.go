@@ -84,8 +84,10 @@ func TestIsTracerError(t *testing.T) {
 		{"a build failure", "# example/pkg\n./x.go:3:1: syntax error\nFAIL\texample/pkg [build failed]\n", false},
 		{"a panic", "panic: boom\n\ngoroutine 1 [running]:\n", false},
 		{"a data race", "WARNING: DATA RACE\n", false},
-		{"passed despite a strace line", tracerCrashLog + "ok  \texample/pkg\t0.01s\n", false},
-		{"no test files", tracerCrashLog + "?   \texample/pkg\t[no test files]\n", false},
+		// strace can also die after the binary reported; the trace is still
+		// incomplete and no test failed.
+		{"strace died after an ok", tracerCrashLog + "ok  \texample/pkg\t0.01s\n", true},
+		{"strace died in a package with no tests", tracerCrashLog + "?   \texample/pkg\t[no test files]\n", true},
 		{"no strace line and no result", "signal: killed\n", false},
 	} {
 		if got := isTracerError(tc.out); got != tc.want {
