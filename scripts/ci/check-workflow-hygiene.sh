@@ -127,13 +127,15 @@ secret_scan_image_is_digest_pinned() {
   local step action image
   step="$(awk '/^ *- uses: trufflesecurity\/trufflehog@/ { on = 1; print; next } on && /^ *- / { exit } on { print }' .github/workflows/ci.yaml)"
   action="$(printf '%s\n' "${step}" | sed -n 's/^ *- uses: trufflesecurity\/trufflehog@[0-9a-f]\{40\} # v\([0-9.]*\)$/\1/p')"
-  # Only a direct key of the step's `with:` block sets the image; a `version:`
-  # under `env:` or nested deeper is ignored by the action.
+  # Only a direct key of the step's own `with:` (at the step's key indent, not
+  # text inside a block scalar or a nested map) sets the image; a `version:`
+  # under `env:` or deeper is ignored by the action.
   image="$(printf '%s\n' "${step}" | awk '
+    NR == 1 { match($0, /^ *- /); keyindent = RLENGTH; next }
     match($0, /^ */) { indent = RLENGTH }
-    /^ *with:[[:space:]]*$/ { inwith = 1; withindent = indent; next }
-    inwith && $0 !~ /^ *(#.*)?$/ && indent <= withindent { inwith = 0 }
-    inwith && indent == withindent + 2 { print }
+    indent == keyindent && /^ *with:[[:space:]]*$/ { inwith = 1; next }
+    inwith && $0 !~ /^ *(#.*)?$/ && indent <= keyindent { inwith = 0 }
+    inwith && indent == keyindent + 2 { print }
   ' | sed -n 's/^ *version: "\{0,1\}\([0-9][0-9.]*\)@sha256:[0-9a-f]\{64\}"\{0,1\}$/\1/p')"
   [ -n "${action}" ] && [ "${action}" = "${image}" ]
 }

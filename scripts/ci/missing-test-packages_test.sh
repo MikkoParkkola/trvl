@@ -6,8 +6,19 @@
 # deleted test must not count as one.
 set -euo pipefail
 
-helper="$(dirname "$0")/missing-test-packages.sh"
+helper="$(cd "$(dirname "$0")" && pwd)/missing-test-packages.sh"
 fail=0
+
+# The helper drops directories with no Go file left (a removed or moved
+# package), so the fixtures run in a scratch tree where the surviving packages
+# exist and internal/gone does not.
+tree="$(mktemp -d)"
+trap 'rm -rf "$tree"' EXIT
+for d in internal/a internal/a.b "internal/my pkg" internal/b; do
+	mkdir -p "$tree/$d" && : >"$tree/$d/x.go"
+done
+: >"$tree/main.go"
+cd "$tree"
 
 # expect NAME WANT LINE... ; each LINE is "STATUS PATH" as git --name-status
 # prints it (the space here becomes the tab).
@@ -45,6 +56,10 @@ expect "non-Go changes are ignored" "" \
 	"M README.md" "M Makefile"
 expect "every untested package is listed once" "internal/a|internal/b|" \
 	"M internal/a/x.go" "A internal/a/y.go" "M internal/b/z.go"
+expect "a package moved whole, tests and all, needs nothing in its old place" "" \
+	"D internal/gone/x.go" "D internal/gone/x_test.go" "A internal/b/x.go" "A internal/b/x_test.go"
+expect "a deleted file in a surviving package still needs a test" "internal/b|" \
+	"D internal/b/old.go"
 expect "no changes" ""
 
 exit "$fail"

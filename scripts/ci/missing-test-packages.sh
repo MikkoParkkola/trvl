@@ -27,4 +27,9 @@ awk -F '\t' '
 	src[d] = 1
 }
 END { for (d in src) if (!(d in tested)) print d }
-'
+' | while IFS= read -r d; do
+	# A directory with no Go file left is a removed or moved package: its
+	# tests went with it, so there is nothing left here to cover. Run from the
+	# repository root of the checked-out head.
+	if compgen -G "${d}/*.go" >/dev/null; then printf '%s\n' "$d"; fi
+done
