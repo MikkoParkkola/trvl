@@ -33,6 +33,9 @@ func checkVisaTool() ToolDef {
 }
 
 func visaOutputSchema() interface{} {
+	// One schema, two answers: a lookup carries requirement (status is empty
+	// when the lookup fails on an unknown code); list_countries carries
+	// countries instead.
 	return map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
@@ -42,15 +45,23 @@ func visaOutputSchema() interface{} {
 				"properties": map[string]interface{}{
 					"passport":    schemaString(),
 					"destination": schemaString(),
-					"status":      map[string]interface{}{"type": "string", "enum": []string{"visa-free", "visa-required", "visa-on-arrival", "e-visa", "freedom-of-movement"}},
+					"status":      map[string]interface{}{"type": "string", "enum": []string{"visa-free", "visa-required", "visa-on-arrival", "e-visa", "freedom-of-movement", ""}},
 					"max_stay":    schemaString(),
 					"notes":       schemaString(),
 				},
 			},
 			"rules_as_of": schemaString(),
 			"error":       schemaString(),
+			"countries": map[string]interface{}{
+				"type": "array",
+				"items": map[string]interface{}{
+					"type":       "object",
+					"properties": map[string]interface{}{"code": schemaString(), "name": schemaString()},
+					"required":   []string{"code", "name"},
+				},
+			},
 		},
-		"required": []string{"success", "requirement"},
+		"required": []string{"success"},
 	}
 }
 

@@ -35,15 +35,15 @@ func cloneGroundSearchResult(shared *models.GroundSearchResult) *models.GroundSe
 			}
 			route.SeatsLeft = clonePtr(route.SeatsLeft)
 			route.Sources = slices.Clone(route.Sources)
-			route.Confidence = cloneConfidence(route.Confidence)
+			route.Confidence = route.Confidence.Clone()
 			route.SeaState = clonePtr(route.SeaState)
 			cp.Routes[i] = route
 		}
 	}
 	cp.ProviderStatuses = slices.Clone(shared.ProviderStatuses)
 	cp.Completeness = shared.Completeness.Clone()
-	cp.HackSaving = cloneHackSaving(shared.HackSaving)
-	cp.Destination = cloneDestination(shared.Destination)
+	cp.HackSaving = shared.HackSaving.Clone()
+	cp.Destination = shared.Destination.Clone()
 	return &cp
 }
 
@@ -55,49 +55,4 @@ func clonePtr[T any](p *T) *T {
 	}
 	v := *p
 	return &v
-}
-
-func cloneConfidence(c *models.Confidence) *models.Confidence {
-	if c == nil {
-		return nil
-	}
-	cp := *c
-	cp.Signals = slices.Clone(c.Signals)
-	return &cp
-}
-
-func cloneHackSaving(s *models.HackSaving) *models.HackSaving {
-	if s == nil {
-		return nil
-	}
-	cp := *s
-	cp.Risks = slices.Clone(s.Risks)
-	cp.Steps = slices.Clone(s.Steps)
-	cp.Citations = slices.Clone(s.Citations)
-	if s.Candidates != nil {
-		cp.Candidates = make([]models.FlightResult, len(s.Candidates))
-		for i, f := range s.Candidates {
-			f.Warnings = slices.Clone(f.Warnings)
-			f.Legs = slices.Clone(f.Legs)
-			f.Sources = slices.Clone(f.Sources)
-			f.SegmentSources = slices.Clone(f.SegmentSources)
-			f.CarryOnIncluded = clonePtr(f.CarryOnIncluded)
-			f.CheckedBagsIncluded = clonePtr(f.CheckedBagsIncluded)
-			f.Confidence = cloneConfidence(f.Confidence)
-			cp.Candidates[i] = f
-		}
-	}
-	return &cp
-}
-
-func cloneDestination(d *models.DestinationInfo) *models.DestinationInfo {
-	if d == nil {
-		return nil
-	}
-	cp := *d
-	cp.Country.Languages = slices.Clone(d.Country.Languages)
-	cp.Country.Currencies = slices.Clone(d.Country.Currencies)
-	cp.Weather.Forecast = slices.Clone(d.Weather.Forecast)
-	cp.Holidays = slices.Clone(d.Holidays)
-	return &cp
 }

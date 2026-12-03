@@ -18,7 +18,7 @@ var ErrPriceNoData = errors.New("price service returned no data")
 // priceFallback resolves a payload-less price answer (SerpAPI, then the search
 // page); a variable so tests can count and stub it. Assigned in init because
 // the fallback's search path refers back to this lookup.
-var priceFallback func(context.Context, HotelPriceOpts) *models.HotelPriceResult
+var priceFallback func(context.Context, HotelPriceOpts) (*models.HotelPriceResult, error)
 
 func init() { priceFallback = tryPriceFallback }
 
@@ -90,9 +90,13 @@ func GetHotelPricesWithOpts(ctx context.Context, opts HotelPriceOpts) (*models.H
 	// status 3). Try the fallback chain; if it also comes back empty, say so
 	// as a failure rather than an empty success.
 	if isNoProviderPricesError(err) {
-		if fallback := priceFallback(ctx, opts); fallback != nil {
+		fallback, refusal := priceFallback(ctx, opts)
+		if fallback != nil {
 			applyLinkDurability(fallback)
 			return fallback, nil
+		}
+		if refusal != nil {
+			return nil, fmt.Errorf("hotel %s: %w", opts.HotelID, refusal)
 		}
 		return nil, fmt.Errorf("hotel %s: %w", opts.HotelID, ErrPriceNoData)
 	}
@@ -176,11 +180,14 @@ func hotelPricesRPC(ctx context.Context, opts HotelPriceOpts) (*models.HotelPric
 // selected-property detail path because it can expose the same OTA matrix users
 // see after selecting a Google Hotels property. The search-page fallback is last
 // and only returns a property lead-in when it can match the requested hotel.
-func tryPriceFallback(ctx context.Context, opts HotelPriceOpts) *models.HotelPriceResult {
+// With no price, it returns the strongest Google refusal its searches met, so
+// a refused fallback is not reported as "no data" (#834).
+func tryPriceFallback(ctx context.Context, opts HotelPriceOpts) (*models.HotelPriceResult, error) {
 	if fallback := trySerpAPIPriceFallback(ctx, opts); fallback != nil {
-		return fallback
+		return fallback, nil
 	}
 
+	var google googleOutcome
 	if opts.Location != "" {
 		searchOpts := HotelSearchOptions{
 			CheckIn:  opts.CheckIn,
@@ -194,11 +201,14 @@ func tryPriceFallback(ctx context.Context, opts HotelPriceOpts) *models.HotelPri
 		candidates := buildLocationCandidates(opts.Location)
 		var result *models.HotelSearchResult
 		for _, loc := range candidates {
-			r, err := SearchHotelsWithClient(ctx, client, loc, searchOpts)
+			r, call, err := searchHotelsCall(ctx, client, loc, searchOpts)
 			if err == nil && len(r.Hotels) > 0 {
 				result = r
+				hotel := searchPageFallbackHotel(result, opts)
+				google.merge(call, hotel != nil && hotel.Price > 0)
 				break
 			}
+			google.merge(call, false)
 		}
 		if result != nil && len(result.Hotels) > 0 {
 			hotel := searchPageFallbackHotel(result, opts)
@@ -224,13 +234,13 @@ func tryPriceFallback(ctx context.Context, opts HotelPriceOpts) *models.HotelPri
 						},
 					},
 					Notice: "search-page lead-in fallback only; selected-property OTA matrix unavailable",
-				}
+				}, nil
 			}
 		}
 
 	}
 
-	return nil
+	return nil, google.Err()
 }
 
 func searchPageFallbackHotel(result *models.HotelSearchResult, opts HotelPriceOpts) *models.HotelResult {

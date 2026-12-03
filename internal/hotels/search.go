@@ -291,7 +291,9 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 			rawBatches = append(rawBatches, tagHotelSource(pageHotels, "google_hotels"))
 		}
 	}
-	if googlePrimaryErr != nil && countHotelBatchResults(rawBatches) == 0 {
+	googleRows := countHotelBatchResults(rawBatches)
+	switch {
+	case googlePrimaryErr != nil && googleRows == 0:
 		// Google's primary-sort fetch was blocked/failed and returned nothing
 		// (a primary failure breaks the sort loop before any batch is kept, so
 		// rawBatches is empty here). Classify the error — rate-limited bot-wall
@@ -301,8 +303,14 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		// search never actually had. Mirrors the per-provider error handling the
 		// auxiliary providers below already use.
 		addProviderStatus(hotelProviderStatusFromError("google_hotels", "Google Hotels", googlePrimaryErr))
-	} else {
-		addProviderStatus(hotelProviderStatusFromResults("google_hotels", "Google Hotels", countHotelBatchResults(rawBatches)))
+	case call.refusal() != nil:
+		// Google answered, then refused a later page or sort: a partial
+		// answer, never a complete one (#834).
+		st := hotelProviderStatusFromError("google_hotels", "Google Hotels", call.refusal())
+		st.Results = googleRows
+		addProviderStatus(st)
+	default:
+		addProviderStatus(hotelProviderStatusFromResults("google_hotels", "Google Hotels", googleRows))
 	}
 
 	// Run parallel searches against Trivago, optional Booking.com, and
