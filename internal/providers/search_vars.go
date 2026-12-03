@@ -28,14 +28,18 @@ func stayNights(from, to string) int {
 func searchVars(location string, lat, lon float64, checkin, checkout, currency string, guests int, filters *HotelFilterParams) (map[string]string, int) {
 	nights := stayNights(checkin, checkout)
 	var bounds *Bounds
+	place := location
 	if filters != nil {
 		bounds = filters.Bounds
+		if filters.Place != "" {
+			place = filters.Place
+		}
 	}
 	box := searchBox(lat, lon, bounds)
 	coord := func(v float64) string { return strconv.FormatFloat(v, 'f', 6, 64) }
 	vars := map[string]string{
 		"${location}":      location,
-		"${location_slug}": locationSlug(location),
+		"${location_slug}": locationSlug(place),
 		"${checkin}":       checkin,
 		"${checkout}":      checkout,
 		"${num_nights}":    strconv.Itoa(nights),

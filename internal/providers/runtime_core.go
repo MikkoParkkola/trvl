@@ -130,6 +130,9 @@ type HotelFilterParams struct {
 	// Bounds is the searched place's real extent from the geocoder; nil
 	// means unknown and providers get the fixed box around the centre.
 	Bounds *Bounds
+	// Place names the area when the search text is a property name (name
+	// search); providers that take a place slug use it instead.
+	Place string
 	// MaxPages caps paginated providers; 0 leaves the definition's cap.
 	MaxPages int
 }

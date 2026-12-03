@@ -134,7 +134,7 @@ func SearchHotelsByName(ctx context.Context, name, location, checkIn, checkOut, 
 				return
 			}
 			res, statuses, err := eprt.SearchHotels(ctx, query, lat, lon, checkIn, checkOut, currency, 2,
-				&providers.HotelFilterParams{Bounds: resolvedBounds(searchLoc), MaxPages: opts.MaxPages})
+				&providers.HotelFilterParams{Bounds: resolvedBounds(searchLoc), Place: searchLoc, MaxPages: opts.MaxPages})
 			if err != nil {
 				slog.Warn("search_by_name: external providers failed", "error", logredact.Err(err))
 				resultCh <- providerResult{statuses: statuses}

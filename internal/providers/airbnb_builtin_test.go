@@ -238,6 +238,19 @@ func TestSearchBox(t *testing.T) {
 	if b.North > 90 || b.East > 180 {
 		t.Errorf("unclamped box %+v", b)
 	}
+	// A country-sized hit is capped at ±1° around the centre.
+	b = searchBox(46, 2, &Bounds{South: 41, North: 51, West: -5, East: 9})
+	if !near(b.South, 45) || !near(b.North, 47) || !near(b.West, 1) || !near(b.East, 3) {
+		t.Errorf("country bounds = %+v, want capped at ±1", b)
+	}
+}
+
+func TestSearchVarsSlugUsesPlaceForNameSearch(t *testing.T) {
+	vars, nights := searchVars("Hotel Avenida, Lisbon", 38.7, -9.1, "2027-01-01", "2027-01-04", "EUR", 2,
+		&HotelFilterParams{Place: "Lisbon"})
+	if vars["${location_slug}"] != "Lisbon" || vars["${location}"] != "Hotel Avenida, Lisbon" || nights != 3 {
+		t.Errorf("slug %q, location %q, nights %d", vars["${location_slug}"], vars["${location}"], nights)
+	}
 }
 
 func TestLocationSlug(t *testing.T) {
