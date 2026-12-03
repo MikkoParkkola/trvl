@@ -8,16 +8,6 @@ import "slices"
 // every field by reflection, so a reference field added later fails them until
 // it is copied here.
 
-// clonePtr returns a pointer to a copy of *p; nil stays nil. For pointees with
-// no slices or pointers of their own.
-func clonePtr[T any](p *T) *T {
-	if p == nil {
-		return nil
-	}
-	v := *p
-	return &v
-}
-
 // Clone returns a deep copy of c.
 func (c *Confidence) Clone() *Confidence {
 	if c == nil {
@@ -34,8 +24,14 @@ func (f FlightResult) Clone() FlightResult {
 	f.Legs = slices.Clone(f.Legs)
 	f.Sources = slices.Clone(f.Sources)
 	f.SegmentSources = slices.Clone(f.SegmentSources)
-	f.CarryOnIncluded = clonePtr(f.CarryOnIncluded)
-	f.CheckedBagsIncluded = clonePtr(f.CheckedBagsIncluded)
+	if f.CarryOnIncluded != nil {
+		v := *f.CarryOnIncluded
+		f.CarryOnIncluded = &v
+	}
+	if f.CheckedBagsIncluded != nil {
+		v := *f.CheckedBagsIncluded
+		f.CheckedBagsIncluded = &v
+	}
 	f.Confidence = f.Confidence.Clone()
 	return f
 }

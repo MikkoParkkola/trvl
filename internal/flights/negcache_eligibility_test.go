@@ -138,3 +138,22 @@ func TestCarrierTask_RoundTripIgnoresCachedMiss(t *testing.T) {
 		t.Errorf("status %q, want skipped", out[0].status.Status)
 	}
 }
+
+// When the whole search is cancelled, the resulting timeouts are the caller's,
+// not the provider's, and must not push its breaker toward tripping.
+func TestRunProviderTasks_CancelledSearchLeavesBreakerAlone(t *testing.T) {
+	freshFlightBreaker(t)
+	for i := 0; i < breaker.DefaultThreshold-1; i++ {
+		flightBreaker.RecordFailure("ryanair")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	blocked := func(ctx context.Context) providerOutcome {
+		<-ctx.Done()
+		return providerOutcome{err: ctx.Err(), status: models.ProviderStatus{Status: models.StatusTimeout}}
+	}
+	runProviderTasks(ctx, []providerTask{{name: "ryanair", run: blocked}}, 1, time.Second)
+	if flightBreaker.Tripped("ryanair") {
+		t.Error("a cancelled search counted as a provider failure")
+	}
+}

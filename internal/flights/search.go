@@ -235,16 +235,14 @@ func searchFlightsWithClient(ctx context.Context, client *batchexec.Client, orig
 
 // --- Negative-result cache + speculative prefetch (innovation #4) ---------
 
-// flightNegCacheTTL bounds how long a clean "no service" from a point-to-point
-// carrier suppresses re-querying that carrier for the same route+month. Short
+// flightNegCacheTTL bounds how long a clean "no flights" from a point-to-point
+// carrier suppresses re-querying that carrier for the same search. Short
 // enough that a newly opened route surfaces within half an hour.
 const flightNegCacheTTL = 30 * time.Minute
 
-// flightNegCache records (carrier, origin, destination, month) tuples that a
-// direct point-to-point carrier reported as genuinely unserved. Only the direct
-// carriers (Ryanair, Wizz Air, Transavia, easyJet) participate: a clean empty
-// from them is a route-structural fact (they don't fly A->B), unlike an
-// aggregator's empty result which is usually date-specific (sold out). On by
+// flightNegCache remembers clean "no flights" answers from the direct
+// point-to-point carriers, keyed by carrier, route, exact date and party size
+// (flightNegKey). Errors, timeouts and skips are never remembered. On by
 // default; set TRVL_NEGCACHE=0 to disable.
 var flightNegCache = cache.NewNegativeCache(flightNegCacheTTL)
 

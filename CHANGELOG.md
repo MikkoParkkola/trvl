@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A remembered "no flights" for a low-cost carrier is no longer reused for a search that carrier cannot serve (round trip, business class, alliance filter): the carrier reads as skipped, as it does without the memory. The memory is now per exact date and party size, so no flight on the 15th no longer hides the 16th, and a sold-out search for nine no longer hides seats for one (#873).
+- A remembered "no flights" for a low-cost carrier is no longer reused for a search that carrier cannot serve (business class, an alliance filter or another airline filter): the carrier reads as skipped, as it does without the memory. The memory is now per exact date and party size, so no flight on the 15th no longer hides the 16th, and a sold-out search for nine no longer hides seats for one (#873).
 - Remembered answers and skipped carriers no longer reset a carrier's failure count, and a carrier that cannot serve the search reads as skipped even while it is switched off after failures (#873).
 - Concurrent flight searches for the same trip no longer share provider statuses, the money-saving tip, destination facts or per-flight confidence, so one caller's edits cannot show up in another's answer (#831).
 - Japanese, South Korean and Singaporean passports read as visa-free for Ireland, Cyprus and the Schengen area instead of "visa likely required", and Liechtenstein is counted in Schengen for every visa-free passport (#874).
