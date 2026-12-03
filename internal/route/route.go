@@ -545,12 +545,27 @@ func combineSegments(p path, segResults map[string]*segResult, opts Options) []m
 
 // computeTotalDuration computes the total duration including connection time.
 func computeTotalDuration(l1, l2 models.RouteLeg) int {
-	// Try to compute from actual times.
+	// Two instants with offsets subtract exactly.
+	if d1, z1, ok1 := parseClock(l1.Departure); ok1 && z1 {
+		if a2, z2, ok2 := parseClock(l2.Arrival); ok2 && z2 && a2.After(d1) {
+			return int(a2.Sub(d1).Minutes())
+		}
+	}
+	// Otherwise the endpoints may sit in different zones: add the two ride
+	// times and the change, which happens at one place (#816).
+	if l1.Duration > 0 && l2.Duration > 0 {
+		if gap, ok := clockGap(l1.Arrival, l2.Departure); ok && gap >= 0 {
+			return l1.Duration + int(gap.Minutes()) + l2.Duration
+		}
+	}
+	// Both endpoints as clock readings: right when the trip stays in one zone.
 	if l1.Departure != "" && l2.Arrival != "" {
 		depart := parseTime(l1.Departure)
 		arrive := parseTime(l2.Arrival)
-		if !depart.IsZero() && !arrive.IsZero() && arrive.After(depart) {
-			return int(arrive.Sub(depart).Minutes())
+		if !depart.IsZero() && !arrive.IsZero() {
+			if d := wallClock(arrive).Sub(wallClock(depart)); d > 0 {
+				return int(d.Minutes())
+			}
 		}
 	}
 	// Fallback: sum durations + minimum connection time.
@@ -605,14 +620,14 @@ func filterItinerariesByConstraints(its []models.RouteItinerary, date string, op
 	filtered := its[:0]
 	for _, it := range its {
 		if hasDepartAfter {
-			depart, ok := parseFlexTime(it.DepartTime)
-			if !ok || depart.Before(departAfter) {
+			early, ok := departAfter.before(it.DepartTime)
+			if !ok || early {
 				continue
 			}
 		}
 		if hasArriveBy {
-			arrive, ok := parseFlexTime(it.ArriveTime)
-			if !ok || arrive.After(arriveBy) {
+			late, ok := arriveBy.after(it.ArriveTime)
+			if !ok || late {
 				continue
 			}
 		}

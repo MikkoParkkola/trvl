@@ -99,9 +99,9 @@ func serveStatus3(t *testing.T, fallback *models.HotelPriceResult) *atomic.Int64
 	}))
 	var calls atomic.Int64
 	orig := priceFallback
-	priceFallback = func(context.Context, HotelPriceOpts) *models.HotelPriceResult {
+	priceFallback = func(context.Context, HotelPriceOpts) (*models.HotelPriceResult, error) {
 		calls.Add(1)
-		return fallback
+		return fallback, nil
 	}
 	t.Cleanup(func() { priceFallback = orig })
 	return &calls

@@ -345,6 +345,11 @@ func pinHTTPURLAllowingLocal(ctx context.Context, source *url.URL, lookup lookup
 		var err error
 		addresses, err = lookup(ctx, host)
 		if err != nil {
+			// A lookup cut short by a cancelled or expired context checked
+			// nothing, so it is not a policy refusal (#740).
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, "", fmt.Errorf("resolve %s: %w (%v)", host, ctxErr, err)
+			}
 			return nil, "", fmt.Errorf("%w: resolve %s: %v", ErrDestinationRefused, host, err)
 		}
 	}

@@ -510,6 +510,9 @@ func parseDBVerbindungen(verbindungen []dbVerbindung, fromStation, toStation DBS
 			if a.Verkehrsmittel != nil {
 				legName = firstNonEmpty(a.Verkehrsmittel.Name, a.Verkehrsmittel.LangText, a.Verkehrsmittel.KurzText)
 			}
+			// Foreign trains (Praha–Wien RJ) come with verkehrsmittel null and
+			// the train name only in mitteltext.
+			legName = firstNonEmpty(legName, a.Mitteltext)
 
 			depCity := fromStation.City
 			arrCity := toStation.City

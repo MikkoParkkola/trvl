@@ -185,7 +185,7 @@ func hotelPageLimit(requested int) int {
 // offset=0 is the first page, offset=20 is the second, etc.
 // googleSort is the Google Hotels &sort= parameter value ("" for default).
 func fetchHotelPage(ctx context.Context, client *batchexec.Client, location string, opts HotelSearchOptions, offset int, googleSort string) ([]models.HotelResult, error) {
-	pr, err := fetchHotelPageFull(ctx, client, location, opts, offset, googleSort)
+	pr, err := fetchHotelPageFullFn(ctx, client, location, opts, offset, googleSort)
 	if err != nil {
 		return nil, err
 	}

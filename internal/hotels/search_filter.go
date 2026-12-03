@@ -27,14 +27,18 @@ func SendsGoogleRadius(capKm float64) bool {
 }
 
 // GoogleRadiusApplied reports whether this search's Google answer was narrowed
-// by that radius: the cap was sent and Google answered (checked_hit or
-// checked_no_hit). A failed, timed-out or skipped Google withheld nothing.
+// by that radius: the cap was sent and Google answered (checked_hit,
+// checked_no_hit, or a partial answer cut short by a refusal). A failed,
+// timed-out or skipped Google withheld nothing.
+//
+// ponytail: an answer of zero rows followed by a refusal reads as not narrowed;
+// the status row has no "answered" field, add one if that case matters.
 func GoogleRadiusApplied(capKm float64, statuses []models.ProviderStatus) bool {
 	if !SendsGoogleRadius(capKm) {
 		return false
 	}
 	for _, st := range statuses {
-		if st.ID == "google_hotels" && (st.Status == models.StatusCheckedHit || st.Status == models.StatusCheckedNoHit) {
+		if st.ID == "google_hotels" && (st.Status == models.StatusCheckedHit || st.Status == models.StatusCheckedNoHit || partialRefusal(st)) {
 			return true
 		}
 	}
@@ -419,7 +423,7 @@ func coalesceProviderStatuses(statuses []models.ProviderStatus) []models.Provide
 			continue
 		}
 		if idx, ok := indexByKey[key]; ok {
-			if providerStatusRank(status) > providerStatusRank(out[idx]) {
+			if statusOutranks(status, out[idx]) {
 				out[idx] = status
 			}
 			continue
@@ -436,6 +440,22 @@ func providerStatusKey(status models.ProviderStatus) string {
 		key = strings.TrimSpace(status.Name)
 	}
 	return strings.ToLower(key)
+}
+
+// statusOutranks reports whether a should replace b for the same provider. A
+// partial refusal (rate_limited with rows) beats every answer regardless of
+// size: evidence that coverage was cut short must not be overwritten by a row
+// claiming a complete answer (#834). Otherwise the rank decides.
+func statusOutranks(a, b models.ProviderStatus) bool {
+	pa, pb := partialRefusal(a), partialRefusal(b)
+	if pa != pb {
+		return pa
+	}
+	return providerStatusRank(a) > providerStatusRank(b)
+}
+
+func partialRefusal(s models.ProviderStatus) bool {
+	return strings.EqualFold(strings.TrimSpace(s.Status), models.StatusRateLimited) && s.Results > 0
 }
 
 func providerStatusRank(status models.ProviderStatus) int {

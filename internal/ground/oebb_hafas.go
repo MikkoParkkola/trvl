@@ -348,14 +348,15 @@ func oebbParseDateTime(dateS, timeS string) string {
 		}
 	}
 
+	// Parse as UTC only to read the civil date and clock, move the date by the
+	// overflow days, then place that wall clock in the station zone, so a
+	// rollover across a summer-time change keeps its clock reading.
 	t, err := time.Parse("20060102150405", dateS+timeS)
 	if err != nil {
 		return ""
 	}
-	if extraDays > 0 {
-		t = t.Add(time.Duration(extraDays) * 24 * time.Hour)
-	}
-	return t.Format("2006-01-02T15:04:05")
+	t = time.Date(t.Year(), t.Month(), t.Day()+extraDays, t.Hour(), t.Minute(), t.Second(), 0, oebbZone)
+	return t.Format(time.RFC3339)
 }
 
 // oebbParseDuration parses the HAFAS duration string to minutes.
