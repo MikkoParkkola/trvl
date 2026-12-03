@@ -152,22 +152,30 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 					err: tctx.Err(),
 				}
 			}
-			// Feed live outcomes back to the breaker: a failure (error, timeout,
-			// rate-limit) advances it toward tripping; any healthy response
-			// closes it so the provider is retried normally. A cached answer or
-			// a skip made no upstream call, so it changes nothing; nor does a
-			// search the caller cancelled or ran out of time on, which says
-			// nothing about the provider (and can beat a cached answer here).
-			switch {
-			case !outcomeLive(outcomes[i]), ctx.Err() != nil:
-			case outcomeFailed(outcomes[i]):
-				flightBreaker.RecordFailure(task.name)
-			default:
-				flightBreaker.RecordSuccess(task.name)
-			}
+			// When the answer and the slice's deadline are both ready by the
+			// time the select runs, either may win. Both outcomes are honest
+			// (a real answer, or "outcome unknown"), so the select decides
+			// (#888).
+			recordBreakerOutcome(ctx, task.name, outcomes[i])
 			return nil
 		})
 	}
 	_ = g.Wait()
 	return outcomes
+}
+
+// recordBreakerOutcome feeds a live outcome back to the breaker: a failure
+// (error, timeout, rate-limit) advances it toward tripping; any healthy
+// response closes it so the provider is retried normally. A cached answer or
+// a skip made no upstream call, so it changes nothing; nor does any answer in
+// a search the caller cancelled or ran out of time on, which says nothing
+// about the provider.
+func recordBreakerOutcome(ctx context.Context, name string, out providerOutcome) {
+	switch {
+	case !outcomeLive(out), ctx.Err() != nil:
+	case outcomeFailed(out):
+		flightBreaker.RecordFailure(name)
+	default:
+		flightBreaker.RecordSuccess(name)
+	}
 }

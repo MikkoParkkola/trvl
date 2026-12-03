@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
@@ -721,43 +720,4 @@ func roomInventoryQuote(room RoomType) models.RoomInventoryQuote {
 		PriceBasis:         priceBasis,
 		PriceConfidence:    priceConfidence,
 	}
-}
-
-func appendRoomInventoryOption(options []models.RoomInventoryQuote, quote models.RoomInventoryQuote) []models.RoomInventoryQuote {
-	if quote.Provider == "" && quote.ProviderRoomName == "" && quote.NightlyPrice == 0 && quote.TotalPrice == 0 {
-		return options
-	}
-	key := strings.ToLower(strings.Join([]string{
-		quote.Provider,
-		quote.ProviderRoomName,
-		quote.ProviderRateName,
-		quote.Currency,
-		strings.TrimRight(strings.TrimRight(strconv.FormatFloat(quote.NightlyPrice, 'f', 2, 64), "0"), "."),
-		strings.TrimRight(strings.TrimRight(strconv.FormatFloat(quote.TotalPrice, 'f', 2, 64), "0"), "."),
-		quote.CancellationPolicy,
-	}, "|"))
-	for i, existing := range options {
-		existingKey := strings.ToLower(strings.Join([]string{
-			existing.Provider,
-			existing.ProviderRoomName,
-			existing.ProviderRateName,
-			existing.Currency,
-			strings.TrimRight(strings.TrimRight(strconv.FormatFloat(existing.NightlyPrice, 'f', 2, 64), "0"), "."),
-			strings.TrimRight(strings.TrimRight(strconv.FormatFloat(existing.TotalPrice, 'f', 2, 64), "0"), "."),
-			existing.CancellationPolicy,
-		}, "|"))
-		if existingKey == key {
-			// The same rate seen twice keeps the record that says it is
-			// verified, so a duplicate never erases a verified rate. The
-			// slice may be shared with a caller's room, so it is copied
-			// before the swap.
-			if quote.PriceConfidence == models.PriceConfidenceVerified && existing.PriceConfidence != models.PriceConfidenceVerified {
-				out := append([]models.RoomInventoryQuote(nil), options...)
-				out[i] = quote
-				return out
-			}
-			return options
-		}
-	}
-	return append(options, quote)
 }
