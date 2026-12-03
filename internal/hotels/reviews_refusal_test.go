@@ -90,3 +90,27 @@ func TestGetHotelReviewsWithClient_RefusalSkipsPageScrape(t *testing.T) {
 		t.Fatalf("upstream requests = %d after a cooldown call, want 1", n)
 	}
 }
+
+// A plain refusal on the RPC (a 403, which arms no cooldown) still lets the
+// page scrape try; when the scrape fails too, the recorded refusal is what
+// the lookup reports, not the scrape's own error (#834).
+func TestGetHotelReviewsWithClient_PlainRefusalSurvivesScrapeFailure(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	_, err := getHotelReviewsWithClient(context.Background(), batchexec.NewTestClient(srv.URL), "ChIJtest", ReviewOptions{Limit: 5, Sort: "newest"})
+	if !errors.Is(err, batchexec.ErrBlocked) {
+		t.Fatalf("err = %v, want the RPC's block kept over the scrape's 404", err)
+	}
+	if n := hits.Load(); n != 2 {
+		t.Fatalf("upstream requests = %d, want 2 (a plain refusal still tries the scrape)", n)
+	}
+}

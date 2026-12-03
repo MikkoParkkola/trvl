@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A Google quota refusal that arrives as an HTTP 200 now reads as a rate limit in the flight price grid, the explore search and hotel reviews. Before, the grid reported a parse error or told you to try a narrower date range, explore returned an empty list, and reviews failed with a decode error. A refused review lookup no longer goes on to scrape the hotel page inside the cooldown (#821).
+- A Google Hotels refusal no longer disappears from a hotel search that Google had partly answered. When a later results page or sort order is refused, the Google Hotels status reads `rate_limited` with the hotels it did return, instead of a complete answer, and that row is kept when statuses for the same provider are merged. The by-name search reports the same row. `trvl prices` reports a refused search fallback as a rate limit instead of "no data". Review lookups keep Google's refusal when the page fallback also fails. Amenity lookups name a refusal and stop starting new detail fetches after one. A SerpAPI rate limit is worded as SerpAPI, not Google Hotels (#834).
 
 ## [1.29.0] - 2026-12-03
 

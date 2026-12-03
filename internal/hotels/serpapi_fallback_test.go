@@ -528,7 +528,7 @@ func TestSerpAPIRoomFallbackSurfacesRateLimit(t *testing.T) {
 	if rooms != nil || name != "" {
 		t.Fatalf("rooms/name = %#v/%q, want empty on rate-limited search", rooms, name)
 	}
-	if notice == "" || !containsSubstr(notice, "Google Hotels") {
-		t.Fatalf("notice = %q, want Google Hotels rate-limit caution", notice)
+	if notice == "" || !containsSubstr(notice, "SerpAPI") || containsSubstr(notice, "Google Hotels") {
+		t.Fatalf("notice = %q, want a SerpAPI rate-limit caution that does not name Google Hotels (#834)", notice)
 	}
 }

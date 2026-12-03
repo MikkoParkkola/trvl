@@ -85,8 +85,14 @@ func SearchHotelsByName(ctx context.Context, name, location, checkIn, checkOut, 
 		if err != nil {
 			slog.Warn("search_by_name: google hotels failed", "error", logredact.Err(err))
 			googleErr = fmt.Errorf("google hotels: %w", err)
+			// The recorded call names Google's refusal even when the run's
+			// error is another failure (#834).
+			statusErr := err
+			if r := call.refusal(); r != nil {
+				statusErr = r
+			}
 			resultCh <- providerResult{statuses: []models.ProviderStatus{
-				hotelProviderStatusFromError("google_hotels", "Google Hotels", err),
+				hotelProviderStatusFromError("google_hotels", "Google Hotels", statusErr),
 			}}
 			return
 		}
@@ -673,41 +679,42 @@ func enrichHotelAmenities(ctx context.Context, hotels []models.HotelResult, limi
 		return hotels
 	}
 
-	// Fetch detail pages in parallel with concurrency limit of 3.
+	// Fetch detail pages in batches of 3. This goroutine records every batch
+	// before starting the next, so once Google refuses one fetch no further
+	// fetch starts: inside the cooldown it would only be skipped (#834).
+	// Amenities are decoration with no coverage claim, so a refusal keeps the
+	// hotels and the amenities already fetched and is logged, not reported.
 	const concurrency = 3
 	type result struct {
 		index     int
 		amenities []string
+		err       error
 	}
 
-	results := make(chan result, len(indices))
-	sem := make(chan struct{}, concurrency)
-
-	var wg sync.WaitGroup
-	for _, idx := range indices {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-
-			amenities, err := FetchHotelAmenities(ctx, hotels[i].HotelID)
-			if err != nil || len(amenities) == 0 {
-				return
-			}
-			results <- result{index: i, amenities: amenities}
-		}(idx)
-	}
-
-	// Close results channel when all goroutines complete.
-	go func() {
+	var call googleCall
+	for start := 0; start < len(indices); start += concurrency {
+		batch := indices[start:min(start+concurrency, len(indices))]
+		results := make([]result, len(batch))
+		var wg sync.WaitGroup
+		for j, idx := range batch {
+			wg.Add(1)
+			go func(j, i int) {
+				defer wg.Done()
+				amenities, err := fetchHotelAmenitiesFn(ctx, hotels[i].HotelID)
+				results[j] = result{index: i, amenities: amenities, err: err}
+			}(j, idx)
+		}
 		wg.Wait()
-		close(results)
-	}()
-
-	// Apply enriched amenities back to hotels.
-	for r := range results {
-		hotels[r.index].Amenities = mergeAmenities(hotels[r.index].Amenities, r.amenities)
+		for _, r := range results {
+			call.note(0, r.err)
+			if r.err == nil && len(r.amenities) > 0 {
+				hotels[r.index].Amenities = mergeAmenities(hotels[r.index].Amenities, r.amenities)
+			}
+		}
+		if r := call.refusal(); r != nil {
+			slog.Warn("amenity enrichment stopped: google refused a detail fetch", "error", logredact.Err(r))
+			break
+		}
 	}
 
 	return hotels

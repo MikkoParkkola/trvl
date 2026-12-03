@@ -15,8 +15,8 @@ import (
 // Google outcome (#826 design rev 6): writing its state, or taking its
 // address, outside google_outcome.go, the deleted status-string helpers, an
 // error built from a ProviderStatus.Error string, a cooldown refusal built by
-// hand, or a Google notice outside the rooms notice line and the out-of-scope
-// SerpAPI source.
+// hand, or a Google notice outside the rooms notice line (a SerpAPI failure is
+// worded as SerpAPI, #834).
 //
 // Limit: this is a tripwire against careless hand-written writes, not the
 // enforcement boundary. It flags direct writes to the outcome's fields, and
@@ -72,13 +72,55 @@ func googleOutcomeViolations(fset *token.FileSet, name string, file *ast.File) [
 			}
 			if id, ok := n.Fun.(*ast.Ident); ok && id.Name == "providerRateLimitNotice" && len(n.Args) > 0 {
 				if lit, ok := n.Args[0].(*ast.BasicLit); ok && lit.Value == `"Google Hotels"` &&
-					base != "rooms.go" && base != "serpapi_fallback.go" {
+					base != "rooms.go" {
 					report(n, "words a Google notice outside rooms.go")
 				}
 			}
 		}
 		return true
 	})
+	if base != "booking_rooms.go" && base != "google_outcome.go" {
+		out = append(out, unclassifiedGoogleFetches(fset, file)...)
+	}
+	return out
+}
+
+// unclassifiedGoogleFetches flags a function that calls client.Get or
+// client.BatchExecute without both refusal checks: googleCallErr for a
+// transport error or cooldown skip, and batchexec.QuotaRefusal for a refusal
+// the client returns as an HTTP status with a nil error (#834). Booking.com's
+// page fetch and the cooldown probe are exempt by file.
+func unclassifiedGoogleFetches(fset *token.FileSet, file *ast.File) []string {
+	var out []string
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		var fetch ast.Node
+		var quota, callErr bool
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.CallExpr:
+				if sel, ok := n.Fun.(*ast.SelectorExpr); ok {
+					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "client" && (sel.Sel.Name == "Get" || sel.Sel.Name == "BatchExecute") && fetch == nil {
+						fetch = n
+					}
+				}
+			case *ast.Ident:
+				switch n.Name {
+				case "QuotaRefusal":
+					quota = true
+				case "googleCallErr":
+					callErr = true
+				}
+			}
+			return true
+		})
+		if fetch != nil && (!quota || !callErr) {
+			out = append(out, fset.Position(fetch.Pos()).String()+": Google fetch in "+fn.Name.Name+" without both QuotaRefusal and googleCallErr")
+		}
+	}
 	return out
 }
 
@@ -150,6 +192,8 @@ func TestGoogleOutcomeGuard_Fixtures(t *testing.T) {
 		"status string":   `func f(ps models.ProviderStatus) error { return fmt.Errorf("google: %s", ps.Error) }`,
 		"stray notice":    `var n = providerRateLimitNotice("Google Hotels", nil)`,
 		"refusal wrapper": `var y = googleRefusal`,
+		"no http refusal": `func f(client *batchexec.Client) error { _, _, err := client.Get(nil, ""); return googleCallErr("x", err) }`,
+		"no transport":    `func f(client *batchexec.Client) bool { s, b, _ := client.BatchExecute(nil, ""); return batchexec.QuotaRefusal(s, b) }`,
 	}
 	for name, body := range fixtures {
 		t.Run(name, func(t *testing.T) {
