@@ -2,6 +2,7 @@ package hotels
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -32,12 +33,19 @@ func GetHotelReviews(ctx context.Context, hotelID string, opts ReviewOptions) (*
 		opts.Sort = "newest"
 	}
 
-	client := DefaultClient()
+	return getHotelReviewsWithClient(ctx, DefaultClient(), hotelID, opts)
+}
 
+func getHotelReviewsWithClient(ctx context.Context, client *batchexec.Client, hotelID string, opts ReviewOptions) (*models.HotelReviewResult, error) {
 	// Try batchexecute first.
 	result, err := getReviewsViaBatchExecute(ctx, client, hotelID, opts)
 	if err == nil && result != nil && len(result.Reviews) > 0 {
 		return result, nil
+	}
+	// A refusal armed Google's cooldown; the page scrape would only be
+	// skipped inside it, and would hide the refusal behind its own error.
+	if errors.Is(err, models.ErrRateLimited) {
+		return nil, fmt.Errorf("hotel reviews: %w", err)
 	}
 
 	// Fall back to page scraping.
@@ -59,6 +67,9 @@ func getReviewsViaBatchExecute(ctx context.Context, client *batchexec.Client, ho
 	}
 	if status == 403 {
 		return nil, batchexec.ErrBlocked
+	}
+	if batchexec.QuotaRefusal(status, body) {
+		return nil, googleCooldownErr(ctx, client, "google hotel reviews", status)
 	}
 	if status != 200 {
 		return nil, fmt.Errorf("review batchexecute returned status %d", status)
