@@ -119,7 +119,7 @@ func trySerpAPIRoomFallback(ctx context.Context, opts RoomSearchOptions) ([]Room
 		// A retryable bot-wall / 429 on the metered search is not a genuine
 		// "no match"; surface it so a withheld Google Hotels price is not read
 		// as absent inventory. Hard failures and plain misses stay silent.
-		return nil, "", providerRateLimitNotice("Google Hotels", lastErr)
+		return nil, "", providerRateLimitNotice("SerpAPI", lastErr)
 	}
 	searchOpts.NextPageToken = "" // detail fetch is by property token; drop stale page cursor
 	hotel = selectedSerpAPIPropertyDetails(ctx, hotel, searchOpts)
