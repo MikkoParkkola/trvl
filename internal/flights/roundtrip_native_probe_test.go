@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -20,9 +19,7 @@ import (
 //
 //	TRVL_TEST_LIVE_PROBES=1 go test ./internal/flights -run TestProbeNativeRoundTrip -v
 func TestProbeNativeRoundTrip(t *testing.T) {
-	if os.Getenv("TRVL_TEST_LIVE_PROBES") != "1" {
-		t.Skip("set TRVL_TEST_LIVE_PROBES=1 to run live native round-trip probe")
-	}
+	testutil.RequireLiveProbe(t)
 
 	origin, destination := "HEL", "BCN"
 	dep := time.Now().AddDate(0, 1, 0).Format("2006-01-02")
@@ -44,8 +41,9 @@ func TestProbeNativeRoundTrip(t *testing.T) {
 
 	status, body, err := client.SearchFlightsGL(ctx, encoded, CurrencyToGL("EUR"))
 	t.Logf("HTTP status=%d bodyLen=%d err=%v", status, len(body), err)
-	if err != nil || status != 200 {
-		t.Fatalf("request failed: status=%d err=%v", status, err)
+	(&probeThrottle{}).checkResponse(t, status, body, err)
+	if status != 200 {
+		t.Fatalf("request failed: status=%d", status)
 	}
 
 	inner, derr := batchexec.DecodeFlightResponse(body)
@@ -116,9 +114,7 @@ func jsonShort(v any, n int) string {
 // confirms native Google round-trip fares (FareRoundTrip) appear in the merged
 // results. Opt-in via TRVL_TEST_LIVE_PROBES=1.
 func TestProbeRoundTripOrchestrator(t *testing.T) {
-	if os.Getenv("TRVL_TEST_LIVE_PROBES") != "1" {
-		t.Skip("set TRVL_TEST_LIVE_PROBES=1 to run live orchestrator probe")
-	}
+	testutil.RequireLiveProbe(t)
 	dep := time.Now().AddDate(0, 1, 0).Format("2006-01-02")
 	ret := time.Now().AddDate(0, 1, 7).Format("2006-01-02")
 	client := batchexec.NewClient()

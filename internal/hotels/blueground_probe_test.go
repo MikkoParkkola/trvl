@@ -35,10 +35,10 @@ func TestBluegroundMarketCodesDistinct(t *testing.T) {
 	}
 }
 
-// TestLiveBluegroundMarketsMatchSitemap fails when Blueground opens or closes a
+// TestProbeBluegroundMarketsMatchSitemap fails when Blueground opens or closes a
 // market, so the table that decides "not served" gets refreshed. Opt in with
 // TRVL_TEST_LIVE_PROBES=1.
-func TestLiveBluegroundMarketsMatchSitemap(t *testing.T) {
+func TestProbeBluegroundMarketsMatchSitemap(t *testing.T) {
 	testutil.RequireLiveProbe(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

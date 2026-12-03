@@ -91,12 +91,7 @@ func TestBagsProbe(t *testing.T) {
 			}
 
 			status, body, err := client.SearchFlights(ctx, encoded)
-			throttle.check(t, err)
-			if err != nil {
-				t.Logf("FAILED bags=%s: %v", p.name, err)
-				results[i] = result{name: p.name, err: err}
-				return
-			}
+			throttle.checkResponse(t, status, body, err)
 
 			count := 0
 			if status == 200 {

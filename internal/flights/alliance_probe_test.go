@@ -29,6 +29,7 @@ import (
 // Run: go test ./internal/flights/ -run TestAllianceProbe -v -count=1 -timeout 300s
 func TestAllianceProbe(t *testing.T) {
 	testutil.RequireLiveProbe(t)
+	throttle := &probeThrottle{}
 
 	client := batchexec.NewClient()
 	client.SetNoCache(true)
@@ -72,7 +73,7 @@ func TestAllianceProbe(t *testing.T) {
 		for _, pos := range settingsPositions {
 			pos := pos
 			t.Run(fmt.Sprintf("pos%d", pos), func(t *testing.T) {
-				results := runSettingsProbes(t, client, "HEL", "LHR", searchDate, baseOpts, pos, formats)
+				results := runSettingsProbes(t, throttle, client, "HEL", "LHR", searchDate, baseOpts, pos, formats)
 				analyzeAllianceResults(t, fmt.Sprintf("settings[%d]", pos), baseline, results)
 			})
 		}
@@ -85,7 +86,7 @@ func TestAllianceProbe(t *testing.T) {
 		for _, pos := range segmentPositions {
 			pos := pos
 			t.Run(fmt.Sprintf("pos%d", pos), func(t *testing.T) {
-				results := runSegmentProbes(t, client, "HEL", "LHR", searchDate, baseOpts, pos, formats)
+				results := runSegmentProbes(t, throttle, client, "HEL", "LHR", searchDate, baseOpts, pos, formats)
 				analyzeAllianceResults(t, fmt.Sprintf("segment[%d]", pos), baseline, results)
 			})
 		}
@@ -103,7 +104,7 @@ func TestAllianceProbe(t *testing.T) {
 			{name: "str_with_nil", value: []any{"STAR_ALLIANCE", nil}},
 			{name: "int_pair", value: []any{1, nil}},
 		}
-		results := runSettingsProbes(t, client, "HEL", "LHR", searchDate, baseOpts, 25, extraFormats)
+		results := runSettingsProbes(t, throttle, client, "HEL", "LHR", searchDate, baseOpts, 25, extraFormats)
 		analyzeAllianceResults(t, "settings[25]_extra", baseline, results)
 	})
 }

@@ -1,0 +1,67 @@
+package main
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func classifyFixture(t *testing.T, name, exitCode string) report {
+	t.Helper()
+	f, err := os.Open("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	rep, err := classify(f, exitCode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rep
+}
+
+// A night where every Google call is throttled ends yellow: skips, no failure,
+// no alert (#737).
+func TestThrottledNightIsNotAFailure(t *testing.T) {
+	rep := classifyFixture(t, "throttled_night.json", "0")
+	if rep.Failed {
+		t.Fatalf("failed = true, want false; title %q", rep.Title)
+	}
+	if !strings.Contains(rep.Summary, "- skipped: 3 (throttled/transient: 3)") || !strings.Contains(rep.Summary, "- failed: 0") {
+		t.Errorf("summary = %q", rep.Summary)
+	}
+}
+
+// Only the failing subtest is reported, not its parent.
+func TestLeafFailureReportedOnce(t *testing.T) {
+	rep := classifyFixture(t, "leaf_failure.json", "1")
+	if !rep.Failed || rep.Title != "Live probe failure: flights (TestBagsProbe)" {
+		t.Fatalf("failed=%v title=%q", rep.Failed, rep.Title)
+	}
+	if strings.Count(rep.Alert, "### ") != 1 || !strings.Contains(rep.Alert, "TestBagsProbe/[1,0]_carryon") ||
+		!strings.Contains(rep.Alert, "unexpected flight data format") {
+		t.Errorf("alert = %q", rep.Alert)
+	}
+}
+
+// A package that fails with no failing test (build error, panic) is reported.
+func TestPackagePanicReported(t *testing.T) {
+	rep := classifyFixture(t, "package_panic.json", "1")
+	if !rep.Failed || rep.Title != "Live probe failure: ground" {
+		t.Fatalf("failed=%v title=%q", rep.Failed, rep.Title)
+	}
+	if !strings.Contains(rep.Alert, "(package build/panic)") || !strings.Contains(rep.Alert, "index out of range") {
+		t.Errorf("alert = %q", rep.Alert)
+	}
+}
+
+// A non-zero exit with no parsed failure still fails the night.
+func TestUnparsedNonZeroExitFails(t *testing.T) {
+	rep := classifyFixture(t, "unparsed_exit.json", "2")
+	if !rep.Failed || !strings.Contains(rep.Alert, "go test exited 2 without a parsed failure") {
+		t.Fatalf("failed=%v alert=%q", rep.Failed, rep.Alert)
+	}
+	if rep := classifyFixture(t, "unparsed_exit.json", "0"); rep.Failed {
+		t.Fatal("exit 0 with only passes reported as failed")
+	}
+}

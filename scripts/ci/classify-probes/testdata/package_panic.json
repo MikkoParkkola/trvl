@@ -1,0 +1,6 @@
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/ground","Output":"panic: runtime error: index out of range [3] with length 3\n"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/ground","Output":"FAIL\tgithub.com/MikkoParkkola/trvl/internal/ground\t0.8s\n"}
+{"Action":"fail","Package":"github.com/MikkoParkkola/trvl/internal/ground","Elapsed":0.8}
+{"Action":"run","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFlightsProbe"}
+{"Action":"pass","Package":"github.com/MikkoParkkola/trvl/internal/flights","Test":"TestFlightsProbe","Elapsed":3.0}
+{"Action":"pass","Package":"github.com/MikkoParkkola/trvl/internal/flights","Elapsed":3.1}

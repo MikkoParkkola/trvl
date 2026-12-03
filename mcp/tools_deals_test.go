@@ -27,11 +27,11 @@ func TestSearchDealsTool_Definition(t *testing.T) {
 	}
 }
 
-// TestHandleSearchDeals_GlobalOriginsLive proves empty/absent origins is accepted
+// TestProbeHandleSearchDeals_GlobalOrigins proves empty/absent origins is accepted
 // (no error) and yields a structured result across all origins. Network-gated to keep
 // the default suite deterministic; it asserts acceptance, not a non-empty deal list
 // (live feeds may be empty).
-func TestHandleSearchDeals_GlobalOriginsLive(t *testing.T) {
+func TestProbeHandleSearchDeals_GlobalOrigins(t *testing.T) {
 	t.Parallel()
 	testutil.RequireLiveProbe(t)
 	for _, args := range []map[string]any{
@@ -40,6 +40,7 @@ func TestHandleSearchDeals_GlobalOriginsLive(t *testing.T) {
 		{"origins": "   "}, // whitespace-only origins
 	} {
 		_, structured, err := handleSearchDeals(context.Background(), args, nil, nil, nil)
+		testutil.SkipIfTransient(t, err)
 		if err != nil {
 			t.Fatalf("unexpected error for args %v: %v", args, err)
 		}
@@ -133,10 +134,10 @@ func TestConvertDealPrices_ZeroPriceSkipped(t *testing.T) {
 	}
 }
 
-// TestConvertDealPrices_ConvertsLive proves an actual cross-currency conversion
+// TestProbeConvertDealPrices_Converts proves an actual cross-currency conversion
 // changes the price via the same destinations.ConvertCurrency path the CLI uses.
 // Network-gated because exchange rates are fetched live.
-func TestConvertDealPrices_ConvertsLive(t *testing.T) {
+func TestProbeConvertDealPrices_Converts(t *testing.T) {
 	t.Parallel()
 	testutil.RequireLiveProbe(t)
 	result := &deals.DealsResult{

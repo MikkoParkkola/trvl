@@ -2,6 +2,8 @@ package flights
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -32,6 +34,30 @@ func (p *probeThrottle) check(t *testing.T, err error) {
 		p.hit.Store(true)
 		testutil.SkipIfTransient(t, err)
 	}
+}
+
+// checkResponse classifies one raw Google call: throttling skips (a transient
+// error, an HTTP 429, or a 200 quota body, which the raw client returns with a
+// nil error), and any other error fails t (#737). A non-200 answer that is not
+// throttling (e.g. 400 for an exploratory shape) is left to the caller.
+func (p *probeThrottle) checkResponse(t testing.TB, status int, body []byte, err error) {
+	t.Helper()
+	if !testutil.IsTransientProbeErr(err) && err == nil && googleThrottled(status, body) {
+		err = fmt.Errorf("HTTP %d: rate limited (Google quota refusal)", status)
+	}
+	if testutil.IsTransientProbeErr(err) {
+		p.hit.Store(true)
+		t.Skipf("skipping: transient provider noise (not a regression): %v", err)
+	}
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+}
+
+// googleThrottled mirrors the client's stop rule (batchexec shouldStopGoogle):
+// a 429, or a 200 whose body is a quota refusal.
+func googleThrottled(status int, body []byte) bool {
+	return status == http.StatusTooManyRequests || (status == http.StatusOK && batchexec.QuotaRefusal(status, body))
 }
 
 // probeBaseline runs the production-path sanity search with one jittered retry
