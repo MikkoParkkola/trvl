@@ -218,15 +218,20 @@ func GetRoomAvailabilityWithOpts(ctx context.Context, opts RoomSearchOptions) (*
 	// and Booking.com.
 	notice := providerRateLimitNotice("Google Hotels", google.Err())
 
-	// SerpAPI is the richest room source we have (named rooms, verified
-	// tax-inclusive prices, refundability) but every lookup spends metered
+	// The Booking.com rooms fetched above are merged only at the end, but a
+	// verified one already answers what SerpAPI and Agoda would be asked for,
+	// so both gates count it (#828).
+	bookingVerified := hasVerifiedRoom(bookingRooms)
+
+	// SerpAPI is the richest room source we have (named rooms, stay totals,
+	// refundability) but every lookup spends metered
 	// quota. Consult it only when the free Google paths could not produce a
 	// verified room-level price -- i.e. nothing at all, or only sub-verified
 	// lead-ins / "similar" matches. This upgrades a weak Google result (e.g. a
 	// nightly-only "similar" price that downgrades to caution) into a
 	// booking-ready offer, without burning a search when Google already
 	// returned a verified room.
-	if len(rooms) == 0 || !hasVerifiedRoom(rooms) {
+	if !bookingVerified && (len(rooms) == 0 || !hasVerifiedRoom(rooms)) {
 		serpRooms, serpName, serpNotice := trySerpAPIRoomFallback(ctx, opts)
 		if len(serpRooms) > 0 {
 			if len(rooms) == 0 {
@@ -251,9 +256,10 @@ func GetRoomAvailabilityWithOpts(ctx context.Context, opts RoomSearchOptions) (*
 	// key-free and its search already carries per-room inventory, so this adds a
 	// real second priced provider to the drill-down without burning the hot
 	// path. Merge so any Google lead-ins stay; bookability sort below leads with
-	// whichever provider actually has a bookable price.
-	if len(rooms) == 0 || !hasVerifiedRoom(rooms) {
-		if agodaRooms, agodaNotice := tryAgodaRoomLevel(ctx, opts); len(agodaRooms) > 0 {
+	// whichever provider actually has a bookable price. The rooms check runs
+	// again here so a verified SerpAPI room merged above also spares Agoda.
+	if !bookingVerified && (len(rooms) == 0 || !hasVerifiedRoom(rooms)) {
+		if agodaRooms, agodaNotice := agodaRoomLevelFn(ctx, opts); len(agodaRooms) > 0 {
 			if len(rooms) == 0 {
 				rooms = agodaRooms
 			} else {
