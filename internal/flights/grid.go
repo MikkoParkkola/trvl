@@ -51,19 +51,31 @@ func (o *GridOptions) defaults() {
 	}
 }
 
+// priceGridRefusal names a Google quota refusal, which can arrive as an HTTP
+// 200 body, before the grid parser sees it: read as a parse error or an empty
+// grid, it would send the user to narrow dates when only waiting helps (#821).
+func priceGridRefusal(status int, body []byte) error {
+	if batchexec.QuotaRefusal(status, body) {
+		return fmt.Errorf("google flights price grid refused (HTTP %d): %w", status, models.ErrRateLimited)
+	}
+	return nil
+}
+
 // SearchPriceGrid searches for a 2D price matrix of departure x return dates
 // using Google's GetCalendarGrid endpoint.
 //
 // Like CalendarGraph, this endpoint requires Google city codes rather than
 // raw IATA airport codes. The grid is limited to 200 cells maximum.
 func SearchPriceGrid(ctx context.Context, origin, dest string, opts GridOptions) (*models.PriceGrid, error) {
+	return searchPriceGridWithClient(ctx, DefaultClient(), origin, dest, opts)
+}
+
+func searchPriceGridWithClient(ctx context.Context, client *batchexec.Client, origin, dest string, opts GridOptions) (*models.PriceGrid, error) {
 	opts.defaults()
 
 	if origin == "" || dest == "" {
 		return nil, fmt.Errorf("origin and destination are required")
 	}
-
-	client := DefaultClient()
 
 	// Resolve IATA codes to Google city codes.
 	srcCode, err := batchexec.ResolveCityCode(ctx, client, origin)
@@ -91,6 +103,9 @@ func SearchPriceGrid(ctx context.Context, origin, dest string, opts GridOptions)
 
 	if status == 403 {
 		return &models.PriceGrid{Error: "blocked by Google (403)"}, batchexec.ErrBlocked
+	}
+	if err := priceGridRefusal(status, body); err != nil {
+		return &models.PriceGrid{Error: err.Error()}, err
 	}
 
 	if status != 200 {

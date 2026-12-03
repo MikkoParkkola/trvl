@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Concurrent flight searches for the same trip no longer share provider statuses, the money-saving tip, destination facts or per-flight confidence, so one caller's edits cannot show up in another's answer (#831).
 - Japanese, South Korean and Singaporean passports read as visa-free for Ireland, Cyprus and the Schengen area instead of "visa likely required", and Liechtenstein is counted in Schengen for every visa-free passport (#874).
 - `check_visa`'s output schema allows the country list and the unknown-country failure, so clients that validate structured output accept both (#872).
+- A Google quota refusal that arrives as an HTTP 200 now reads as a rate limit in the flight price grid, the explore search and hotel reviews. Before, the grid reported a parse error or told you to try a narrower date range, explore returned an empty list, and reviews failed with a decode error. A refused review lookup no longer goes on to scrape the hotel page inside the cooldown (#821).
 
 ## [1.29.0] - 2026-12-03
 
@@ -32,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - ÖBB fares are labelled EUR, the currency the shop quotes in. Before, a search in CHF or another currency put that label on euro amounts.
 - The MCP provider catalog described Airbnb as needing a GraphQL API key; it now points at the built-in definition.
+- Agoda's place lookup accepts only a city. For a place with no city entry, such as the Cotswolds or Lake Bled, it used to send the first region, hotel or landmark number as the city: a region number returned hotels from an unrelated city (the Cotswolds' returned Rocky Hill, Connecticut), and a hotel or area number was refused with HTTP 400, which read as an anti-bot block. Such a place now gets no Agoda results and the other providers answer. `AGODA_CITY_ID` still overrides the lookup (#820).
 
 ## [1.28.6] - 2026-12-02
 
