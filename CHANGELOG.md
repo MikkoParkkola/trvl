@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The same train sold by ÖBB and listed by Deutsche Bahn shows as one route with both sources. ÖBB times now carry the station's UTC offset, and Deutsche Bahn names foreign trains such as "RJ 55" (#816).
+- `trvl route` measures a change of trains, `--depart-after` and `--arrive-by` on the local clock when a provider gives no UTC offset, so the answer no longer depends on which provider supplied the leg (#816).
+- The SNCF browser fallback waits for its in-page request and logs each request's HTTP status when all of them fail. Before, it read a pending result and silently got nothing (#739).
+- A browser cookie harvest no longer fails because a DNS lookup was cancelled while the browser closed. Only a destination the policy blocks counts as refused (#740).
+
 ## [1.29.0] - 2026-12-03
 
 ### Added
