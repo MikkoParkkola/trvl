@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -34,6 +35,24 @@ func TestGetReviewsViaBatchExecute_QuotaBodyReadsAsRateLimited(t *testing.T) {
 				t.Fatalf("err = %v, want models.ErrRateLimited", err)
 			}
 		})
+	}
+}
+
+// When batchexecute answers with no reviews, the page scrape runs; a 429
+// there is a rate limit, not a plain status failure.
+func TestGetHotelReviewsWithClient_PageScrape429ReadsAsRateLimited(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			_, _ = w.Write([]byte(")]}'\n\n[[\"wrb.fr\",\"ocp93e\",\"[]\",null,null,null,\"generic\"]]" + strings.Repeat(" ", 60)))
+			return
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	_, err := getHotelReviewsWithClient(context.Background(), batchexec.NewTestClient(srv.URL), "ChIJtest", ReviewOptions{Limit: 5, Sort: "newest"})
+	if !errors.Is(err, models.ErrRateLimited) {
+		t.Fatalf("err = %v, want models.ErrRateLimited", err)
 	}
 }
 
