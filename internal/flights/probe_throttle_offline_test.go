@@ -54,7 +54,7 @@ func TestCheckResponseClassifiesThrottling(t *testing.T) {
 		{name: "exploratory 400", status: 400},
 		{name: "edge block 403", status: 403, skip: true, marksThrottle: true},
 		{name: "unexpected 404", status: 404, fail: true},
-		{name: "server error 503", status: 503, skip: true, marksThrottle: true},
+		{name: "server error 503", status: 503, skip: true},
 	}
 	for _, c := range cases {
 		p := &probeThrottle{}

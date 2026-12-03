@@ -46,8 +46,9 @@ func (p *probeThrottle) checkResponse(t testing.TB, status int, body []byte, err
 		err = fmt.Errorf("HTTP %d: rate limited (Google quota refusal)", status)
 	}
 	if err == nil && status >= 500 {
-		// The client already retried; a gateway or server error is noise.
-		err = fmt.Errorf("HTTP %d: temporarily unavailable", status)
+		// The client already retried; one server error skips this call only,
+		// without marking the run throttled for the probes after it.
+		t.Skipf("skipping: transient provider noise (not a regression): HTTP %d", status)
 	}
 	if err == nil && status != http.StatusOK && status != http.StatusBadRequest {
 		// An edge block (403) reads as transient like everywhere else in the

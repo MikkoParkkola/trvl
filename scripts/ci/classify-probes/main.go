@@ -21,11 +21,12 @@ import (
 )
 
 type event struct {
-	Action     string `json:"Action"`
-	Package    string `json:"Package"`
-	ImportPath string `json:"ImportPath"` // build-output events
-	Test       string `json:"Test"`
-	Output     string `json:"Output"`
+	Action      string `json:"Action"`
+	Package     string `json:"Package"`
+	ImportPath  string `json:"ImportPath"`  // build-output events
+	FailedBuild string `json:"FailedBuild"` // package fail caused by a build
+	Test        string `json:"Test"`
+	Output      string `json:"Output"`
 }
 
 type key struct{ pkg, test string }
@@ -44,6 +45,7 @@ func classify(r io.Reader, exitCode string) (report, error) {
 		failedPkgs       = map[string]bool{}
 		pkgsWithTestFail = map[string]bool{}
 		out              = map[key][]string{}
+		buildOut         = map[string][]string{}
 	)
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 1024*1024), 16*1024*1024)
@@ -57,16 +59,19 @@ func classify(r io.Reader, exitCode string) (report, error) {
 		case "output":
 			out[k] = append(out[k], ev.Output)
 		case "build-output":
-			// Compiler diagnostics arrive keyed by import path ("pkg [pkg.test]");
-			// file them under the package so a build failure shows its cause.
-			pkg, _, _ := strings.Cut(ev.ImportPath, " ")
-			out[key{pkg, ""}] = append(out[key{pkg, ""}], ev.Output)
+			// Compiler diagnostics arrive keyed by import path; a failing
+			// package names the build that broke it in FailedBuild, which can
+			// be a dependency rather than the package itself.
+			buildOut[ev.ImportPath] = append(buildOut[ev.ImportPath], ev.Output)
 		case "fail":
 			if ev.Test != "" {
 				fails = append(fails, k)
 				pkgsWithTestFail[ev.Package] = true
 			} else {
 				failedPkgs[ev.Package] = true
+				if ev.FailedBuild != "" {
+					out[k] = append(append([]string(nil), buildOut[ev.FailedBuild]...), out[k]...)
+				}
 			}
 		case "skip":
 			if ev.Test != "" {

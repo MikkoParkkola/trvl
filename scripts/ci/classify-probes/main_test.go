@@ -65,6 +65,11 @@ func TestBuildFailureShowsCompilerOutput(t *testing.T) {
 	if !strings.Contains(rep.Alert, "undefined: oebbZone") {
 		t.Errorf("alert = %q, want the compiler diagnostic", rep.Alert)
 	}
+	// A dependency that fails to compile is named by FailedBuild.
+	rep = classifyFixture(t, "dependency_build_failure.json", "1")
+	if !rep.Failed || !strings.Contains(rep.Alert, "undefined: canonTimeKeyX") {
+		t.Errorf("dependency build failure: failed=%v alert=%q", rep.Failed, rep.Alert)
+	}
 }
 
 // The alert tail is cut on a character boundary.

@@ -1,0 +1,6 @@
+{"ImportPath":"github.com/MikkoParkkola/trvl/internal/models","Action":"build-output","Output":"# github.com/MikkoParkkola/trvl/internal/models\n"}
+{"ImportPath":"github.com/MikkoParkkola/trvl/internal/models","Action":"build-output","Output":"internal/models/resolve.go:44:9: undefined: canonTimeKeyX\n"}
+{"ImportPath":"github.com/MikkoParkkola/trvl/internal/models","Action":"build-fail"}
+{"Action":"start","Package":"github.com/MikkoParkkola/trvl/internal/ground"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/ground","Output":"FAIL\tgithub.com/MikkoParkkola/trvl/internal/ground [build failed]\n"}
+{"Action":"fail","Package":"github.com/MikkoParkkola/trvl/internal/ground","Elapsed":0,"FailedBuild":"github.com/MikkoParkkola/trvl/internal/models"}
