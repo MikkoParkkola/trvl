@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The nightly live probes skip, instead of failing, when Google answers a raw request with HTTP 429 or a quota body, and a real error in a probe variant now fails that variant instead of only being logged. Every test that calls `RequireLiveProbe` carries `Probe` in its name, so the nightly `-run Probe` runs it; seven such tests were never selected before. The result classifier is Go with offline fixtures instead of untested inline Python (#737).
+
 ## [1.29.0] - 2026-12-03
 
 ### Added
