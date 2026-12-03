@@ -118,10 +118,32 @@ release_homebrew_stays_formula_only_until_notarized() {
     grep -q 'Formula-only until Developer ID notarization is proven in release CI' docs/DISTRIBUTION.md
 }
 
+# The trufflehog action runs `docker run IMAGE:VERSION` with VERSION defaulting
+# to "latest", so pinning the action's commit does not pin the scanner (#755).
+# The image release must also match the action's release comment, so a
+# Dependabot bump of the action cannot leave the scanner behind unnoticed.
+secret_scan_image_is_digest_pinned() {
+  # Only the trufflehog step's own lines count: from its `uses:` to the next step.
+  local step action image
+  step="$(awk '/^ *- uses: trufflesecurity\/trufflehog@/ { on = 1; print; next } on && /^ *- / { exit } on { print }' .github/workflows/ci.yaml)"
+  action="$(printf '%s\n' "${step}" | sed -n 's/^ *- uses: trufflesecurity\/trufflehog@[0-9a-f]\{40\} # v\([0-9.]*\)$/\1/p')"
+  # Only a direct key of the step's `with:` block sets the image; a `version:`
+  # under `env:` or nested deeper is ignored by the action.
+  image="$(printf '%s\n' "${step}" | awk '
+    match($0, /^ */) { indent = RLENGTH }
+    /^ *with:[[:space:]]*$/ { inwith = 1; withindent = indent; next }
+    inwith && $0 !~ /^ *(#.*)?$/ && indent <= withindent { inwith = 0 }
+    inwith && indent == withindent + 2 { print }
+  ' | sed -n 's/^ *version: "\{0,1\}\([0-9][0-9.]*\)@sha256:[0-9a-f]\{64\}"\{0,1\}$/\1/p')"
+  [ -n "${action}" ] && [ "${action}" = "${image}" ]
+}
+
 check "workflow action uses refs are pinned to commit SHAs" all_workflow_uses_are_sha_pinned
 check "setup-node jobs use Node 24" all_setup_node_jobs_use_node24
 check "Wizz sentinel safely recovers orphaned automation branches" scripts/ci/push-wizzair-version-branch_test.sh
 check "Wizz sentinel version extraction matches the runtime reader" scripts/ci/wizzair-config-version_test.sh
+check "the same-package regression-test rule reads paths literally" scripts/ci/missing-test-packages_test.sh
+check "the secret scan runs a digest-pinned trufflehog image" secret_scan_image_is_digest_pinned
 check "GitNexus CLI calls include an explicit npm package version" no_unpinned_gitnexus_cli_calls
 check "GitNexus CI and local refresh use the same pinned CLI version" gitnexus_version_is_pinned_consistently
 check "GitNexus cached-index docs use a SHA-pinned cache action example" gitnexus_docs_use_sha_pinned_cache_example

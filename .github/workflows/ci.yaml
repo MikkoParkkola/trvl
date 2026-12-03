@@ -194,8 +194,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # main
+      - uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
         with:
+          # The action runs `docker run IMAGE:VERSION` and VERSION defaults to
+          # "latest", so the commit pin above does not pin the scanner. This is
+          # the v3.100.1 image index digest; when Dependabot moves the action,
+          # move this to the matching release (#755).
+          version: "3.100.1@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452"
           extra_args: --only-verified
           # The action derives the range itself for push and pull_request; a
           # merge-queue group passes its own range (empty for other events).

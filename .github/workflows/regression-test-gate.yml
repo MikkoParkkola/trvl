@@ -55,45 +55,42 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=200 origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
+          # No --depth: the checkout is full history, and a shallow fetch could
+          # cut off the merge base the diff below needs.
+          git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
 
           # Is this a fix-type PR? Check the title and every commit subject.
+          # grep reads its whole input (no -q): quitting at the first match
+          # would break the pipe, which pipefail turns into "not a fix".
           is_fix=false
-          if printf '%s\n' "$PR_TITLE" | grep -qiE '^(fix|hotfix|bugfix)(\(|:| )'; then
+          if printf '%s\n' "$PR_TITLE" | grep -iE '^(fix|hotfix|bugfix)(\(|:| )' >/dev/null; then
             is_fix=true
           fi
-          if git log --format=%s "${BASE_SHA}..${HEAD_SHA}" | grep -qiE '^(fix|hotfix|bugfix)(\(|:| )'; then
+          subjects="$(git log --format=%s "${BASE_SHA}..${HEAD_SHA}")"
+          if printf '%s\n' "$subjects" | grep -iE '^(fix|hotfix|bugfix)(\(|:| )' >/dev/null; then
             is_fix=true
           fi
 
-          # Changed files in the PR.
-          changed="$(git diff --name-only "${BASE_SHA}..${HEAD_SHA}")"
-          src="$(printf '%s\n' "$changed" | grep -E '\.go$' | grep -v '_test\.go$' | grep -vE '^(docs/|\.github/)' || true)"
-          tests="$(printf '%s\n' "$changed" | grep -E '_test\.go$' || true)"
+          # The PR's own changes: merge base to head, so base-branch commits the
+          # PR has not merged are not counted against it.
+          changed="$(git -c core.quotePath=false diff --name-status --no-renames "${BASE_SHA}...${HEAD_SHA}")"
 
           # Per-package check: every package (directory) with changed source must
-          # also have a changed *_test.go in the SAME directory. A test change in
-          # an unrelated package does not count. This is exactly how #144 slipped:
-          # the race fix was in internal/providers/, but the only test touched was
-          # the docs-claim oracle in cmd/trvl/. Same-package is a heuristic and
-          # cannot prove the test exercises the fixed path (undecidable statically),
-          # but it forces the fix to land a test beside the code it changed.
-          src_dirs="$(printf '%s\n' "$src" | sed '/^$/d' | xargs -r -n1 dirname | sort -u)"
-          test_dirs="$(printf '%s\n' "$tests" | sed '/^$/d' | xargs -r -n1 dirname | sort -u)"
+          # also have an added or modified *_test.go in the SAME directory. A test
+          # change in an unrelated package does not count. This is exactly how
+          # #144 slipped: the race fix was in internal/providers/, but the only
+          # test touched was the docs-claim oracle in cmd/trvl/. Same-package is
+          # a heuristic and cannot prove the test exercises the fixed path
+          # (undecidable statically), but it forces the fix to land a test beside
+          # the code it changed. scripts/ci/missing-test-packages.sh holds the
+          # rule; scripts/ci/prepush.sh runs the same script locally.
+          missing="$(printf '%s\n' "$changed" | scripts/ci/missing-test-packages.sh | sort | tr '\n' ' ')"
 
           echo "is_fix=$is_fix"
-          echo "source packages changed:"; printf '%s\n' "$src_dirs" | sed '/^$/d' || true
-          echo "test packages changed:";   printf '%s\n' "$test_dirs" | sed '/^$/d' || true
-
-          missing=""
-          for d in $src_dirs; do
-            if ! printf '%s\n' "$test_dirs" | grep -qx "$d"; then
-              missing="$missing $d"
-            fi
-          done
+          echo "packages with source changes and no test change: ${missing:-none}"
 
           if [ "$is_fix" = true ] && [ -n "$missing" ]; then
-            echo "::error title=Regression test required::This fix PR changes Go source in package(s):${missing} with no matching *_test.go change in the same package(s). A bug fix must ship a regression test beside the code it fixes (fail-before / pass-after); the -race gate only catches races a test actually drives. Add the test, or label the PR 'skip-regression-test' with a justification if genuinely untestable."
+            echo "::error title=Regression test required::This fix PR changes Go source in package(s): ${missing}with no matching *_test.go change in the same package(s). A bug fix must ship a regression test beside the code it fixes (fail-before / pass-after); the -race gate only catches races a test actually drives. Add the test, or label the PR 'skip-regression-test' with a justification if genuinely untestable."
             exit 1
           fi
 

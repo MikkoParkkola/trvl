@@ -81,7 +81,7 @@ func main() {
 		}
 	}
 	_ = os.RemoveAll(dir) // os.Exit below skips deferred calls
-	summary := fmt.Sprintf("offline-guard: %d packages checked, %d reached outside hosts, %d failed, %d tracer errors",
+	summary := fmt.Sprintf("offline-guard: %d packages, %d reached outside hosts, %d failed, %d tracer errors (unchecked)",
 		len(pkgs), leaks, len(failed), len(tracerFailed))
 	if retries > 0 {
 		summary += fmt.Sprintf(", %d tracer retries", retries)
@@ -184,9 +184,10 @@ func tracePackage(pkg, dir string) ([]string, error) {
 	// from go list or the CI workflow.
 	cmd := exec.Command("strace", "-f", "-ff", "-yy", "-v", "--seccomp-bpf",
 		"-e", "trace=connect,sendto,sendmsg,sendmmsg,write,writev", "-o", filepath.Join(dir, "t"),
-		"go", "test", "-short", "-count=1", pkg)
+		"go", "test", "-short", "-count=1", "-json=false", pkg)
 	// Dependencies are downloaded before the run; module fetches must not
-	// count as test traffic.
+	// count as test traffic. -json=false overrides a GOFLAGS=-json, whose
+	// output the failure-line check below cannot read.
 	cmd.Env = append(os.Environ(), "GOPROXY=off")
 	// One comparable writer for both streams, so exec writes from one
 	// goroutine and the copy needs no lock.
