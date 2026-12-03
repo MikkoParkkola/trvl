@@ -99,13 +99,13 @@ trvl flights STN DUB 2027-07-01 --return 2027-07-08 --provider ryanair
 
 ## Ground Transport Providers
 
-trvl searches 22 ground transport providers in parallel, covering most of Europe. Airport transfers add taxi estimates and rental cars add optional Skyscanner Car Hire, so trvl exposes 24 transport providers overall:
+trvl searches 23 ground transport providers in parallel, covering most of Europe. Airport transfers add taxi estimates and rental cars add optional Skyscanner Car Hire, so trvl exposes 25 transport providers overall:
 
 | Provider | Protocol | Coverage | Starting price | Auth |
 |----------|----------|----------|----------------|------|
 | **Eurostar** | GraphQL | London ↔ Paris/Brussels/Amsterdam/Cologne | GBP 39+ | Browser cookies (Datadome) |
 | **Deutsche Bahn** | REST (Vendo) | All European rail connections | EUR 37+ | None |
-| **ÖBB** | REST (shop + HAFAS) | Austrian Railjet + cross-border (AT/DE/HU/IT) | EUR 38+ | None |
+| **ÖBB** | REST (shop + HAFAS) | Austrian Railjet + cross-border (AT/DE/HU/IT/CH), plus Swiss domestic fares for 32 stations | EUR 38+ | None |
 | **VR (via Digitransit)** | GraphQL | Finnish rail network | EUR 14+ | Public API key (embedded) |
 | **NS** | REST | Dutch rail network | EUR 5+ | Public subscription key (embedded) |
 | **Renfe** | REST price calendar | Spanish AVE high-speed + regional; one estimated day-minimum fare per date, no train times | EUR 32+ | None |
@@ -118,6 +118,7 @@ trvl searches 22 ground transport providers in parallel, covering most of Europe
 | **FlixBus** | REST | Pan-European buses (40+ countries) | EUR 5+ | None |
 | **RegioJet** | REST | CZ/SK/AT/HU/DE/PL buses + trains | EUR 5+ | None |
 | **Transitous** | MOTIS2 REST | Pan-European transit (schedule-based fallback) | — | None |
+| **Swiss transport** | transport.opendata.ch REST | Swiss timetables (SBB, BLS, RhB, MGB, PostBus); fares come from ÖBB rows for the same train | — | None |
 | **Tallink** | Booking SPA API | Baltic Sea ferries (Helsinki, Tallinn, Stockholm, Riga) — future dates | EUR 16+ | Session cookie (auto) |
 | **Viking Line** | Reference schedule | Baltic Sea ferries (Helsinki, Tallinn, Stockholm, Turku) | EUR 22+ | None |
 | **Eckerö Line** | Magento AJAX API | Helsinki ↔ Tallinn (M/S Finlandia) | EUR 19+ | None |

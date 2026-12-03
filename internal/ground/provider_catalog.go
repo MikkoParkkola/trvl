@@ -13,6 +13,7 @@ var marketedProviderNames = []string{
 	"eurostar",
 	"db",
 	"oebb",
+	"swiss_transport",
 	"ns",
 	"vr",
 	"sncf",

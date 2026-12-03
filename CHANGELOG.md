@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Swiss train timetables from transport.opendata.ch (`swiss_transport`, no key): any Swiss station by name, 8 connections per search. The keyless badge reads 42.
+- ÖBB fares for Swiss domestic trips: 28 more Swiss stations (Lugano, Lucerne, Zermatt, Interlaken, Davos and others). A Swiss timetable row and the ÖBB fare for the same train show as one priced route.
+
+### Fixed
+
+- ÖBB fares are labelled EUR, the currency the shop quotes in. Before, a search in CHF or another currency put that label on euro amounts.
+
 ## [1.28.6] - 2026-12-02
 
 ### Changed
