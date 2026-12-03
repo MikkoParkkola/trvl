@@ -297,14 +297,11 @@ func resolveAgodaCityID(ctx context.Context, location string) (int, error) {
 	if err := json.Unmarshal(body, &sr); err != nil {
 		return 0, fmt.Errorf("decode autocomplete: %w", err)
 	}
+	// Only a city works as citySearch's cityId (#820). Captured 2026-12-03: a
+	// region ID searched another city entirely (the Cotswolds' 210 returned
+	// Rocky Hill, Connecticut), and property or area IDs were refused with 400.
 	for _, s := range sr.SuggestionList {
 		if s.ObjectTypeID == 5 && s.ObjectID > 0 {
-			return s.ObjectID, nil
-		}
-	}
-	// Fall back to any positive ObjectID if no explicit city type is present.
-	for _, s := range sr.SuggestionList {
-		if s.ObjectID > 0 {
 			return s.ObjectID, nil
 		}
 	}
