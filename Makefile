@@ -96,7 +96,9 @@ security-gosec:
 		.github/scripts/gosec-gate.sh "$$report" || exit 1; \
 	done
 
-# Everything CI gates on, in one command, to be run BEFORE committing.
+# Release config, lint, gosec and the default tests in one command, to be run
+# BEFORE committing. It is not every CI gate: `make prepush` runs most of CI's
+# pull-request gates, and scripts/ci/prepush.sh lists what neither covers.
 #
 # The individual targets already existed; what did not was a single name for
 # "would CI accept this". Splitting the question across four commands meant
@@ -112,7 +114,7 @@ security-gosec:
 # then run this.
 dod: release-config lint security-gosec test
 	@echo
-	@echo "dod: lint, gosec and tests all clean -- safe to commit."
+	@echo "dod: release config, lint, gosec and tests clean; run make prepush for CI's pull-request gates."
 
 # Most of CI's pull-request gates, cheapest first, failing fast. The header of
 # scripts/ci/prepush.sh lists what it runs and what it does not cover.
