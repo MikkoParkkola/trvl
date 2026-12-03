@@ -19,6 +19,9 @@ import (
 func priceFallbackWorld(t *testing.T, page func(loc string) (parseResult, error)) {
 	t.Helper()
 	noSerpAPIKey(t)
+	for _, q := range []string{"Vienna", "Wien", "Hotel Sacher Vienna", "Hotel Sacher, Vienna"} {
+		seedGeoAt(t, q, viennaLat, viennaLon)
+	}
 	body, err := os.ReadFile("testdata/price_empty_payload.txt")
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)

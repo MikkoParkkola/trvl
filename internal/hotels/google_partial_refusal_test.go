@@ -26,6 +26,10 @@ func googleRowOf(t *testing.T, statuses []models.ProviderStatus) models.Provider
 
 func stubGooglePages(t *testing.T, page func(offset int, sort string) (parseResult, error)) {
 	t.Helper()
+	// Pinned places keep the auxiliary providers' geocoding offline.
+	for _, q := range []string{"Corfu", "Hotel Nowhere"} {
+		seedGeoAt(t, q, 39.62, 19.92)
+	}
 	orig := fetchHotelPageFullFn
 	t.Cleanup(func() { fetchHotelPageFullFn = orig })
 	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, offset int, sort string) (parseResult, error) {
