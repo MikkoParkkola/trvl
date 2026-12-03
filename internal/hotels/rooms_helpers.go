@@ -93,6 +93,10 @@ func roomEffectivePrice(r RoomType) float64 {
 	return r.TotalPrice
 }
 
+// agodaRoomLevelFn is the room lookup's Agoda fallback. A variable so tests can
+// count it apart from the Agoda leg of the search-page fallback's hotel search.
+var agodaRoomLevelFn = tryAgodaRoomLevel
+
 // tryAgodaRoomLevel consults Agoda for the hotel's room-level rate so the
 // drill-into-one-hotel path includes Agoda alongside Google, SerpAPI, and
 // Booking. Agoda's search response already carries per-room-per-night inventory
