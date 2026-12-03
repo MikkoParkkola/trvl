@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -276,12 +277,20 @@ func envBool(name string, def bool) bool {
 // checked_no_hit outcome without re-querying. Otherwise it runs the provider and
 // marks the route negative only on a CLEAN no-result (succeeded with zero
 // flights). An error / timeout / rate-limit / skip is never marked.
-func withFlightNegCache(provider, origin, destination, date string, run func(context.Context) providerOutcome) func(context.Context) providerOutcome {
-	key := cache.NegativeKey(provider, origin, destination, date)
+//
+// eligible is the carrier's own eligibility check for this request. An
+// ineligible request neither reads nor writes the cache, so it gets the
+// carrier's skipped/not_configured status rather than a cached "no flights".
+func withFlightNegCache(provider, origin, destination, date string, adults int, eligible bool, run func(context.Context) providerOutcome) func(context.Context) providerOutcome {
+	key := flightNegKey(provider, origin, destination, date, adults)
 	return func(ctx context.Context) providerOutcome {
+		if !eligible {
+			return run(ctx)
+		}
 		if negCacheEnabled() && flightNegCache.Seen(key) {
 			return providerOutcome{
 				succeeded: true,
+				cached:    true,
 				status: models.ProviderStatus{
 					ID:      provider,
 					Name:    provider,
@@ -296,6 +305,20 @@ func withFlightNegCache(provider, origin, destination, date string, run func(con
 		}
 		return out
 	}
+}
+
+// carrierTask is a point-to-point carrier's task: its eligibility for this
+// request both bypasses the breaker (see runProviderTasks) and the negative
+// cache, so an unservable request always reads as the carrier's own skip.
+func carrierTask(name string, eligible bool, origin, destination, date string, adults int, run func(context.Context) providerOutcome) providerTask {
+	return providerTask{name: name, ineligible: !eligible, run: withFlightNegCache(name, origin, destination, date, adults, eligible, run)}
+}
+
+// flightNegKey is per exact date and party size: a route with no flight on
+// the 15th may fly on the 16th, and a flight sold out for nine may have seats
+// for one.
+func flightNegKey(provider, origin, destination, date string, adults int) string {
+	return cache.NegativeKey(provider, origin, destination, date) + "|" + strings.TrimSpace(date) + "|a=" + strconv.Itoa(adults)
 }
 
 // prefetchCtxKey marks a context as belonging to a prefetch (also any nested)
@@ -446,30 +469,30 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	// order so the merged status list and downstream merge stay deterministic
 	// regardless of completion order.
 	tasks := []providerTask{
-		{name: "kiwi", run: func(ctx context.Context) providerOutcome {
+		{name: "kiwi", ineligible: !kiwiSearchEligible(client, opts), run: func(ctx context.Context) providerOutcome {
 			return runKiwiProvider(ctx, client, origin, destination, date, currency, opts)
 		}},
-		{name: "skiplagged", run: func(ctx context.Context) providerOutcome {
+		{name: "skiplagged", ineligible: !skiplaggedSearchEligible(client, opts), run: func(ctx context.Context) providerOutcome {
 			return runSkiplaggedProvider(ctx, client, origin, destination, date, opts)
 		}},
-		{name: "ryanair", run: withFlightNegCache("ryanair", origin, destination, date, func(ctx context.Context) providerOutcome {
+		carrierTask("ryanair", ryanairSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
 			return runRyanairProvider(ctx, client, origin, destination, date, currency, opts)
-		})},
-		{name: "wizzair", run: withFlightNegCache("wizzair", origin, destination, date, func(ctx context.Context) providerOutcome {
+		}),
+		carrierTask("wizzair", wizzairSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
 			return runWizzairProvider(ctx, client, origin, destination, date, currency, opts)
-		})},
-		{name: "transavia", run: withFlightNegCache("transavia", origin, destination, date, func(ctx context.Context) providerOutcome {
+		}),
+		carrierTask("transavia", transaviaSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
 			return runTransaviaProvider(ctx, client, origin, destination, date, currency, opts)
-		})},
-		{name: "easyjet", run: withFlightNegCache("easyjet", origin, destination, date, func(ctx context.Context) providerOutcome {
+		}),
+		carrierTask("easyjet", easyjetSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
 			return runEasyjetProvider(ctx, client, origin, destination, date, currency, opts)
-		})},
-		{name: "vueling", run: withFlightNegCache("vueling", origin, destination, date, func(ctx context.Context) providerOutcome {
+		}),
+		carrierTask("vueling", vuelingSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
 			return runVuelingProvider(ctx, client, origin, destination, date, currency, opts)
-		})},
-		{name: "norwegian", run: withFlightNegCache("norwegian", origin, destination, date, func(ctx context.Context) providerOutcome {
+		}),
+		carrierTask("norwegian", norwegianSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
 			return runNorwegianProvider(ctx, client, origin, destination, date, currency, opts)
-		})},
+		}),
 	}
 	outcomes := runProviderTasks(ctx, tasks, providerConcurrencyLimit, perProviderTimeout)
 	kiwiOut := outcomes[0]
@@ -648,31 +671,13 @@ func cloneFlightSearchResult(shared *models.FlightSearchResult) *models.FlightSe
 	if shared.Flights != nil {
 		cp.Flights = make([]models.FlightResult, len(shared.Flights))
 		for i, flight := range shared.Flights {
-			flightCopy := flight
-			if flight.Warnings != nil {
-				flightCopy.Warnings = append([]string(nil), flight.Warnings...)
-			}
-			if flight.Legs != nil {
-				flightCopy.Legs = append([]models.FlightLeg(nil), flight.Legs...)
-			}
-			if flight.Sources != nil {
-				flightCopy.Sources = append([]models.PriceSource(nil), flight.Sources...)
-			}
-			if flight.SegmentSources != nil {
-				flightCopy.SegmentSources = append([]models.PriceSource(nil), flight.SegmentSources...)
-			}
-			if flight.CarryOnIncluded != nil {
-				carryOn := *flight.CarryOnIncluded
-				flightCopy.CarryOnIncluded = &carryOn
-			}
-			if flight.CheckedBagsIncluded != nil {
-				checkedBags := *flight.CheckedBagsIncluded
-				flightCopy.CheckedBagsIncluded = &checkedBags
-			}
-			cp.Flights[i] = flightCopy
+			cp.Flights[i] = flight.Clone()
 		}
 	}
+	cp.ProviderStatuses = slices.Clone(shared.ProviderStatuses)
 	cp.Completeness = shared.Completeness.Clone()
+	cp.HackSaving = shared.HackSaving.Clone()
+	cp.Destination = shared.Destination.Clone()
 	return &cp
 }
 

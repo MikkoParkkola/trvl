@@ -39,6 +39,11 @@ const RulesAsOf = "2026-04-12"
 // data, so it carries no RulesAsOf date.
 const noRuleNotes = "Visa likely required. Check the destination country's embassy for current requirements."
 
+const (
+	irelandNotes = "Ireland is outside the Schengen area; days there do not count toward Schengen limits. The stay is granted at the border."
+	cyprusNotes  = "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."
+)
+
 // Lookup answers for a passport and destination code pair. An answer that
 // comes from a rule carries RulesAsOf; the no-rule default does not.
 func Lookup(passport, destination string) Result {
@@ -209,16 +214,17 @@ var groupRules = []groupRule{
 		maxStay: "90 days",
 		notes:   "Tourist visa waiver — 90-day stay without visa for most strong passport holders.",
 	},
-	// US/CA/AU/NZ/GB → EU/Schengen (visa-free 90 days).
+	// Visa-exempt passports → Schengen (visa-free 90 days in 180). JP, KR and SG
+	// are on the EU visa-exempt list (Regulation (EU) 2018/1806, Annex II).
 	{
-		passports: map[string]bool{"US": true, "CA": true, "AU": true, "NZ": true, "GB": true},
+		passports: map[string]bool{"US": true, "CA": true, "AU": true, "NZ": true, "GB": true, "JP": true, "KR": true, "SG": true},
 		destinations: map[string]bool{
 			"AT": true, "BE": true, "BG": true, "HR": true,
 			"CZ": true, "DK": true, "EE": true, "FI": true, "FR": true,
 			"DE": true, "GR": true, "HU": true, "IT": true,
 			"LV": true, "LT": true, "LU": true, "MT": true, "NL": true,
 			"PL": true, "PT": true, "RO": true, "SK": true, "SI": true,
-			"ES": true, "SE": true, "IS": true, "NO": true, "CH": true,
+			"ES": true, "SE": true, "IS": true, "NO": true, "CH": true, "LI": true,
 		},
 		status:  "visa-free",
 		maxStay: "90 days in 180-day period",
@@ -255,16 +261,25 @@ var bilateral = map[string]Requirement{
 	// Common Travel Area; other visitors get leave to land at the border.
 	"GB→IE": {Passport: "GB", Destination: "IE", Status: "freedom-of-movement", MaxStay: "unlimited", Notes: "Common Travel Area: British citizens may live, work and travel in Ireland without a visa."},
 	"IE→GB": {Passport: "IE", Destination: "GB", Status: "freedom-of-movement", MaxStay: "unlimited", Notes: "Common Travel Area: Irish citizens may live, work and travel in the UK without a visa."},
-	"US→IE": {Passport: "US", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: "Ireland is outside the Schengen area; days there do not count toward Schengen limits. The stay is granted at the border."},
-	"CA→IE": {Passport: "CA", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: "Ireland is outside the Schengen area; days there do not count toward Schengen limits. The stay is granted at the border."},
-	"AU→IE": {Passport: "AU", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: "Ireland is outside the Schengen area; days there do not count toward Schengen limits. The stay is granted at the border."},
-	"NZ→IE": {Passport: "NZ", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: "Ireland is outside the Schengen area; days there do not count toward Schengen limits. The stay is granted at the border."},
+	// Visa-exempt for Ireland (Irish visa-exempt list: Japan since 1975,
+	// South Korea since 1989; Singapore never needed one; checked 2026-12-03).
+	"US→IE": {Passport: "US", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: irelandNotes},
+	"CA→IE": {Passport: "CA", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: irelandNotes},
+	"AU→IE": {Passport: "AU", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: irelandNotes},
+	"NZ→IE": {Passport: "NZ", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: irelandNotes},
+	"JP→IE": {Passport: "JP", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: irelandNotes},
+	"KR→IE": {Passport: "KR", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: irelandNotes},
+	"SG→IE": {Passport: "SG", Destination: "IE", Status: "visa-free", MaxStay: "90 days", Notes: irelandNotes},
 	// Cyprus is in the EU but not in Schengen, so its 90/180 count is its own.
-	"US→CY": {Passport: "US", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."},
-	"CA→CY": {Passport: "CA", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."},
-	"AU→CY": {Passport: "AU", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."},
-	"NZ→CY": {Passport: "NZ", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."},
-	"GB→CY": {Passport: "GB", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."},
+	// It applies the EU visa-exempt list, which includes JP, KR and SG.
+	"US→CY": {Passport: "US", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: cyprusNotes},
+	"CA→CY": {Passport: "CA", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: cyprusNotes},
+	"AU→CY": {Passport: "AU", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: cyprusNotes},
+	"NZ→CY": {Passport: "NZ", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: cyprusNotes},
+	"GB→CY": {Passport: "GB", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: cyprusNotes},
+	"JP→CY": {Passport: "JP", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: cyprusNotes},
+	"KR→CY": {Passport: "KR", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: cyprusNotes},
+	"SG→CY": {Passport: "SG", Destination: "CY", Status: "visa-free", MaxStay: "90 days in 180-day period", Notes: cyprusNotes},
 	// US specifics
 	"US→JP": {Passport: "US", Destination: "JP", Status: "visa-free", MaxStay: "90 days", Notes: "Reciprocal visa waiver. Business and tourism."},
 	"US→GB": {Passport: "US", Destination: "GB", Status: "visa-free", MaxStay: "6 months", Notes: "Standard visitor visa waiver. No work permitted."},

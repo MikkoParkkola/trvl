@@ -31,6 +31,19 @@ func outcomeFailed(out providerOutcome) bool {
 	return false
 }
 
+// outcomeLive reports whether the outcome came from a call to the provider,
+// the only kind the breaker should count.
+func outcomeLive(out providerOutcome) bool {
+	if out.cached {
+		return false
+	}
+	switch out.status.Status {
+	case models.StatusSkipped, models.StatusNotConfigured, models.StatusDisabled, models.StatusNotAuthorized:
+		return false
+	}
+	return true
+}
+
 // perProviderTimeout bounds how long any single secondary provider may run
 // inside the concurrent fan-out. It is shorter than sharedFlightSearchTimeout
 // (the whole-search budget) so one slow provider cannot starve the others; a
@@ -51,14 +64,20 @@ type providerOutcome struct {
 	status    models.ProviderStatus
 	succeeded bool
 	err       error
+	// cached marks an answer served from the negative cache, not from the
+	// provider: it must not move the breaker.
+	cached bool
 }
 
 // providerTask names a unit of provider work. run is invoked with a
 // per-provider timeout context and must be self-contained (no shared writes);
-// it returns the outcome rather than mutating caller state.
+// it returns the outcome rather than mutating caller state. ineligible marks a
+// request the provider cannot serve: run only returns its skip status, so the
+// breaker neither blocks nor counts it.
 type providerTask struct {
-	name string
-	run  func(ctx context.Context) providerOutcome
+	name       string
+	ineligible bool
+	run        func(ctx context.Context) providerOutcome
 }
 
 // runProviderTasks executes tasks concurrently with bounded parallelism and
@@ -86,6 +105,13 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 
 	for i, task := range tasks {
 		i, task := i, task
+		if task.ineligible {
+			// The provider cannot serve this request; run only builds its skip
+			// status. That answer beats "circuit broken", and it is not a live
+			// answer for the breaker to count.
+			outcomes[i] = task.run(ctx)
+			continue
+		}
 		if flightBreaker.Tripped(task.name) {
 			// Recent failures tripped the breaker; skip the call and report it
 			// honestly rather than hammering a provider that keeps failing.
@@ -125,12 +151,15 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 					err: tctx.Err(),
 				}
 			}
-			// Feed the outcome back to the breaker: a failure (error, timeout,
+			// Feed live outcomes back to the breaker: a failure (error, timeout,
 			// rate-limit) advances it toward tripping; any healthy response
-			// closes it so the provider is retried normally.
-			if outcomeFailed(outcomes[i]) {
+			// closes it so the provider is retried normally. A cached answer or
+			// a skip made no upstream call, so it changes nothing.
+			switch {
+			case !outcomeLive(outcomes[i]):
+			case outcomeFailed(outcomes[i]):
 				flightBreaker.RecordFailure(task.name)
-			} else {
+			default:
 				flightBreaker.RecordSuccess(task.name)
 			}
 			return nil
