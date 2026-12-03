@@ -85,14 +85,8 @@ func SearchHotelsByName(ctx context.Context, name, location, checkIn, checkOut, 
 		if err != nil {
 			slog.Warn("search_by_name: google hotels failed", "error", logredact.Err(err))
 			googleErr = fmt.Errorf("google hotels: %w", err)
-			// The recorded call names Google's refusal even when the run's
-			// error is another failure (#834).
-			statusErr := err
-			if r := call.refusal(); r != nil {
-				statusErr = r
-			}
 			resultCh <- providerResult{statuses: []models.ProviderStatus{
-				hotelProviderStatusFromError("google_hotels", "Google Hotels", statusErr),
+				hotelProviderStatusFromError("google_hotels", "Google Hotels", err),
 			}}
 			return
 		}
@@ -680,10 +674,11 @@ func enrichHotelAmenities(ctx context.Context, hotels []models.HotelResult, limi
 	}
 
 	// Fetch detail pages in batches of 3. This goroutine records every batch
-	// before starting the next, so once Google refuses one fetch no further
-	// fetch starts: inside the cooldown it would only be skipped (#834).
-	// Amenities are decoration with no coverage claim, so a refusal keeps the
-	// hotels and the amenities already fetched and is logged, not reported.
+	// before starting the next, so after a Google refusal the batch in flight
+	// finishes and no further batch starts: inside the cooldown it would only
+	// be skipped (#834). Amenities are decoration with no coverage claim, so a
+	// refusal keeps the hotels and the amenities already fetched and is
+	// logged, not reported.
 	const concurrency = 3
 	type result struct {
 		index     int

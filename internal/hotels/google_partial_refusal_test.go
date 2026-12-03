@@ -43,22 +43,59 @@ func googleHotels(prefix string, n int) []models.HotelResult {
 
 var errGoogleQuota = fmt.Errorf("google hotel search: %w: %w", models.ErrRateLimited, batchexec.ErrRefused)
 
-func TestSearchHotels_LaterPageRefusalMarksGooglePartial(t *testing.T) {
-	stubGooglePages(t, func(offset int, sort string) (parseResult, error) {
-		if offset == 0 && sort == "" {
-			return parseResult{Hotels: googleHotels("Page0", 4)}, nil
+// refuseOne answers every Google page with two hotels and an empty next
+// page, except the one (offset, sort) request it refuses; it reports whether
+// that request ran.
+func refuseOne(t *testing.T, offset int, sort string) *bool {
+	t.Helper()
+	ran := new(bool)
+	stubGooglePages(t, func(o int, s string) (parseResult, error) {
+		if o == offset && s == sort {
+			*ran = true
+			return parseResult{}, errGoogleQuota
 		}
-		return parseResult{}, errGoogleQuota
+		if o > pageSize {
+			return parseResult{}, nil // end of this sort's results
+		}
+		return parseResult{Hotels: googleHotels(fmt.Sprintf("s%s-o%d", s, o), 2)}, nil
 	})
+	return ran
+}
+
+func TestSearchHotels_LaterPageRefusalMarksGooglePartial(t *testing.T) {
+	ran := refuseOne(t, pageSize, "")
 	res, err := SearchHotels(context.Background(), "Corfu", HotelSearchOptions{
 		CheckIn: "2027-08-10", CheckOut: "2027-08-17", Currency: "EUR", MaxPages: 3,
 	})
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
+	if !*ran {
+		t.Fatal("precondition: the primary sort's second page was never requested")
+	}
 	row := googleRowOf(t, res.ProviderStatuses)
-	if row.Status != models.StatusRateLimited || row.Results != 4 {
-		t.Fatalf("google_hotels row = %+v, want rate_limited with 4 results", row)
+	if row.Status != models.StatusRateLimited || row.Results == 0 {
+		t.Fatalf("google_hotels row = %+v, want rate_limited with the rows Google returned", row)
+	}
+}
+
+func TestSearchHotels_SecondarySortRefusalMarksGooglePartial(t *testing.T) {
+	if len(googleSortOrders) < 2 {
+		t.Skip("no secondary sort order configured")
+	}
+	ran := refuseOne(t, 0, googleSortOrders[1])
+	res, err := SearchHotels(context.Background(), "Corfu", HotelSearchOptions{
+		CheckIn: "2027-08-10", CheckOut: "2027-08-17", Currency: "EUR", MaxPages: 3,
+	})
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	if !*ran {
+		t.Fatal("precondition: the secondary sort's first page was never requested")
+	}
+	row := googleRowOf(t, res.ProviderStatuses)
+	if row.Status != models.StatusRateLimited || row.Results == 0 {
+		t.Fatalf("google_hotels row = %+v, want rate_limited with the rows Google returned", row)
 	}
 }
 
