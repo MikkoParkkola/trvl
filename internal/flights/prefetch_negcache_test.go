@@ -20,12 +20,12 @@ func TestFlightNegCache_StoresAndServesCleanNoResult(t *testing.T) {
 	t.Cleanup(func() { flightNegCache = cache.NewNegativeCache(flightNegCacheTTL) })
 
 	var ran atomic.Int32
-	run := withFlightNegCache("ryanair", "HEL", "AGP", "2026-07-15", 1, true, func(ctx context.Context) providerOutcome {
+	run := carrierTask("ryanair", true, "HEL", "AGP", "2026-07-15", 1, func(ctx context.Context) providerOutcome {
 		ran.Add(1)
 		return providerOutcome{succeeded: true, flights: []models.FlightResult{{Provider: "ryanair"}}}
 	})
 
-	out := run(context.Background())
+	out := run.run(context.Background())
 	if ran.Load() != 0 {
 		t.Fatal("provider should NOT be queried when route is negatively cached")
 	}
@@ -54,10 +54,10 @@ func TestFlightNegCache_MarksOnlyCleanNoResult(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			flightNegCache = cache.NewNegativeCache(flightNegCacheTTL)
 			key := flightNegKey("wizzair", "HEL", "TLL", "2026-09-01", 1)
-			run := withFlightNegCache("wizzair", "HEL", "TLL", "2026-09-01", 1, true, func(ctx context.Context) providerOutcome {
+			run := carrierTask("wizzair", true, "HEL", "TLL", "2026-09-01", 1, func(ctx context.Context) providerOutcome {
 				return tt.outcome
 			})
-			run(context.Background())
+			run.run(context.Background())
 			if got := flightNegCache.Seen(key); got != tt.wantMark {
 				t.Errorf("Seen() = %v, want %v", got, tt.wantMark)
 			}
@@ -72,11 +72,11 @@ func TestFlightNegCache_Disabled(t *testing.T) {
 
 	var ran atomic.Int32
 	flightNegCache.Mark(flightNegKey("ryanair", "HEL", "AGP", "2026-07-15", 1))
-	run := withFlightNegCache("ryanair", "HEL", "AGP", "2026-07-15", 1, true, func(ctx context.Context) providerOutcome {
+	run := carrierTask("ryanair", true, "HEL", "AGP", "2026-07-15", 1, func(ctx context.Context) providerOutcome {
 		ran.Add(1)
 		return providerOutcome{succeeded: true}
 	})
-	run(context.Background())
+	run.run(context.Background())
 	if ran.Load() != 1 {
 		t.Fatal("provider MUST run when negative cache is disabled")
 	}

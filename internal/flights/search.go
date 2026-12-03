@@ -270,24 +270,12 @@ func envBool(name string, def bool) bool {
 	return v
 }
 
-// withFlightNegCache wraps a point-to-point carrier's run function with the
-// negative-result cache. On a recent clean "no service" it returns a synthetic
-// checked_no_hit outcome without re-querying. Otherwise it runs the provider and
-// marks the route negative only on a CLEAN no-result (succeeded with zero
-// flights). An error / timeout / rate-limit / skip is never marked.
-//
-// eligible is the carrier's own eligibility check for this request. An
-// ineligible request neither reads nor writes the cache, so it gets the
-// carrier's skipped/not_configured status rather than a cached "no flights".
-func withFlightNegCache(provider, origin, destination, date string, adults int, eligible bool, run func(context.Context) providerOutcome) func(context.Context) providerOutcome {
-	key := flightNegKey(provider, origin, destination, date, adults)
+// rememberNoFlights runs a live carrier search and remembers a CLEAN
+// no-result (succeeded with zero flights) under key. An error, timeout,
+// rate-limit or skip is never remembered. Reading the memory is carrierTask's
+// job, done before the provider's timer starts.
+func rememberNoFlights(key string, run func(context.Context) providerOutcome) func(context.Context) providerOutcome {
 	return func(ctx context.Context) providerOutcome {
-		if !eligible {
-			return run(ctx)
-		}
-		if negCacheEnabled() && flightNegCache.Seen(key) {
-			return negCacheHit(provider)
-		}
 		out := run(ctx)
 		if negCacheEnabled() && out.succeeded && len(out.flights) == 0 {
 			flightNegCache.Mark(key)
@@ -315,10 +303,14 @@ func negCacheHit(provider string) providerOutcome {
 // runProviderTasks): the first reads as the carrier's own skip, the second
 // is resolved now so it never runs against the provider's deadline.
 func carrierTask(name string, eligible bool, origin, destination, date string, adults int, run func(context.Context) providerOutcome) providerTask {
-	if eligible && negCacheEnabled() && flightNegCache.Seen(flightNegKey(name, origin, destination, date, adults)) {
+	if !eligible {
+		return providerTask{name: name, local: true, run: run}
+	}
+	key := flightNegKey(name, origin, destination, date, adults)
+	if negCacheEnabled() && flightNegCache.Seen(key) {
 		return providerTask{name: name, local: true, run: func(context.Context) providerOutcome { return negCacheHit(name) }}
 	}
-	return providerTask{name: name, local: !eligible, run: withFlightNegCache(name, origin, destination, date, adults, eligible, run)}
+	return providerTask{name: name, run: rememberNoFlights(key, run)}
 }
 
 // flightNegKey is per exact date and party size: a route with no flight on

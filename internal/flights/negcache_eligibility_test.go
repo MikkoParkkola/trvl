@@ -40,7 +40,7 @@ func TestFlightNegCache_IneligibleRequestSkipsTheCache(t *testing.T) {
 	flightNegCache.Mark(flightNegKey("ryanair", "HEL", "AGP", "2026-07-15", 1))
 
 	var ran atomic.Int32
-	out := withFlightNegCache("ryanair", "HEL", "AGP", "2026-07-15", 1, false, skippedRyanair(&ran))(context.Background())
+	out := carrierTask("ryanair", false, "HEL", "AGP", "2026-07-15", 1, skippedRyanair(&ran)).run(context.Background())
 	if ran.Load() != 1 || out.status.Status != models.StatusSkipped {
 		t.Errorf("ran %d times, status %q; want the carrier's own skipped status", ran.Load(), out.status.Status)
 	}
@@ -54,12 +54,12 @@ func TestFlightNegCache_IsPerDate(t *testing.T) {
 		ran.Add(1)
 		return providerOutcome{succeeded: true, status: models.ProviderStatus{Status: models.StatusCheckedNoHit}}
 	}
-	withFlightNegCache("ryanair", "HEL", "AGP", "2026-07-15", 1, true, empty)(context.Background())
-	withFlightNegCache("ryanair", "HEL", "AGP", "2026-07-16", 1, true, empty)(context.Background())
+	carrierTask("ryanair", true, "HEL", "AGP", "2026-07-15", 1, empty).run(context.Background())
+	carrierTask("ryanair", true, "HEL", "AGP", "2026-07-16", 1, empty).run(context.Background())
 	if ran.Load() != 2 {
 		t.Errorf("provider ran %d times for two different dates, want 2", ran.Load())
 	}
-	withFlightNegCache("ryanair", "HEL", "AGP", "2026-07-15", 1, true, empty)(context.Background())
+	carrierTask("ryanair", true, "HEL", "AGP", "2026-07-15", 1, empty).run(context.Background())
 	if ran.Load() != 2 {
 		t.Errorf("a repeat of the same date ran the provider again (%d runs)", ran.Load())
 	}
@@ -75,7 +75,7 @@ func TestRunProviderTasks_CacheHitLeavesBreakerAlone(t *testing.T) {
 		flightBreaker.RecordFailure("ryanair")
 	}
 	var ran atomic.Int32
-	tasks := []providerTask{{name: "ryanair", run: withFlightNegCache("ryanair", "HEL", "AGP", "2026-07-15", 1, true, skippedRyanair(&ran))}}
+	tasks := []providerTask{carrierTask("ryanair", true, "HEL", "AGP", "2026-07-15", 1, skippedRyanair(&ran))}
 	out := runProviderTasks(context.Background(), tasks, 1, time.Second)
 	if out[0].status.Status != models.StatusCheckedNoHit || ran.Load() != 0 {
 		t.Fatalf("want a cache hit, got status %q after %d runs", out[0].status.Status, ran.Load())
@@ -184,5 +184,21 @@ func TestCarrierTask_CacheHitBeatsAnExpiredDeadline(t *testing.T) {
 	flightBreaker.RecordFailure("ryanair")
 	if !flightBreaker.Tripped("ryanair") {
 		t.Error("the cache hit reset the breaker's failure count")
+	}
+}
+
+// With the breaker open, a remembered "no flights" is still a true answer and
+// is reported as such; it does not touch the breaker.
+func TestCarrierTask_CacheHitWithOpenBreaker(t *testing.T) {
+	freshFlightNegCache(t)
+	freshFlightBreaker(t)
+	flightNegCache.Mark(flightNegKey("ryanair", "HEL", "AGP", "2026-07-15", 1))
+	for i := 0; i < breaker.DefaultThreshold; i++ {
+		flightBreaker.RecordFailure("ryanair")
+	}
+	var ran atomic.Int32
+	out := runProviderTasks(context.Background(), []providerTask{carrierTask("ryanair", true, "HEL", "AGP", "2026-07-15", 1, skippedRyanair(&ran))}, 1, time.Second)
+	if out[0].status.Status != models.StatusCheckedNoHit || ran.Load() != 0 {
+		t.Errorf("status %q after %d runs, want the remembered checked_no_hit", out[0].status.Status, ran.Load())
 	}
 }
