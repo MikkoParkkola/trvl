@@ -74,7 +74,7 @@ func parseClock(s string) (t time.Time, zoned, ok bool) {
 
 // wallClock is t's clock reading with the offset dropped.
 func wallClock(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.UTC)
+	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), time.UTC)
 }
 
 // clockGap is b minus a. Two instants subtract exactly; when either side has

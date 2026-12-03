@@ -407,14 +407,15 @@ return text;
 // sncfFetchFailure names why an in-page BFF answer is unusable: the HTTP
 // status the script reported, or that the body was not JSON.
 func sncfFetchFailure(raw string) string {
+	// The body is not logged: a provider can echo request data in it.
 	var e struct {
-		HTTPError int    `json:"_httpError"`
-		Body      string `json:"_body"`
+		HTTPError int `json:"_httpError"`
 	}
 	if json.Unmarshal([]byte(strings.TrimSpace(raw)), &e) == nil && e.HTTPError != 0 {
-		return fmt.Sprintf("HTTP %d %q", e.HTTPError, e.Body)
+		return fmt.Sprintf("HTTP %d", e.HTTPError)
 	}
-	return "unusable body"
+	// The script returns raw text only for HTTP 200.
+	return "HTTP 200, not a BFF answer"
 }
 
 func decodeBrowserJSONBodies(raws []string) []map[string]any {

@@ -524,7 +524,7 @@ func searchOebbShop(ctx context.Context, fromStation, toStation oebbStation, dt 
 	sectionless := 0 // connections with neither sections nor switches
 
 	for _, c := range connections {
-		// Parse departure and arrival from ISO 8601 strings, strip timezone suffix.
+		// Departure and arrival as RFC 3339 with the station offset (#816).
 		depTime := oebbShopParseTime(c.From.Departure)
 		arrTime := oebbShopParseTime(c.To.Arrival)
 

@@ -562,8 +562,10 @@ func computeTotalDuration(l1, l2 models.RouteLeg) int {
 	if l1.Departure != "" && l2.Arrival != "" {
 		depart := parseTime(l1.Departure)
 		arrive := parseTime(l2.Arrival)
-		if !depart.IsZero() && !arrive.IsZero() && arrive.After(depart) {
-			return int(wallClock(arrive).Sub(wallClock(depart)).Minutes())
+		if !depart.IsZero() && !arrive.IsZero() {
+			if d := wallClock(arrive).Sub(wallClock(depart)); d > 0 {
+				return int(d.Minutes())
+			}
 		}
 	}
 	// Fallback: sum durations + minimum connection time.
