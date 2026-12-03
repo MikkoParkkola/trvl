@@ -87,9 +87,11 @@ func (p *browserPolicyProxy) keepHost(host string) {
 
 // recordRefusal keeps the first refusal per host and stops at
 // maxProxyRefusals, so the earliest refusals (usually the page's own
-// requests) survive a page that fans out to many blocked trackers.
+// requests) survive a page that fans out to many blocked trackers. Only policy
+// refusals count: a failure such as a lookup cancelled at browser teardown
+// refused nothing (#740).
 func (p *browserPolicyProxy) recordRefusal(host string, err error) {
-	if err == nil {
+	if !errors.Is(err, ErrDestinationRefused) {
 		return
 	}
 	host = normalizeRefusedHost(host)
