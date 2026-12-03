@@ -29,10 +29,12 @@ jobs:
           go-version: "1.27.4"
       - name: Live provider probes
         id: probes
-        # -run Probe selects every *_probe_test.go test across the module; the
-        # env gate flips them from skipped to live. Output is JSON so the next
-        # step can tell real failures from throttled skips. The exit code is
-        # recorded rather than failing here, so the classification always runs.
+        # -run Probe selects every test whose NAME contains "Probe", in any
+        # file; the guard in internal/testutil/probe_guard_test.go makes every
+        # RequireLiveProbe test carry that name. The env gate flips them from
+        # skipped to live. Output is JSON so the next step can tell real
+        # failures from throttled skips. The exit code is recorded rather than
+        # failing here, so the classification always runs.
         run: |
           set +e
           TRVL_TEST_LIVE_PROBES=1 go test -count=1 -json -run Probe ./... > probes.json
@@ -41,67 +43,8 @@ jobs:
         id: classify
         env:
           EXIT_CODE: ${{ steps.probes.outputs.exit_code }}
-        run: |
-          python3 - <<'PY'
-          import json, os, collections
-          fails, skips, passes = [], [], 0
-          failed_pkgs, pkgs_with_test_fail = set(), set()
-          out = collections.defaultdict(list)
-          with open("probes.json") as f:
-              for line in f:
-                  try:
-                      ev = json.loads(line)
-                  except ValueError:
-                      continue
-                  pkg, test, act = ev.get("Package", ""), ev.get("Test"), ev.get("Action")
-                  key = (pkg, test)
-                  if act == "output":
-                      out[key].append(ev.get("Output", ""))
-                  elif act == "fail":
-                      if test:
-                          fails.append(key)
-                          pkgs_with_test_fail.add(pkg)
-                      else:
-                          failed_pkgs.add(pkg)
-                  elif act == "skip" and test:
-                      skips.append(key)
-                  elif act == "pass" and test:
-                      passes += 1
-          # Package failures with no failing test are build errors or panics.
-          for pkg in sorted(failed_pkgs - pkgs_with_test_fail):
-              fails.append((pkg, None))
-          # Report only leaf failures: a parent test fails whenever a subtest does.
-          names = {(p, t) for p, t in fails}
-          leaf = [(p, t) for p, t in fails
-                  if not t or not any(q == p and u and u.startswith(t + "/") for q, u in names)]
-          if os.environ.get("EXIT_CODE", "0") != "0" and not leaf:
-              leaf = [("(unknown)", "go test exited %s without a parsed failure" % os.environ.get("EXIT_CODE"))]
-          throttled = [(p, t) for p, t in skips
-                       if any("transient provider noise" in l or "throttled" in l for l in out[(p, t)])]
-          def short(p): return p.rsplit("/", 1)[-1]
-          providers = sorted({short(p) for p, _ in leaf})
-          lines = ["## Live probe results", "",
-                   f"- passed: {passes}", f"- skipped: {len(skips)} (throttled/transient: {len(throttled)})",
-                   f"- failed: {len(leaf)}", ""]
-          body = []
-          for p, t in leaf:
-              tail = "".join(out[(p, t)][-15:]).strip()[-1500:]
-              body += [f"### `{short(p)}` {t or '(package build/panic)'}", "", "```", tail, "```", ""]
-          if throttled:
-              body += ["Throttled/transient skips (not failures): " +
-                       ", ".join(f"`{short(p)}.{t}`" for p, t in throttled[:20]), ""]
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write("\n".join(lines + body) + "\n")
-          with open("alert_body.md", "w") as f:
-              f.write("\n".join(body))
-          tests = sorted({t.split("/")[0] for _, t in leaf if t})
-          title = "Live probe failure: " + ", ".join(providers)
-          if tests:
-              title += " (" + ", ".join(tests[:4]) + (", ..." if len(tests) > 4 else "") + ")"
-          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              f.write(f"failed={'true' if leaf else 'false'}\n")
-              f.write(f"title={title[:240]}\n")
-          PY
+        # Tested offline against go test -json fixtures (scripts/ci/classify-probes).
+        run: go run ./scripts/ci/classify-probes probes.json
       - name: Open or update probe alert
         # Only real failures alert. A night where every Google call was
         # throttled skips (yellow), not fails, so it no longer files a
