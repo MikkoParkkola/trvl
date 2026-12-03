@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Airbnb ships built in and needs no key. It is off by default because Airbnb's robots.txt disallows automated search; `trvl providers enable airbnb` turns it on. Results carry numeric listing ids, working room links and nightly prices, and a second results page is read when the search budget allows.
+
+### Changed
+
+- Providers that search a map area get the place's geocoded extent instead of a fixed box around its centre, so a large city is searched whole.
+- Enabling any shipped provider now says that the site's robots.txt or terms may restrict automated access and that enabling it means accepting responsibility for them.
+
+### Fixed
+
+- The MCP provider catalog described Airbnb as needing a GraphQL API key; it now points at the built-in definition.
+
 ## [1.28.6] - 2026-12-02
 
 ### Changed

@@ -22,16 +22,16 @@ type providerSuggestion struct {
 // embedded in the current binary.
 var availableProviders = []providerSuggestion{
 	{
-		ID:             "openstreetmap-hotels",
-		Name:           "OpenStreetMap accommodation discovery",
-		Category:       "hotels",
-		Description:    "Keyless accommodation discovery via the public Overpass API; returns map candidates rather than bookable prices.",
-		AuthPattern:    "none",
-		AuthHint:       "Reviewed definition embedded in the trvl binary.",
-		Reference:      "https://wiki.openstreetmap.org/wiki/Overpass_API",
-		TosURL:         "https://wiki.openstreetmap.org/wiki/Overpass_API",
-		TLS:            "standard",
-		RateLimit:      "0.2 req/s",
+		ID:          "openstreetmap-hotels",
+		Name:        "OpenStreetMap accommodation discovery",
+		Category:    "hotels",
+		Description: "Keyless accommodation discovery via the public Overpass API; returns map candidates rather than bookable prices.",
+		AuthPattern: "none",
+		AuthHint:    "Reviewed definition embedded in the trvl binary.",
+		Reference:   "https://wiki.openstreetmap.org/wiki/Overpass_API",
+		TosURL:      "https://wiki.openstreetmap.org/wiki/Overpass_API",
+		TLS:         "standard",
+		RateLimit:   "0.2 req/s",
 		ConfigSkeleton: map[string]any{
 			"response_mapping": skeletonResponseMapping(),
 		},
@@ -60,19 +60,15 @@ var availableProviders = []providerSuggestion{
 		Name:        "Airbnb",
 		Category:    "hotels",
 		Description: "Vacation rentals, apartments, and unique stays.",
-		AuthPattern: "graphql_apikey",
-		AuthHint: "SSR HTML extraction (Niobe deferred-state-0 cache).\n" +
-			"Reference: github.com/johnbalvin/gobnb\n" +
-			"  - See api/search.go for the search URL pattern and request structure\n" +
-			"  - See api/types.go for response field names (ListingResult schema)\n" +
-			"  - Auth: browser-like GET request, extract JSON from HTML data-deferred-state-0 script\n" +
-			"  - Rating: 0-5 scale, set rating_scale: 2.0 to normalize to 0-10\n" +
-			"  - Note: SSR extraction, not GraphQL API — use body_extract_pattern in response_mapping",
-		Reference:      "github.com/johnbalvin/gobnb",
+		AuthPattern: "none",
+		AuthHint: "Reviewed definition embedded in the trvl binary: a plain search-page fetch, no key.\n" +
+			"Off by default because Airbnb's robots.txt disallows automated search; " +
+			"enable it yourself with `trvl providers enable airbnb`, accepting responsibility for Airbnb's terms.",
+		Reference:      "github.com/openbnb-org/mcp-server-airbnb",
 		TosURL:         "https://www.airbnb.com/terms",
 		TLS:            "chrome",
 		RateLimit:      "0.5 req/s",
-		ConfigSkeleton: skeletonGraphQLAPIKey(),
+		ConfigSkeleton: map[string]any{"response_mapping": skeletonResponseMapping()},
 	},
 	{
 		ID:          "vrbo",
@@ -230,29 +226,6 @@ func skeletonBookingCSRF() map[string]any {
 		},
 		"tls_fingerprint":  "chrome",
 		"body_template":    "FILL: GraphQL query JSON with ${checkin}, ${checkout}, ${location} or ${ne_lat}/${sw_lat} variables",
-		"response_mapping": skeletonResponseMapping(),
-	}
-}
-
-func skeletonGraphQLAPIKey() map[string]any {
-	return map[string]any{
-		"auth": map[string]any{
-			"type":          "preflight",
-			"preflight_url": "FILL: homepage or page that contains the API key in source",
-			"extractions": map[string]any{
-				"api_key": map[string]any{
-					"pattern":  "FILL: regex to extract API key from page source",
-					"variable": "api_key",
-				},
-			},
-		},
-		"endpoint": "FILL: GraphQL endpoint URL",
-		"method":   "POST",
-		"headers": map[string]any{
-			"Content-Type":    "application/json",
-			"FILL_key_header": "${api_key}",
-		},
-		"body_template":    "FILL: GraphQL persisted query JSON with ${checkin}, ${checkout}, ${ne_lat}/${sw_lat} variables",
 		"response_mapping": skeletonResponseMapping(),
 	}
 }

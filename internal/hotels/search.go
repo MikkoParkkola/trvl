@@ -509,6 +509,8 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 				MustHaveKitchen:   opts.MustHaveKitchen,
 				MustHaveWifi:      opts.MustHaveWifi,
 				MustHaveWorkspace: opts.MustHaveWorkspace,
+				Bounds:            resolvedBounds(location),
+				MaxPages:          opts.MaxPages,
 			}
 			res, statuses, err := eprt.SearchHotels(providerCtx, location, lat, lon,
 				auxOpts.CheckIn, auxOpts.CheckOut, auxOpts.Currency, auxOpts.Guests, filters)

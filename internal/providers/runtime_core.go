@@ -43,11 +43,14 @@ const (
 	authCacheDuration = 10 * time.Minute
 
 	// Why 0.15: 0.15° latitude ≈ 16.7 km; 0.15° longitude ≈ 11-13 km at
-	// mid-latitudes. This gives a ~33 × 26 km bounding box (NE/SW corners)
-	// centered on the searched location — wide enough to cover an entire city
-	// center for providers that take a bbox parameter (Hostelworld, some
-	// Booking endpoints) without spilling into adjacent cities.
+	// mid-latitudes. This ~33 × 26 km box around the centre is the smallest
+	// search area: a geocoded place extent replaces it when larger, and it is
+	// the whole area when the extent is unknown (see searchBox).
 	boundingBoxOffset = 0.15
+
+	// Why 1.0: a region- or country-sized geocode hit (~110 km half-span)
+	// would otherwise turn a city search into a national one.
+	maxBoundingBoxHalfSpan = 1.0
 
 	// Why 10 MB: largest observed real response is ~3 MB (Booking SSR with
 	// full Apollo cache). 10 MB gives 3× headroom for future growth while
@@ -123,6 +126,17 @@ type HotelFilterParams struct {
 	MustHaveKitchen   bool
 	MustHaveWifi      bool
 	MustHaveWorkspace bool
+
+	// Bounds is the searched place's real extent from the geocoder; nil
+	// means unknown and providers get the fixed box around the centre.
+	Bounds *Bounds
+	// MaxPages caps paginated providers; 0 leaves the definition's cap.
+	MaxPages int
+}
+
+// Bounds is a latitude/longitude rectangle.
+type Bounds struct {
+	South, North, West, East float64
 }
 
 // Runtime is the generic HTTP execution engine for configured providers.

@@ -1,0 +1,44 @@
+{
+  "schema_version": "v1.0",
+  "version": 1,
+  "id": "airbnb",
+  "name": "Airbnb",
+  "category": "hotels",
+  "cookies": {"source": "none"},
+  "tls": {"fingerprint": "chrome"},
+  "rate_limit": {"burst": 1, "requests_per_second": 0.5},
+  "method": "GET",
+  "endpoint": "https://www.airbnb.com/s/${location_slug}/homes",
+  "query_params": {
+    "adults": "${guests}",
+    "checkin": "${checkin}",
+    "checkout": "${checkout}",
+    "currency": "${currency}",
+    "cursor": "${cursor}",
+    "ne_lat": "${ne_lat}",
+    "ne_lng": "${ne_lon}",
+    "search_by_map": "true",
+    "sw_lat": "${sw_lat}",
+    "sw_lng": "${sw_lon}"
+  },
+  "headers": {
+    "Accept-Language": "en-US,en;q=0.9",
+    "Accept": "text/html;q=0.9,*/*;q=0.8",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/146.0.0.0 Safari/537.36"
+  },
+  "response_mapping": {
+    "body_extract_pattern": "(?s)<script[^>]*id=\"data-deferred-state-0\"[^>]*>(.*?)</script>",
+    "results_path": "data.presentation.staysSearch.results.searchResults",
+    "page_cursors_path": "data.presentation.staysSearch.results.paginationInfo.pageCursors",
+    "max_pages": 2,
+    "rating_scale": 2.0,
+    "fields": {
+      "hotel_id": "demandStayListing.id",
+      "name": "nameLocalized.localizedStringWithTranslationPreference",
+      "rating": "avgRatingLocalized",
+      "review_count": "avgRatingLocalized",
+      "lat": "demandStayListing.location.coordinate.latitude",
+      "lon": "demandStayListing.location.coordinate.longitude"
+    }
+  }
+}
