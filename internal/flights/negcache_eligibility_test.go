@@ -122,8 +122,8 @@ func TestFlightNegKey_IncludesPartySize(t *testing.T) {
 }
 
 // Through the real wiring: a round trip with a cached Wizz Air miss on the
-// outbound date reads as Wizz Air's own skip, without a network call (the
-// injected test client is never eligible either way).
+// outbound date reads as Wizz Air's own skip, without a network call: the
+// return date alone makes the request ineligible.
 func TestCarrierTask_RoundTripIgnoresCachedMiss(t *testing.T) {
 	freshFlightNegCache(t)
 	freshFlightBreaker(t)
