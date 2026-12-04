@@ -38,8 +38,10 @@ func TestRootCommandQuietsWarningsByDefault(t *testing.T) {
 	t.Setenv("TRVL_LOG_LEVEL", "")
 	defer slog.SetLogLoggerLevel(slog.LevelInfo)
 	slog.SetLogLoggerLevel(slog.LevelInfo)
-	rootCmd.SetArgs([]string{"visa", "--passport", "JP", "--destination", "IE", "--format", "json"})
+	rootCmd.SetArgs([]string{"visa", "--passport", "JP", "--destination", "IE"})
 	defer rootCmd.SetArgs(nil)
+	savedFormat := format
+	defer func() { format = savedFormat }()
 	if err := rootCmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
