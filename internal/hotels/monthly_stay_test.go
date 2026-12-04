@@ -1,6 +1,8 @@
 package hotels
 
 import (
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,6 +200,27 @@ func TestAddCalendarMonthsClampsToMonthEnd(t *testing.T) {
 		if got := addCalendarMonths(in, 1).Format("2006-01-02"); got != c.want {
 			t.Errorf("%s + 1 month = %s, want %s", c.in, got, c.want)
 		}
+	}
+}
+
+// priceEUR is euros whatever the listing or request currency says, and the
+// listing's minimum stay reaches the result (#802).
+func TestHousingAnywhereRentIsEUR(t *testing.T) {
+	m, ok := mapHAHit(algoliaHit{ObjectID: "1", PriceEUR: 950, Currency: "GBP", MinimumStayMonths: 3}, "USD")
+	if !ok || m.Currency != "EUR" || m.Price != 950 || m.MinStayMonths != 3 {
+		t.Fatalf("got %v %s min=%d, want 950 EUR min 3", m.Price, m.Currency, m.MinStayMonths)
+	}
+}
+
+// The query carries no price bounds: a per-night cap must not be applied to a
+// monthly rent at the source (#802).
+func TestHousingAnywhereQueryHasNoNightlyBounds(t *testing.T) {
+	src, err := os.ReadFile("housinganywhere.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), "opts.MinPrice, opts.MaxPrice") {
+		t.Fatal("HousingAnywhere passes per-night bounds to a monthly-rent query")
 	}
 }
 

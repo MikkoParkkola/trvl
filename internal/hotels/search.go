@@ -98,8 +98,9 @@ type HotelSearchOptions struct {
 	MaxPrice      float64 // maximum price per night (0 = no filter)
 	MinRating     float64 // minimum guest rating on 0-10 scale, e.g. 8.0 (0 = no filter)
 	MaxDistanceKm float64 // max km from city center (0 = no filter)
-	// StayTerm picks which prices the search returns: nightly (the default)
-	// or nightly plus monthly rentals (long-stay accommodation search only).
+	// StayTerm picks which prices the search returns: StayNightly (the
+	// default), StayIncludeMonthly (long-stay accommodation search) or StayAuto
+	// (hotel lists: monthly rentals too for a stay of a month or more).
 	StayTerm  StayTerm
 	Amenities []string // required amenities, all must match (nil = no filter)
 	CenterLat float64  // city center latitude (resolved automatically if 0)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -46,6 +47,15 @@ func TestHotelListsShowMonthlyRentalForMonthLongStay(t *testing.T) {
 		if strings.Contains(reply.userText, "1200/night") || strings.Contains(reply.userText, "Wunderflats Flat).") {
 			t.Errorf("%s summary names the rent as a night's price: %s", tool, reply.userText)
 		}
+	}
+}
+
+// A monthly rent never becomes a room's stay total in the details fallback.
+func TestPropertyLevelRoomsSkipMonthlyRent(t *testing.T) {
+	h := models.HotelResult{Name: "Flat", Price: 1200, Currency: "EUR", PriceBasis: models.PriceBasisMonthly,
+		Sources: []models.PriceSource{{Provider: "wunderflats", Price: 1200, Currency: "EUR", PriceBasis: models.PriceBasisMonthly}}}
+	if rooms := propertyLevelRoomsFromHotelSources(h, models.AccommodationNeed{}, time.Now()); len(rooms) != 0 {
+		t.Fatalf("monthly rent became %d room totals", len(rooms))
 	}
 }
 

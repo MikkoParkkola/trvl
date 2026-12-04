@@ -219,9 +219,9 @@ func runHotels(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Cache best result for `trvl share --last`.
-	if result != nil && len(result.Hotels) > 0 {
-		h := result.Hotels[0]
+	// Cache best result for `trvl share --last`. The share card reads the price
+	// as the stay's hotel price, so a monthly rent is never cached (#802).
+	if h, ok := firstNightlyHotel(result); ok {
 		saveLastSearch(&LastSearch{
 			Command:       "hotels",
 			Destination:   location,
@@ -387,10 +387,11 @@ func formatHotelsTable(ctx context.Context, targetCurrency, location string, res
 
 	// Summary
 	if len(result.Hotels) > 0 {
-		cheapest := result.Hotels[0]
+		var cheapest models.HotelResult
 		bestRated := result.Hotels[0]
-		for _, h := range result.Hotels[1:] {
-			if h.Price > 0 && (cheapest.Price == 0 || h.Price < cheapest.Price) {
+		for _, h := range result.Hotels {
+			// A monthly rent is not a night's price (#802).
+			if h.Price > 0 && h.PriceBasis != models.PriceBasisMonthly && (cheapest.Price == 0 || h.Price < cheapest.Price) {
 				cheapest = h
 			}
 			if h.Rating > bestRated.Rating {
@@ -416,8 +417,8 @@ func formatHotelsTable(ctx context.Context, targetCurrency, location string, res
 		for i, h := range result.Hotels {
 			matchScore, breakdown := scoring.ComputeProfileMatch(prefs, scoring.DiscoverInput{
 				CityName:    location,
-				HotelPrice:  h.Price,
-				Total:       h.Price,
+				HotelPrice:  hotelScalePrice(h), // per night, also for a monthly rent
+				Total:       hotelScalePrice(h),
 				HotelRating: h.Rating,
 				HotelName:   h.Name,
 			})
@@ -628,6 +629,19 @@ func hotelScalePrice(h models.HotelResult) float64 {
 		return h.PerNightKey
 	}
 	return h.Price
+}
+
+// firstNightlyHotel is the top row priced per night, skipping monthly rents.
+func firstNightlyHotel(result *models.HotelSearchResult) (models.HotelResult, bool) {
+	if result == nil {
+		return models.HotelResult{}, false
+	}
+	for _, h := range result.Hotels {
+		if h.PriceBasis != models.PriceBasisMonthly {
+			return h, true
+		}
+	}
+	return models.HotelResult{}, false
 }
 
 // hotelsMonthlyNote says how many monthly rentals the list left out, or

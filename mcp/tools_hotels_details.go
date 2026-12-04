@@ -102,7 +102,7 @@ func hotelDetailsSearchOutputSchema() interface{} {
 			"count":           schemaIntDesc("Hotels in this response; budget_omitted counts the hotels the 50 KB result budget left out."),
 			"total_available": schemaInt(),
 			"max_distance_km": schemaNumDesc("Distance cap applied around the city centre (25 by default; absent when none applied)."),
-			"monthly_omitted": schemaIntDesc("Monthly rentals left out of this nightly list: their prices are monthly rents, not nightly rates."),
+			"monthly_omitted": schemaIntDesc("Monthly rentals left out: their prices are monthly rents, not nightly rates. A list for a stay of a month or more keeps those whose own minimum stay fits; the rest are counted here."),
 			"farther_omitted": schemaIntDesc("Hotels trvl left out for being farther than max_distance_km. Below 25 km Google is also asked for that radius and withholds farther hotels itself, so the count then covers only what trvl removed."),
 			"budget_omitted":  budgetOmittedSchema(),
 			"hotels": schemaArray(map[string]interface{}{
@@ -527,7 +527,9 @@ func roomTypeFromSearchRoom(hotel models.HotelResult, room models.Room, need mod
 func propertyLevelRoomsFromHotelSources(hotel models.HotelResult, need models.AccommodationNeed, checkedAt time.Time) []hotels.RoomType {
 	rooms := make([]hotels.RoomType, 0, len(hotel.Sources))
 	for _, source := range hotel.Sources {
-		if source.Price <= 0 {
+		// A monthly rent is not a stay total (#802): it stays on the
+		// basis-labelled property row and never becomes a room total.
+		if source.Price <= 0 || source.PriceBasis == models.PriceBasisMonthly {
 			continue
 		}
 		currency := strings.ToUpper(strings.TrimSpace(firstNonEmpty(source.Currency, hotel.Currency)))

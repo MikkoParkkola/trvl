@@ -50,9 +50,10 @@ package hotels
 //   lat / long    -> Lat / Lon
 //   propertyType  -> PropertyType     ("furnished_apartment" -> "apartment")
 //
-// monthlyPrice, minimumStay and bedroom/bathroom have no dedicated HotelResult
-// field, so they are folded into the user-visible Description string rather than
-// dropped — they are the whole point of the mid-term segment.
+// minimumStay fills MinStayNights (and the Description); monthlyPrice and
+// bedroom/bathroom have no dedicated HotelResult field, so they are folded into
+// the user-visible Description string rather than dropped — they are the whole
+// point of the mid-term segment.
 
 import (
 	"context"
