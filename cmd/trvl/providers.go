@@ -322,15 +322,14 @@ func runProvidersDisable(id string) error {
 		}
 	}
 
-	if err := reg.Delete(id); err != nil {
-		return fmt.Errorf("disable provider: %w", err)
-	}
-	// A confirmed disable also answers the first-search offer (#912) with no,
-	// so hotel searches stop asking. MCP remove_provider deliberately does not.
+	// The offered provider's disable also answers the first-search offer
+	// (#912) with no, in the same write; MCP remove_provider deliberately does not.
 	if id == providers.OfferedProvider {
-		if err := reg.AnswerOffer(id, false); err != nil {
+		if err := reg.DisableAndDecline(id); err != nil {
 			return fmt.Errorf("disable provider: %w", err)
 		}
+	} else if err := reg.Delete(id); err != nil {
+		return fmt.Errorf("disable provider: %w", err)
 	}
 
 	fmt.Printf("Provider %q disabled.\n", cfg.Name)

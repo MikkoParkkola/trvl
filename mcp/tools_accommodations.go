@@ -262,7 +262,7 @@ func handleSearchAccommodations(ctx context.Context, args map[string]any, elicit
 	if argBool(normalizedArgs, "reverify_only", false) {
 		return handleReverifyAccommodation(ctx, req, need, normalizedArgs)
 	}
-	note := hotelOfferNote(offerRegistry.Load(), elicit) // #912: ask before searching
+	note := hotelOfferNote(ctx, offerRegistry.Load(), elicit) // #912: ask before searching
 
 	result, err := runHotelSearch(ctx, req)
 	if err != nil {

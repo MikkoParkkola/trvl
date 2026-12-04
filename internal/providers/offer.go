@@ -25,7 +25,7 @@ func ConsentNotice(domain string) string {
 func (r *Registry) PendingOffer() *ProviderConfig {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !r.offerPendingLocked() {
+	if !r.sourceOnly {
 		return nil
 	}
 	if err := r.loadSourceState(); err != nil || !r.offerPendingLocked() {
@@ -61,4 +61,24 @@ func (r *Registry) AnswerOffer(id string, yes bool) error {
 	answered := *cfg
 	answered.Consent = &ConsentRecord{Granted: yes, Timestamp: time.Now(), Domain: cfg.EndpointDomain()}
 	return r.saveSourceStateLocked(&answered, yes)
+}
+
+// DisableAndDecline turns a shipped provider off and records a declined
+// consent in one write: what `trvl providers disable` means for the offered
+// provider, so a concurrent late yes cannot slip in between two writes.
+func (r *Registry) DisableAndDecline(id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cfg := r.configs[id]
+	if !r.sourceOnly || cfg == nil {
+		return fmt.Errorf("providers: %s is not a shipped provider", id)
+	}
+	previousEnabled, previousConsent := r.enabled[id], cfg.Consent
+	r.enabled[id] = false
+	cfg.Consent = &ConsentRecord{Granted: false, Timestamp: time.Now(), Domain: cfg.EndpointDomain()}
+	if err := r.persistSourceStateLocked(); err != nil {
+		r.enabled[id], cfg.Consent = previousEnabled, previousConsent
+		return err
+	}
+	return nil
 }

@@ -67,12 +67,15 @@ func TestOfferAirbnbNonInteractiveHintsOnly(t *testing.T) {
 	}
 }
 
-// Ctrl-D (no line read) is not an answer: the offer stays open.
+// Ctrl-D (no line read) is not an answer: the offer stays open. Neither is a
+// line cut off before its newline.
 func TestOfferAirbnbEOFIsNoAnswer(t *testing.T) {
-	reg := offerTestRegistry(t)
-	offerAirbnb(reg, strings.NewReader(""), &bytes.Buffer{}, true)
-	if reg.PendingOffer() == nil || reg.IsEnabled(providers.OfferedProvider) {
-		t.Fatal("EOF recorded an answer")
+	for _, input := range []string{"", "y"} {
+		reg := offerTestRegistry(t)
+		offerAirbnb(reg, strings.NewReader(input), &bytes.Buffer{}, true)
+		if reg.PendingOffer() == nil || reg.IsEnabled(providers.OfferedProvider) {
+			t.Fatalf("input %q recorded an answer", input)
+		}
 	}
 }
 

@@ -341,7 +341,7 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 		return nil, nil, err
 	}
 
-	note := hotelOfferNote(offerRegistry.Load(), elicit) // #912: ask before searching
+	note := hotelOfferNote(ctx, offerRegistry.Load(), elicit) // #912: ask before searching
 	result, err := runHotelSearch(ctx, req)
 	if err != nil {
 		return nil, nil, err

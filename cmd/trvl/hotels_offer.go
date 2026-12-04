@@ -25,8 +25,8 @@ func offerAirbnb(reg *providers.Registry, in io.Reader, out io.Writer, interacti
 	}
 	_, _ = fmt.Fprintf(out, "\n%s\n\nAdd Airbnb listings to hotel searches? [y/N]: ", providers.ConsentNotice(offer.EndpointDomain()))
 	line, err := bufio.NewReader(in).ReadString('\n')
-	if err != nil && line == "" {
-		// Ctrl-D or a read error is no answer: ask again next time.
+	if err != nil {
+		// Ctrl-D, a read error or a cut-off line is no answer: ask again next time.
 		_, _ = fmt.Fprintln(out)
 		return ""
 	}
@@ -36,7 +36,8 @@ func offerAirbnb(reg *providers.Registry, in io.Reader, out io.Writer, interacti
 		_, _ = fmt.Fprintf(out, "Could not save your answer: %v\n", err)
 		return ""
 	}
-	if yes {
+	// Report what was saved: another process may have answered first.
+	if reg.IsEnabled(offer.ID) {
 		_, _ = fmt.Fprintln(out, "Airbnb is on. 'trvl providers disable airbnb' turns it off.")
 	} else {
 		_, _ = fmt.Fprintln(out, "Airbnb stays off. 'trvl providers enable airbnb' adds it later.")

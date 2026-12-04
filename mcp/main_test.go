@@ -61,6 +61,9 @@ func TestMain(m *testing.M) {
 	// any watch another test left in the shared test HOME against live providers
 	// and runs the Tier-1 probe. Which tests ran first decided whether it dialed.
 	startBackgroundScheduler = false
+	// Servers built by tests must not arm the Airbnb offer for later tests;
+	// the offer's own tests install a registry explicitly.
+	serverOffersAirbnb = false
 	code := m.Run()
 	cleanup()
 	os.Exit(code)

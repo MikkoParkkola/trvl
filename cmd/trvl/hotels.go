@@ -131,6 +131,7 @@ func runHotels(cmd *cobra.Command, args []string) error {
 	// Offer Airbnb only once the input is valid and a search will run (#912).
 	// Ask only a person at a terminal; piped or scripted runs get a hint.
 	atTerminal := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
+	atTerminal = atTerminal && format != "json" // machine-readable output never prompts
 	if hint := offerAirbnb(hotelProviderRegistry, os.Stdin, os.Stderr, atTerminal); hint != "" {
 		defer func() { _, _ = fmt.Fprintln(os.Stderr, hint) }()
 	}

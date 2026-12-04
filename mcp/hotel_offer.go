@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"sync/atomic"
 	"time"
 
@@ -12,6 +13,11 @@ import (
 var offerRegistry atomic.Pointer[providers.Registry]
 
 func setOfferRegistry(reg *providers.Registry) { offerRegistry.Store(reg) }
+
+// serverOffersAirbnb lets server start-up install the offer registry. Package
+// tests switch it off (see TestMain) so one test's server cannot leave the
+// offer armed for the next test's hotel handler.
+var serverOffersAirbnb = true
 
 // offerInFlight keeps a second concurrent search from asking again while the
 // user is still looking at the first question.
@@ -35,18 +41,20 @@ var offerSchema = func() map[string]interface{} {
 // With elicitation the question goes to the person through the client and
 // their answer is recorded; without it the assistant gets a note to relay and
 // nothing changes. It returns the note to show, or "".
-func hotelOfferNote(reg *providers.Registry, elicit ElicitFunc) string {
-	if reg == nil {
-		return ""
-	}
-	offer := reg.PendingOffer()
-	if offer == nil {
+func hotelOfferNote(ctx context.Context, reg *providers.Registry, elicit ElicitFunc) string {
+	if reg == nil || reg.PendingOffer() == nil {
 		return ""
 	}
 	if elicit == nil {
 		return airbnbOfferNote
 	}
 	if !offerInFlight.CompareAndSwap(false, true) {
+		return ""
+	}
+	// Another search may have finished asking while this one waited for the slot.
+	offer := reg.PendingOffer()
+	if offer == nil {
+		offerInFlight.Store(false)
 		return ""
 	}
 	question := providers.ConsentNotice(offer.EndpointDomain()) + "\n\nAdd Airbnb listings to your hotel searches?"
@@ -58,8 +66,19 @@ func hotelOfferNote(reg *providers.Registry, elicit ElicitFunc) string {
 			done <- airbnbOfferNote // no answer: nothing recorded, ask again later
 			return
 		}
-		// No form back means the user declined or dismissed it: that is a no.
-		yes := form != nil && form["enable"] == "yes"
+		// No form back is the user declining or dismissing: a no. A form
+		// without a clear yes or no is not an answer.
+		yes := false
+		if form != nil {
+			switch form["enable"] {
+			case "yes":
+				yes = true
+			case "no":
+			default:
+				done <- airbnbOfferNote
+				return
+			}
+		}
 		if err := reg.AnswerOffer(offer.ID, yes); err != nil {
 			done <- airbnbOfferNote
 			return
@@ -69,9 +88,21 @@ func hotelOfferNote(reg *providers.Registry, elicit ElicitFunc) string {
 	select {
 	case note := <-done:
 		return note
-	case <-time.After(offerWait):
+	case <-time.After(offerWaitWithin(ctx)):
 		return ""
 	}
+}
+
+// offerWaitWithin keeps at least two thirds of the tool's remaining time for
+// the search itself.
+func offerWaitWithin(ctx context.Context) time.Duration {
+	wait := offerWait
+	if deadline, ok := ctx.Deadline(); ok {
+		if share := time.Until(deadline) / 3; share < wait {
+			wait = share
+		}
+	}
+	return wait
 }
 
 // withOfferNote puts the note ahead of a tool's reply content.

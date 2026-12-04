@@ -44,13 +44,13 @@ func answerElicit(answer string, calls *int) ElicitFunc {
 func TestHotelOfferNoteElicitYesEnables(t *testing.T) {
 	reg := offerRegistryForTest(t)
 	calls := 0
-	if note := hotelOfferNote(reg, answerElicit("yes", &calls)); note != "" {
+	if note := hotelOfferNote(context.Background(), reg, answerElicit("yes", &calls)); note != "" {
 		t.Fatalf("accepted offer left a note: %q", note)
 	}
 	if calls != 1 || !reg.IsEnabled(providers.OfferedProvider) {
 		t.Fatalf("calls=%d enabled=%v, want one elicitation and Airbnb enabled", calls, reg.IsEnabled(providers.OfferedProvider))
 	}
-	hotelOfferNote(reg, answerElicit("yes", &calls))
+	hotelOfferNote(context.Background(), reg, answerElicit("yes", &calls))
 	if calls != 1 {
 		t.Fatal("asked again after the user answered")
 	}
@@ -60,7 +60,7 @@ func TestHotelOfferNoteElicitNoAndDismissRecordDecline(t *testing.T) {
 	for _, answer := range []string{"no", ""} {
 		reg := offerRegistryForTest(t)
 		calls := 0
-		hotelOfferNote(reg, answerElicit(answer, &calls))
+		hotelOfferNote(context.Background(), reg, answerElicit(answer, &calls))
 		if reg.IsEnabled(providers.OfferedProvider) || reg.PendingOffer() != nil {
 			t.Fatalf("answer %q: want declined and recorded", answer)
 		}
@@ -73,7 +73,7 @@ func TestHotelOfferNoteElicitErrorRecordsNothing(t *testing.T) {
 	timedOut := func(string, map[string]interface{}) (map[string]interface{}, error) {
 		return nil, errors.New("elicitation: timed out")
 	}
-	note := hotelOfferNote(reg, timedOut)
+	note := hotelOfferNote(context.Background(), reg, timedOut)
 	if !strings.Contains(note, "trvl providers enable airbnb") {
 		t.Fatalf("note = %q, want the user-run command", note)
 	}
@@ -85,7 +85,7 @@ func TestHotelOfferNoteElicitErrorRecordsNothing(t *testing.T) {
 // Without elicitation the assistant is told to ask the user; nothing changes.
 func TestHotelOfferNoteWithoutElicitation(t *testing.T) {
 	reg := offerRegistryForTest(t)
-	note := hotelOfferNote(reg, nil)
+	note := hotelOfferNote(context.Background(), reg, nil)
 	for _, want := range []string{"trvl providers enable airbnb", "Do not enable it"} {
 		if !strings.Contains(note, want) {
 			t.Fatalf("note missing %q: %q", want, note)
@@ -108,10 +108,10 @@ func TestHotelOfferNoteSlowAnswerStillCounts(t *testing.T) {
 		<-release
 		return map[string]interface{}{"enable": "yes"}, nil
 	}
-	if note := hotelOfferNote(reg, slow); note != "" {
+	if note := hotelOfferNote(context.Background(), reg, slow); note != "" {
 		t.Fatalf("timed-out wait returned a note: %q", note)
 	}
-	if hotelOfferNote(reg, slow) != "" {
+	if hotelOfferNote(context.Background(), reg, slow) != "" {
 		t.Fatal("a second search asked again while the first question was open")
 	}
 	close(release)
@@ -124,8 +124,22 @@ func TestHotelOfferNoteSlowAnswerStillCounts(t *testing.T) {
 	}
 }
 
+// An accepted form without a clear yes or no is not an answer.
+func TestHotelOfferNoteGarbledFormRecordsNothing(t *testing.T) {
+	reg := offerRegistryForTest(t)
+	garbled := func(string, map[string]interface{}) (map[string]interface{}, error) {
+		return map[string]interface{}{"enable": "maybe"}, nil
+	}
+	if note := hotelOfferNote(context.Background(), reg, garbled); note == "" {
+		t.Fatal("garbled form returned no note")
+	}
+	if reg.PendingOffer() == nil {
+		t.Fatal("garbled form recorded an answer")
+	}
+}
+
 func TestHotelOfferNoteNilRegistry(t *testing.T) {
-	if note := hotelOfferNote(nil, nil); note != "" {
+	if note := hotelOfferNote(context.Background(), nil, nil); note != "" {
 		t.Fatalf("nil registry note = %q", note)
 	}
 }
