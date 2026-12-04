@@ -86,6 +86,43 @@ func TestForecastView_MergesOnlyTheBestOneWayWatch(t *testing.T) {
 	if v.LastSeen == nil || !v.LastSeen.Equal(fvDay(15)) {
 		t.Fatalf("last seen = %v, want day 15", v.LastSeen)
 	}
+	if v.DroppedOtherCurrency != 1 {
+		t.Fatalf("dropped other currency = %d, want 1 (the USD route point)", v.DroppedOtherCurrency)
+	}
+}
+
+func TestForecastView_WatchChosenByQuoteCurrencyThenID(t *testing.T) {
+	one := func(id string, price float64, cur string, n int) []watch.PricePoint {
+		var s []watch.PricePoint
+		for i := 0; i < n; i++ {
+			s = append(s, watch.PricePoint{WatchID: id, Price: price, Currency: cur, Timestamp: fvDay(20 + i)})
+		}
+		return s
+	}
+	w := func(id string) watch.Watch {
+		return watch.Watch{ID: id, Type: "flight", Origin: "AMS", Destination: "VLC", DepartDate: "2027-01-15"}
+	}
+	hist := map[string][]watch.PricePoint{
+		"aa": one("aa", 300, "USD", 5), // longest, wrong currency
+		"zz": one("zz", 90, "EUR", 2),
+	}
+	get := func(id string) []watch.PricePoint { return hist[id] }
+	v := buildForecastView("flight", "AMS-VLC", "2027-01-15", 150, "EUR", "flag", fvRoute(), []watch.Watch{w("aa"), w("zz")}, get)
+	if v.Position.Observations != 14 || v.Position.Low != 90 {
+		t.Fatalf("obs/low = %d/%v, want 14/90 from the EUR watch", v.Position.Observations, v.Position.Low)
+	}
+	none := buildForecastView("flight", "AMS-VLC", "2027-01-15", 150, "GBP", "flag", nil, []watch.Watch{w("aa"), w("zz")}, get)
+	if none.Reason != "no_history_in_currency" || strings.Join(none.CurrenciesWithHistory, ",") != "EUR,USD" {
+		t.Fatalf("GBP view = %q %v, want no_history_in_currency [EUR USD]", none.Reason, none.CurrenciesWithHistory)
+	}
+
+	hist = map[string][]watch.PricePoint{"b": one("b", 80, "EUR", 3), "a": one("a", 70, "EUR", 3)}
+	for _, order := range [][]watch.Watch{{w("b"), w("a")}, {w("a"), w("b")}} {
+		tie := buildForecastView("flight", "AMS-VLC", "2027-01-15", 150, "EUR", "flag", nil, order, get)
+		if tie.Position.Low != 70 || tie.Position.Observations != 3 {
+			t.Fatalf("tie order %s,%s: low %v obs %d, want watch a (70, 3)", order[0].ID, order[1].ID, tie.Position.Low, tie.Position.Observations)
+		}
+	}
 }
 
 func TestForecastView_HotelIgnoresWatches(t *testing.T) {

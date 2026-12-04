@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `--trip-date` is now required, because history is kept per travel date. A date that has passed is refused.
   - `--price` must be a positive number. It is read in your display currency, unless the new `--currency` names another; only history in that currency is compared.
   - `--horizon` and `--history-path` are accepted but ignored, and print a deprecation notice. A script that pointed `--history-path` elsewhere now reads the default store.
-  - JSON output: `season`, `forecast` and `samples` are gone. `samples` becomes `position.observations`. New fields: `date`, `currency`, `currency_source`, `reason`, `first_seen`, `last_seen`, `dropped_other_currency` and, when no history matches the currency, `currencies_with_history`.
+  - JSON output: `season`, `forecast` and `samples` are gone. `samples` becomes `position.observations`. New fields: `date`, `currency`, `currency_source`, `reason`, `first_seen`, `last_seen`, `dropped_other_currency` and, when no history matches the currency, `currencies_with_history`. When no price matches, `position`, `first_seen`, `last_seen` and `curve` are `null` and `reason` says why (`no_history` or `no_history_in_currency`).
 
 ### Removed
 

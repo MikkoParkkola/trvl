@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -74,6 +75,11 @@ func TestForecastCLI_ReadsWatchStore(t *testing.T) {
 	if got.Currency != "EUR" || got.CurrencySource != "preference" || got.FirstSeen == nil {
 		t.Fatalf("json = %s, want EUR from preference and first_seen set", stdout)
 	}
+	for _, gone := range []string{`"season"`, `"forecast"`, `"samples"`} {
+		if strings.Contains(stdout, gone) {
+			t.Fatalf("removed key %s still in JSON: %s", gone, stdout)
+		}
+	}
 
 	table, _, err := runForecastCLI(t, "AMS-VLC", "--trip-date", date, "--price", "150")
 	if err != nil {
@@ -128,11 +134,17 @@ func TestForecastCLI_ValidationErrors(t *testing.T) {
 		"NaN price":         {"AMS-VLC", "--trip-date", future, "--price", "NaN"},
 		"Inf price":         {"AMS-VLC", "--trip-date", future, "--price", "Inf"},
 		"bad route":         {"AMSVLC", "--trip-date", future, "--price", "150"},
+		"invalid kind":      {"AMS-VLC", "--kind", "car", "--trip-date", future, "--price", "150"},
+		"invalid currency":  {"AMS-VLC", "--trip-date", future, "--price", "150", "--currency", "EURO"},
 	}
 	for name, args := range cases {
 		if _, _, err := runForecastCLI(t, args...); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
+	}
+	today := time.Now().UTC().Format("2006-01-02")
+	if _, _, err := runForecastCLI(t, "AMS-VLC", "--trip-date", today, "--price", "150"); err != nil {
+		t.Errorf("today's trip date refused: %v", err)
 	}
 }
 
@@ -152,6 +164,90 @@ func TestRenderForecastView_NonOKReasons(t *testing.T) {
 	renderForecastView(&b, v)
 	if out := b.String(); !strings.Contains(out, "not enough history yet (9 of 10 prices)") {
 		t.Fatalf("not_confident table = %q", out)
+	}
+}
+
+func TestRenderSparkline_MarkerMatchesHistogramBucket(t *testing.T) {
+	samples := []float64{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7}
+	for _, quote := range samples {
+		c := forecast.HistogramOf(samples, 3, quote)
+		with := forecast.HistogramOf(append(append([]float64{}, samples...), quote), 3, quote)
+		want := -1
+		for i := range c.Buckets {
+			if with.Buckets[i] != c.Buckets[i] {
+				want = i
+			}
+		}
+		s := renderSparkline(c)
+		idx := strings.IndexRune(s, '▏')
+		if idx < 0 || utf8.RuneCountInString(s[:idx]) != want {
+			t.Fatalf("quote %v: sparkline %q, histogram put it in bucket %d", quote, s, want)
+		}
+	}
+}
+
+func writeForecastPrefs(t *testing.T, currency string) {
+	t.Helper()
+	home, _ := os.UserHomeDir()
+	if err := os.MkdirAll(filepath.Join(home, ".trvl"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".trvl", "preferences.json"), []byte(`{"display_currency":"`+currency+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestForecastCLI_CurrencyHotelAndEmptyPaths(t *testing.T) {
+	date := time.Now().UTC().AddDate(0, 2, 0).Format("2006-01-02")
+	seedForecastStore(t, date) // 12 EUR flight prices
+	home, _ := os.UserHomeDir()
+	store := watch.NewStore(filepath.Join(home, ".trvl"))
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	hotelKey := watch.RouteKey("hotel", "h123", "", date)
+	for i := 0; i < 3; i++ {
+		if err := store.RecordObservation(hotelKey, float64(80+10*i), "NOK"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	decode := func(args ...string) forecastJSON {
+		t.Helper()
+		stdout, _, err := runForecastCLI(t, append(args, "--format", "json")...)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		var got forecastJSON
+		if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+			t.Fatalf("decode %q: %v", stdout, err)
+		}
+		return got
+	}
+
+	writeForecastPrefs(t, "NOK")
+	hotel := decode("h123", "--kind", "hotel", "--trip-date", date, "--price", "90")
+	if hotel.Currency != "NOK" || hotel.CurrencySource != "preference" || hotel.Position == nil || hotel.Position.Observations != 3 {
+		t.Fatalf("hotel via NOK preference = %+v", hotel)
+	}
+	flightNOK := decode("AMS-VLC", "--trip-date", date, "--price", "150")
+	if flightNOK.Reason != "no_history_in_currency" || flightNOK.Position != nil || flightNOK.FirstSeen != nil {
+		t.Fatalf("flight in NOK = %+v, want no_history_in_currency with null position", flightNOK)
+	}
+	flag := decode("AMS-VLC", "--trip-date", date, "--price", "150", "--currency", "eur")
+	if flag.Currency != "EUR" || flag.CurrencySource != "flag" || flag.Position == nil || flag.Position.Observations != 12 {
+		t.Fatalf("--currency eur = %+v", flag)
+	}
+	stdout, _, err := runForecastCLI(t, "HEL-RIX", "--trip-date", date, "--price", "50", "--format", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"reason":"no_history"`, `"position":null`, `"first_seen":null`, `"last_seen":null`, `"curve":null`} {
+		if !strings.Contains(stdout, want) {
+			t.Fatalf("empty history JSON missing %s: %s", want, stdout)
+		}
+	}
+	if _, _, err := runForecastCLI(t, "AMS-VLC", "--trip-date", "15/01/2027", "--price", "150"); err == nil || !strings.Contains(err.Error(), "invalid trip-date") {
+		t.Fatalf("malformed date error = %v", err)
 	}
 }
 

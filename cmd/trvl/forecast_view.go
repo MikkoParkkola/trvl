@@ -42,16 +42,29 @@ func buildForecastView(kind, route, date string, price float64, currency, source
 	v := forecastView{Route: route, Kind: kind, Date: date, Price: price, Currency: currency, CurrencySource: source}
 
 	pts := usablePoints(routePts)
+	others := map[string]bool{}
 	if kind == "flight" {
 		if origin, dest, ok := splitForecastRoute(route); ok {
+			// Pick the watch with the most points in the quote's currency;
+			// ties go to the lower ID so the choice does not depend on order.
 			var best []watch.PricePoint
+			bestN, bestID := 0, ""
 			for _, w := range watches {
 				if !strings.EqualFold(w.Type, "flight") || w.ReturnDate != "" || w.DepartDate != date ||
 					!strings.EqualFold(w.Origin, origin) || !strings.EqualFold(w.Destination, dest) {
 					continue
 				}
-				if s := usablePoints(history(w.ID)); len(s) > len(best) {
-					best = s
+				s := usablePoints(history(w.ID))
+				n := 0
+				for _, p := range s {
+					if c := strings.ToUpper(p.Currency); c == currency {
+						n++
+					} else {
+						others[c] = true
+					}
+				}
+				if n > bestN || (n == bestN && n > 0 && w.ID < bestID) {
+					best, bestN, bestID = s, n, w.ID
 				}
 			}
 			pts = append(pts, best...)
@@ -59,7 +72,6 @@ func buildForecastView(kind, route, date string, price float64, currency, source
 	}
 
 	var matched []watch.PricePoint
-	others := map[string]bool{}
 	for _, p := range pts {
 		if c := strings.ToUpper(p.Currency); c == currency {
 			matched = append(matched, p)
@@ -157,7 +169,10 @@ func renderSparkline(c forecast.Curve) string {
 	if c.Threshold >= c.Min && c.Threshold <= c.Max {
 		marker = 0
 		if c.Max > c.Min {
-			marker = min(int((c.Threshold-c.Min)/(c.Max-c.Min)*float64(len(c.Buckets))), len(c.Buckets)-1)
+			// Same arithmetic as forecast.HistogramOf, so the quote lands in
+			// the bucket an equal observed price was counted in.
+			width := (c.Max - c.Min) / float64(len(c.Buckets))
+			marker = min(int((c.Threshold-c.Min)/width), len(c.Buckets)-1)
 		}
 	}
 	bars := []rune("▁▂▃▄▅▆▇█")
