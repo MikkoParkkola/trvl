@@ -31,7 +31,9 @@ func TestSanitizeProviderText(t *testing.T) {
 
 func callStub(t *testing.T, handler ToolHandler) map[string]any {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	s := NewServer()
 	s.handlers["stub"] = handler
 	params, _ := json.Marshal(map[string]any{"name": "stub", "arguments": map[string]any{}})
