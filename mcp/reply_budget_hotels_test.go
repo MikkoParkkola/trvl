@@ -101,7 +101,7 @@ func TestReplyBudgetSearchHotels(t *testing.T) {
 			if !strings.Contains(got.userText, "Found 300 hotels") {
 				t.Errorf("summary should still describe all 300 found:\n%s", got.userText)
 			}
-			assertTextCopyMatches(t, got)
+			assertPointerReply(t, got)
 		})
 	}
 }

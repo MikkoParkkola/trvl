@@ -45,18 +45,24 @@ func assertUnderPromise(t *testing.T, c groundCall) {
 	}
 }
 
-// assertTextCopyMatches checks that the assistant text is either the tool's
-// whole structured body as JSON, so a content-only client sees the same
-// reply, or, when that copy would have cost rows, the structuredOnlyNote
-// pointer (#825). Through the travel router too.
+// assertPointerReply checks an over-budget reply (#825): the assistant text is
+// the summary plus structuredOnlyNote instead of a JSON copy, and the rows are
+// in structuredContent.
+func assertPointerReply(t *testing.T, c groundCall) {
+	t.Helper()
+	if !strings.HasSuffix(c.assistant, structuredOnlyNote) || !strings.HasPrefix(c.assistant, c.userText) || c.userText == "" {
+		t.Errorf("assistant text should be the summary followed by the structuredContent pointer, got %.120q", c.assistant)
+	}
+	if len(replyBody(t, c)) == 0 {
+		t.Errorf("the pointer names structuredContent, which is empty")
+	}
+}
+
+// assertTextCopyMatches checks that the assistant JSON copy is the tool's
+// whole structured body, so a content-only client sees the same reply,
+// through the travel router too.
 func assertTextCopyMatches(t *testing.T, c groundCall) {
 	t.Helper()
-	if c.assistant == structuredOnlyNote {
-		if len(replyBody(t, c)) == 0 {
-			t.Errorf("assistant text points at structuredContent, which is empty")
-		}
-		return
-	}
 	var text map[string]any
 	if err := json.Unmarshal([]byte(c.assistant), &text); err != nil {
 		t.Fatalf("assistant copy is not JSON: %v", err)

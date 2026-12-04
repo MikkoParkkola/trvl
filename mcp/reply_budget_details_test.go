@@ -136,7 +136,7 @@ func TestReplyBudgetHotelRooms(t *testing.T) {
 	if !strings.Contains(got.userText, fmt.Sprintf("Showing %d of 80 rooms", len(rooms))) {
 		t.Errorf("summary should say Showing %d of 80 rooms:\n%s", len(rooms), got.userText)
 	}
-	assertTextCopyMatches(t, got)
+	assertPointerReply(t, got)
 }
 
 func TestReplyBudgetHotelRoomsFloor(t *testing.T) {

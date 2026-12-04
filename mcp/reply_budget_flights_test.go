@@ -93,7 +93,7 @@ func TestReplyBudgetSearchFlights(t *testing.T) {
 				!strings.Contains(got.userText, "50 KB") {
 				t.Errorf("summary should describe all 200 and say Showing %d of 200 flights and the 50 KB budget:\n%s", len(keys), got.userText)
 			}
-			assertTextCopyMatches(t, got)
+			assertPointerReply(t, got)
 		})
 	}
 }

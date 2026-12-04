@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- A list reply that would pass the 50 KB budget first drops its JSON text copy of `structuredContent` and points at `structuredContent` instead, before any row is left out. Every row stays in `structuredContent`, and about twice as many rows fit: a Vienna-sized hotel search now shows at least 22 hotels instead of 12. A reply that fits keeps the JSON copy, as the MCP spec recommends (#825).
+- A list reply that would pass the 50 KB budget first replaces its JSON text copy of `structuredContent` with the summary and a pointer to `structuredContent`, and leaves out rows only if it is still over budget. That step keeps every row and fits about twice as many: with hotel rows of the live Vienna size, 25 hotels fit where 12 did. A reply that fits keeps the JSON copy, as the MCP spec recommends (#825).
 
 ## [1.29.1] - 2026-12-03
 
