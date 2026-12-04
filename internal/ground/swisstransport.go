@@ -21,7 +21,7 @@ const swissTransportBase = "https://transport.opendata.ch/v1/"
 
 var swissTransportLimiter = newProviderLimiter(2 * time.Second)
 
-var swissTransportClient = &http.Client{Timeout: 30 * time.Second}
+var swissTransportClient = newGuardedHTTPClient()
 
 type swissTransportResponse struct {
 	Connections []struct {

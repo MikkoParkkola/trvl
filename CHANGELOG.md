@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The first hotel search offers to add Airbnb, once. In a terminal `trvl hotels` shows the robots.txt and terms notice and asks `[y/N]`, and a yes applies to that search. Through MCP, `search_hotels`, `search_hotels_with_details` and `search_accommodations` (directly or through `travel`) ask the user through the client's elicitation; clients without it get a note telling the assistant to ask the user, and the assistant cannot answer for them. Scripts and piped runs are never prompted. The answer is remembered, and `trvl providers disable airbnb` counts as a no (#912).
+
 ### Fixed
 
 - `trvl version` and the MCP server report the release number when trvl was installed with `go install …@vX.Y.Z`. Those builds used to say `dev`, so they never learned about new releases (#918).
+- Train, bus and ferry providers can no longer be redirected to an address on your own machine or network, or to plain HTTP. The 17 ground clients built on a plain HTTP client (Deutsche Bahn, ÖBB, NS, Swiss timetables, Transitous, Digitransit, Renfe, Italo, Trenitalia, Snälltåget, European Sleeper, Ferryhopper, DFDS, Finnlines, Tallink, Distribusion, and the shared FlixBus/RegioJet client) now go through the same destination check as the provider runtime, at dial time and on every redirect. Eurostar, Trainline and Eckerö Line use the separate browser-fingerprint client and are not changed here. Behind a proxy on a private address, set `TRVL_ALLOW_PRIVATE_PROXY=1`, as Google Flights already requires (#922).
 - Airbnb rooms for a stay of 28 nights or more show a nightly price. Airbnb quotes those stays as a monthly rate, which was listed as if it were the price per night; it is now spread as rent × 12 ÷ 365 (#906).
 - CLI commands print only errors to stderr. Provider warnings (a blocked site, a rate limit, a browser cookie store that could not be read) repeated dozens of times above the results, though each command already sums them up in its provider status. `-v` / `--verbose` or `TRVL_LOG_LEVEL=debug|info|warn` shows them again; the MCP server logs as before (#907).
 - Transitous finds long-distance trains for dates weeks ahead. From a city centre, MOTIS reaches the main station by local transit, whose timetables often end sooner than rail ones, so Paris to Lyon a month out returned nothing; the request now allows an hour's walk at each end (#908).

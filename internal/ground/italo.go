@@ -47,7 +47,7 @@ var (
 var italoLimiter = newProviderLimiter(8 * time.Second)
 
 // italoClient is a shared HTTP client for Italo API calls.
-var italoClient = &http.Client{Timeout: 30 * time.Second}
+var italoClient = newGuardedHTTPClient()
 
 // italoMaxPolls / italoPollInterval bound the async status polling. Solutions
 // typically materialise by the 2nd poll (~3s); the anonymous flow rarely flips

@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -209,7 +210,19 @@ func failureSection(l key, logs []string) []string {
 	if name == "" {
 		name = "(package build/panic)"
 	}
+	tail = defuseFences(tail)
 	return []string{fmt.Sprintf("### `%s` %s", pkgBase(l.pkg), name), "", "```", tail, "```", ""}
+}
+
+// fenceRun matches a backtick run long enough to open or close a code block.
+var fenceRun = regexp.MustCompile("`{3,}")
+
+// defuseFences turns each run of three or more backticks in provider output
+// into apostrophes, so text quoted into a public issue cannot close its code
+// block (threat review F2). A longer fence would not do: GitHub ignores fences
+// past 255 backticks. Shorter runs, which cannot end a block, stay as they are.
+func defuseFences(s string) string {
+	return fenceRun.ReplaceAllStringFunc(s, func(run string) string { return strings.Repeat("'", len(run)) })
 }
 
 // alertTitle names the failing providers and up to four top-level tests,

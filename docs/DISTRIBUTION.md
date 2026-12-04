@@ -116,3 +116,24 @@ Canonical links:
 - Repository: https://github.com/MikkoParkkola/trvl
 - Positioning: https://github.com/MikkoParkkola/trvl/blob/main/docs/POSITIONING.md
 - Comparison matrix: https://github.com/MikkoParkkola/trvl/blob/main/docs/COMPARISON.md
+
+## Rolling Back
+
+Go, npm, GHCR and GitHub Releases keep every published version, so a bad release is undone by installing the previous one; nothing has to be deleted. Homebrew is the exception (see its row).
+
+What was checked on 2026-12-04, from Spark, for v1.29.0 and v1.28.6:
+
+- Go and Docker were run end to end. `go install` built both versions, `docker run` pulled both images, and all four ran `trvl visa --passport FI --destination JP` correctly.
+- npm and GitHub Releases were checked for presence only. npm lists both versions, and both releases' `checksums.txt` return HTTP 200. Their install commands below were not executed.
+
+| Channel | Roll back to `X.Y.Z` |
+| --- | --- |
+| Go (tested) | `go install github.com/MikkoParkkola/trvl/cmd/trvl@vX.Y.Z` |
+| Docker (tested) | change the image tag to `ghcr.io/mikkoparkkola/trvl:X.Y.Z` wherever it runs. For an MCP client config, the next launch uses it. For Compose, run `docker compose up -d`, which recreates the container; a plain restart keeps the old image. |
+| npm (MCP clients) | pin `trvl-mcp@X.Y.Z` in the client config, or `npm install -g trvl-mcp@X.Y.Z` |
+| GitHub Releases | download `https://github.com/MikkoParkkola/trvl/releases/download/vX.Y.Z/<archive>`, check it against that release's `checksums.txt`, and replace the `trvl` binary on your `PATH` with the one from the archive |
+| Homebrew | the tap holds only the latest formula, so Homebrew cannot install an older version: `brew uninstall trvl`, then use the Go or GitHub Releases row |
+
+After any of these, restart MCP clients (Claude Desktop, Cursor and the like): a running client keeps the `trvl` process it started until it is restarted.
+
+To pull a release back for everyone, cut a new patch release that reverts the change; do not delete tags or published packages, which breaks pinned installs. A `go install` build currently reports its version as `dev` (#918), so check the version you installed with `go version -m $(which trvl)`.

@@ -23,9 +23,7 @@ const transitousEndpoint = "https://api.transitous.org/api/v1/plan"
 var transitousLimiter = newProviderLimiter(6 * time.Second)
 
 // transitousClient is a dedicated HTTP client for Transitous API calls.
-var transitousClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var transitousClient = newGuardedHTTPClient()
 
 // transitousResponse is the top-level response from the MOTIS plan endpoint.
 type transitousResponse struct {

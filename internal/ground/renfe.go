@@ -21,9 +21,7 @@ const renfeAPIBase = "https://wsrestcorp.renfe.es/api/wsrviajeros/vhi_priceCalen
 var renfeLimiter = newProviderLimiter(12 * time.Second)
 
 // renfeClient is a shared HTTP client for Renfe API calls.
-var renfeClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var renfeClient = newGuardedHTTPClient()
 
 // RenfeStation holds metadata for a Renfe station.
 type RenfeStation struct {

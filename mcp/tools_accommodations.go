@@ -262,6 +262,7 @@ func handleSearchAccommodations(ctx context.Context, args map[string]any, elicit
 	if argBool(normalizedArgs, "reverify_only", false) {
 		return handleReverifyAccommodation(ctx, req, need, normalizedArgs)
 	}
+	note := hotelOfferNote(ctx, offerRegistry.Load(), elicit) // #912: ask before searching
 
 	result, err := runHotelSearch(ctx, req)
 	if err != nil {
@@ -436,7 +437,8 @@ func handleSearchAccommodations(ctx context.Context, args map[string]any, elicit
 	// hotel search returns weather, safety, holidays, currency, and country
 	// facts inline, with no extra switch. Silent degrade — never blocks search.
 	resp.Destination = enrichDestination(ctx, req.Location, models.DateRange{CheckIn: req.CheckIn, CheckOut: req.CheckOut})
-	return fitAccommodationReply(resp, summary)
+	content, structured, err := fitAccommodationReply(resp, summary)
+	return withOfferNote(note, content), structured, err
 }
 
 func handleReverifyAccommodation(ctx context.Context, req hotelSearchRequest, need models.AccommodationNeed, args map[string]any) ([]ContentBlock, interface{}, error) {

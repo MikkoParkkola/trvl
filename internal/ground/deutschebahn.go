@@ -34,9 +34,7 @@ func generateCorrelationID() string {
 var dbLimiter = newProviderLimiter(2 * time.Second)
 
 // dbClient is a dedicated HTTP client for Deutsche Bahn API calls.
-var dbClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var dbClient = newGuardedHTTPClient()
 
 // DBStation holds metadata for a Deutsche Bahn station.
 type DBStation struct {

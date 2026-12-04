@@ -194,6 +194,9 @@ func NewServer() *Server {
 		s.providerRuntime = providers.NewRuntime(reg)
 		// Wire external providers into the hotel search pipeline.
 		hotels.SetExternalProviderRuntime(s.providerRuntime)
+		if serverOffersAirbnb {
+			setOfferRegistry(reg) // hotel searches offer Airbnb from this registry (#912)
+		}
 	} else {
 		log.Printf("warning: provider registry: %v", err)
 	}

@@ -33,9 +33,7 @@ const groundCacheTTL = 10 * time.Minute
 const sharedGroundSearchTimeout = 30 * time.Second
 
 // httpClient is a shared HTTP client with sensible timeouts for FlixBus/RegioJet.
-var httpClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var httpClient = newGuardedHTTPClient()
 
 // Shared rate limiters for FlixBus and RegioJet (used by the shared httpClient).
 var (

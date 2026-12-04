@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/netguard"
 )
 
 // loadItaloFixture reads the named file from the testdata/ directory.
@@ -139,6 +141,7 @@ func TestSearchItaloOffline(t *testing.T) {
 	defer srv.Close()
 
 	origLogin, origAPI, origLimiter, origPoll := italoLoginHost, italoAPIHost, italoLimiter, italoPollInterval
+	t.Setenv(netguard.AllowLocalEnv, "1") // mock server on loopback
 	italoLoginHost = srv.URL
 	italoAPIHost = srv.URL
 	italoLimiter = newProviderLimiter(0)
