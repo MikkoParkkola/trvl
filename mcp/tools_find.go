@@ -364,10 +364,10 @@ func findOutputSchema() interface{} {
 	return map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
-			"count":            schemaInt(),
-			"trip_type":        schemaString(),
-			"origins":          schemaStringArray(),
-			"pre_filter_count": schemaInt(),
+			"count":             schemaInt(),
+			"trip_type":         schemaString(),
+			"origins":           schemaStringArray(),
+			"pre_filter_count":  schemaInt(),
 			"provider_statuses": schemaArrayDesc("Per-provider outcome of the flight search; failed entries carry error and reason.", flightProviderStatusSchema()),
 			"completeness": map[string]interface{}{
 				"type":        "object",

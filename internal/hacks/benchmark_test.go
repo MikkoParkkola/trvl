@@ -213,4 +213,3 @@ func TestDetectAll_CancelledContext(t *testing.T) {
 	// computational detectors finish in microseconds anyway.
 	_ = hacks
 }
-

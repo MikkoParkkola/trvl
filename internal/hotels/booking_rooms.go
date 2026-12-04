@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -37,6 +38,7 @@ type bookingRoomOffer struct {
 	FreeCancellation   *bool    `json:"free_cancellation,omitempty"`
 	Board              string   `json:"board,omitempty"`
 	BreakfastIncluded  *bool    `json:"breakfast_included,omitempty"`
+	RateID             string   `json:"rate_id,omitempty"`
 }
 
 // FetchBookingRooms fetches a Booking.com hotel detail page and extracts
@@ -115,6 +117,7 @@ func roomTypeFromBookingOffer(offer bookingRoomOffer, pageURL, fallbackCurrency 
 		FreeCancellation:   offer.FreeCancellation,
 		Board:              offer.Board,
 		BreakfastIncluded:  offer.BreakfastIncluded,
+		RateID:             offer.RateID,
 	}
 	if room.Currency == "" {
 		room.Currency = fallbackCurrency
@@ -363,6 +366,19 @@ func parseOfferObject(offer map[string]any) bookingRoomOffer {
 	room.Name, _ = offer["name"].(string)
 	room.Description, _ = offer["description"].(string)
 	room.URL, _ = offer["url"].(string)
+	// The rate id is the offer's own key (schema.org sku or identifier; an
+	// identifier may be a PropertyValue object). A JSON-LD @id names the node,
+	// not the rate, so it is not used.
+	for _, key := range []string{"sku", "identifier"} {
+		v := offer[key]
+		if pv, ok := v.(map[string]any); ok {
+			v = pv["value"]
+		}
+		if id, ok := v.(string); ok && strings.TrimSpace(id) != "" {
+			room.RateID = strings.TrimSpace(id)
+			break
+		}
+	}
 	var priceSpec map[string]any
 
 	// Extract price from priceSpecification or direct price field.
@@ -519,31 +535,137 @@ func ldBoolPtr(obj map[string]any, key string) (*bool, bool) {
 	return nil, false
 }
 
-// deduplicateOffers removes duplicate room offers by name (case-insensitive).
-// When duplicates exist, the one with more detail (description, price) wins.
+// deduplicateOffers collapses repeats of the same rate (#893). One room can
+// carry several rates (room-only and breakfast, flexible and non-refundable),
+// so the room name alone is not a key: a later offer merges into an earlier
+// one only when every rate field both state agrees. A field one side leaves
+// blank does not disagree, and the merge fills it in. A partial offer that
+// fits two different earlier rates is ambiguous and stays separate, so its
+// details are never pinned to the wrong rate. Offers are considered most
+// complete first, so every rate is known before a partial offer is placed,
+// whatever the page order; the result keeps page order.
 func deduplicateOffers(offers []bookingRoomOffer) []bookingRoomOffer {
-	seen := make(map[string]int, len(offers)) // name -> index in result
-	var result []bookingRoomOffer
+	order := make([]int, len(offers))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(x, y int) bool {
+		return offerRateFieldCount(offers[order[x]]) > offerRateFieldCount(offers[order[y]])
+	})
 
-	for _, offer := range offers {
+	type kept struct {
+		pos   int
+		offer bookingRoomOffer
+	}
+	var result []kept
+	for _, i := range order {
+		offer := offers[i]
 		key := strings.ToLower(strings.TrimSpace(offer.Name))
 		if key == "" {
 			continue
 		}
-		if idx, exists := seen[key]; exists {
-			// Keep the version with more data.
-			existing := result[idx]
-			if offer.Description != "" && existing.Description == "" {
-				result[idx] = offer
-			} else if offer.Price > 0 && existing.Price == 0 {
-				result[idx] = offer
+		match, matches := -1, 0
+		for j := range result {
+			if strings.ToLower(strings.TrimSpace(result[j].offer.Name)) == key && offersCompatible(result[j].offer, offer) {
+				match = j
+				matches++
 			}
+		}
+		if matches == 1 {
+			result[match].offer = mergeOffers(result[match].offer, offer)
+			result[match].pos = min(result[match].pos, i)
 		} else {
-			seen[key] = len(result)
-			result = append(result, offer)
+			result = append(result, kept{pos: i, offer: offer})
 		}
 	}
-	return result
+	sort.SliceStable(result, func(x, y int) bool { return result[x].pos < result[y].pos })
+	out := make([]bookingRoomOffer, len(result))
+	for j, k := range result {
+		out[j] = k.offer
+	}
+	return out
+}
+
+// offerRateFieldCount counts the rate-defining fields an offer states.
+func offerRateFieldCount(o bookingRoomOffer) int {
+	n := 0
+	for _, s := range []string{o.RateID, o.Board, o.CancellationPolicy, o.Currency} {
+		if strings.TrimSpace(s) != "" {
+			n++
+		}
+	}
+	for _, f := range []float64{o.Price, o.NightlyPrice, o.TotalPrice, o.TaxesAndFees} {
+		if f != 0 {
+			n++
+		}
+	}
+	for _, b := range []*bool{o.BreakfastIncluded, o.Refundable, o.FreeCancellation, o.TaxesFeesIncluded} {
+		if b != nil {
+			n++
+		}
+	}
+	return n
+}
+
+func offersCompatible(a, b bookingRoomOffer) bool {
+	sameStr := func(x, y string) bool {
+		x, y = strings.TrimSpace(x), strings.TrimSpace(y)
+		return x == "" || y == "" || strings.EqualFold(x, y)
+	}
+	// Rate ids are opaque provider keys: compared exactly, case included.
+	sameID := func(x, y string) bool {
+		x, y = strings.TrimSpace(x), strings.TrimSpace(y)
+		return x == "" || y == "" || x == y
+	}
+	sameNum := func(x, y float64) bool { return x == 0 || y == 0 || x == y }
+	sameBool := func(x, y *bool) bool { return x == nil || y == nil || *x == *y }
+	return sameID(a.RateID, b.RateID) && sameStr(a.Board, b.Board) &&
+		sameStr(a.CancellationPolicy, b.CancellationPolicy) && sameStr(a.Currency, b.Currency) &&
+		sameNum(a.Price, b.Price) && sameNum(a.NightlyPrice, b.NightlyPrice) &&
+		sameNum(a.TotalPrice, b.TotalPrice) && sameNum(a.TaxesAndFees, b.TaxesAndFees) &&
+		sameBool(a.BreakfastIncluded, b.BreakfastIncluded) && sameBool(a.Refundable, b.Refundable) &&
+		sameBool(a.FreeCancellation, b.FreeCancellation) && sameBool(a.TaxesFeesIncluded, b.TaxesFeesIncluded)
+}
+
+// mergeOffers fills the fields a leaves blank from b; a known value is never
+// replaced, so a less detailed repeat cannot erase a rate id or a price.
+func mergeOffers(a, b bookingRoomOffer) bookingRoomOffer {
+	fillStr := func(dst *string, src string) {
+		if strings.TrimSpace(*dst) == "" {
+			*dst = src
+		}
+	}
+	fillNum := func(dst *float64, src float64) {
+		if *dst == 0 {
+			*dst = src
+		}
+	}
+	fillBool := func(dst **bool, src *bool) {
+		if *dst == nil {
+			*dst = src
+		}
+	}
+	fillStr(&a.Description, b.Description)
+	fillStr(&a.URL, b.URL)
+	fillStr(&a.Currency, b.Currency)
+	fillStr(&a.BedType, b.BedType)
+	fillStr(&a.CancellationPolicy, b.CancellationPolicy)
+	fillStr(&a.Board, b.Board)
+	fillStr(&a.RateID, b.RateID)
+	fillNum(&a.Price, b.Price)
+	fillNum(&a.NightlyPrice, b.NightlyPrice)
+	fillNum(&a.TotalPrice, b.TotalPrice)
+	fillNum(&a.TaxesAndFees, b.TaxesAndFees)
+	fillNum(&a.SizeM2, b.SizeM2)
+	if a.MaxGuests == 0 {
+		a.MaxGuests = b.MaxGuests
+	}
+	fillBool(&a.TaxesFeesIncluded, b.TaxesFeesIncluded)
+	fillBool(&a.Refundable, b.Refundable)
+	fillBool(&a.FreeCancellation, b.FreeCancellation)
+	fillBool(&a.BreakfastIncluded, b.BreakfastIncluded)
+	a.Amenities = mergeStringSlices(a.Amenities, b.Amenities)
+	return a
 }
 
 // --- Apollo/SSR cache fallback parsing ---

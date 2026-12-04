@@ -126,10 +126,10 @@ func searchPriceGridWithClient(ctx context.Context, client *batchexec.Client, or
 		// Return a clear, descriptive error rather than fmt.Errorf("...: %w", nil),
 		// which renders as the bogus "%!w(<nil>)".
 		return &models.PriceGrid{
-				Error: fmt.Sprintf("no priced grid cells for departure %s..%s / return %s..%s (try a narrower date range)",
-					opts.DepartFrom, opts.DepartTo, opts.ReturnFrom, opts.ReturnTo),
-			}, fmt.Errorf("grid: no priced cells for departure %s..%s return %s..%s",
-				opts.DepartFrom, opts.DepartTo, opts.ReturnFrom, opts.ReturnTo)
+			Error: fmt.Sprintf("no priced grid cells for departure %s..%s / return %s..%s (try a narrower date range)",
+				opts.DepartFrom, opts.DepartTo, opts.ReturnFrom, opts.ReturnTo),
+		}, fmt.Errorf("grid: no priced cells for departure %s..%s return %s..%s",
+			opts.DepartFrom, opts.DepartTo, opts.ReturnFrom, opts.ReturnTo)
 	}
 
 	// Detect the actual API currency and stamp all cells.
