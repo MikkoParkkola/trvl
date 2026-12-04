@@ -201,57 +201,72 @@ func enrichHotelRooms(ctx context.Context, hotels []models.HotelResult, opts Hot
 // all: a room comparable in currency ranks ahead, and otherwise the first in
 // order stays. The source keeps the room's own price and currency.
 func bestRoomSource(rooms []models.Room, currency string, conv func(amount float64, from, to string) (float64, bool)) (models.PriceSource, bool) {
-	target := strings.ToUpper(strings.TrimSpace(currency))
-	type key struct {
-		rank       int
-		amount     float64
-		currency   string // the currency amount is in
-		comparable bool   // amount is in target
-	}
-	keyOf := func(rm models.Room) key {
-		p := roomHeadlinePrice(rm)
-		cur := strings.ToUpper(strings.TrimSpace(rm.Currency))
-		k := key{rank: priceConfidenceRank(rm.PriceConfidence), amount: p, currency: cur}
-		switch {
-		case target == "":
-		case cur == target:
-			k.comparable = true
-		case cur != "" && conv != nil:
-			if c, ok := conv(p, cur, target); ok && c > 0 && !math.IsInf(c, 0) && !math.IsNaN(c) {
-				k.amount, k.currency, k.comparable = c, target, true
-			}
-		}
-		return k
-	}
-	better := func(a, b key) bool {
-		if a.rank != b.rank {
-			return a.rank > b.rank
-		}
-		if a.comparable != b.comparable {
-			return a.comparable
-		}
-		// Raw amounts compare only within one named currency: two rooms with
-		// no currency may be in different ones.
-		return a.currency != "" && a.currency == b.currency && a.amount < b.amount
-	}
-
-	var best models.Room
-	var bestKey key
-	found := false
-	for _, rm := range rooms {
-		if roomHeadlinePrice(rm) <= 0 {
+	want := strings.ToUpper(strings.TrimSpace(currency))
+	var pick models.Room
+	var pickRank headlineRank
+	have := false
+	for _, candidate := range rooms {
+		if roomHeadlinePrice(candidate) <= 0 {
 			continue
 		}
-		k := keyOf(rm)
-		if !found || better(k, bestKey) {
-			best, bestKey, found = rm, k, true
+		r := rankForHeadline(candidate, want, conv)
+		if !have || r.outranks(pickRank) {
+			pick, pickRank, have = candidate, r, true
 		}
 	}
-	if !found {
+	if !have {
 		return models.PriceSource{}, false
 	}
-	// The source credits the trvl provider that fetched the room; the room's
-	// Provider is the seller it reported (#808).
+	return priceSourceForRoom(pick), true
+}
+
+// headlineRank is how bestRoomSource orders candidate rooms.
+type headlineRank struct {
+	tier   int     // price-confidence tier, higher wins
+	price  float64 // nightly amount, in unit
+	unit   string  // currency of price
+	inWant bool    // price is in the requested currency
+}
+
+// rankForHeadline converts a room's nightly amount into the requested
+// currency when conv can, so rooms quoted in different currencies compare.
+func rankForHeadline(room models.Room, want string, conv func(amount float64, from, to string) (float64, bool)) headlineRank {
+	nightly := roomHeadlinePrice(room)
+	unit := strings.ToUpper(strings.TrimSpace(room.Currency))
+	r := headlineRank{tier: priceConfidenceRank(room.PriceConfidence), price: nightly, unit: unit}
+	if want == "" {
+		return r
+	}
+	if unit == want {
+		r.inWant = true
+		return r
+	}
+	if unit == "" || conv == nil {
+		return r
+	}
+	if v, ok := conv(nightly, unit, want); ok && v > 0 && !math.IsInf(v, 0) && !math.IsNaN(v) {
+		r.price, r.unit, r.inWant = v, want, true
+	}
+	return r
+}
+
+// outranks reports whether r should replace other as the headline.
+// Unconvertible prices are compared only when both carry the same
+// named currency.
+func (r headlineRank) outranks(other headlineRank) bool {
+	if r.tier != other.tier {
+		return r.tier > other.tier
+	}
+	if r.inWant != other.inWant {
+		return r.inWant
+	}
+	return r.unit != "" && r.unit == other.unit && r.price < other.price
+}
+
+// priceSourceForRoom builds the hotel's PriceSource from the chosen room.
+func priceSourceForRoom(best models.Room) models.PriceSource {
+	// The fetching trvl provider is credited; the room's Provider field is
+	// the seller it reported (#808).
 	provider := best.Source
 	if provider == "" {
 		provider = "unknown"
@@ -269,7 +284,7 @@ func bestRoomSource(rooms []models.Room, currency string, conv func(amount float
 		PriceBasis:      best.PriceBasis,
 		PriceConfidence: best.PriceConfidence,
 		RetrievedAt:     time.Now(),
-	}, true
+	}
 }
 
 // quoteCandidate turns one seller's inventory quote into a headline candidate.

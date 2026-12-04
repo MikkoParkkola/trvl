@@ -40,79 +40,95 @@ type report struct {
 }
 
 func classify(r io.Reader, exitCode string) (report, error) {
-	var (
-		fails, skips     []key
-		passes           int
-		failedPkgs       = map[string]bool{}
-		pkgsWithTestFail = map[string]bool{}
-		out              = map[key][]string{}
-		buildOut         = map[string][]string{}
-	)
+	run, err := readEvents(r)
+	if err != nil {
+		return report{}, err
+	}
+	leaf := run.leafFailures(exitCode)
+	throttled := run.throttledSkips()
+	return render(run, leaf, throttled), nil
+}
+
+// probeRun is everything classify needs from one `go test -json` stream.
+type probeRun struct {
+	fails, skips []key
+	passes       int
+	brokenPkgs   map[string]bool     // packages that failed as a whole
+	testFailPkgs map[string]bool     // packages with at least one failing test
+	logs         map[key][]string    // output lines per test (or package)
+	buildLogs    map[string][]string // compiler output per import path
+}
+
+func readEvents(r io.Reader) (*probeRun, error) {
+	run := &probeRun{
+		brokenPkgs:   map[string]bool{},
+		testFailPkgs: map[string]bool{},
+		logs:         map[key][]string{},
+		buildLogs:    map[string][]string{},
+	}
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 1024*1024), 16*1024*1024)
 	for sc.Scan() {
 		var ev event
-		if json.Unmarshal(sc.Bytes(), &ev) != nil {
-			continue
-		}
-		k := key{ev.Package, ev.Test}
-		switch ev.Action {
-		case "output":
-			out[k] = append(out[k], ev.Output)
-		case "build-output":
-			// Compiler diagnostics arrive keyed by import path; a failing
-			// package names the build that broke it in FailedBuild, which can
-			// be a dependency rather than the package itself.
-			buildOut[ev.ImportPath] = append(buildOut[ev.ImportPath], ev.Output)
-		case "fail":
-			if ev.Test != "" {
-				fails = append(fails, k)
-				pkgsWithTestFail[ev.Package] = true
-			} else {
-				failedPkgs[ev.Package] = true
-				if ev.FailedBuild != "" {
-					out[k] = append(append([]string(nil), buildOut[ev.FailedBuild]...), out[k]...)
-				}
-			}
-		case "skip":
-			if ev.Test != "" {
-				skips = append(skips, k)
-			}
-		case "pass":
-			if ev.Test != "" {
-				passes++
-			}
+		if json.Unmarshal(sc.Bytes(), &ev) == nil {
+			run.add(ev)
 		}
 	}
-	if err := sc.Err(); err != nil {
-		return report{}, err
-	}
+	return run, sc.Err()
+}
 
-	// Package failures with no failing test are build errors or panics.
-	var pkgOnly []string
-	for p := range failedPkgs {
-		if !pkgsWithTestFail[p] {
-			pkgOnly = append(pkgOnly, p)
+func (run *probeRun) add(ev event) {
+	k := key{ev.Package, ev.Test}
+	switch ev.Action {
+	case "output":
+		run.logs[k] = append(run.logs[k], ev.Output)
+	case "build-output":
+		// Compiler output is keyed by import path. A failed package names the
+		// build that broke it in FailedBuild, possibly a dependency.
+		run.buildLogs[ev.ImportPath] = append(run.buildLogs[ev.ImportPath], ev.Output)
+	case "fail":
+		run.addFail(ev, k)
+	case "skip":
+		if ev.Test != "" {
+			run.skips = append(run.skips, k)
+		}
+	case "pass":
+		if ev.Test != "" {
+			run.passes++
 		}
 	}
-	sort.Strings(pkgOnly)
-	for _, p := range pkgOnly {
-		fails = append(fails, key{p, ""})
-	}
+}
 
-	// Report only leaf failures: a parent test fails whenever a subtest does.
+func (run *probeRun) addFail(ev event, k key) {
+	if ev.Test != "" {
+		run.fails = append(run.fails, k)
+		run.testFailPkgs[ev.Package] = true
+		return
+	}
+	run.brokenPkgs[ev.Package] = true
+	if ev.FailedBuild != "" {
+		run.logs[k] = append(append([]string(nil), run.buildLogs[ev.FailedBuild]...), run.logs[k]...)
+	}
+}
+
+// leafFailures lists what actually failed: failing tests without failing
+// subtests, plus packages that failed with no failing test (build errors and
+// panics), plus a placeholder when go test failed but nothing was parsed.
+func (run *probeRun) leafFailures(exitCode string) []key {
+	all := append([]key(nil), run.fails...)
+	var broken []string
+	for p := range run.brokenPkgs {
+		if !run.testFailPkgs[p] {
+			broken = append(broken, p)
+		}
+	}
+	sort.Strings(broken)
+	for _, p := range broken {
+		all = append(all, key{p, ""})
+	}
 	var leaf []key
-	for _, f := range fails {
-		isParent := false
-		if f.test != "" {
-			for _, g := range fails {
-				if g.pkg == f.pkg && g.test != "" && strings.HasPrefix(g.test, f.test+"/") {
-					isParent = true
-					break
-				}
-			}
-		}
-		if !isParent {
+	for _, f := range all {
+		if !hasFailingSubtest(all, f) {
 			leaf = append(leaf, f)
 		}
 	}
@@ -122,39 +138,46 @@ func classify(r io.Reader, exitCode string) (report, error) {
 	if exitCode != "0" && len(leaf) == 0 {
 		leaf = []key{{"(unknown)", "go test exited " + exitCode + " without a parsed failure"}}
 	}
+	return leaf
+}
 
-	var throttled []key
-	for _, s := range skips {
-		for _, l := range out[s] {
+// hasFailingSubtest: a parent test fails whenever one of its subtests does.
+func hasFailingSubtest(all []key, f key) bool {
+	if f.test == "" {
+		return false
+	}
+	for _, g := range all {
+		if g.pkg == f.pkg && g.test != "" && strings.HasPrefix(g.test, f.test+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// throttledSkips are skips whose output says the provider throttled us.
+func (run *probeRun) throttledSkips() []key {
+	var out []key
+	for _, s := range run.skips {
+		for _, l := range run.logs[s] {
 			if strings.Contains(l, "transient provider noise") || strings.Contains(l, "throttled") {
-				throttled = append(throttled, s)
+				out = append(out, s)
 				break
 			}
 		}
 	}
+	return out
+}
 
-	short := func(p string) string { return p[strings.LastIndex(p, "/")+1:] }
-	provSet := map[string]bool{}
-	for _, l := range leaf {
-		provSet[short(l.pkg)] = true
-	}
-	providers := sortedKeys(provSet)
+func pkgBase(p string) string { return p[strings.LastIndex(p, "/")+1:] }
 
-	lines := []string{"## Live probe results", "",
-		fmt.Sprintf("- passed: %d", passes),
-		fmt.Sprintf("- skipped: %d (throttled/transient: %d)", len(skips), len(throttled)),
+func render(run *probeRun, leaf, throttled []key) report {
+	head := []string{"## Live probe results", "",
+		fmt.Sprintf("- passed: %d", run.passes),
+		fmt.Sprintf("- skipped: %d (throttled/transient: %d)", len(run.skips), len(throttled)),
 		fmt.Sprintf("- failed: %d", len(leaf)), ""}
 	var body []string
 	for _, l := range leaf {
-		tail := strings.TrimSpace(strings.Join(lastN(out[l], 15), ""))
-		if r := []rune(tail); len(r) > 1500 { // characters, not bytes
-			tail = string(r[len(r)-1500:])
-		}
-		name := l.test
-		if name == "" {
-			name = "(package build/panic)"
-		}
-		body = append(body, fmt.Sprintf("### `%s` %s", short(l.pkg), name), "", "```", tail, "```", "")
+		body = append(body, failureSection(l, run.logs[l])...)
 	}
 	if len(throttled) > 0 {
 		var names []string
@@ -162,36 +185,54 @@ func classify(r io.Reader, exitCode string) (report, error) {
 			if i == 20 {
 				break
 			}
-			names = append(names, fmt.Sprintf("`%s.%s`", short(s.pkg), s.test))
+			names = append(names, fmt.Sprintf("`%s.%s`", pkgBase(s.pkg), s.test))
 		}
 		body = append(body, "Throttled/transient skips (not failures): "+strings.Join(names, ", "), "")
 	}
+	return report{
+		Failed:  len(leaf) > 0,
+		Title:   alertTitle(leaf),
+		Summary: strings.Join(append(head, body...), "\n") + "\n",
+		Alert:   strings.Join(body, "\n"),
+	}
+}
 
-	testSet := map[string]bool{}
+// failureSection is one failure's heading and the end of its output, capped
+// at 1500 characters (not bytes).
+func failureSection(l key, logs []string) []string {
+	tail := strings.TrimSpace(strings.Join(lastN(logs, 15), ""))
+	if r := []rune(tail); len(r) > 1500 {
+		tail = string(r[len(r)-1500:])
+	}
+	name := l.test
+	if name == "" {
+		name = "(package build/panic)"
+	}
+	return []string{fmt.Sprintf("### `%s` %s", pkgBase(l.pkg), name), "", "```", tail, "```", ""}
+}
+
+// alertTitle names the failing providers and up to four top-level tests,
+// capped at 240 bytes.
+func alertTitle(leaf []key) string {
+	provs, tests := map[string]bool{}, map[string]bool{}
 	for _, l := range leaf {
+		provs[pkgBase(l.pkg)] = true
 		if l.test != "" {
-			testSet[strings.SplitN(l.test, "/", 2)[0]] = true
+			tests[strings.SplitN(l.test, "/", 2)[0]] = true
 		}
 	}
-	tests := sortedKeys(testSet)
-	title := "Live probe failure: " + strings.Join(providers, ", ")
-	if len(tests) > 0 {
-		shown := tests
+	title := "Live probe failure: " + strings.Join(sortedKeys(provs), ", ")
+	if names := sortedKeys(tests); len(names) > 0 {
 		more := ""
-		if len(shown) > 4 {
-			shown, more = shown[:4], ", ..."
+		if len(names) > 4 {
+			names, more = names[:4], ", ..."
 		}
-		title += " (" + strings.Join(shown, ", ") + more + ")"
+		title += " (" + strings.Join(names, ", ") + more + ")"
 	}
 	if len(title) > 240 {
 		title = title[:240]
 	}
-	return report{
-		Failed:  len(leaf) > 0,
-		Title:   title,
-		Summary: strings.Join(append(lines, body...), "\n") + "\n",
-		Alert:   strings.Join(body, "\n"),
-	}, nil
+	return title
 }
 
 func lastN(s []string, n int) []string {
