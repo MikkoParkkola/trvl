@@ -83,12 +83,12 @@ func TestReplyBudgetSearchAccommodations(t *testing.T) {
 	if !strings.Contains(got.userText, "Showing") || !strings.Contains(got.userText, "50 KB") {
 		t.Errorf("summary should say what the 50 KB budget left out:\n%s", got.userText)
 	}
-	assertTextCopyMatches(t, got)
+	assertPointerReply(t, got)
 }
 
 func TestReplyBudgetAccommodationsFloor(t *testing.T) {
 	stubHotelSearch(t, budgetHotelFixture(5, 300))
-	stubBudgetAccRooms(t, 4, 6_000)
+	stubBudgetAccRooms(t, 4, 11_000)
 	got := callGroundTool(t, "search_accommodations", budgetAccArgs)
 	if got.isError {
 		t.Fatalf("isError: %s", got.errText)

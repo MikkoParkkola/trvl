@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Hotel lists (`trvl hotels`, `search_hotels`, `search_hotels_with_details`) for a stay of a calendar month or more also show monthly rentals whose own minimum stay fits. The price stays the monthly rent, labelled `monthly`, with how a part-month is charged (`monthly_billing`) and, where the provider charges part-months by the day, an approximate `nightly_equivalent` (rent x 12 / 365). The per-night price filter and the cheapest sort compare them by their rent spread over the stay. Shorter stays, trip costs and watches still leave them out (#802).
 
+### Changed
+
+- A list reply that would reach 48,000 bytes (the fitting threshold under the 50 KB cap) first replaces its JSON text copy of `structuredContent` with a pointer to `structuredContent`, sends the summary to both user and assistant, and leaves out rows only if it is still too big. That step keeps every row and fits about twice as many: with hotel rows of the live Vienna size, 25 hotels fit where 12 did. A reply that fits keeps the JSON copy, as the MCP spec recommends (#825).
+
 ### Fixed
 
 - The cheapest-per-night line in hotel summaries can no longer name a monthly rent.

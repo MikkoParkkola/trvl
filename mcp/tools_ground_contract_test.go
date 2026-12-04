@@ -49,12 +49,19 @@ func callGroundTool(t *testing.T, name string, args map[string]any) groundCall {
 	}
 	out := groundCall{size: len(raw), structured: res.StructuredContent, isError: res.IsError}
 	for _, c := range res.Content {
-		switch {
-		case c.Annotations != nil && slices.Contains(c.Annotations.Audience, "assistant"):
-			out.assistant = c.Text
-		case c.Annotations != nil && slices.Contains(c.Annotations.Audience, "user"):
+		// A block may name both audiences (the summary of a pointer reply,
+		// #825); it then fills both fields, and a later assistant block wins.
+		var forUser, forAssistant bool
+		if c.Annotations != nil {
+			forUser, forAssistant = slices.Contains(c.Annotations.Audience, "user"), slices.Contains(c.Annotations.Audience, "assistant")
+		}
+		if forUser {
 			out.userText = c.Text
-		case res.IsError:
+		}
+		if forAssistant {
+			out.assistant = c.Text
+		}
+		if !forUser && !forAssistant && res.IsError {
 			out.errText += c.Text
 		}
 	}
@@ -411,6 +418,11 @@ func TestSearchGroundRoundTripCapKeepsInbound(t *testing.T) {
 	}
 
 	rich := roundTripFixture(25, false)
+	// Pad the rows so even the reply without its JSON text copy (#825) is
+	// over budget at 20 rows a direction, and rows must go.
+	for i := range rich {
+		rich[i].BookingURL += "&pad=" + strings.Repeat("u", 1200)
+	}
 	stubGroundRoutes(t, rich)
 	got = callSearchGround(t, args)
 	dirs := dirCounts(got)

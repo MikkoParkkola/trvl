@@ -353,7 +353,7 @@ checks room-level availability for the shortlist, and returns only
 criteria-matched room/apartment offers in `offers`. Candidate lead-in prices stay
 under `candidates` and must not be used for final trip-cost ranking.
 
-### search_hotels — Find hotels in any city (Google Hotels + Trivago + Airbnb)
+### search_hotels — Find hotels in any city (Google Hotels, Trivago, Booking.com and more; Airbnb once enabled)
 ```json
 {"location": "Tokyo", "check_in": "2027-06-15", "check_out": "2027-06-18"}
 ```
@@ -548,7 +548,7 @@ Returns: GO / WAIT / NO_GO verdict with parallel checks for flights, hotels, vis
 ```json
 {"name": "CORU House", "location": "Prague", "check_in": "2027-07-01", "check_out": "2027-07-05"}
 ```
-Searches all providers (Google Hotels, Trivago, Airbnb, Booking.com, Hostelworld, HomeToGo) using the property name as the search query, then fuzzy-matches results. Use when the user knows the exact hotel name.
+Searches every hotel source the default search uses (Google Hotels, Trivago, Booking.com, Agoda, HomeToGo and the mid-term rental sites, plus Airbnb once enabled) using the property name as the search query, then fuzzy-matches results. Use when the user knows the exact hotel name.
 
 ### search_ground — Buses, trains, ferries between cities
 ```json

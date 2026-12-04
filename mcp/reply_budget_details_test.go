@@ -92,7 +92,7 @@ func TestReplyBudgetHotelDetails(t *testing.T) {
 // so the floor (one hotel, its cheapest room) is what ships.
 func TestReplyBudgetHotelDetailsFloor(t *testing.T) {
 	stubHotelSearch(t, budgetHotelFixture(5, 300))
-	stubRoomsAndAmenities(t, 10, 12_000)
+	stubRoomsAndAmenities(t, 10, 30_000)
 	got := callGroundTool(t, "search_hotels_with_details", budgetDetailArgs)
 	if got.isError {
 		t.Fatalf("isError: %s", got.errText)
@@ -109,7 +109,7 @@ func TestReplyBudgetHotelDetailsFloor(t *testing.T) {
 }
 
 func TestReplyBudgetHotelDetailsFloorOverBudget(t *testing.T) {
-	stubHotelSearch(t, budgetHotelFixture(5, 30_000))
+	stubHotelSearch(t, budgetHotelFixture(5, 60_000))
 	stubRoomsAndAmenities(t, 3, 100)
 	assertBoundedFloorError(t, callGroundTool(t, "search_hotels_with_details", budgetDetailArgs))
 }
@@ -136,11 +136,11 @@ func TestReplyBudgetHotelRooms(t *testing.T) {
 	if !strings.Contains(got.userText, fmt.Sprintf("Showing %d of 80 rooms", len(rooms))) {
 		t.Errorf("summary should say Showing %d of 80 rooms:\n%s", len(rooms), got.userText)
 	}
-	assertTextCopyMatches(t, got)
+	assertPointerReply(t, got)
 }
 
 func TestReplyBudgetHotelRoomsFloor(t *testing.T) {
-	stubRoomsAndAmenities(t, 10, 15_000)
+	stubRoomsAndAmenities(t, 10, 30_000)
 	got := callGroundTool(t, "hotel_rooms", budgetRoomArgs)
 	if got.isError {
 		t.Fatalf("isError: %s", got.errText)
@@ -152,6 +152,6 @@ func TestReplyBudgetHotelRoomsFloor(t *testing.T) {
 }
 
 func TestReplyBudgetHotelRoomsFloorOverBudget(t *testing.T) {
-	stubRoomsAndAmenities(t, 3, 30_000)
+	stubRoomsAndAmenities(t, 3, 60_000)
 	assertBoundedFloorError(t, callGroundTool(t, "hotel_rooms", budgetRoomArgs))
 }
