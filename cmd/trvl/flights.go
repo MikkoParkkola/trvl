@@ -234,9 +234,8 @@ Examples:
 			// canonical route key. Never breaks a search.
 			var pricePos *pricesignal.Position
 			var savings []counterfactual.Saving
-			if len(origins) == 1 && len(destinations) == 1 && result != nil && len(result.Flights) > 0 {
-				now := time.Now()
-				fr := pricefeed.Flight(origins[0], destinations[0], date, returnDate, result, now)
+			now := time.Now()
+			if fr, ok := searchPriceFeed(origins, destinations, date, returnDate, result, now); ok {
 				pricePos = fr.Position
 				savings = fr.Savings
 
@@ -631,4 +630,15 @@ func soloFailureResult(result *models.FlightSearchResult, provider string, err e
 			Error:  err.Error(),
 		}},
 	}
+}
+
+// searchPriceFeed logs a single-route search into price history and returns
+// its price signals. ok is false when the search spans several airports (its
+// cheapest fare has no one route to be filed under) or found nothing.
+// returnDate keeps a round trip in its own series (MIK-10963).
+func searchPriceFeed(origins, destinations []string, date, returnDate string, result *models.FlightSearchResult, now time.Time) (pricefeed.FlightResult, bool) {
+	if len(origins) != 1 || len(destinations) != 1 || result == nil || len(result.Flights) == 0 {
+		return pricefeed.FlightResult{}, false
+	}
+	return pricefeed.Flight(origins[0], destinations[0], date, returnDate, result, now), true
 }
