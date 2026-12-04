@@ -27,8 +27,11 @@ func TestClockGap(t *testing.T) {
 }
 
 func TestConstraintBeforeAfter(t *testing.T) {
-	zoned, _ := parseConstraintTime("", "2026-12-17T09:00:00+01:00")
-	local, _ := parseConstraintTime("2026-12-17", "09:00")
+	zoned, okZ := parseConstraintTime("", "2026-12-17T09:00:00+01:00")
+	local, okL := parseConstraintTime("2026-12-17", "09:00")
+	if !okZ || !okL {
+		t.Fatalf("bounds did not parse: zoned %v, local %v", okZ, okL)
+	}
 
 	// 08:30 UTC is 09:30 in Vienna: after a zoned 09:00+01:00 bound.
 	if before, ok := zoned.before("2026-12-17T08:30:00Z"); !ok || before {

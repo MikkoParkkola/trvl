@@ -9,37 +9,75 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-// A Swiss origin with a foreign destination sends the destination by name; a
-// non-200 reply and an unreadable body are errors, never an empty answer.
-func TestSearchSwissTransportErrorsAndForeignDestination(t *testing.T) {
-	var reply func(w http.ResponseWriter)
-	toSeen := make(chan string, 1)
+// fixedSwissServer answers every request with reply and records the "to"
+// query of the last request; requests reports how many arrived.
+func fixedSwissServer(t *testing.T, reply func(w http.ResponseWriter)) (lastTo func() string, requests func() int) {
+	t.Helper()
+	got := make(chan string, 8)
 	withSwissTransportServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
-		case toSeen <- r.URL.Query().Get("to"):
+		case got <- r.URL.Query().Get("to"):
 		default:
+			t.Error("more requests than expected")
 		}
 		reply(w)
 	}))
-	ctx := context.Background()
+	var seen []string
+	drain := func() {
+		for {
+			select {
+			case to := <-got:
+				seen = append(seen, to)
+			default:
+				return
+			}
+		}
+	}
+	lastTo = func() string {
+		drain()
+		if len(seen) == 0 {
+			return ""
+		}
+		return seen[len(seen)-1]
+	}
+	requests = func() int { drain(); return len(seen) }
+	return lastTo, requests
+}
 
-	reply = func(w http.ResponseWriter) { _, _ = w.Write([]byte(`{"connections":[]}`)) }
-	if _, err := SearchSwissTransport(ctx, "Zurich", "Milano Centrale", "2026-12-17"); err != nil {
+// A Swiss origin with a foreign destination sends the destination by name.
+func TestSearchSwissTransportForeignDestinationByName(t *testing.T) {
+	lastTo, requests := fixedSwissServer(t, func(w http.ResponseWriter) { _, _ = w.Write([]byte(`{"connections":[]}`)) })
+	if _, err := SearchSwissTransport(context.Background(), "Zurich", "Milano Centrale", "2026-12-17"); err != nil {
 		t.Fatalf("Zurich→Milano: %v", err)
 	}
-	if to := <-toSeen; to != "Milano Centrale" {
+	if n := requests(); n != 1 {
+		t.Fatalf("requests = %d, want 1", n)
+	}
+	if to := lastTo(); to != "Milano Centrale" {
 		t.Errorf("to = %q; a foreign destination must reach the API by name", to)
 	}
+}
 
-	reply = func(w http.ResponseWriter) { http.Error(w, "busy", http.StatusServiceUnavailable) }
-	if _, err := SearchSwissTransport(ctx, "Zurich", "Bern", "2026-12-17"); err == nil || !strings.Contains(err.Error(), "HTTP 503") {
-		t.Errorf("503 reply: err = %v, want an HTTP 503 error", err)
+// A non-200 reply and an unreadable body are errors, never an empty answer.
+func TestSearchSwissTransportReplyErrors(t *testing.T) {
+	cases := []struct {
+		name, want string
+		reply      func(w http.ResponseWriter)
+	}{
+		{"503", "HTTP 503", func(w http.ResponseWriter) { http.Error(w, "busy", http.StatusServiceUnavailable) }},
+		{"bad body", "decode", func(w http.ResponseWriter) { _, _ = w.Write([]byte(`{not json`)) }},
 	}
-	<-toSeen
-
-	reply = func(w http.ResponseWriter) { _, _ = w.Write([]byte(`{not json`)) }
-	if _, err := SearchSwissTransport(ctx, "Zurich", "Bern", "2026-12-17"); err == nil || !strings.Contains(err.Error(), "decode") {
-		t.Errorf("bad body: err = %v, want a decode error", err)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, requests := fixedSwissServer(t, c.reply)
+			_, err := SearchSwissTransport(context.Background(), "Zurich", "Bern", "2026-12-17")
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("err = %v, want one containing %q", err, c.want)
+			}
+			if n := requests(); n != 1 {
+				t.Errorf("requests = %d, want 1", n)
+			}
+		})
 	}
 }
 
@@ -71,14 +109,17 @@ func TestSwissTransportDurationFallsBackToTimes(t *testing.T) {
 }
 
 func TestSwissTransportRouteTypeNonRail(t *testing.T) {
-	cases := map[string][]models.GroundLeg{
-		"bus":   {{Type: "bus"}, {Type: "walk"}},
-		"mixed": {{Type: "tram"}, {Type: "ferry"}},
-		"":      {{Type: "walk"}},
+	cases := []struct {
+		want string
+		legs []models.GroundLeg
+	}{
+		{"bus", []models.GroundLeg{{Type: "bus"}, {Type: "walk"}}},
+		{"mixed", []models.GroundLeg{{Type: "tram"}, {Type: "ferry"}}},
+		{"", []models.GroundLeg{{Type: "walk"}}},
 	}
-	for want, legs := range cases {
-		if got := swissTransportRouteType(legs); got != want {
-			t.Errorf("legs %v: type = %q, want %q", legs, got, want)
+	for _, c := range cases {
+		if got := swissTransportRouteType(c.legs); got != c.want {
+			t.Errorf("legs %v: type = %q, want %q", c.legs, got, c.want)
 		}
 	}
 }
