@@ -28,7 +28,7 @@ func travelTool() ToolDef {
 			"legacy-compatible capabilities. Params for the two main searches: search_flights needs " +
 			"destination and departure_date (YYYY-MM-DD), origin optional (IATA code or known city); " +
 			"search_ground needs from, to and date (YYYY-MM-DD). For any other tool's exact params, " +
-			"call with that intent and action describe.",
+			"call with that intent and action describe. " + untrustedTextGuidance,
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
@@ -394,11 +394,14 @@ func (s *Server) handleTravel(ctx context.Context, args map[string]any, elicit E
 
 	content, structured, err := handler(ctx, params, elicit, sampling, progress)
 	result := travelSmartResult{
-		Query:              redactSecretsInText(query),
+		// Normalize before redacting: the reply sanitizer strips hidden
+		// characters later, and a key or URL split by a zero-width character
+		// would otherwise slip past redaction and come out whole (#917).
+		Query:              redactSecretsInText(sanitizeProviderText(query)),
 		Intent:             resolvedIntent,
 		Action:             action,
 		DispatchedTo:       target,
-		Params:             redactSecretParams(params),
+		Params:             redactSecretParams(sanitizeParamTree(params)),
 		Renamed:            renamed,
 		UnrecognizedParams: unrecognized,
 		Result:             structured,
