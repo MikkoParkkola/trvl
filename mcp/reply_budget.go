@@ -65,12 +65,13 @@ func fitReply[T any](rows []T, drop func([]T) ([]T, bool), build func(rows []T, 
 const structuredOnlyNote = "Every row of this result is in structuredContent. The JSON text copy is left out so more rows fit the 50 KB result budget."
 
 // pointerContentBlocks is buildAnnotatedContentBlocks with the JSON copy
-// replaced by the summary and structuredOnlyNote, so a client that shows the
-// assistant only its own audience still gets the lead results.
+// replaced by structuredOnlyNote. The summary goes once, to both audiences,
+// so a client that shows the assistant only its own audience still gets the
+// lead results.
 func pointerContentBlocks(summary string) []ContentBlock {
 	return []ContentBlock{
-		{Type: "text", Text: summary, Annotations: &ContentAnnotation{Audience: []string{"user"}, Priority: 1.0}},
-		{Type: "text", Text: summary + "\n\n" + structuredOnlyNote, Annotations: &ContentAnnotation{Audience: []string{"assistant"}, Priority: 0.5}},
+		{Type: "text", Text: summary, Annotations: &ContentAnnotation{Audience: []string{"user", "assistant"}, Priority: 1.0}},
+		{Type: "text", Text: structuredOnlyNote, Annotations: &ContentAnnotation{Audience: []string{"assistant"}, Priority: 0.5}},
 	}
 }
 

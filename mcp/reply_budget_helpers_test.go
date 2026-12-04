@@ -45,13 +45,14 @@ func assertUnderPromise(t *testing.T, c groundCall) {
 	}
 }
 
-// assertPointerReply checks an over-budget reply (#825): the assistant text is
-// the summary plus structuredOnlyNote instead of a JSON copy, and the rows are
-// in structuredContent.
+// assertPointerReply checks an over-budget reply (#825): the assistant gets
+// structuredOnlyNote instead of a JSON copy, a summary is still shown, and the
+// rows are in structuredContent. TestPointerContentBlocksAudiences pins that
+// the summary block also names the assistant.
 func assertPointerReply(t *testing.T, c groundCall) {
 	t.Helper()
-	if !strings.HasSuffix(c.assistant, structuredOnlyNote) || !strings.HasPrefix(c.assistant, c.userText) || c.userText == "" {
-		t.Errorf("assistant text should be the summary followed by the structuredContent pointer, got %.120q", c.assistant)
+	if c.assistant != structuredOnlyNote || c.userText == "" {
+		t.Errorf("want a summary and the structuredContent pointer, got assistant %.120q", c.assistant)
 	}
 	if len(replyBody(t, c)) == 0 {
 		t.Errorf("the pointer names structuredContent, which is empty")

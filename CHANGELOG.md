@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- A list reply that would pass the 50 KB budget first replaces its JSON text copy of `structuredContent` with the summary and a pointer to `structuredContent`, and leaves out rows only if it is still over budget. That step keeps every row and fits about twice as many: with hotel rows of the live Vienna size, 25 hotels fit where 12 did. A reply that fits keeps the JSON copy, as the MCP spec recommends (#825).
+- A list reply that would reach 48,000 bytes (the fitting threshold under the 50 KB cap) first replaces its JSON text copy of `structuredContent` with a pointer to `structuredContent`, sends the summary to both user and assistant, and leaves out rows only if it is still too big. That step keeps every row and fits about twice as many: with hotel rows of the live Vienna size, 25 hotels fit where 12 did. A reply that fits keeps the JSON copy, as the MCP spec recommends (#825).
 
 ## [1.29.1] - 2026-12-03
 

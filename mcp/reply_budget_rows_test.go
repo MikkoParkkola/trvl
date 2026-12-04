@@ -84,3 +84,18 @@ func TestReplyBudgetSmallReplyKeepsJSONCopy(t *testing.T) {
 		t.Errorf("hotels shown = %d, want all 5", n)
 	}
 }
+
+// The pointer reply sends the summary once, to both audiences, and the
+// pointer to the assistant only.
+func TestPointerContentBlocksAudiences(t *testing.T) {
+	blocks := pointerContentBlocks("Found 104 hotels")
+	if len(blocks) != 2 || blocks[0].Text != "Found 104 hotels" || blocks[1].Text != structuredOnlyNote {
+		t.Fatalf("blocks = %+v", blocks)
+	}
+	if a := blocks[0].Annotations.Audience; len(a) != 2 || a[0] != "user" || a[1] != "assistant" {
+		t.Errorf("summary audience = %v, want [user assistant]", a)
+	}
+	if a := blocks[1].Annotations.Audience; len(a) != 1 || a[0] != "assistant" {
+		t.Errorf("pointer audience = %v, want [assistant]", a)
+	}
+}
