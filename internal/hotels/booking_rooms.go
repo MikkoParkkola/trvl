@@ -37,6 +37,7 @@ type bookingRoomOffer struct {
 	FreeCancellation   *bool    `json:"free_cancellation,omitempty"`
 	Board              string   `json:"board,omitempty"`
 	BreakfastIncluded  *bool    `json:"breakfast_included,omitempty"`
+	RateID             string   `json:"rate_id,omitempty"`
 }
 
 // FetchBookingRooms fetches a Booking.com hotel detail page and extracts
@@ -115,6 +116,7 @@ func roomTypeFromBookingOffer(offer bookingRoomOffer, pageURL, fallbackCurrency 
 		FreeCancellation:   offer.FreeCancellation,
 		Board:              offer.Board,
 		BreakfastIncluded:  offer.BreakfastIncluded,
+		RateID:             offer.RateID,
 	}
 	if room.Currency == "" {
 		room.Currency = fallbackCurrency
@@ -363,6 +365,12 @@ func parseOfferObject(offer map[string]any) bookingRoomOffer {
 	room.Name, _ = offer["name"].(string)
 	room.Description, _ = offer["description"].(string)
 	room.URL, _ = offer["url"].(string)
+	for _, key := range []string{"sku", "identifier", "@id"} {
+		if id, ok := offer[key].(string); ok && strings.TrimSpace(id) != "" {
+			room.RateID = strings.TrimSpace(id)
+			break
+		}
+	}
 	var priceSpec map[string]any
 
 	// Extract price from priceSpecification or direct price field.
@@ -519,31 +527,90 @@ func ldBoolPtr(obj map[string]any, key string) (*bool, bool) {
 	return nil, false
 }
 
-// deduplicateOffers removes duplicate room offers by name (case-insensitive).
-// When duplicates exist, the one with more detail (description, price) wins.
+// deduplicateOffers collapses repeats of the same rate (#893). One room can
+// carry several rates (room-only and breakfast, flexible and non-refundable),
+// so the room name alone is not a key: a later offer merges into an earlier
+// one only when every rate field both state agrees. A field one side leaves
+// blank does not disagree, and the merge fills it in. A partial offer that
+// fits two different earlier rates is ambiguous and stays separate, so its
+// details are never pinned to the wrong rate.
 func deduplicateOffers(offers []bookingRoomOffer) []bookingRoomOffer {
-	seen := make(map[string]int, len(offers)) // name -> index in result
 	var result []bookingRoomOffer
-
 	for _, offer := range offers {
 		key := strings.ToLower(strings.TrimSpace(offer.Name))
 		if key == "" {
 			continue
 		}
-		if idx, exists := seen[key]; exists {
-			// Keep the version with more data.
-			existing := result[idx]
-			if offer.Description != "" && existing.Description == "" {
-				result[idx] = offer
-			} else if offer.Price > 0 && existing.Price == 0 {
-				result[idx] = offer
+		match, matches := -1, 0
+		for i := range result {
+			if strings.ToLower(strings.TrimSpace(result[i].Name)) == key && offersCompatible(result[i], offer) {
+				match = i
+				matches++
 			}
+		}
+		if matches == 1 {
+			result[match] = mergeOffers(result[match], offer)
 		} else {
-			seen[key] = len(result)
 			result = append(result, offer)
 		}
 	}
 	return result
+}
+
+func offersCompatible(a, b bookingRoomOffer) bool {
+	sameStr := func(x, y string) bool {
+		x, y = strings.TrimSpace(x), strings.TrimSpace(y)
+		return x == "" || y == "" || strings.EqualFold(x, y)
+	}
+	sameNum := func(x, y float64) bool { return x == 0 || y == 0 || x == y }
+	sameBool := func(x, y *bool) bool { return x == nil || y == nil || *x == *y }
+	return sameStr(a.RateID, b.RateID) && sameStr(a.Board, b.Board) &&
+		sameStr(a.CancellationPolicy, b.CancellationPolicy) && sameStr(a.Currency, b.Currency) &&
+		sameNum(a.Price, b.Price) && sameNum(a.NightlyPrice, b.NightlyPrice) &&
+		sameNum(a.TotalPrice, b.TotalPrice) && sameNum(a.TaxesAndFees, b.TaxesAndFees) &&
+		sameBool(a.BreakfastIncluded, b.BreakfastIncluded) && sameBool(a.Refundable, b.Refundable) &&
+		sameBool(a.FreeCancellation, b.FreeCancellation) && sameBool(a.TaxesFeesIncluded, b.TaxesFeesIncluded)
+}
+
+// mergeOffers fills the fields a leaves blank from b; a known value is never
+// replaced, so a less detailed repeat cannot erase a rate id or a price.
+func mergeOffers(a, b bookingRoomOffer) bookingRoomOffer {
+	fillStr := func(dst *string, src string) {
+		if strings.TrimSpace(*dst) == "" {
+			*dst = src
+		}
+	}
+	fillNum := func(dst *float64, src float64) {
+		if *dst == 0 {
+			*dst = src
+		}
+	}
+	fillBool := func(dst **bool, src *bool) {
+		if *dst == nil {
+			*dst = src
+		}
+	}
+	fillStr(&a.Description, b.Description)
+	fillStr(&a.URL, b.URL)
+	fillStr(&a.Currency, b.Currency)
+	fillStr(&a.BedType, b.BedType)
+	fillStr(&a.CancellationPolicy, b.CancellationPolicy)
+	fillStr(&a.Board, b.Board)
+	fillStr(&a.RateID, b.RateID)
+	fillNum(&a.Price, b.Price)
+	fillNum(&a.NightlyPrice, b.NightlyPrice)
+	fillNum(&a.TotalPrice, b.TotalPrice)
+	fillNum(&a.TaxesAndFees, b.TaxesAndFees)
+	fillNum(&a.SizeM2, b.SizeM2)
+	if a.MaxGuests == 0 {
+		a.MaxGuests = b.MaxGuests
+	}
+	fillBool(&a.TaxesFeesIncluded, b.TaxesFeesIncluded)
+	fillBool(&a.Refundable, b.Refundable)
+	fillBool(&a.FreeCancellation, b.FreeCancellation)
+	fillBool(&a.BreakfastIncluded, b.BreakfastIncluded)
+	a.Amenities = mergeStringSlices(a.Amenities, b.Amenities)
+	return a
 }
 
 // --- Apollo/SSR cache fallback parsing ---

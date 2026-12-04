@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A Booking.com room page that lists several rates for one room (room-only next to breakfast, flexible next to non-refundable) keeps each of them. Before, every rate after the first was dropped because offers were matched by room name alone. Repeats of the same rate still collapse into one, filling each other's gaps without overwriting a known price or rate id, and Booking.com rates now carry their rate id (#893).
+
 ## [1.29.1] - 2026-12-03
 
 ### Fixed
