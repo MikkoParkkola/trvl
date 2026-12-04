@@ -4,7 +4,8 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Shipped
 
-- **v1.30.0** (2026-12-04): current release line. The first hotel search offers Airbnb once, with the user's consent: a terminal prompt on the command line, and the assistant app's question form (MCP elicitation) where the app supports it, otherwise a note asking the assistant to check with the user; month-long stays list monthly rentals with how each bills a part-month; Paris–Lyon and other long-distance trains appear weeks ahead; CLI output drops provider warnings unless `-v` or `TRVL_LOG_LEVEL` asks for them; SNCF reports blocked; 17 train, bus and ferry clients refuse redirects to private addresses; MCP replies strip hidden characters from provider text. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.30.1** (2026-12-04): current release line. Two trvl processes running at once, such as the MCP server and a terminal, no longer overwrite each other's provider settings; after upgrading, restart a running MCP server. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.30.0** (2026-12-04): The first hotel search offers Airbnb once, with the user's consent: a terminal prompt on the command line, and the assistant app's question form (MCP elicitation) where the app supports it, otherwise a note asking the assistant to check with the user; month-long stays list monthly rentals with how each bills a part-month; Paris–Lyon and other long-distance trains appear weeks ahead; CLI output drops provider warnings unless `-v` or `TRVL_LOG_LEVEL` asks for them; SNCF reports blocked; 17 train, bus and ferry clients refuse redirects to private addresses; MCP replies strip hidden characters from provider text. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.29.1** (2026-12-03): Fixes from an issue sweep: Japanese, South Korean and Singaporean passports read as visa-free for Schengen, Ireland and Cyprus; Google quota refusals in the flight price grid, explore, hotel pages and reviews read as rate limits instead of empty or broken answers; ÖBB and Deutsche Bahn no longer list the same train twice; Booking.com rates are no longer dropped or overwritten when rooms merge; Agoda searches only real cities. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.29.0** (2026-12-03): Swiss trains get timetables and ÖBB fares with no key, and Airbnb ships built in but stays off until `trvl providers enable airbnb`. Map-area searches cover the whole place, not a fixed box around its centre. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.28.6** (2026-12-02): Google Flights and Hotels work behind an HTTP proxy (a contribution from @gillesforli), and provider statuses say what happened: Wizz Air's unserved routes read as no flights, Blueground knows its 22 cities, a Google cooldown names its retry time, keyed carriers read as not configured, and visa answers carry their rules date with Ireland and Cyprus outside Schengen. See [CHANGELOG.md](CHANGELOG.md).
@@ -37,7 +38,7 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Next
 
-v1.30.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
+v1.30.1 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
 
 ## Meta
 
