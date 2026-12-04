@@ -112,8 +112,8 @@ func TestForecastView_WatchChosenByQuoteCurrencyThenID(t *testing.T) {
 		t.Fatalf("obs/low = %d/%v, want 14/90 from the EUR watch", v.Position.Observations, v.Position.Low)
 	}
 	none := buildForecastView("flight", "AMS-VLC", "2027-01-15", 150, "GBP", "flag", nil, []watch.Watch{w("aa"), w("zz")}, get)
-	if none.Reason != "no_history_in_currency" || strings.Join(none.CurrenciesWithHistory, ",") != "EUR,USD" {
-		t.Fatalf("GBP view = %q %v, want no_history_in_currency [EUR USD]", none.Reason, none.CurrenciesWithHistory)
+	if none.Reason != "no_history_in_currency" || strings.Join(none.CurrenciesWithHistory, ",") != "EUR,USD" || none.DroppedOtherCurrency != 7 {
+		t.Fatalf("GBP view = %q %v dropped %d, want no_history_in_currency [EUR USD] dropped 7", none.Reason, none.CurrenciesWithHistory, none.DroppedOtherCurrency)
 	}
 
 	hist = map[string][]watch.PricePoint{"b": one("b", 80, "EUR", 3), "a": one("a", 70, "EUR", 3)}

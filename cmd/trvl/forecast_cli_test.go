@@ -168,7 +168,9 @@ func TestRenderForecastView_NonOKReasons(t *testing.T) {
 }
 
 func TestRenderSparkline_MarkerMatchesHistogramBucket(t *testing.T) {
-	samples := []float64{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7}
+	// With three buckets over 0.01..0.04, (q-min)/(max-min)*n puts 0.03 in
+	// bucket 2 while the histogram's (q-min)/width puts it in bucket 1.
+	samples := []float64{0.01, 0.03, 0.04}
 	for _, quote := range samples {
 		c := forecast.HistogramOf(samples, 3, quote)
 		with := forecast.HistogramOf(append(append([]float64{}, samples...), quote), 3, quote)

@@ -33,53 +33,49 @@ type forecastView struct {
 }
 
 // buildForecastView selects the history for one trip and places price in it.
-// Flights add the one-way watch on the same trip with the most usable points;
-// round-trip watches price the return too, and taking a single watch keeps
-// two watches polling one trip from counting each fare twice.
+// Flights add the one-way watch on the same trip with the most points in the
+// quote's currency (lower ID on a tie); round-trip watches price the return
+// too, and taking a single watch keeps two watches polling one trip from
+// counting each fare twice. DroppedOtherCurrency counts other-currency points
+// across the route history and every matching watch.
 func buildForecastView(kind, route, date string, price float64, currency, source string,
 	routePts []watch.PricePoint, watches []watch.Watch, history func(id string) []watch.PricePoint) forecastView {
 	currency = strings.ToUpper(strings.TrimSpace(currency))
 	v := forecastView{Route: route, Kind: kind, Date: date, Price: price, Currency: currency, CurrencySource: source}
 
-	pts := usablePoints(routePts)
 	others := map[string]bool{}
+	inCurrency := func(pts []watch.PricePoint) []watch.PricePoint {
+		var keep []watch.PricePoint
+		for _, p := range usablePoints(pts) {
+			if c := strings.ToUpper(p.Currency); c == currency {
+				keep = append(keep, p)
+			} else {
+				others[c] = true
+				v.DroppedOtherCurrency++
+			}
+		}
+		return keep
+	}
+
+	matched := inCurrency(routePts)
 	if kind == "flight" {
 		if origin, dest, ok := splitForecastRoute(route); ok {
-			// Pick the watch with the most points in the quote's currency;
-			// ties go to the lower ID so the choice does not depend on order.
 			var best []watch.PricePoint
-			bestN, bestID := 0, ""
+			bestID := ""
 			for _, w := range watches {
 				if !strings.EqualFold(w.Type, "flight") || w.ReturnDate != "" || w.DepartDate != date ||
 					!strings.EqualFold(w.Origin, origin) || !strings.EqualFold(w.Destination, dest) {
 					continue
 				}
-				s := usablePoints(history(w.ID))
-				n := 0
-				for _, p := range s {
-					if c := strings.ToUpper(p.Currency); c == currency {
-						n++
-					} else {
-						others[c] = true
-					}
-				}
-				if n > bestN || (n == bestN && n > 0 && w.ID < bestID) {
-					best, bestN, bestID = s, n, w.ID
+				s := inCurrency(history(w.ID))
+				if len(s) > len(best) || (len(s) == len(best) && len(s) > 0 && w.ID < bestID) {
+					best, bestID = s, w.ID
 				}
 			}
-			pts = append(pts, best...)
+			matched = append(matched, best...)
 		}
 	}
 
-	var matched []watch.PricePoint
-	for _, p := range pts {
-		if c := strings.ToUpper(p.Currency); c == currency {
-			matched = append(matched, p)
-		} else {
-			others[c] = true
-			v.DroppedOtherCurrency++
-		}
-	}
 	if len(matched) == 0 {
 		v.Reason = "no_history"
 		if len(others) > 0 {
