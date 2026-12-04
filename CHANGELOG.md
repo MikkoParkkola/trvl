@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `trvl forecast` now places a quoted price among the prices trvl has recorded for the same trip: lowest, median and highest seen, distance from the median, and a low / typical / high verdict once 10 prices exist. It reads the watch store, which searches and price watches fill. Before, it read a file nothing wrote, so every run reported insufficient history.
+  - `--trip-date` is now required, because history is kept per travel date. A date that has passed is refused.
+  - `--price` must be a positive number. It is read in your display currency, unless the new `--currency` names another; only history in that currency is compared.
+  - `--horizon` and `--history-path` are accepted but ignored, and print a deprecation notice. A script that pointed `--history-path` elsewhere now reads the default store.
+  - JSON output: `season`, `forecast` and `samples` are gone. `samples` becomes `position.observations`. New fields: `date`, `currency`, `currency_source`, `reason`, `first_seen`, `last_seen`, `dropped_other_currency` and, when no history matches the currency, `currencies_with_history`.
+
+### Removed
+
+- The "P(lower price in N days)" figure, commit-now confidence and expected savings in `trvl forecast`. It turned the share of cheaper past prices into a daily chance and compounded it, so 10% over 30 days printed as 96%. Measured stored history is too short and has too many gaps to support any honest wait odds yet.
+
+### Fixed
+
+- The `trvl forecast` price-distribution bars printed broken characters. The quote marker now also appears at the highest price and on a flat history.
+
 ## [1.30.1] - 2026-12-04
 
 ### Fixed
