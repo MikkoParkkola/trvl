@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/netguard"
 )
 
 // loadTrenitaliaFixture reads the named file from the testdata/ directory.
@@ -89,6 +90,7 @@ func TestSearchTrenitaliaOffline(t *testing.T) {
 
 	// Override the host to point at the test server.
 	origHost := trenitaliaHost
+	t.Setenv(netguard.AllowLocalEnv, "1") // mock server on loopback
 	trenitaliaHost = srv.URL
 	defer func() { trenitaliaHost = origHost }()
 
@@ -304,6 +306,7 @@ func useTrenitaliaServer(t *testing.T, srvURL string) {
 	t.Helper()
 	origHost, origLimiter := trenitaliaHost, trenitaliaLimiter
 	t.Cleanup(func() { trenitaliaHost, trenitaliaLimiter = origHost, origLimiter })
+	t.Setenv(netguard.AllowLocalEnv, "1") // mock server on loopback
 	trenitaliaHost = srvURL
 	trenitaliaLimiter = newProviderLimiter(0)
 }

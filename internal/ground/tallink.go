@@ -36,9 +36,7 @@ const tallinkOvernightThreshold = 600
 var tallinkLimiter = newProviderLimiter(6 * time.Second)
 
 // tallinkClient is a shared HTTP client for Tallink API calls.
-var tallinkClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var tallinkClient = newGuardedHTTPClient()
 
 // tallinkPort holds metadata for a Tallink ferry port.
 type tallinkPort struct {

@@ -43,9 +43,7 @@ var distribusionLimiter = newProviderLimiter(6 * time.Second)
 var distribusionTitleCaser = cases.Title(language.English)
 
 // distribusionHTTPClient is a shared HTTP client for Distribusion API calls.
-var distribusionHTTPClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var distribusionHTTPClient = newGuardedHTTPClient()
 
 // distribusionMaxRetryDelay caps how long a single 429 backoff may sleep
 // inside one search call (#357 TRVL-RETRY.2). The shared parser already caps

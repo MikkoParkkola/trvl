@@ -46,9 +46,7 @@ const dfdsAvailabilityBase = "https://travel-search-prod.dfds-pax-web.com/api/av
 var dfdsLimiter = newProviderLimiter(12 * time.Second)
 
 // dfdsClient is a shared HTTP client for DFDS availability API calls.
-var dfdsClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var dfdsClient = newGuardedHTTPClient()
 
 // dfdsPort holds metadata for a DFDS ferry port.
 type dfdsPort struct {
