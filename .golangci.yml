@@ -1,0 +1,7 @@
+version: "2"
+
+# golangci-lint v2 runs formatters only when listed; without this, CI never
+# checked gofmt and unformatted files reached main.
+formatters:
+  enable:
+    - gofmt
