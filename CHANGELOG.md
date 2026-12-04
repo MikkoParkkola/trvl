@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - SNCF is no longer queried. SNCF Connect retired the calendar and search endpoints trvl used (they answer 404), and its one remaining search endpoint sits behind DataDome bot protection, which refuses automated clients. A French route now shows SNCF as `disabled` with reason `blocked` and a hint naming Trainline, Deutsche Bahn and Transitous, which still cover French trains; nothing is sent to SNCF and no browser starts. Before, every French search spent a calendar request, a cookie read, a curl run and up to two headless Chrome sessions, could open a visible browser window, and returned no trains. The keyless badge reads 41 and the ground provider count 22 (#884).
+- A list reply that would reach 48,000 bytes (the fitting threshold under the 50 KB cap) first replaces its JSON text copy of `structuredContent` with a pointer to `structuredContent`, sends the summary to both user and assistant, and leaves out rows only if it is still too big. That step keeps every row and fits about twice as many: with hotel rows of the live Vienna size, 25 hotels fit where 12 did. A reply that fits keeps the JSON copy, as the MCP spec recommends (#825).
 
 ## [1.29.1] - 2026-12-03
 
