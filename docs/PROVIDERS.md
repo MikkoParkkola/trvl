@@ -23,7 +23,7 @@ Airbnb's terms. It searches the place's map area from OpenStreetMap's geocoder, 
 smaller than ±0.15° around the centre and never more than ±1°, clipped at the poles and
 the date line. It reads a second results page when Airbnb lists one and the caller has
 not asked for a single page, provided at least 6 seconds of the search budget remain. It
-reports nightly prices (Airbnb shows stay totals). Listing descriptions
+reports nightly prices (Airbnb shows a stay total, or from 28 nights a monthly rate, spread here as rent × 12 ÷ 365). Listing descriptions
 are fetched only within the same 0.5 requests-per-second limit. Being off by default, it is
 not counted among the keyless providers in the README badge.
 

@@ -98,7 +98,7 @@ var airbnbPricePaths = []string{
 
 // normalizeAirbnbListing fixes what generic mapping cannot: the listing
 // number hidden in a base64 id, the room URL built from it, and a stay total
-// turned into the nightly price other sources report. Run it before the
+// or monthly rate turned into the nightly price other sources report. Run it before the
 // result's price source is recorded: the headline price is read back from
 // that source later.
 func normalizeAirbnbListing(item any, h *models.HotelResult, nights int) {
@@ -122,7 +122,13 @@ func normalizeAirbnbListing(item any, h *models.HotelResult, nights int) {
 	// displayPriceStyle is not translated, unlike the "total" qualifier.
 	style, _ := jsonPath(item, "structuredDisplayPrice.displayPriceStyle").(string)
 	qualifier, _ := jsonPath(item, "structuredDisplayPrice.primaryLine.qualifier").(string)
-	if (strings.Contains(style, "TOTAL") || qualifier == "total") && nights > 1 {
+	// From 28 nights Airbnb quotes a monthly rate instead; the nightly
+	// equivalent is spread over the average month (365/12 days). The display
+	// style decides first, so a listing is converted at most once.
+	switch {
+	case style == "MONTHLY" || (qualifier == "monthly" && !strings.Contains(style, "TOTAL")):
+		h.Price = h.Price * 12 / 365
+	case (strings.Contains(style, "TOTAL") || qualifier == "total") && nights > 1:
 		h.Price /= float64(nights)
 	}
 }

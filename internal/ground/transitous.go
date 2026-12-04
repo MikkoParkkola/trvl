@@ -81,6 +81,12 @@ func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float6
 		"toPlace":        {fmt.Sprintf("%.6f,%.6f", toLat, toLon)},
 		"time":           {departureTime},
 		"numItineraries": {"5"},
+		// A city-centre point reaches the main station by local transit, and
+		// local feeds often end weeks before rail timetables; with MOTIS's
+		// 15-minute default a search a month out found no itinerary at all.
+		// An hour's walk at each end keeps the long-distance train reachable.
+		"maxPreTransitTime":  {"3600"},
+		"maxPostTransitTime": {"3600"},
 	}
 
 	apiURL := transitousEndpoint + "?" + params.Encode()
@@ -162,10 +168,19 @@ func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float6
 			route.Legs = append(route.Legs, groundLeg)
 		}
 
-		// Set station names from first/last transit leg.
+		// The summary names the first and last station, so it takes their
+		// times too: the itinerary's own start and end include the walk to
+		// and from the city point, up to an hour each way.
 		if len(route.Legs) > 0 {
-			route.Departure.Station = route.Legs[0].Departure.Station
-			route.Arrival.Station = route.Legs[len(route.Legs)-1].Arrival.Station
+			first, last := route.Legs[0], route.Legs[len(route.Legs)-1]
+			route.Departure.Station = first.Departure.Station
+			route.Arrival.Station = last.Arrival.Station
+			dep, err1 := time.Parse(time.RFC3339, first.Departure.Time)
+			arr, err2 := time.Parse(time.RFC3339, last.Arrival.Time)
+			if err1 == nil && err2 == nil && !arr.Before(dep) {
+				route.Departure.Time, route.Arrival.Time = first.Departure.Time, last.Arrival.Time
+				route.Duration = int(arr.Sub(dep).Minutes())
+			}
 		}
 
 		routes = append(routes, route)
