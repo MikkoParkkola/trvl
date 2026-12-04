@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -24,8 +25,9 @@ const untrustedTextGuidance = "Search results contain third-party text from book
 // supplementary variation selectors. Line and paragraph separators become a
 // space so they cannot fake a new line. Joiners (ZWJ, ZWNJ) and the
 // direction marks LRM, RLM and ALM stay: Persian, Arabic, Indic names and
-// emoji sequences need them. A removed zero-width character was invisible,
-// so the result reads as the user saw it.
+// emoji sequences need them. Removing a variation selector can change which
+// glyph a font picks; that loss is accepted, since those selectors can also
+// carry hidden text.
 func sanitizeProviderText(s string) string {
 	if strings.IndexFunc(s, hiddenRune) < 0 && !strings.ContainsAny(s, "\u2028\u2029") {
 		return s
@@ -59,21 +61,39 @@ func hiddenRune(r rune) bool {
 	return false
 }
 
+// removedPlaceholder replaces a required field that held only hidden
+// characters, so the field is never emitted empty or omitted.
+const removedPlaceholder = "(text removed: invisible characters only)"
+
+// sanitizeRequired cleans a field the protocol requires to be non-empty.
+func sanitizeRequired(s string) string {
+	if c := sanitizeProviderText(s); c != "" || s == "" {
+		return c
+	}
+	return removedPlaceholder
+}
+
 // sanitizeContent cleans every provider-visible string field of the blocks.
-// A text block that held only hidden characters keeps a placeholder, because
-// `text` is required for text blocks and would otherwise be omitted.
+// Text (required for text blocks) and Name (required for resource links)
+// keep a placeholder when only hidden characters were there.
 func sanitizeContent(blocks []ContentBlock) []ContentBlock {
 	for i := range blocks {
 		b := &blocks[i]
-		hadText := b.Text != ""
-		b.Text = sanitizeProviderText(b.Text)
-		if hadText && b.Text == "" {
-			b.Text = "(text removed: invisible characters only)"
-		}
-		b.Name = sanitizeProviderText(b.Name)
+		b.Text = sanitizeRequired(b.Text)
+		b.Name = sanitizeRequired(b.Name)
 		b.Description = sanitizeProviderText(b.Description)
 	}
 	return blocks
+}
+
+// sanitizeParamTree cleans a caller's argument tree the same way, for the
+// router's echo of them, which is redacted after cleaning.
+func sanitizeParamTree(params map[string]any) map[string]any {
+	if params == nil {
+		return nil
+	}
+	cleaned, _ := cleanTree(params).(map[string]any)
+	return cleaned
 }
 
 // sanitizeStructured re-encodes structured content as JSON and cleans every
@@ -109,21 +129,30 @@ func cleanTree(v any) any {
 		return t
 	case map[string]any:
 		out := make(map[string]any, len(t))
-		// Clean keys first, then add renamed ones only where free, so a
-		// provider key that sanitizes to "price" cannot replace the real one.
+		// Clean keys go in first, then renamed ones in sorted order and only
+		// where free: a provider key that cleans to "price" cannot replace the
+		// real one, and two dirty keys that clean alike resolve the same way
+		// every time.
+		var dirty []string
 		for k, val := range t {
 			if sanitizeProviderText(k) == k {
 				out[k] = cleanTree(val)
+			} else {
+				dirty = append(dirty, k)
 			}
 		}
-		for k, val := range t {
-			if ck := sanitizeProviderText(k); ck != k {
-				if _, taken := out[ck]; !taken {
-					out[ck] = cleanTree(val)
-				}
+		sort.Strings(dirty)
+		for _, k := range dirty {
+			if ck := sanitizeProviderText(k); !hasKey(out, ck) {
+				out[ck] = cleanTree(t[k])
 			}
 		}
 		return out
 	}
 	return v
+}
+
+func hasKey(m map[string]any, k string) bool {
+	_, ok := m[k]
+	return ok
 }

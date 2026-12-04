@@ -394,11 +394,14 @@ func (s *Server) handleTravel(ctx context.Context, args map[string]any, elicit E
 
 	content, structured, err := handler(ctx, params, elicit, sampling, progress)
 	result := travelSmartResult{
-		Query:              redactSecretsInText(query),
+		// Normalize before redacting: the reply sanitizer strips hidden
+		// characters later, and a key or URL split by a zero-width character
+		// would otherwise slip past redaction and come out whole (#917).
+		Query:              redactSecretsInText(sanitizeProviderText(query)),
 		Intent:             resolvedIntent,
 		Action:             action,
 		DispatchedTo:       target,
-		Params:             redactSecretParams(params),
+		Params:             redactSecretParams(sanitizeParamTree(params)),
 		Renamed:            renamed,
 		UnrecognizedParams: unrecognized,
 		Result:             structured,

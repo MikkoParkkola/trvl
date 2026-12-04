@@ -561,7 +561,7 @@ func (s *Server) handleToolsCall(req *Request) *Response {
 			JSONRPC: "2.0",
 			ID:      req.ID,
 			Result: ToolCallResult{
-				Content: []ContentBlock{{Type: "text", Text: sanitizeProviderText(err.Error())}},
+				Content: []ContentBlock{{Type: "text", Text: sanitizeRequired(err.Error())}},
 				IsError: true,
 			},
 		}
