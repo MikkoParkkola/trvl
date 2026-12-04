@@ -119,14 +119,19 @@ Canonical links:
 
 ## Rolling Back
 
-Every channel keeps older versions, so a bad release is undone by pinning the previous one; nothing has to be deleted. Tested on 2026-12-04 from Spark, installing v1.29.0 and v1.28.6 side by side: `go install` built both, and each ran `trvl visa --passport FI --destination JP` correctly. The checksums files of both GitHub releases returned HTTP 200, npm lists both versions, and GHCR serves both image tags.
+Go, npm, GHCR and GitHub Releases keep every published version, so a bad release is undone by installing the previous one; nothing has to be deleted. Homebrew is the exception (see its row).
+
+What was checked on 2026-12-04, from Spark, for v1.29.0 and v1.28.6:
+
+- Go and Docker were run end to end. `go install` built both versions, `docker run` pulled both images, and all four ran `trvl visa --passport FI --destination JP` correctly.
+- npm and GitHub Releases were checked for presence only. npm lists both versions, and both releases' `checksums.txt` return HTTP 200. Their install commands below were not executed.
 
 | Channel | Roll back to `X.Y.Z` |
 | --- | --- |
-| Go | `go install github.com/MikkoParkkola/trvl/cmd/trvl@vX.Y.Z` |
-| npm (MCP clients) | pin `trvl-mcp@X.Y.Z` in the client config, or `npm install -g trvl-mcp@X.Y.Z` |
-| Docker | `docker pull ghcr.io/mikkoparkkola/trvl:X.Y.Z` |
-| GitHub Releases | download `https://github.com/MikkoParkkola/trvl/releases/download/vX.Y.Z/<archive>` and check it against that release's `checksums.txt` |
-| Homebrew | the tap keeps only the latest formula: install the GitHub release archive above, or `brew pin trvl` before upgrading |
+| Go (tested) | `go install github.com/MikkoParkkola/trvl/cmd/trvl@vX.Y.Z` |
+| Docker (tested) | change the image tag to `ghcr.io/mikkoparkkola/trvl:X.Y.Z` wherever it runs (MCP client config, compose file), then restart the client or container |
+| npm (MCP clients) | pin `trvl-mcp@X.Y.Z` in the client config, or `npm install -g trvl-mcp@X.Y.Z`, then restart the client |
+| GitHub Releases | download `https://github.com/MikkoParkkola/trvl/releases/download/vX.Y.Z/<archive>`, check it against that release's `checksums.txt`, and replace the `trvl` binary on your `PATH` with the one from the archive |
+| Homebrew | the tap holds only the latest formula, so Homebrew cannot install an older version: `brew uninstall trvl`, then use the Go or GitHub Releases row |
 
 To pull a release back for everyone, cut a new patch release that reverts the change; do not delete tags or published packages, which breaks pinned installs. A `go install` build currently reports its version as `dev` (#918), so check the version you installed with `go version -m $(which trvl)`.

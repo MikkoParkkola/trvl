@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -209,24 +210,19 @@ func failureSection(l key, logs []string) []string {
 	if name == "" {
 		name = "(package build/panic)"
 	}
-	fence := codeFence(tail)
-	return []string{fmt.Sprintf("### `%s` %s", pkgBase(l.pkg), name), "", fence, tail, fence, ""}
+	tail = defuseFences(tail)
+	return []string{fmt.Sprintf("### `%s` %s", pkgBase(l.pkg), name), "", "```", tail, "```", ""}
 }
 
-// codeFence is a backtick fence longer than any backtick run in s, so provider
-// output quoted into a public issue cannot close its own code block (threat
-// review F2). Output with no run of three returns the usual ```.
-func codeFence(s string) string {
-	longest, run := 0, 0
-	for _, c := range s {
-		if c == '`' {
-			run++
-			longest = max(longest, run)
-		} else {
-			run = 0
-		}
-	}
-	return strings.Repeat("`", max(3, longest+1))
+// fenceRun matches a backtick run long enough to open or close a code block.
+var fenceRun = regexp.MustCompile("`{3,}")
+
+// defuseFences turns each run of three or more backticks in provider output
+// into apostrophes, so text quoted into a public issue cannot close its code
+// block (threat review F2). A longer fence would not do: GitHub ignores fences
+// past 255 backticks. Shorter runs, which cannot end a block, stay as they are.
+func defuseFences(s string) string {
+	return fenceRun.ReplaceAllStringFunc(s, func(run string) string { return strings.Repeat("'", len(run)) })
 }
 
 // alertTitle names the failing providers and up to four top-level tests,

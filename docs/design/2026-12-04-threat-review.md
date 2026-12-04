@@ -7,7 +7,7 @@ Date: 2026-12-04. Scope: what changed between v1.28.6 and v1.29.1, plus #910. Me
 | # | Finding | Severity | Disposition |
 |---|---|---|---|
 | F1 | Provider free text (hotel and listing names, descriptions) reaches MCP replies unmarked, so a hostile listing can carry instructions aimed at the assistant (prompt injection) | Medium | Filed as #917; predates v1.29 and applies to every provider |
-| F2 | The probe classifier puts provider output inside a fenced code block in a public GitHub issue; output containing ``` closes the fence early | Low | Fixed: the fence is now longer than any backtick run in the output |
+| F2 | The probe classifier puts provider output inside a fenced code block in a public GitHub issue; output containing ``` closes the fence early | Low | Fixed: runs of three or more backticks in the quoted output become apostrophes (a longer fence is no defence, because GitHub ignores fences past 255 backticks) |
 | F3 | `live-probes.yml` expands `${{ steps.classify.outputs.title }}` inside a `run:` script | Low | Fixed: the title now passes through an environment variable |
 | F4 | The in-memory geocode cache never evicts, so a long-running MCP server grows by one entry per distinct place name | Low | Accepted: entries are a few bytes, and keys come only from the user's own searches |
 
@@ -28,7 +28,7 @@ Date: 2026-12-04. Scope: what changed between v1.28.6 and v1.29.1, plus #910. Me
 
 | Threat | Analysis |
 |---|---|
-| SSRF | Fixed base `https://transport.opendata.ch/v1/` (`internal/ground/swisstransport.go:20`). Station names travel as `url.Values`. |
+| SSRF | Fixed base `https://transport.opendata.ch/v1/` (`internal/ground/swisstransport.go:20`). Station names travel as `url.Values`. Only the first request's host is fixed: the client (`swisstransport.go:24`) follows redirects under Go's default policy (up to 10, any host), so the redirect target is trusted to the TLS-verified upstream. The same holds for Airbnb's client. A redirect can send trvl to another public host, but it adds no credentials, since none are sent. |
 | Tampering | Responses are parsed as JSON into typed structs; fares come from the ÖBB shop, and timetable rows never set a price. |
 | Information disclosure | Station names and the date only. |
 | DoS | Up to 8 connections per search, under the shared ground-search timeout. |
@@ -44,8 +44,8 @@ Date: 2026-12-04. Scope: what changed between v1.28.6 and v1.29.1, plus #910. Me
 
 | Threat | Analysis |
 |---|---|
-| Information disclosure / integrity | Only the duplicate JSON text copy is dropped, and only when a reply would pass 48 KB; `structuredContent` keeps every row. No data leaves that would not have before. |
-| DoS | The 50 KB cap still holds, now with fewer truncated rows. |
+| Information disclosure / integrity | When a reply would pass 48 KB, the duplicate JSON text copy is dropped first. If the reply is still too large after that, rows are cut as before, and the reply says how many were left out. Nothing is sent that was not sent before. |
+| DoS | The 50 KB cap still holds, and fewer rows are cut. |
 
 ### gosec runner (#897)
 
@@ -61,8 +61,8 @@ Date: 2026-12-04. Scope: what changed between v1.28.6 and v1.29.1, plus #910. Me
 | Tampering of workflow outputs | `failed=` and `title=` are written to `$GITHUB_OUTPUT`. The title is built from package and test names in this repository, not from provider output, so it cannot carry a newline from outside. |
 | Injection into a public issue | Failure tails come from live provider responses and are posted into the `provider-drift` issue: see F2. |
 | Expression injection | See F3. |
-| Information disclosure | Files are written `0600`; inputs are the job's own `go test -json` output. |
+| Information disclosure | Files are written `0600`. What gets published: for each failing probe, the scheduled run posts the last 15 output lines (at most 1500 characters) into a public `provider-drift` issue. That output is trvl's own test log of keyless public endpoints. No secret reaches the probe step (`live-probes.yml`: no `secrets` are referenced; only the alert step uses the default token, to open the issue), and the probes send no cookies or keys, so there is no credential to leak. Provider error bodies can appear in the tail, but they are public responses to anonymous requests. |
 
 ## Not in scope
 
-The SNCF retirement (#904) removed network code, which only shrinks the attack surface. The CLI log-level change (#910) affects only what is printed.
+The SNCF retirement (#904) removed network code, which only shrinks the attack surface. #910 is split: its Airbnb monthly-price change is reviewed under Airbnb above, and its Transitous walking radius changes only which public routes come back. Its CLI log-level change affects only what is printed, so it is out of scope.
