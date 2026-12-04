@@ -23,7 +23,8 @@ var versionJSON bool
 //
 // Fields:
 //   - version: the release, from the link-time stamp or, for `go install`
-//     builds, trvl's module tag (e.g. "1.2.0"); "dev" for checkout builds.
+//     builds, trvl's module tag (e.g. "1.2.0"). "dev" for checkout builds
+//     and for `go install` of a pre-release or pseudo-version.
 //   - install_method: how trvl was installed; one of
 //     {dev, brew, go, npm, standalone, unclassified}.
 //   - upgrade_hint: the channel-correct upgrade command for this user;

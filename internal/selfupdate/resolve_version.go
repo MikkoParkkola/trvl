@@ -24,10 +24,22 @@ func ResolveVersion(stamped string, read func() (*debug.BuildInfo, bool)) string
 	if stamped != "" && stamped != "dev" {
 		return stamped
 	}
-	if info, ok := read(); ok && info != nil && info.Main.Path == trvlModule {
+	if info, ok := read(); ok && info != nil && info.Main.Path == trvlModule && !builtFromCheckout(info) {
 		if v := info.Main.Version; releaseTag.MatchString(v) {
 			return strings.TrimPrefix(v, "v")
 		}
 	}
 	return "dev"
+}
+
+// builtFromCheckout reports VCS stamping, which Go adds to builds made inside
+// a repository checkout and never to `go install …@version` from the module
+// proxy. A checkout sitting exactly on a release tag is still a dev build.
+func builtFromCheckout(info *debug.BuildInfo) bool {
+	for _, s := range info.Settings {
+		if strings.HasPrefix(s.Key, "vcs.") {
+			return true
+		}
+	}
+	return false
 }
