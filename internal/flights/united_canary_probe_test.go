@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
 
@@ -49,6 +50,11 @@ func TestUnitedCanaryProbe(t *testing.T) {
 			withUA++
 		}
 	}
+	if withUA == 0 && res.Completeness.State != models.CompletenessComplete {
+		// A provider failed, so absence is not evidence (the result's own
+		// contract forbids claiming "no flights" when incomplete).
+		t.Skipf("search incomplete (%s, missing %v); cannot judge United absence", res.Completeness.State, res.Completeness.Missing)
+	}
 	if withUA == 0 {
 		t.Fatalf("none of %d EWR->SFO itineraries on %s has a United (UA) leg; legs seen: %v; providers: %v", len(res.Flights), day, seen, providers)
 	}
@@ -58,5 +64,9 @@ func TestUnitedCanaryProbe(t *testing.T) {
 // isUnited matches by IATA code or, because some fallback providers return
 // only the carrier name, by name.
 func isUnited(code, name string) bool {
-	return code == "UA" || strings.EqualFold(strings.TrimSpace(name), "United Airlines")
+	if code == "UA" {
+		return true
+	}
+	n := strings.ToLower(strings.TrimSpace(name))
+	return n == "united" || n == "united airlines"
 }
