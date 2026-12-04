@@ -572,18 +572,16 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		return nil, googlePrimaryErr
 	}
 
-	// Monthly rents are not nightly prices: every search but the long-stay one
-	// (StayIncludeMonthly) leaves them out before the headline is picked, so no
-	// caller shows or multiplies a monthly rent as a night. Fail closed: any
-	// other stay term counts as nightly.
-	monthlyOmitted := 0
-	if opts.StayTerm != StayIncludeMonthly {
-		hotels, monthlyOmitted = nightlyOnly(hotels)
-	}
+	// Monthly rents are not nightly prices: every search leaves them out before
+	// the headline is picked, except the long-stay one (StayIncludeMonthly) and
+	// a hotel list for a stay of a month or more (StayAuto, #802), so no caller
+	// that multiplies by nights ever sees a monthly rent.
+	hotels, monthlyOmitted := applyStayTerm(hotels, opts)
 	models.FinalizeHotelPriceTrust(hotels, opts.Currency, time.Now(), trustConverter(ctx))
 	// FinalizeHotelPriceTrust may refresh Price/Currency from a source, so
 	// re-assert ComparablePrice for any headline already in the target currency.
 	ensureComparableInTargetCurrency(hotels, opts.Currency)
+	annotateMonthlyRows(hotels, opts)
 
 	// Resolve city center coordinates. Used for distance filter/sort and
 	// for computing DistanceKm on every hotel (useful info for the user
@@ -661,6 +659,7 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		// Enrichment may have adopted a verified price in the target currency;
 		// re-assert ComparablePrice so ranking stays cross-currency honest.
 		ensureComparableInTargetCurrency(hotels, opts.Currency)
+		annotateMonthlyRows(hotels, opts)
 		sortHotels(hotels, opts.Sort, opts.CenterLat, opts.CenterLon)
 	}
 

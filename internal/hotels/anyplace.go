@@ -296,18 +296,19 @@ func parseAnyplaceListings(raw json.RawMessage, fallbackCurrency string) ([]mode
 		currency := anyplaceCurrency(l.Currency, fallbackCurrency)
 
 		h := models.HotelResult{
-			Name:         strings.TrimSpace(l.Title),
-			HotelID:      l.ID,
-			Price:        l.Price,
-			PriceBasis:   models.PriceBasisMonthly, // a monthly rent, never a nightly rate
-			Currency:     currency,
-			Address:      strings.TrimSpace(l.Address),
-			ImageURL:     anyplaceAbsURL(l.Photo),
-			BookingURL:   anyplaceListingURL(l.Slug),
-			PropertyType: anyplacePropertyType(l.PropertyType),
-			Lat:          l.Lat,
-			Lon:          l.Long,
-			Description:  anyplaceDescription(l),
+			Name:          strings.TrimSpace(l.Title),
+			HotelID:       l.ID,
+			Price:         l.Price,
+			PriceBasis:    models.PriceBasisMonthly, // a monthly rent, never a nightly rate
+			Currency:      currency,
+			Address:       strings.TrimSpace(l.Address),
+			ImageURL:      anyplaceAbsURL(l.Photo),
+			BookingURL:    anyplaceListingURL(l.Slug),
+			PropertyType:  anyplacePropertyType(l.PropertyType),
+			Lat:           l.Lat,
+			Lon:           l.Long,
+			Description:   anyplaceDescription(l),
+			MinStayNights: l.MinimumStay,
 		}
 		if h.Name == "" {
 			h.Name = "Anyplace furnished apartment"

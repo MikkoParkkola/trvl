@@ -148,6 +148,7 @@ func runHotels(cmd *cobra.Command, args []string) error {
 
 	opts := hotels.HotelSearchOptions{
 		CheckIn:          checkin,
+		StayTerm:         hotels.StayAuto, // a month or more also lists monthly rentals (#802)
 		CheckOut:         checkout,
 		Guests:           guests,
 		Stars:            stars,
@@ -285,6 +286,9 @@ func formatHotelsTable(ctx context.Context, targetCurrency, location string, res
 		for i := range result.Hotels {
 			if result.Hotels[i].Price > 0 && result.Hotels[i].Currency != targetCurrency {
 				converted, cur := destinations.ConvertCurrency(ctx, result.Hotels[i].Price, result.Hotels[i].Currency, targetCurrency)
+				if cur != result.Hotels[i].Currency && result.Hotels[i].NightlyEquivalent > 0 {
+					result.Hotels[i].NightlyEquivalent = math.Round(result.Hotels[i].NightlyEquivalent*converted/result.Hotels[i].Price*100) / 100
+				}
 				result.Hotels[i].Price = math.Round(converted)
 				result.Hotels[i].Currency = cur
 			}
@@ -319,7 +323,7 @@ func formatHotelsTable(ctx context.Context, targetCurrency, location string, res
 	var prices priceScale
 
 	for _, h := range result.Hotels {
-		prices = prices.With(h.Price)
+		prices = prices.With(hotelScalePrice(h))
 	}
 	for i, h := range result.Hotels {
 		starsStr := ""
@@ -335,7 +339,9 @@ func formatHotelsTable(ctx context.Context, targetCurrency, location string, res
 			reviewsStr = fmt.Sprintf("%d", h.ReviewCount)
 		}
 		priceStr := ""
-		if h.Price > 0 {
+		if label, ok := hotels.MonthlyPriceLabel(h); ok {
+			priceStr = prices.Apply(hotelScalePrice(h), label)
+		} else if h.Price > 0 {
 			priceStr = prices.Apply(h.Price, fmt.Sprintf("%.0f %s", h.Price, h.Currency))
 		}
 		amenStr := strings.Join(h.Amenities, ", ")
@@ -615,17 +621,19 @@ func hotelsEmptyMessage(result *models.HotelSearchResult) string {
 	return msg
 }
 
-// hotelsMonthlyNote says how many monthly rentals the nightly list left out
-// and why; empty when none.
+// hotelScalePrice is the figure the price colour scale ranks a row by: a
+// monthly rental by its per-night key, so its rent does not read as dear.
+func hotelScalePrice(h models.HotelResult) float64 {
+	if h.PerNightKey > 0 {
+		return h.PerNightKey
+	}
+	return h.Price
+}
+
+// hotelsMonthlyNote says how many monthly rentals the list left out, or
+// explains the ones it shows; empty when neither applies.
 func hotelsMonthlyNote(result *models.HotelSearchResult) string {
-	if result.MonthlyOmitted <= 0 {
-		return ""
-	}
-	noun := "monthly rentals"
-	if result.MonthlyOmitted == 1 {
-		noun = "monthly rental"
-	}
-	return fmt.Sprintf("Left out %d %s: their prices are monthly rents, not nightly rates.", result.MonthlyOmitted, noun)
+	return strings.TrimSpace(hotels.MonthlyOmittedNote(result.MonthlyOmitted) + " " + hotels.MonthlyRowsNote(result.Hotels))
 }
 
 // hotelsFartherNote says how many hotels the distance cap left out and how to

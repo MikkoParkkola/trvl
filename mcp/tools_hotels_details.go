@@ -120,7 +120,11 @@ func hotelDetailsSearchOutputSchema() interface{} {
 					"booking_url":          schemaString(),
 					"amenities":            schemaStringArray(),
 					"eco_certified":        schemaBool(),
-					"price_basis":          schemaStringDesc("Basis for primary search price: lead_in, room_nightly, room_total, or tax_inclusive_total."),
+					"price_basis":          schemaStringDesc("Basis for primary search price: lead_in, room_nightly, room_total, or tax_inclusive_total, or monthly (price is a monthly rent; listed only for stays of a month or more)."),
+					"nightly_equivalent":   schemaNumDesc("Monthly rentals: approximate figure, monthly rent x 12 / 365, given only where the provider charges part-months by the day. Not a nightly rate."),
+					"monthly_billing":      schemaStringDesc("Monthly rentals: how a part-month is charged: prorated_daily, per_listing (the listing picks daily, fortnightly or whole-month), or not_stated."),
+					"min_stay_nights":      schemaIntDesc("Monthly rentals: the listing's minimum stay in nights, when it publishes one."),
+					"min_stay_months":      schemaIntDesc("Monthly rentals: the listing's minimum stay in months, when it publishes one."),
 					"price_confidence":     schemaStringDesc("Confidence for primary search price: unverified, room_level, or verified."),
 					"retrieved_at":         schemaStringDesc("Time trvl retrieved the primary search price."),
 					"freshness":            schemaStringDesc("Freshness class for primary search price: live, recent, or stale."),
@@ -699,7 +703,15 @@ func hotelDetailsLimit(requested, available int) int {
 
 func hotelDetailsSummary(result hotelDetailsSearchResponse, location string) string {
 	return hotelDetailsSummaryText(result, location) + hotelFartherNote(result.FartherOmitted, result.MaxDistanceKm, result.ProviderStatuses) +
-		hotelMonthlyNote(result.MonthlyOmitted)
+		hotelMonthlyNote(result.MonthlyOmitted, detailRows(result.Hotels))
+}
+
+func detailRows(in []hotelWithDetails) []models.HotelResult {
+	out := make([]models.HotelResult, len(in))
+	for i := range in {
+		out[i] = in[i].HotelResult
+	}
+	return out
 }
 
 func hotelDetailsSummaryText(result hotelDetailsSearchResponse, location string) string {

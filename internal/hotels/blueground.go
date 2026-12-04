@@ -164,6 +164,7 @@ func SearchBlueground(ctx context.Context, location string, opts HotelSearchOpti
 				}}
 			}
 			if minStay > 0 {
+				h.MinStayMonths = minStay
 				h.Description = h.Description + fmt.Sprintf(" · %d-month min", minStay)
 			}
 		} else {

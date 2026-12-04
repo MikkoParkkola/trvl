@@ -89,7 +89,11 @@ Dates in the compact examples are illustrative; use future dates for live provid
 | Price range | `min_price` / `max_price` | Per night — server-side `?min_price` / `?max_price` and client-side guard |
 | Sort | `sort` | `price`, `rating`, `distance`, `stars` |
 
-`search_hotels` and `search_hotels_with_details` list nightly prices only, like every hotel search except `search_accommodations`. Monthly rentals (Uniplaces, Wunderflats, Spotahome, Anyplace, Blueground, HousingAnywhere, Landing, and Flatio listings priced for a 30-day stay) are left out and counted in `monthly_omitted` and in the summary. `search_accommodations` still searches them, labelled `price_basis: "monthly"`, but it shows only its top candidates (5 by default, at most 8), so they may not appear in its reply. A quote worth less than one unit of the requested currency (EUR 1 in a EUR search) counts as no price.
+`search_hotels` and `search_hotels_with_details` list nightly prices for stays shorter than a calendar month. Monthly rentals (Uniplaces, Wunderflats, Spotahome, Anyplace, Blueground, HousingAnywhere, Landing, and Flatio) are then left out and counted in `monthly_omitted` and in the summary.
+
+For a stay of a calendar month or more (Jan 31 to Feb 28 counts), the two tools also list monthly rentals whose own minimum stay fits. `price` stays the monthly rent with `price_basis: "monthly"`. `monthly_billing` says how a part-month is charged: `prorated_daily` for Wunderflats, Blueground and Landing; `per_listing` for HousingAnywhere, Uniplaces and Spotahome, whose listings pick daily, fortnightly or whole-month billing; `not_stated` for Flatio and Anyplace. `nightly_equivalent` (rent x 12 / 365) appears only for `prorated_daily`. A Spotahome figure is the first month's rent (`price_warnings: first_month_rent`), and a listing with no published minimum stay carries `min_stay_unknown`. The per-night price filter and the cheapest sort compare a monthly rental by its rent spread over the stay, and the summary's cheapest-per-night line never names one. Trip costs, watches and the other searches that multiply a price by nights never receive monthly rentals.
+
+`search_accommodations` searches monthly rentals for any stay, labelled the same way, but it shows only its top candidates (5 by default, at most 8), so they may not appear in its reply. A quote worth less than one unit of the requested currency (EUR 1 in a EUR search) counts as no price.
 
 ### Ground Transport Filters (`search_ground`)
 

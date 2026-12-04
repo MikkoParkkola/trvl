@@ -528,16 +528,17 @@ func mapHAHit(h algoliaHit, fallbackCurrency string) (models.HotelResult, bool) 
 
 	name := haDisplayName(h)
 	out := models.HotelResult{
-		Name:         name,
-		HotelID:      h.ObjectID,
-		Price:        h.PriceEUR,
-		Currency:     currency,
-		Lat:          h.Geoloc.Lat,
-		Lon:          h.Geoloc.Lng,
-		Address:      haAddress(h),
-		PropertyType: strings.ToLower(strings.TrimSpace(h.PropertyType)),
-		BookingURL:   haListingURL(h.Path),
-		Description:  haDescription(h),
+		Name:          name,
+		HotelID:       h.ObjectID,
+		Price:         h.PriceEUR,
+		Currency:      currency,
+		Lat:           h.Geoloc.Lat,
+		Lon:           h.Geoloc.Lng,
+		Address:       haAddress(h),
+		PropertyType:  strings.ToLower(strings.TrimSpace(h.PropertyType)),
+		BookingURL:    haListingURL(h.Path),
+		Description:   haDescription(h),
+		MinStayMonths: h.MinimumStayMonths,
 	}
 	out.Sources = []models.PriceSource{{
 		Provider:   "housinganywhere",
