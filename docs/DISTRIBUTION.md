@@ -1,20 +1,22 @@
 # Distribution Status
 
-Release channels and third-party directory listings. Last verified 2026-08-09.
+Release channels and third-party directory listings.
 The original registry-submission work was tracked in closed issue [#19](https://github.com/MikkoParkkola/trvl/issues/19).
 
 ## Release Channels
 
-These channels carry v1.21.0 and are part of the release workflow:
+Each release tag publishes to all six channels through the release workflow. `X.Y.Z` stands for the newest version, shown on the [latest GitHub release](https://github.com/MikkoParkkola/trvl/releases/latest).
 
-| Channel | Current artifact |
+| Channel | Artifact |
 | --- | --- |
-| [GitHub Releases](https://github.com/MikkoParkkola/trvl/releases/tag/v1.21.0) | Signed archives and checksums for macOS, Linux, and Windows |
+| [GitHub Releases](https://github.com/MikkoParkkola/trvl/releases/latest) | Signed archives and checksums for macOS, Linux, and Windows |
 | [Homebrew](https://github.com/MikkoParkkola/homebrew-tap/blob/main/Formula/trvl.rb) | `brew install MikkoParkkola/tap/trvl` |
-| [npm](https://www.npmjs.com/package/trvl-mcp) | `trvl-mcp@1.21.0` wrapper |
-| [GHCR](https://github.com/MikkoParkkola/trvl/pkgs/container/trvl) | `ghcr.io/mikkoparkkola/trvl:1.21.0` and `:latest`, multi-architecture |
-| [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.MikkoParkkola%2Ftrvl) | `io.github.MikkoParkkola/trvl@1.21.0` |
-| Go module proxy | `github.com/MikkoParkkola/trvl@v1.21.0` |
+| [npm](https://www.npmjs.com/package/trvl-mcp) | `trvl-mcp@X.Y.Z` wrapper |
+| [GHCR](https://github.com/MikkoParkkola/trvl/pkgs/container/trvl) | `ghcr.io/mikkoparkkola/trvl:X.Y.Z` and `:latest`, multi-architecture |
+| [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.MikkoParkkola%2Ftrvl) | `io.github.MikkoParkkola/trvl@X.Y.Z` |
+| Go module proxy | `github.com/MikkoParkkola/trvl@vX.Y.Z` |
+
+Checked 2026-12-04 for v1.30.1: GitHub Releases (19 assets), npm, Homebrew, GHCR (`1.30.1` and `latest`) and the MCP Registry (marked latest) were read directly. The Go module proxy was not queried; the release run that publishes every channel succeeded.
 
 ## GitHub Referrer Baseline
 
@@ -136,4 +138,4 @@ What was checked on 2026-12-04, from Spark, for v1.29.0 and v1.28.6:
 
 After any of these, restart MCP clients (Claude Desktop, Cursor and the like): a running client keeps the `trvl` process it started until it is restarted.
 
-To pull a release back for everyone, cut a new patch release that reverts the change; do not delete tags or published packages, which breaks pinned installs. A `go install` build currently reports its version as `dev` (#918), so check the version you installed with `go version -m $(which trvl)`.
+To pull a release back for everyone, cut a new patch release that reverts the change; do not delete tags or published packages, which breaks pinned installs. Since v1.30.0, `trvl version` reports the release for a `go install …@vX.Y.Z` build (#923); `go version -m $(which trvl)` shows it too.
