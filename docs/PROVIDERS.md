@@ -32,11 +32,12 @@ extent rather than a fixed box around the centre, capped at about 1° each way.
 
 ## Hotel Sources
 
-A default hotel search needs no key or setup and asks 13 sources at once: Google Hotels,
-Trivago, Booking.com (with your browser session), Agoda, HomeToGo, and the mid-term rental
+A default hotel search needs no key or setup and draws on 13 sources: Google Hotels first,
+then Trivago, Booking.com (with your browser session), Agoda, HomeToGo, and the mid-term rental
 sites Anyplace, Uniplaces, Wunderflats, HousingAnywhere, Landing, Spotahome, Flatio and
-Blueground. Airbnb joins once you run `trvl providers enable airbnb` (see above). SerpAPI
-adds detail-verified prices when `SERPAPI_KEY` is set.
+Blueground. Airbnb joins once you run `trvl providers enable airbnb` (see above). With
+`SERPAPI_KEY` set, `trvl serpapi` and the room-detail lookups can add detail-verified
+prices; a plain search still shows discovery prices.
 
 ## Travel Hack Detectors
 
