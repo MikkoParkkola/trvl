@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/filelock"
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 )
 
@@ -164,30 +165,14 @@ func lockRefusalDir(ctx context.Context, dir string) (func(), error) {
 	if dir == "" {
 		return func() {}, nil
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return func() {}, nil
-	}
-	f, err := os.OpenFile(filepath.Join(dir, "google-refusal.lock"), os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- fixed lock name under the client's own refusal directory
+	unlock, err := filelock.Lock(ctx, filepath.Join(dir, "google-refusal.lock"))
 	if err != nil {
+		if ctx.Err() != nil {
+			return func() {}, ctx.Err()
+		}
 		return func() {}, nil
 	}
-	for {
-		locked, lockErr := tryLockFile(f)
-		if lockErr != nil {
-			_ = f.Close()
-			return func() {}, nil
-		}
-		if locked {
-			return func() {
-				unlockFile(f)
-				_ = f.Close()
-			}, nil
-		}
-		if err := waitPoll(ctx); err != nil {
-			_ = f.Close()
-			return func() {}, err
-		}
-	}
+	return unlock, nil
 }
 
 // armGoogleRefusal records a cooldown in memory and, when a directory is

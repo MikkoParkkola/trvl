@@ -133,39 +133,12 @@ func (r *Registry) loadSourceState() error {
 	return nil
 }
 
-func (r *Registry) saveSourceStateLocked(config *ProviderConfig, enable bool) error {
-	definition, ok := r.definitions[config.ID]
+func (r *Registry) saveShipped(config *ProviderConfig, enable bool) error {
+	_, ok := r.definitions[config.ID]
 	if !ok {
 		return fmt.Errorf("providers: %s is not a reviewed provider shipped with this binary; contribute a definition under internal/providers/definitions", config.ID)
 	}
-	// Only mutable operational state crosses this boundary. Endpoint, auth,
-	// headers, body templates and mappings always remain the embedded values.
-	canonical, err := cloneProviderConfig(definition)
-	if err != nil {
-		return fmt.Errorf("providers: restore reviewed definition %s: %w", config.ID, err)
-	}
-	if config.Consent != nil {
-		consent := *config.Consent
-		canonical.Consent = &consent
-	} else {
-		canonical.Consent = nil
-	}
-	canonical.LastSuccess = config.LastSuccess
-	canonical.LastError = config.LastError
-	canonical.LastErrorAt = config.LastErrorAt
-	canonical.ErrorCount = config.ErrorCount
-	previousConfig := r.configs[config.ID]
-	previousEnabled := r.enabled[config.ID]
-	r.configs[config.ID] = &canonical
-	if enable {
-		r.enabled[config.ID] = true
-	}
-	if err := r.persistSourceStateLocked(); err != nil {
-		r.configs[config.ID] = previousConfig
-		r.enabled[config.ID] = previousEnabled
-		return err
-	}
-	return nil
+	return r.enableShipped(config.ID, config.Consent, enable)
 }
 
 func cloneProviderConfig(config ProviderConfig) (ProviderConfig, error) {
@@ -194,24 +167,6 @@ func cloneSourceConfigForRead(config *ProviderConfig) *ProviderConfig {
 		return nil
 	}
 	return &copy
-}
-
-func (r *Registry) persistSourceStateLocked() error {
-	state := sourceRegistryState{SchemaVersion: 1, Providers: make(map[string]sourceProviderState, len(r.configs))}
-	for id, cfg := range r.configs {
-		state.Providers[id] = sourceProviderState{
-			Enabled:     r.enabled[id],
-			Consent:     cfg.Consent,
-			LastSuccess: cfg.LastSuccess,
-			LastError:   cfg.LastError,
-			LastErrorAt: cfg.LastErrorAt,
-			ErrorCount:  cfg.ErrorCount,
-		}
-	}
-	if err := atomicjson.Write(r.statePath, state); err != nil {
-		return fmt.Errorf("providers: write state: %w", err)
-	}
-	return nil
 }
 
 // ListShipped returns every reviewed definition, including disabled ones.

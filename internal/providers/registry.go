@@ -151,6 +151,9 @@ func (r *Registry) Get(id string) *ProviderConfig {
 
 // Save writes a provider configuration to disk and updates the in-memory map.
 func (r *Registry) Save(config *ProviderConfig) error {
+	if r.sourceOnly && config != nil {
+		return r.saveShipped(config, true) // takes the state lock before r.mu (#919)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.saveLocked(config)
@@ -159,9 +162,6 @@ func (r *Registry) Save(config *ProviderConfig) error {
 func (r *Registry) saveLocked(config *ProviderConfig) error {
 	if config == nil {
 		return fmt.Errorf("providers: nil config")
-	}
-	if r.sourceOnly {
-		return r.saveSourceStateLocked(config, true)
 	}
 	// MIK-3075: stamp the schema version on every save so freshly written
 	// configs always carry the version this binary supports. Older
@@ -193,23 +193,14 @@ func (r *Registry) saveLocked(config *ProviderConfig) error {
 // Delete removes a provider configuration from disk and memory.
 // Returns an error if the provider does not exist.
 func (r *Registry) Delete(id string) error {
+	if r.sourceOnly {
+		return r.disableShipped(id)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	if _, ok := r.configs[id]; !ok {
 		return fmt.Errorf("providers: %s not found", id)
-	}
-	if r.sourceOnly {
-		previousEnabled := r.enabled[id]
-		previousConsent := r.configs[id].Consent
-		r.enabled[id] = false
-		r.configs[id].Consent = nil
-		if err := r.persistSourceStateLocked(); err != nil {
-			r.enabled[id] = previousEnabled
-			r.configs[id].Consent = previousConsent
-			return err
-		}
-		return nil
 	}
 
 	path, err := r.configPath(id)
@@ -451,6 +442,10 @@ func (r *Registry) GetSafe(id string) *ProviderConfig {
 
 // MarkSuccess records a successful request for the given provider.
 func (r *Registry) MarkSuccess(id string) {
+	if r.sourceOnly {
+		r.markShippedSuccess(id)
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -460,10 +455,6 @@ func (r *Registry) MarkSuccess(id string) {
 	}
 	cfg.LastSuccess = time.Now()
 	cfg.ErrorCount = 0
-	if r.sourceOnly {
-		_ = r.persistSourceStateLocked()
-		return
-	}
 	_ = r.saveLocked(cfg)
 }
 
@@ -490,6 +481,10 @@ func (r *Registry) MarkSuccess(id string) {
 // function is what makes that impossible rather than merely fixed once.
 func (r *Registry) MarkError(id string, errMsg string) {
 	errMsg = logredact.Text(errMsg)
+	if r.sourceOnly {
+		r.markShippedError(id, errMsg)
+		return
+	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -501,16 +496,15 @@ func (r *Registry) MarkError(id string, errMsg string) {
 	cfg.ErrorCount++
 	cfg.LastError = errMsg
 	cfg.LastErrorAt = time.Now()
-	if r.sourceOnly {
-		_ = r.persistSourceStateLocked()
-		return
-	}
 	_ = r.saveLocked(cfg)
 }
 
 // ResetBreaker clears the circuit-breaker error fields for a configured
 // provider after login, session, or endpoint details have been fixed.
 func (r *Registry) ResetBreaker(id string) error {
+	if r.sourceOnly {
+		return r.resetShippedBreaker(id)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -521,8 +515,5 @@ func (r *Registry) ResetBreaker(id string) error {
 	cfg.ErrorCount = 0
 	cfg.LastError = ""
 	cfg.LastErrorAt = time.Time{}
-	if r.sourceOnly {
-		return r.persistSourceStateLocked()
-	}
 	return r.saveLocked(cfg)
 }
