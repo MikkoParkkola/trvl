@@ -52,7 +52,7 @@ func TestReplyBudgetHotelReviews(t *testing.T) {
 }
 
 func TestReplyBudgetHotelReviewsFloor(t *testing.T) {
-	stubHotelReviews(t, 10, 20_000)
+	stubHotelReviews(t, 10, 30_000)
 	got := callGroundTool(t, "hotel_reviews", budgetReviewArgs)
 	if got.isError {
 		t.Fatalf("isError: %s", got.errText)
@@ -64,7 +64,7 @@ func TestReplyBudgetHotelReviewsFloor(t *testing.T) {
 }
 
 func TestReplyBudgetHotelReviewsFloorOverBudget(t *testing.T) {
-	stubHotelReviews(t, 3, 30_000)
+	stubHotelReviews(t, 3, 60_000)
 	assertBoundedFloorError(t, callGroundTool(t, "hotel_reviews", budgetReviewArgs))
 }
 
@@ -124,7 +124,7 @@ func TestReplyBudgetAirportTransfers(t *testing.T) {
 }
 
 func TestReplyBudgetAirportTransfersFloor(t *testing.T) {
-	stubBudgetTransfers(t, 10, 10_000)
+	stubBudgetTransfers(t, 10, 20_000)
 	got := callGroundTool(t, "search_airport_transfers", budgetTransferArgs)
 	if got.isError {
 		t.Fatalf("isError: %s", got.errText)
@@ -146,7 +146,7 @@ func TestReplyBudgetGroundFloorOverBudget(t *testing.T) {
 	routes := make([]models.GroundRoute, 3)
 	for i := range routes {
 		routes[i] = models.GroundRoute{Provider: "flixbus", Type: "bus", Price: float64(10 + i), Currency: "EUR",
-			BookingURL: budgetTransferURL(i) + "?pad=" + strings.Repeat("u", 30_000)}
+			BookingURL: budgetTransferURL(i) + "?pad=" + strings.Repeat("u", 60_000)}
 	}
 	stubGroundRoutes(t, routes)
 	assertBoundedFloorError(t, callSearchGround(t, groundContractArgs))

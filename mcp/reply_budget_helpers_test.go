@@ -45,11 +45,18 @@ func assertUnderPromise(t *testing.T, c groundCall) {
 	}
 }
 
-// assertTextCopyMatches checks that the assistant JSON copy is the tool's
-// whole structured body, so a content-only client sees the same reply,
-// through the travel router too.
+// assertTextCopyMatches checks that the assistant text is either the tool's
+// whole structured body as JSON, so a content-only client sees the same
+// reply, or, when that copy would have cost rows, the structuredOnlyNote
+// pointer (#825). Through the travel router too.
 func assertTextCopyMatches(t *testing.T, c groundCall) {
 	t.Helper()
+	if c.assistant == structuredOnlyNote {
+		if len(replyBody(t, c)) == 0 {
+			t.Errorf("assistant text points at structuredContent, which is empty")
+		}
+		return
+	}
 	var text map[string]any
 	if err := json.Unmarshal([]byte(c.assistant), &text); err != nil {
 		t.Fatalf("assistant copy is not JSON: %v", err)

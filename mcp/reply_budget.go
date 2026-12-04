@@ -13,21 +13,31 @@ import (
 const replyBudget = 48_000
 
 // fitReply builds a list tool's reply from rows and, while the marshalled
-// tools/call result (both the JSON text copy and structuredContent) is over
-// replyBudget, applies one drop step and measures again. It returns the
-// first reply that fits, so no step is skipped: reply size need not shrink
-// with every step (a pinned row moving into a summary's top rows can add
-// bytes). build is told when rows were dropped so its summary can say so.
-// drop returns false at the tool's floor; if no step fits, the result is a
-// short tool error, never an oversized reply. rows is cloned first, so drop
+// tools/call result is over replyBudget, shrinks it and measures again.
+// The first shrink keeps every row but replaces the assistant JSON text copy
+// (which repeats structuredContent) with a pointer to structuredContent: the
+// MCP spec says a tool SHOULD send that copy, so trvl keeps it whenever the
+// reply fits, and gives it up only when the alternative is cutting rows
+// (#825). After that, each drop step removes rows and measures again. It
+// returns the first reply that fits, so no step is skipped: reply size need
+// not shrink with every step (a pinned row moving into a summary's top rows
+// can add bytes). build is told when rows were dropped so its summary can say
+// so. drop returns false at the tool's floor; if no step fits, the result is
+// a short tool error, never an oversized reply. rows is cloned first, so drop
 // may edit the slice and its values but must copy any nested slice before
 // changing it.
 func fitReply[T any](rows []T, drop func([]T) ([]T, bool), build func(rows []T, trimmed bool) (string, any)) ([]ContentBlock, any, error) {
 	cur := slices.Clone(rows)
-	trimmed := false
+	trimmed, copyText := false, true
 	for {
 		summary, data := build(cur, trimmed)
-		content, err := buildAnnotatedContentBlocks(summary, data)
+		var content []ContentBlock
+		var err error
+		if copyText {
+			content, err = buildAnnotatedContentBlocks(summary, data)
+		} else {
+			content = pointerContentBlocks(summary)
+		}
 		if err != nil {
 			return nil, nil, err
 		}
@@ -38,11 +48,28 @@ func fitReply[T any](rows []T, drop func([]T) ([]T, bool), build func(rows []T, 
 		if len(raw) < replyBudget {
 			return content, data, nil
 		}
+		if copyText {
+			copyText = false
+			continue
+		}
 		next, ok := drop(cur)
 		if !ok {
 			return nil, nil, fmt.Errorf("the result is %d bytes even at its smallest, over the 50 KB reply budget; narrow the search", len(raw))
 		}
 		cur, trimmed = next, true
+	}
+}
+
+// structuredOnlyNote replaces the assistant JSON text copy when the full
+// copy would push rows out of the 50 KB budget.
+const structuredOnlyNote = "Every row of this result is in structuredContent. The JSON text copy is left out so more rows fit the 50 KB result budget."
+
+// pointerContentBlocks is buildAnnotatedContentBlocks with the JSON copy
+// replaced by structuredOnlyNote.
+func pointerContentBlocks(summary string) []ContentBlock {
+	return []ContentBlock{
+		{Type: "text", Text: summary, Annotations: &ContentAnnotation{Audience: []string{"user"}, Priority: 1.0}},
+		{Type: "text", Text: structuredOnlyNote, Annotations: &ContentAnnotation{Audience: []string{"assistant"}, Priority: 0.5}},
 	}
 }
 

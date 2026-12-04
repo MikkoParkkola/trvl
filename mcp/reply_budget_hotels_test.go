@@ -161,7 +161,7 @@ func TestReplyBudgetHotelsUnderBudgetUnchanged(t *testing.T) {
 // TestReplyBudgetHotelsFloor drives the cut to its floor: only the two pinned
 // rows fit, and they are what ships.
 func TestReplyBudgetHotelsFloor(t *testing.T) {
-	stubHotelSearch(t, budgetHotelFixture(300, 9_000))
+	stubHotelSearch(t, budgetHotelFixture(300, 20_000))
 	got := callGroundTool(t, "search_hotels", budgetHotelArgs)
 	if got.isError {
 		t.Fatalf("isError: %s", got.errText)

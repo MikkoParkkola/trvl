@@ -121,7 +121,7 @@ func TestReplyBudgetFlightsUnderBudgetUnchanged(t *testing.T) {
 }
 
 func TestReplyBudgetFlightsFloor(t *testing.T) {
-	stubFlightSearch(t, budgetFlightFixture(200, 9_000))
+	stubFlightSearch(t, budgetFlightFixture(200, 20_000))
 	got := callGroundTool(t, "search_flights", budgetFlightArgs)
 	if got.isError {
 		t.Fatalf("isError: %s", got.errText)

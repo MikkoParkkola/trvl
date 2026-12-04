@@ -88,7 +88,7 @@ func TestReplyBudgetSearchAccommodations(t *testing.T) {
 
 func TestReplyBudgetAccommodationsFloor(t *testing.T) {
 	stubHotelSearch(t, budgetHotelFixture(5, 300))
-	stubBudgetAccRooms(t, 4, 6_000)
+	stubBudgetAccRooms(t, 4, 11_000)
 	got := callGroundTool(t, "search_accommodations", budgetAccArgs)
 	if got.isError {
 		t.Fatalf("isError: %s", got.errText)
