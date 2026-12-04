@@ -180,16 +180,6 @@ func TestLiveProducer_Ferryhopper(t *testing.T) {
 	assertAllLive(t, "ferryhopper", routes)
 }
 
-// TestLiveProducer_SNCFPerDeparture covers the SNCF per-departure (BFF) path.
-// The calendar path is a day minimum and is guarded as non-live below.
-func TestLiveProducer_SNCFPerDeparture(t *testing.T) {
-	data := map[string]any{"journeys": []any{map[string]any{
-		"departureDate": "2026-06-01T08:30:00", "arrivalDate": "2026-06-01T10:30:00",
-		"duration": 120.0, "price": map[string]any{"amount": 45.5, "currency": "EUR"}, "transfers": 0.0,
-	}}}
-	assertAllLive(t, "sncf bff", parseSNCFBFFResponse(data, "https://sncf-connect.com/booking", "2026-06-01", "EUR"))
-}
-
 // TestLiveProducer_TrainlineAPI covers the Trainline journey-search parser.
 func TestLiveProducer_TrainlineAPI(t *testing.T) {
 	var resp trainlineJourneySearchResponse

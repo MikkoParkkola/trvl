@@ -94,8 +94,8 @@ The full compatibility surface is below.
 | `search_accommodations` | Criteria-first room/apartment search; ranked offers must match occupancy, amenities, refundability, and price basis |
 | `search_hotels` | Multi-provider hotel search |
 | `search_hotels_with_details` | Search + top-N room, cancellation, board, fee, and amenity enrichment |
-| `search_route` | Multi-modal: flights + Bus/train/ferry (23 providers) |
-| `search_ground` | Bus/train/ferry (23 providers) |
+| `search_route` | Multi-modal: flights + Bus/train/ferry (22 providers) |
+| `search_ground` | Bus/train/ferry (22 providers) |
 | `plan_trip` | Flights + hotels in one parallel search |
 | `optimize_booking` | Unified optimizer with 9 expansion strategies |
 | `get_preferences` / `update_preferences` | User profile + travel hints |
@@ -140,7 +140,7 @@ The full compatibility surface is below.
 
 | Tool | Use | Headline params |
 |---|---|---|
-| `search_ground` | Buses, trains, ferries via 20+ providers (FlixBus, RegioJet, Eurostar/Snap, DB, ÖBB, NS, VR, SNCF, Trainline, Transitous, Renfe, European Sleeper, Tallink, Viking, Eckerö, Finnlines, Stena, DFDS, Ferryhopper, …) | `origin`, `destination`, `date`, `currency`, `prefer`, `avoid`, `max_transfers`, `arrive_by`, `depart_after`, `max_price`, `sort` |
+| `search_ground` | Buses, trains, ferries via 20+ providers (FlixBus, RegioJet, Eurostar/Snap, DB, ÖBB, NS, VR, Trainline, Transitous, Renfe, European Sleeper, Tallink, Viking, Eckerö, Finnlines, Stena, DFDS, Ferryhopper, …) | `origin`, `destination`, `date`, `currency`, `prefer`, `avoid`, `max_transfers`, `arrive_by`, `depart_after`, `max_price`, `sort` |
 | `search_route` | Pareto-optimal multi-modal itineraries combining flights/trains/buses/ferries through hub cities | `origin`, `destination`, `date`, `prefer`, `avoid`, `arrive_by`, `depart_after`, `max_transfers`, `max_price`, `sort`, `allow_browser_fallbacks` |
 | `search_airport_transfers` | Airport ↔ city transfers + taxi estimates | `airport_code`, `destination`, `date`, `provider` |
 | `optimize_multi_city` | Cheapest routing across multiple cities | `home_airport`, `cities`, `depart_date` |
@@ -443,7 +443,7 @@ Every strategy below maps to a concrete trvl tool call or parameter. **Strategie
 | Strategy | trvl call |
 |---|---|
 | Pareto-optimal multi-modal itinerary | `search_route` (flights + trains + buses + ferries) |
-| Bus / train / ferry direct | `search_ground` (FlixBus, RegioJet, Eurostar/Snap, DB, ÖBB, NS, VR, SNCF, Trainline, Transitous, Renfe, Tallink, Viking, Eckerö, Finnlines, Stena, DFDS, Ferryhopper, European Sleeper, Snälltåget) |
+| Bus / train / ferry direct | `search_ground` (FlixBus, RegioJet, Eurostar/Snap, DB, ÖBB, NS, VR, Trainline, Transitous, Renfe, Tallink, Viking, Eckerö, Finnlines, Stena, DFDS, Ferryhopper, European Sleeper, Snälltåget) |
 | Skip-flight via train (<4h corridor) | `detect_travel_hacks: multimodal_skip_flight` |
 | Multimodal positioning | `detect_travel_hacks: multimodal_positioning` |
 | Multimodal open-jaw on ground leg | `detect_travel_hacks: multimodal_open_jaw_ground` |

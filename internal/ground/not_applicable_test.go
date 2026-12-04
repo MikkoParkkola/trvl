@@ -56,8 +56,6 @@ func TestNotApplicableSites_WrapSentinel(t *testing.T) {
 		{"ns no station to", func() error { _, err := SearchNS(ctx, "Amsterdam", "Narnia", d, "EUR"); return err }},
 		{"trainline no station from", func() error { _, err := SearchTrainline(ctx, "Narnia", "Paris", d, "EUR", false); return err }},
 		{"trainline no station to", func() error { _, err := SearchTrainline(ctx, "Paris", "Narnia", d, "EUR", false); return err }},
-		{"sncf no station from", func() error { _, err := SearchSNCF(ctx, "Narnia", "Paris", d, "EUR", false); return err }},
-		{"sncf no station to", func() error { _, err := SearchSNCF(ctx, "Paris", "Narnia", d, "EUR", false); return err }},
 		{"italo no station from", func() error { _, err := SearchItalo(ctx, "Narnia", "Rome", d, "EUR"); return err }},
 		{"italo no station to", func() error { _, err := SearchItalo(ctx, "Milan", "Narnia", d, "EUR"); return err }},
 		{"city found for, from side", func() error {

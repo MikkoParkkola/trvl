@@ -31,7 +31,7 @@ func TestBrowserScraperRefusesAnExplicitDecline(t *testing.T) {
 		t.Fatalf("newBrowserScraperContext: err = %v, want ErrTier2Disabled", err)
 	}
 
-	for _, provider := range []string{"trainline", "sncf"} {
+	for _, provider := range []string{"trainline"} {
 		if _, err := BrowserScrapeRoutes(context.Background(), provider, "Paris", "Lyon", "2026-09-01", "EUR"); !errors.Is(err, providers.ErrTier2Disabled) {
 			t.Fatalf("BrowserScrapeRoutes(%s): err = %v, want ErrTier2Disabled", provider, err)
 		}

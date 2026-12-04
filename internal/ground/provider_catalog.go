@@ -16,7 +16,6 @@ var marketedProviderNames = []string{
 	"swiss_transport",
 	"ns",
 	"vr",
-	"sncf",
 	"trainline",
 	"transitous",
 	"renfe",
@@ -46,9 +45,9 @@ func MarketedProviderCount() int {
 }
 
 // providerAliases are filter names accepted beyond the marketed catalog:
-// providers search launches that are not marketed, the Snap fare search, and
-// the API name behind VR.
-var providerAliases = []string{"distribusion", "rome2rio", "eurostar snap", "digitransit"}
+// providers search launches that are not marketed, the Snap fare search, the
+// API name behind VR, and SNCF, which only reports a blocked row (#884).
+var providerAliases = []string{"distribusion", "rome2rio", "eurostar snap", "digitransit", "sncf"}
 
 // providerCanonical maps an accepted alternative name to the launch id it
 // names, so status rows and cache keys use one id per provider.
@@ -63,11 +62,12 @@ func ValidProviderNames() []string {
 }
 
 // launchProviderIDs returns the canonical id of every provider search can
-// launch, sorted: the valid names without the alternative spellings.
+// launch, sorted: the valid names without the alternative spellings, and
+// without sncf, which is never launched (#884).
 func launchProviderIDs() []string {
 	var ids []string
 	for _, n := range ValidProviderNames() {
-		if _, alias := providerCanonical[n]; !alias {
+		if _, alias := providerCanonical[n]; !alias && n != "sncf" {
 			ids = append(ids, n)
 		}
 	}

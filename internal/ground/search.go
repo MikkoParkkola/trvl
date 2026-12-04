@@ -423,12 +423,12 @@ func searchByNameCore(ctx context.Context, from, to, date string, opts SearchOpt
 		}
 	}
 
-	// SNCF — only if at least one city is French.
+	// SNCF — never queried: every route trvl had is retired or behind a
+	// DataDome block (#884). A French pair gets a disabled/blocked row so the
+	// gap is visible; nothing is sent and no browser starts.
 	if useProvider("sncf") {
 		if HasSNCFRoute(from, to) {
-			launchProvider(&wg, results, "sncf", func() ([]models.GroundRoute, error) {
-				return SearchSNCF(ctx, from, to, date, opts.Currency, allowBrowserFallbacks)
-			})
+			gated = append(gated, sncfBlockedStatus())
 		} else {
 			notServed("sncf")
 		}

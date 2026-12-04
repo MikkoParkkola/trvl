@@ -37,10 +37,6 @@ func TestIsProviderNotApplicable_UnrelatedError(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// filterGroundRoutes — all branches
-// ---------------------------------------------------------------------------
-
 func TestFilterGroundRoutes_Dedup_v2(t *testing.T) {
 	routes := []models.GroundRoute{
 		{Provider: "tallink", Type: "ferry", Price: 30.0, Departure: models.GroundStop{Time: "2026-08-15T07:30:00"}, Arrival: models.GroundStop{Time: "2026-08-15T09:30:00"}},
@@ -107,10 +103,6 @@ func TestFilterGroundRoutes_RegioJetSoldOutDropped(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// deduplicateGroundRoutes
-// ---------------------------------------------------------------------------
-
 func TestDeduplicateGroundRoutes_v2(t *testing.T) {
 	routes := []models.GroundRoute{
 		{Provider: "db", Price: 45.0, Departure: models.GroundStop{Time: "T1"}, Arrival: models.GroundStop{Time: "T2"}},
@@ -122,10 +114,6 @@ func TestDeduplicateGroundRoutes_v2(t *testing.T) {
 		t.Errorf("expected 2 after dedup, got %d", len(got))
 	}
 }
-
-// ---------------------------------------------------------------------------
-// shouldKeepGroundRoute
-// ---------------------------------------------------------------------------
 
 func TestShouldKeepGroundRoute_PriceAboveZero(t *testing.T) {
 	r := models.GroundRoute{Provider: "flixbus", Price: 10.0}
@@ -151,10 +139,6 @@ func TestShouldKeepGroundRoute_RegioJetSoldOutDropped(t *testing.T) {
 		t.Error("regiojet with price 0 is sold out and should be dropped")
 	}
 }
-
-// ---------------------------------------------------------------------------
-// browserFallbacksEnabled
-// ---------------------------------------------------------------------------
 
 func TestBrowserFallbacksEnabled_ExplicitTrue(t *testing.T) {
 	opts := SearchOptions{AllowBrowserFallbacks: true}
@@ -194,10 +178,6 @@ func TestBrowserFallbacksEnabled_EnvInvalid_v2(t *testing.T) {
 		t.Error("invalid env value should return false")
 	}
 }
-
-// ---------------------------------------------------------------------------
-// roundedPriceCents + groundRouteDedupKey
-// ---------------------------------------------------------------------------
 
 func TestRoundedPriceCents_v2(t *testing.T) {
 	tests := []struct {
@@ -244,10 +224,6 @@ func TestGroundRouteDedupKey_Unique(t *testing.T) {
 		t.Error("different routes should have different dedup keys")
 	}
 }
-
-// ---------------------------------------------------------------------------
-// geocodeCity — cache hit branch
-// ---------------------------------------------------------------------------
 
 func TestGeocodeCity_CacheHit(t *testing.T) {
 	// Pre-populate the cache.
@@ -301,10 +277,6 @@ func TestGeocodeCity_NonOKStatus(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// filterUnavailableGroundRoutes
-// ---------------------------------------------------------------------------
-
 func TestFilterUnavailableGroundRoutes_v2(t *testing.T) {
 	routes := []models.GroundRoute{
 		{Provider: "flixbus", Price: 15.0}, // kept (price > 0)
@@ -317,64 +289,6 @@ func TestFilterUnavailableGroundRoutes_v2(t *testing.T) {
 		t.Errorf("expected 4 routes (zero price kept as unavailable), got %d", len(got))
 	}
 }
-
-// ---------------------------------------------------------------------------
-// SearchSNCF — additional branches
-// ---------------------------------------------------------------------------
-
-func TestSearchSNCF_CalendarEmptyNoFallback(t *testing.T) {
-	origDo := sncfDo
-	origLimiter := sncfLimiter
-	t.Cleanup(func() {
-		sncfDo = origDo
-		sncfLimiter = origLimiter
-	})
-	sncfLimiter = rate.NewLimiter(rate.Limit(1000), 1)
-
-	// Return 200 but empty body → parseSNCFResponse returns [].
-	sncfDo = func(req *http.Request) (*http.Response, error) {
-		rec := httptest.NewRecorder()
-		rec.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(rec, `{"journeys":[]}`)
-		return rec.Result(), nil
-	}
-
-	ctx := context.Background()
-	routes, err := SearchSNCF(ctx, "Paris", "Lyon", "2026-08-15", "EUR", false)
-	// empty journeys + no browser fallbacks → should return nil or empty, no error
-	if err != nil {
-		// allowBrowserFallbacks=false, apiErr=nil, empty routes → return nil, nil
-		t.Logf("SearchSNCF returned err: %v (acceptable)", err)
-	}
-	_ = routes
-}
-
-func TestSearchSNCF_NonOKNoBrowserFallback(t *testing.T) {
-	origDo := sncfDo
-	origLimiter := sncfLimiter
-	t.Cleanup(func() {
-		sncfDo = origDo
-		sncfLimiter = origLimiter
-	})
-	sncfLimiter = rate.NewLimiter(rate.Limit(1000), 1)
-
-	sncfDo = func(req *http.Request) (*http.Response, error) {
-		rec := httptest.NewRecorder()
-		rec.WriteHeader(http.StatusInternalServerError)
-		_, _ = fmt.Fprint(rec, `internal error`)
-		return rec.Result(), nil
-	}
-
-	ctx := context.Background()
-	_, err := SearchSNCF(ctx, "Paris", "Lyon", "2026-08-15", "EUR", false)
-	if err == nil {
-		t.Error("expected error for 500 response with no fallback")
-	}
-}
-
-// ---------------------------------------------------------------------------
-// SearchTrainline — additional branches
-// ---------------------------------------------------------------------------
 
 func TestSearchTrainline_HappyPath_200(t *testing.T) {
 	origDo := trainlineDo

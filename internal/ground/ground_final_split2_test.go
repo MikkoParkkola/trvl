@@ -64,95 +64,6 @@ func TestResolveAndSearch_AutoCompleteError(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// parseSNCFResponse — covers response parsing
-// ---------------------------------------------------------------------------
-
-func TestParseSNCFResponse_DateFilter(t *testing.T) {
-	body := `[
-		{"date":"2026-05-01","price":3500},
-		{"date":"2026-05-02","price":4200},
-		{"date":"2026-05-03","price":2900}
-	]`
-
-	fromStation, _ := LookupSNCFStation("Paris")
-	toStation, _ := LookupSNCFStation("Lyon")
-
-	routes, err := parseSNCFResponse(strings.NewReader(body), fromStation, toStation, "2026-05-02", "EUR")
-	if err != nil {
-		t.Fatalf("error: %v", err)
-	}
-	// Only 2026-05-02 should be returned.
-	if len(routes) != 1 {
-		t.Fatalf("expected 1 route, got %d", len(routes))
-	}
-	if routes[0].Price != 42.0 {
-		t.Errorf("price = %f, want 42.0", routes[0].Price)
-	}
-}
-
-func TestParseSNCFResponse_InvalidJSON(t *testing.T) {
-	_, err := parseSNCFResponse(strings.NewReader("not json"), SNCFStation{}, SNCFStation{}, "2026-05-01", "EUR")
-	if err == nil {
-		t.Error("expected error for invalid JSON")
-	}
-}
-
-// ---------------------------------------------------------------------------
-// extractSNCFBFFRoute — edge cases
-// ---------------------------------------------------------------------------
-
-func TestExtractSNCFBFFRoute_NoDepartureTime(t *testing.T) {
-	item := map[string]any{
-		"price": 29.0,
-		// No departure time.
-	}
-	r := extractSNCFBFFRoute(item, "", "2026-05-01", "EUR")
-	if r != nil {
-		t.Error("expected nil for missing departure time")
-	}
-}
-
-func TestExtractSNCFBFFRoute_TruncatesLongTimes(t *testing.T) {
-	item := map[string]any{
-		"price":         39.0,
-		"departureDate": "2026-05-01T08:30:00+02:00",
-		"arrivalDate":   "2026-05-01T10:45:00+02:00",
-	}
-	r := extractSNCFBFFRoute(item, "https://book.example.com", "2026-05-01", "EUR")
-	if r == nil {
-		t.Fatal("expected non-nil route")
-	}
-	// Times should be truncated to 19 chars.
-	if len(r.Departure.Time) > 19 {
-		t.Errorf("departure time = %q, should be truncated", r.Departure.Time)
-	}
-	if len(r.Arrival.Time) > 19 {
-		t.Errorf("arrival time = %q, should be truncated", r.Arrival.Time)
-	}
-}
-
-func TestExtractSNCFBFFRoute_PriceFromMapWithCurrencyCode(t *testing.T) {
-	item := map[string]any{
-		"price":         map[string]any{"value": 42.0, "currencyCode": "GBP"},
-		"departureDate": "2026-05-01T08:00:00",
-	}
-	r := extractSNCFBFFRoute(item, "", "2026-05-01", "EUR")
-	if r == nil {
-		t.Fatal("expected non-nil route")
-	}
-	if r.Price != 42.0 {
-		t.Errorf("price = %f, want 42", r.Price)
-	}
-	if r.Currency != "GBP" {
-		t.Errorf("currency = %q, want GBP", r.Currency)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// isProviderNotApplicable — edge cases
-// ---------------------------------------------------------------------------
-
 func TestIsProviderNotApplicable_Various(t *testing.T) {
 	tests := []struct {
 		msg  string
@@ -177,10 +88,6 @@ func TestIsProviderNotApplicable_Various(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// browserFallbacksEnabled
-// ---------------------------------------------------------------------------
-
 func TestBrowserFallbacksEnabled_ExplicitOpt(t *testing.T) {
 	opts := SearchOptions{AllowBrowserFallbacks: true}
 	if !browserFallbacksEnabled(opts) {
@@ -196,10 +103,6 @@ func TestBrowserFallbacksEnabled_DefaultFalse(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// stenalineRouteKey
-// ---------------------------------------------------------------------------
-
 func TestStenalineRouteKey_Uppercase(t *testing.T) {
 	if got := stenalineRouteKey("got", "kie"); got != "GOT-KIE" {
 		t.Errorf("stenalineRouteKey = %q, want GOT-KIE", got)
@@ -208,10 +111,6 @@ func TestStenalineRouteKey_Uppercase(t *testing.T) {
 		t.Errorf("stenalineRouteKey = %q, want TRG-ROS", got)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// SearchEurostar — DI-based coverage
-// ---------------------------------------------------------------------------
 
 func TestSearchEurostar_UnknownStation(t *testing.T) {
 	ctx := context.Background()
@@ -430,10 +329,6 @@ func TestSearchEurostar_SnapOnly(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// SearchDFDS — mock via dfdsClient swap
-// ---------------------------------------------------------------------------
-
 func TestSearchDFDS_UnknownPort(t *testing.T) {
 	ctx := context.Background()
 	_, err := SearchDFDS(ctx, "Nonexistent", "Amsterdam", "2026-06-15", "EUR")
@@ -467,87 +362,6 @@ func TestSearchDFDS_HappyPath(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// SearchSNCF — expanded 403 coverage
-// ---------------------------------------------------------------------------
-
-func TestSearchSNCF_403_NoBrowserFallbacks(t *testing.T) {
-	origDo := sncfDo
-	t.Cleanup(func() { sncfDo = origDo })
-
-	sncfDo = func(req *http.Request) (*http.Response, error) {
-		return &http.Response{
-			StatusCode: http.StatusForbidden,
-			Body:       io.NopCloser(strings.NewReader("blocked")),
-			Header:     make(http.Header),
-		}, nil
-	}
-
-	_, err := SearchSNCF(context.Background(), "Paris", "Lyon", "2026-04-10", "EUR", false)
-	if err == nil {
-		t.Error("expected error for 403 without browser fallbacks")
-	}
-}
-
-func TestSearchSNCF_CalendarSucceeds(t *testing.T) {
-	origDo := sncfDo
-	origLimiter := sncfLimiter
-	t.Cleanup(func() { sncfDo = origDo; sncfLimiter = origLimiter })
-	sncfLimiter = rate.NewLimiter(rate.Inf, 1)
-
-	sncfDo = func(req *http.Request) (*http.Response, error) {
-		body := `[{"date":"2026-04-10","price":3200}]`
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Body:       io.NopCloser(strings.NewReader(body)),
-			Header:     make(http.Header),
-		}, nil
-	}
-
-	routes, err := SearchSNCF(context.Background(), "Paris", "Lyon", "2026-04-10", "EUR", false)
-	if err != nil {
-		t.Fatalf("error: %v", err)
-	}
-	if len(routes) != 1 {
-		t.Fatalf("expected 1 route, got %d", len(routes))
-	}
-	if routes[0].Departure.City != "Paris" {
-		t.Errorf("departure city = %q, want Paris", routes[0].Departure.City)
-	}
-	if routes[0].Arrival.City != "Lyon" {
-		t.Errorf("arrival city = %q, want Lyon", routes[0].Arrival.City)
-	}
-}
-
-func TestSearchSNCF_CalendarEmpty_NoBrowserFallback(t *testing.T) {
-	origDo := sncfDo
-	origLimiter := sncfLimiter
-	t.Cleanup(func() { sncfDo = origDo; sncfLimiter = origLimiter })
-	sncfLimiter = rate.NewLimiter(rate.Inf, 1)
-
-	sncfDo = func(req *http.Request) (*http.Response, error) {
-		body := `[{"date":"2026-04-11","price":3200}]` // Different date, no match.
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Body:       io.NopCloser(strings.NewReader(body)),
-			Header:     make(http.Header),
-		}, nil
-	}
-
-	routes, err := SearchSNCF(context.Background(), "Paris", "Lyon", "2026-04-10", "EUR", false)
-	// No error but empty routes.
-	if err != nil {
-		t.Fatalf("error: %v", err)
-	}
-	if len(routes) != 0 {
-		t.Errorf("expected 0 routes (wrong date), got %d", len(routes))
-	}
-}
-
-// ---------------------------------------------------------------------------
-// DFDS helper functions
-// ---------------------------------------------------------------------------
-
 func TestDfdsFormatDateTime(t *testing.T) {
 	tests := []struct {
 		date      string
@@ -567,10 +381,6 @@ func TestDfdsFormatDateTime(t *testing.T) {
 		}
 	}
 }
-
-// ---------------------------------------------------------------------------
-// ferryhopperParseSSE — cover the SSE parser
-// ---------------------------------------------------------------------------
 
 func TestFerryhopperParseSSE_WithContent(t *testing.T) {
 	sse := `event: message

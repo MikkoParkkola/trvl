@@ -193,12 +193,12 @@ trvl multi-city HEL --visit BCN,ROM,PAR --dates 2027-07-01,2027-07-21
 
 ### Buses, Trains & Ferries
 
-Searches 23 providers in parallel: FlixBus (buses, pan-European), RegioJet (buses+trains, CZ/SK/AT/HU/DE/PL), Eurostar/Snap (trains, London↔Paris/Brussels/Amsterdam/Cologne), Deutsche Bahn (trains, all European rail), ÖBB (shop/HAFAS API; also prices Swiss domestic trains), Swiss transport (transport.opendata.ch timetables when either end is one of 32 Swiss stations), NS (Dutch railways), VR (Finnish railways, via Digitransit API), SNCF (trains, French TGV/TER), Trainline (aggregated rail across major European operators), Transitous.org (transit routing, pan-European), Renfe (Spanish AVE high-speed API), Trenitalia (Italian high-speed + regional rail, lefrecce.it BFF), Italo (Italian high-speed rail, NTV — AGV/EVO), European Sleeper (night trains Brussels↔Amsterdam↔Berlin↔Prague, Paris↔Berlin, Brussels↔Milan), Snälltåget (trains Stockholm↔Malmö↔Copenhagen↔Hamburg↔Berlin and the Åre night train, booking-app API), Tallink (Baltic Sea ferries, live API), Viking Line (Baltic Sea ferries), Eckerö Line (Helsinki↔Tallinn, live Magento API), Finnlines (Helsinki↔Travemünde, Naantali↔Kapellskär, GraphQL API), Stena Line (North Sea + Baltic ferries), DFDS (North Sea + Baltic ferries, live availability API), and Ferryhopper (33 countries, 190+ ferry operators, via MCP). Airport transfers also add taxi fare estimates for door-to-door comparisons.
+Searches 22 providers in parallel: FlixBus (buses, pan-European), RegioJet (buses+trains, CZ/SK/AT/HU/DE/PL), Eurostar/Snap (trains, London↔Paris/Brussels/Amsterdam/Cologne), Deutsche Bahn (trains, all European rail), ÖBB (shop/HAFAS API; also prices Swiss domestic trains), Swiss transport (transport.opendata.ch timetables when either end is one of 32 Swiss stations), NS (Dutch railways), VR (Finnish railways, via Digitransit API), Trainline (aggregated rail across major European operators), Transitous.org (transit routing, pan-European), Renfe (Spanish AVE high-speed API), Trenitalia (Italian high-speed + regional rail, lefrecce.it BFF), Italo (Italian high-speed rail, NTV — AGV/EVO), European Sleeper (night trains Brussels↔Amsterdam↔Berlin↔Prague, Paris↔Berlin, Brussels↔Milan), Snälltåget (trains Stockholm↔Malmö↔Copenhagen↔Hamburg↔Berlin and the Åre night train, booking-app API), Tallink (Baltic Sea ferries, live API), Viking Line (Baltic Sea ferries), Eckerö Line (Helsinki↔Tallinn, live Magento API), Finnlines (Helsinki↔Travemünde, Naantali↔Kapellskär, GraphQL API), Stena Line (North Sea + Baltic ferries), DFDS (North Sea + Baltic ferries, live availability API), and Ferryhopper (33 countries, 190+ ferry operators, via MCP). Airport transfers also add taxi fare estimates for door-to-door comparisons.
 
-API routes are the default path. If you want trvl to try browser/curl/cookie-assisted fallbacks for protected providers such as SNCF or Trainline, pass `--allow-browser-fallbacks` (or set `TRVL_ALLOW_BROWSER_FALLBACKS=true`).
+API routes are the default path. If you want trvl to try browser/curl/cookie-assisted fallbacks for protected providers such as Trainline, pass `--allow-browser-fallbacks` (or set `TRVL_ALLOW_BROWSER_FALLBACKS=true`).
 
 ```bash
-trvl ground Prague Vienna 2027-07-01                  # All 23 providers
+trvl ground Prague Vienna 2027-07-01                  # Every provider that serves the route
 trvl ground London Paris 2027-07-01                   # Eurostar + FlixBus + DB
 trvl bus Prague Krakow 2027-07-01                     # Same command, bus alias
 trvl train Prague Vienna 2027-07-01 --type train      # Trains only
@@ -206,7 +206,7 @@ trvl ground Prague Vienna 2027-07-01 --provider regiojet  # RegioJet only
 trvl ground Vienna Salzburg 2027-07-01 --provider oebb    # ÖBB Railjet (EUR 38+)
 trvl ground Helsinki Tampere 2027-07-01 --provider vr     # VR Finnish Railways (EUR 14+)
 trvl ground Amsterdam Utrecht 2027-07-01 --provider ns    # NS Dutch Railways (EUR 5+)
-trvl ground Paris Lyon 2027-07-01 --provider sncf         # SNCF TGV only
+trvl ground Paris Lyon 2027-07-01 --provider trainline    # Trainline only (SNCF is blocked, see PROVIDERS.md)
 trvl ground Berlin Munich 2027-07-01 --provider db        # DB ICE (e.g. EUR 47.99)
 trvl ground London Paris 2027-07-01 --provider trainline --allow-browser-fallbacks  # Trainline aggregated rail + optional protected fallback
 trvl ground Madrid Barcelona 2027-07-01 --provider renfe   # Renfe AVE high-speed (EUR 36+)
@@ -218,7 +218,7 @@ trvl airport-transfer CDG "Hotel Lutetia Paris" 2027-07-01 --provider taxi
 
 ### Multi-Modal Routing
 
-Combines flights, trains, buses and ferries into optimal itineraries across all 23 providers. `--avoid` filters only the avoided mode, and `--depart-after` / `--arrive-by` are applied against the assembled itinerary times.
+Combines flights, trains, buses and ferries into optimal itineraries across all 22 providers. `--avoid` filters only the avoided mode, and `--depart-after` / `--arrive-by` are applied against the assembled itinerary times.
 
 ```bash
 trvl route Helsinki Dubrovnik --arrive-by 2027-04-10     # Pareto-optimal itineraries
@@ -369,7 +369,7 @@ The AI uses these to give you actionable handoff links. For accommodation decisi
 | | |
 |---|---|
 | **Binary** | Single static ~15MB for API-first flows. Optional protected-provider fallbacks may use local browser/python tooling. |
-| **Data** | Default flight search merges Google Flights, Kiwi, and Skiplagged; AFKLM and six low-cost-carrier integrations (Ryanair, Wizz Air, Transavia, easyJet, Vueling, Norwegian) are solo or opt-in paths. Hotel search uses 13 keyless sources (Google Hotels, Trivago, Booking.com, Agoda, HomeToGo and eight mid-term rental sites), and Airbnb once enabled with `trvl providers enable airbnb`. Ground search covers 23 providers (FlixBus, RegioJet, Eurostar, DB, ÖBB, Swiss transport, NS, VR, SNCF, Trainline, Transitous, Renfe, Trenitalia, Italo, European Sleeper, Snälltåget, Tallink, Viking Line, Eckerö Line, Finnlines, Stena Line, DFDS, Ferryhopper), plus free destination/enrichment APIs for weather, air quality, sun times, bike-share, holidays, and currency. |
+| **Data** | Default flight search merges Google Flights, Kiwi, and Skiplagged; AFKLM and six low-cost-carrier integrations (Ryanair, Wizz Air, Transavia, easyJet, Vueling, Norwegian) are solo or opt-in paths. Hotel search uses 13 keyless sources (Google Hotels, Trivago, Booking.com, Agoda, HomeToGo and eight mid-term rental sites), and Airbnb once enabled with `trvl providers enable airbnb`. Ground search covers 22 providers (FlixBus, RegioJet, Eurostar, DB, ÖBB, Swiss transport, NS, VR, Trainline, Transitous, Renfe, Trenitalia, Italo, European Sleeper, Snälltåget, Tallink, Viking Line, Eckerö Line, Finnlines, Stena Line, DFDS, Ferryhopper), plus free destination/enrichment APIs for weather, air quality, sun times, bike-share, holidays, and currency. |
 | **Auth** | No personal API keys required. Two providers (NS, Digitransit/VR) use public keys embedded in the binary. Optional browser/cookie fallbacks are available for protected providers when explicitly enabled. |
 | **MCP** | 2026-07-28 and 2025-11-25 — 1 smart MCP tool, 66 legacy-compatible capabilities (incl. 4 profile, 3 price-watch, provider-health, award sweet-spot capabilities), 7 prompts, resources, structured content, progress notifications, `subscriptions/listen` (2025-11-25 clients still use resource subscriptions), tool description orchestration |
 | **CLI** | 57 commands (+ 9 watch subcommands) with table/JSON output, color, shell completion |

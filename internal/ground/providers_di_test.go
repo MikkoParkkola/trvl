@@ -184,9 +184,6 @@ func TestSearchFlixBus_DI_HappyPath(t *testing.T) {
 	}
 }
 
-// TestSearchFlixBus_DI_UnavailableFiltered verifies that FlixBus results with
-// status != "available" are filtered out.
-
 func TestSearchFlixBus_DI_UnavailableFiltered(t *testing.T) {
 	origClient := httpClient
 	origLimiter := flixbusLimiter
@@ -240,8 +237,6 @@ func TestSearchFlixBus_DI_UnavailableFiltered(t *testing.T) {
 	}
 }
 
-// TestFlixBusAutoComplete_DI tests the autocomplete endpoint via DI.
-
 func TestFlixBusAutoComplete_DI(t *testing.T) {
 	origClient := httpClient
 	origLimiter := flixbusLimiter
@@ -277,13 +272,6 @@ func TestFlixBusAutoComplete_DI(t *testing.T) {
 		t.Errorf("first city = %q, want 'Berlin'", cities[0].Name)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// RegioJet — locations + search via httptest
-// ---------------------------------------------------------------------------
-
-// TestSearchRegioJet_DI_HappyPath injects a mock HTTP server and verifies
-// the full SearchRegioJet flow including location loading and search.
 
 func TestSearchRegioJet_DI_HappyPath(t *testing.T) {
 	origClient := httpClient
@@ -412,9 +400,6 @@ func TestSearchRegioJet_DI_HappyPath(t *testing.T) {
 	}
 }
 
-// TestSearchRegioJet_DI_DateFilter verifies that results departing on a
-// different date are filtered out.
-
 func TestSearchRegioJet_DI_DateFilter(t *testing.T) {
 	origClient := httpClient
 	origLimiter := regiojetLimiter
@@ -484,83 +469,3 @@ func TestSearchRegioJet_DI_DateFilter(t *testing.T) {
 		t.Errorf("price = %.2f, want 10.00", routes[0].Price)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// SNCF — full SearchSNCF via httptest (deeper than existing calendar-only tests)
-// ---------------------------------------------------------------------------
-
-// TestSearchSNCF_DI_CalendarHappyPath tests the full SearchSNCF function
-// (not just searchSNCFCalendar) with a mock server, verifying station
-// lookup, booking URL construction, and route enrichment.
-
-func TestSearchSNCF_DI_CalendarHappyPath(t *testing.T) {
-	origDo := sncfDo
-	origBrowserCookies := sncfBrowserCookies
-	origLimiter := sncfLimiter
-	t.Cleanup(func() {
-		sncfDo = origDo
-		sncfBrowserCookies = origBrowserCookies
-		sncfLimiter = origLimiter
-	})
-	sncfLimiter = rate.NewLimiter(rate.Limit(1000), 1)
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		price := 4500 // 45.00 EUR in cents
-		_ = json.NewEncoder(w).Encode([]map[string]any{
-			{"date": "2026-08-15", "price": price},
-		})
-	}))
-	defer srv.Close()
-
-	sncfDo = func(req *http.Request) (*http.Response, error) {
-		mockURL := srv.URL + req.URL.Path + "?" + req.URL.RawQuery
-		mockReq, err := http.NewRequestWithContext(req.Context(), req.Method, mockURL, nil)
-		if err != nil {
-			return nil, err
-		}
-		mockReq.Header = req.Header
-		return http.DefaultClient.Do(mockReq)
-	}
-	sncfBrowserCookies = func(_ context.Context, _ string) string { return "" }
-
-	routes, err := SearchSNCF(context.Background(), "Paris", "Marseille", "2026-08-15", "EUR", false)
-	if err != nil {
-		t.Fatalf("SearchSNCF: %v", err)
-	}
-	if len(routes) != 1 {
-		t.Fatalf("expected 1 route, got %d", len(routes))
-	}
-
-	r := routes[0]
-	if r.Provider != "sncf" {
-		t.Errorf("provider = %q, want 'sncf'", r.Provider)
-	}
-	if r.Price != 45.0 {
-		t.Errorf("price = %.2f, want 45.0 (4500 cents / 100)", r.Price)
-	}
-	if r.Currency != "EUR" {
-		t.Errorf("currency = %q, want 'EUR'", r.Currency)
-	}
-	if r.Departure.City != "Paris" {
-		t.Errorf("departure city = %q, want 'Paris'", r.Departure.City)
-	}
-	if r.Departure.Station != "Paris (toutes gares)" {
-		t.Errorf("departure station = %q, want 'Paris (toutes gares)'", r.Departure.Station)
-	}
-	if r.Arrival.City != "Marseille" {
-		t.Errorf("arrival city = %q, want 'Marseille'", r.Arrival.City)
-	}
-	if r.Arrival.Station != "Marseille Saint-Charles" {
-		t.Errorf("arrival station = %q, want 'Marseille Saint-Charles'", r.Arrival.Station)
-	}
-	if !strings.Contains(r.BookingURL, "sncf-connect.com") {
-		t.Errorf("booking URL = %q, should contain 'sncf-connect.com'", r.BookingURL)
-	}
-	if !strings.Contains(r.BookingURL, "FRPAR") {
-		t.Errorf("booking URL should contain origin station code FRPAR")
-	}
-}
-
-// TestSearchSNCF_DI_UnknownStation verifies that unknown cities produce a
-// clear error.
