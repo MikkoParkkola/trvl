@@ -126,9 +126,7 @@ func hasFerryhopperPlace(city string) bool {
 var ferryhopperLimiter = newProviderLimiter(500 * time.Millisecond)
 
 // ferryhopperClient is a shared HTTP client for Ferryhopper MCP calls.
-var ferryhopperClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var ferryhopperClient = newGuardedHTTPClient()
 
 // ferryhopperRPCRequest is a JSON-RPC 2.0 tools/call request body.
 type ferryhopperRPCRequest struct {

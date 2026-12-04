@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/netguard"
 	"golang.org/x/time/rate"
 )
 
@@ -125,6 +126,7 @@ func TestLiveProducer_Trenitalia(t *testing.T) {
 	}))
 	defer srv.Close()
 	origHost, origLimiter := trenitaliaHost, trenitaliaLimiter
+	t.Setenv(netguard.AllowLocalEnv, "1") // mock server on loopback
 	trenitaliaHost, trenitaliaLimiter = srv.URL, newProviderLimiter(0)
 	t.Cleanup(func() { trenitaliaHost, trenitaliaLimiter = origHost, origLimiter })
 	routes, err := SearchTrenitalia(context.Background(), "Milan", "Rome", "2026-07-15", "EUR")
@@ -153,6 +155,7 @@ func TestLiveProducer_Italo(t *testing.T) {
 	}))
 	defer srv.Close()
 	origLogin, origAPI, origLimiter, origPoll := italoLoginHost, italoAPIHost, italoLimiter, italoPollInterval
+	t.Setenv(netguard.AllowLocalEnv, "1") // mock server on loopback
 	italoLoginHost, italoAPIHost, italoLimiter, italoPollInterval = srv.URL, srv.URL, newProviderLimiter(0), 0
 	t.Cleanup(func() {
 		italoLoginHost, italoAPIHost, italoLimiter, italoPollInterval = origLogin, origAPI, origLimiter, origPoll

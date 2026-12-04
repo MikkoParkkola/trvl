@@ -26,9 +26,7 @@ const oebbShopBase = "https://shop.oebbtickets.at"
 var oebbLimiter = newProviderLimiter(12 * time.Second)
 
 // oebbClient is a shared HTTP client for ÖBB API calls.
-var oebbClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var oebbClient = newGuardedHTTPClient()
 
 // oebbStation holds an ÖBB/HAFAS station entry.
 type oebbStation struct {
