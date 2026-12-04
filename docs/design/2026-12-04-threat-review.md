@@ -10,6 +10,7 @@ Date: 2026-12-04. Scope: what changed between v1.28.6 and v1.29.1, plus #910. Me
 | F2 | The probe classifier puts provider output inside a fenced code block in a public GitHub issue; output containing ``` closes the fence early | Low | Fixed: runs of three or more backticks in the quoted output become apostrophes (a longer fence is no defence, because GitHub ignores fences past 255 backticks) |
 | F3 | `live-probes.yml` expands `${{ steps.classify.outputs.title }}` inside a `run:` script | Low | Fixed: the title now passes through an environment variable |
 | F4 | The in-memory geocode cache never evicts, so a long-running MCP server grows by one entry per distinct place name | Low | Accepted: entries are a few bytes, and keys come only from the user's own searches |
+| F5 | Ground provider clients (the Swiss provider at least) follow redirects to loopback, private and plain-HTTP addresses | Low | Filed as #922 |
 
 ## Surfaces
 
@@ -28,7 +29,7 @@ Date: 2026-12-04. Scope: what changed between v1.28.6 and v1.29.1, plus #910. Me
 
 | Threat | Analysis |
 |---|---|
-| SSRF | Fixed base `https://transport.opendata.ch/v1/` (`internal/ground/swisstransport.go:20`). Station names travel as `url.Values`. Only the first request's host is fixed: the client (`swisstransport.go:24`) follows redirects under Go's default policy (up to 10, any host), so the redirect target is trusted to the TLS-verified upstream. The same holds for Airbnb's client. A redirect can send trvl to another public host, but it adds no credentials, since none are sent. |
+| SSRF | Fixed base `https://transport.opendata.ch/v1/` (`internal/ground/swisstransport.go:20`). Station names travel as `url.Values`. Only the first request's host is fixed: the client (`swisstransport.go:24`) is a plain `http.Client`, whose default policy follows up to 10 redirects to any host, including loopback and private addresses and from HTTPS to HTTP. A hostile upstream redirect could therefore reach an internal address: see F5. Airbnb is not affected, because the provider runtime dials through `guardedDialer` (`internal/providers/fhttp_transport.go:112`), which checks every connection, redirects included. |
 | Tampering | Responses are parsed as JSON into typed structs; fares come from the ÖBB shop, and timetable rows never set a price. |
 | Information disclosure | Station names and the date only. |
 | DoS | Up to 8 connections per search, under the shared ground-search timeout. |
@@ -44,7 +45,7 @@ Date: 2026-12-04. Scope: what changed between v1.28.6 and v1.29.1, plus #910. Me
 
 | Threat | Analysis |
 |---|---|
-| Information disclosure / integrity | When a reply would pass 48 KB, the duplicate JSON text copy is dropped first. If the reply is still too large after that, rows are cut as before, and the reply says how many were left out. Nothing is sent that was not sent before. |
+| Information disclosure / integrity | When a reply would pass 48 KB, the duplicate JSON text copy is dropped first, so rows that used to be cut can now be included. If the reply is still too large, rows are cut as before, and the reply says how many were left out. No field or source is sent that was not sent before. |
 | DoS | The 50 KB cap still holds, and fewer rows are cut. |
 
 ### gosec runner (#897)
@@ -61,7 +62,7 @@ Date: 2026-12-04. Scope: what changed between v1.28.6 and v1.29.1, plus #910. Me
 | Tampering of workflow outputs | `failed=` and `title=` are written to `$GITHUB_OUTPUT`. The title is built from package and test names in this repository, not from provider output, so it cannot carry a newline from outside. |
 | Injection into a public issue | Failure tails come from live provider responses and are posted into the `provider-drift` issue: see F2. |
 | Expression injection | See F3. |
-| Information disclosure | Files are written `0600`. What gets published: for each failing probe, the scheduled run posts the last 15 output lines (at most 1500 characters) into a public `provider-drift` issue. That output is trvl's own test log of keyless public endpoints. No secret reaches the probe step (`live-probes.yml`: no `secrets` are referenced; only the alert step uses the default token, to open the issue), and the probes send no cookies or keys, so there is no credential to leak. Provider error bodies can appear in the tail, but they are public responses to anonymous requests. |
+| Information disclosure | The classifier writes its outputs `0600`. `probes.json` is created by the shell under the runner's umask, and the runner is discarded after the job. What gets published: for each failing probe, the scheduled run posts the last 15 output lines (at most 1500 characters) into a public `provider-drift` issue. That output is trvl's own test log of keyless public endpoints. No `secrets` are referenced in `live-probes.yml`. The default token is used by `actions/checkout`, which by default leaves it in the job's git config, and by the alert step; the probes neither read nor print it. The probes send no cookies or keys, and provider error bodies in the tail are public responses to anonymous requests. |
 
 ## Not in scope
 
