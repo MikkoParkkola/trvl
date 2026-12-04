@@ -126,7 +126,7 @@ func normalizeAirbnbListing(item any, h *models.HotelResult, nights int) {
 	// equivalent is spread over the average month (365/12 days). The display
 	// style decides first, so a listing is converted at most once.
 	switch {
-	case style == "MONTHLY" || (style == "" && qualifier == "monthly"):
+	case style == "MONTHLY" || (qualifier == "monthly" && !strings.Contains(style, "TOTAL")):
 		h.Price = h.Price * 12 / 365
 	case (strings.Contains(style, "TOTAL") || qualifier == "total") && nights > 1:
 		h.Price /= float64(nights)

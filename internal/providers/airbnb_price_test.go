@@ -41,3 +41,13 @@ func TestAirbnbMonthlyRateBecomesNightly(t *testing.T) {
 		t.Fatalf("monthly €1,176 over 30 nights: got %v, want %.2f per night", h.Price, want)
 	}
 }
+
+// An unknown display style must not hide the "monthly" qualifier.
+func TestAirbnbMonthlyQualifierWithUnknownStyle(t *testing.T) {
+	var h models.HotelResult
+	raw := `{"structuredDisplayPrice":{"primaryLine":{"price":"€1,176","qualifier":"monthly"},"displayPriceStyle":"SOMETHING_NEW"}}`
+	normalizeAirbnbListing(airbnbItem(t, raw), &h, 30)
+	if math.Abs(h.Price-1176.0*12/365) > 0.01 {
+		t.Fatalf("got %v, want the monthly rate spread per night", h.Price)
+	}
+}
