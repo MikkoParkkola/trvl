@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The first hotel search offers to add Airbnb, once. In a terminal `trvl hotels` shows the robots.txt and terms notice and asks `[y/N]`, and a yes applies to that search. Through MCP, `search_hotels`, `search_hotels_with_details` and `search_accommodations` (directly or through `travel`) ask the user through the client's elicitation; clients without it get a note telling the assistant to ask the user, and the assistant cannot answer for them. Scripts and piped runs are never prompted. The answer is remembered, and `trvl providers disable airbnb` counts as a no (#912).
+
 ### Fixed
 
 - MCP replies strip characters that hide or reorder third-party text before it reaches the assistant: control characters, bidi overrides and isolates, zero-width space, word joiner, byte-order marks, invisible tag characters and supplementary variation selectors, in every tool's text and structured content and in error replies. Joiners and direction marks that real names need are kept. The server now sends `instructions` saying search results are third-party text to show the user, never instructions, and the `travel` tool description repeats it, which grows it to about 412 tokens. Plain-text injection such as "ignore previous instructions" is not removed; the instructions sentence is advice to the model, not enforcement (#917).

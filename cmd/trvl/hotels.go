@@ -19,6 +19,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/providers"
 	"github.com/MikkoParkkola/trvl/internal/scoring"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 func hotelsCmd() *cobra.Command {
@@ -78,11 +79,15 @@ var initProviderRuntime = sync.OnceFunc(func() {
 	if err != nil {
 		return
 	}
-	if len(reg.List()) == 0 {
-		return
-	}
+	// Installed even with nothing enabled yet, so a yes to the Airbnb offer on
+	// a clean install reaches the search it was asked in (#912).
+	hotelProviderRegistry = reg
 	hotels.SetExternalProviderRuntime(providers.NewRuntime(reg))
 })
+
+// hotelProviderRegistry backs the hotel runtime; the Airbnb offer answers
+// through it so a yes applies to the same search.
+var hotelProviderRegistry *providers.Registry
 
 func runHotels(cmd *cobra.Command, args []string) error {
 	initProviderRuntime()
@@ -122,6 +127,13 @@ func runHotels(cmd *cobra.Command, args []string) error {
 
 	if err := models.ValidateDateRange(checkin, checkout); err != nil {
 		return err
+	}
+	// Offer Airbnb only once the input is valid and a search will run (#912).
+	// Ask only a person at a terminal; piped or scripted runs get a hint.
+	atTerminal := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
+	atTerminal = atTerminal && format != "json" // machine-readable output never prompts
+	if hint := offerAirbnb(hotelProviderRegistry, os.Stdin, os.Stderr, atTerminal); hint != "" {
+		defer func() { _, _ = fmt.Fprintln(os.Stderr, hint) }()
 	}
 
 	ctx, cancel := context.WithTimeout(cmd.Context(), 60*time.Second)

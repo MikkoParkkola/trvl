@@ -243,6 +243,7 @@ func handleSearchHotels(ctx context.Context, args map[string]any, elicit ElicitF
 		return nil, nil, err
 	}
 
+	note := hotelOfferNote(ctx, offerRegistry.Load(), elicit) // #912: ask before searching
 	result, err := runHotelSearch(ctx, req)
 	if err != nil {
 		return nil, nil, err
@@ -260,7 +261,7 @@ func handleSearchHotels(ctx context.Context, args map[string]any, elicit ElicitF
 	summary := hotelSummary(result, req.Location)
 	total := len(result.Hotels)
 	pinned := hotelSummaryPins(result.Hotels)
-	return fitReply(result.Hotels, dropTail(func(h models.HotelResult) bool { return pinned[hotelPinKey(h)] }),
+	content, structured, err := fitReply(result.Hotels, dropTail(func(h models.HotelResult) bool { return pinned[hotelPinKey(h)] }),
 		func(shown []models.HotelResult, trimmed bool) (string, any) {
 			view := *result
 			view.Hotels, view.Count = shown, len(shown)
@@ -271,6 +272,7 @@ func handleSearchHotels(ctx context.Context, args map[string]any, elicit ElicitF
 			resp.BudgetOmitted = total - len(shown)
 			return summary + budgetNote(len(shown), total, "hotels", "stars, min_rating, max_price or property_type, or change sort"), resp
 		})
+	return withOfferNote(note, content), structured, err
 }
 
 // hotelSummaryPins marks the hotels hotelSummaryText names (the lead-in and
