@@ -24,7 +24,6 @@ func TestRailBrowserOpenersRefuseWhenCookiesDeclined(t *testing.T) {
 		url      string
 	}{
 		{"trainline", trainlineOpenBrowser, trainlineHomeURL},
-		{"sncf", sncfOpenBrowser, sncfHomeURL},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {
 			err := tc.open(tc.url)

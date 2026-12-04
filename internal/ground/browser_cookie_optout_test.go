@@ -33,7 +33,6 @@ func TestRailProvidersHonourTheBrowserCookieOptOut(t *testing.T) {
 	}{
 		{"trainline", "thetrainline.com", trainlineBrowserCookies},
 		{"eurostar", "eurostar.com", eurostarBrowserCookies},
-		{"sncf", "sncf-connect.com", sncfBrowserCookies},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {
 			start := time.Now()

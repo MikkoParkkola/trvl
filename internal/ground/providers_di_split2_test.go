@@ -15,23 +15,6 @@ import (
 	"golang.org/x/time/rate"
 )
 
-func TestSearchSNCF_DI_UnknownStation(t *testing.T) {
-	_, err := SearchSNCF(context.Background(), "Timbuktu", "Paris", "2026-08-15", "EUR", false)
-	if err == nil {
-		t.Fatal("expected error for unknown station")
-	}
-	if !strings.Contains(err.Error(), "no SNCF station") {
-		t.Errorf("error = %q, want 'no SNCF station'", err.Error())
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Trainline — full SearchTrainline via httptest
-// ---------------------------------------------------------------------------
-
-// TestSearchTrainline_DI_HappyPath tests SearchTrainline with a canned
-// journey-search response matching the real API structure.
-
 func TestSearchTrainline_DI_HappyPath(t *testing.T) {
 	origDo := trainlineDo
 	origBrowserCookies := trainlineBrowserCookies
@@ -153,9 +136,6 @@ func TestSearchTrainline_DI_HappyPath(t *testing.T) {
 	}
 }
 
-// TestSearchTrainline_DI_HTTP403_NoFallback verifies that a 403 with
-// allowBrowserFallbacks=false returns an error without attempting fallbacks.
-
 func TestSearchTrainline_DI_HTTP403_NoFallback(t *testing.T) {
 	origDo := trainlineDo
 	origBrowserCookies := trainlineBrowserCookies
@@ -189,13 +169,6 @@ func TestSearchTrainline_DI_HTTP403_NoFallback(t *testing.T) {
 		t.Errorf("error = %q, should mention 403", err.Error())
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Eckeroline — live API via httptest
-// ---------------------------------------------------------------------------
-
-// TestSearchEckeroLine_DI_LiveAPI tests SearchEckeroLine by mocking the
-// Eckeroline Magento API (homepage + getdepartures).
 
 func TestSearchEckeroLine_DI_LiveAPI(t *testing.T) {
 	origClient := eckerolineClient
@@ -297,10 +270,6 @@ func TestSearchEckeroLine_DI_LiveAPI(t *testing.T) {
 	}
 }
 
-// TestSearchEckeroLine_DI_FallbackToSchedule verifies that when the live
-// API returns an error or empty results, SearchEckeroLine falls back to
-// the published timetable with reference prices.
-
 func TestSearchEckeroLine_DI_FallbackToSchedule(t *testing.T) {
 	origClient := eckerolineClient
 	origLimiter := eckerolineLimiter
@@ -354,10 +323,3 @@ func TestSearchEckeroLine_DI_FallbackToSchedule(t *testing.T) {
 		t.Errorf("expected 'Reference' amenity tag on fallback, got %v", routes[0].Amenities)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// urlRewriter: test helper to redirect all HTTP requests to a test server
-// ---------------------------------------------------------------------------
-
-// urlRewriter is an http.RoundTripper that rewrites request URLs to point
-// at a local test server, preserving the original path and query string.

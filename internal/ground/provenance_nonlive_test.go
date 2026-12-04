@@ -3,7 +3,7 @@ package ground
 import (
 	"context"
 	"encoding/json"
-	"strings"
+
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -63,18 +63,6 @@ func TestNonLiveProducer_Rome2RioRangeLows(t *testing.T) {
 		t.Fatalf("parseRome2Rio: %v", err)
 	}
 	assertNeverLiveThenClassified(t, "rome2rio", routes)
-}
-
-// TestNonLiveProducer_SNCFCalendarDayMinimum: the SNCF calendar answers one
-// minimum per day, not a fare for a departure.
-func TestNonLiveProducer_SNCFCalendarDayMinimum(t *testing.T) {
-	from := SNCFStation{Code: "FRPLY", Name: "Paris Gare de Lyon", City: "Paris"}
-	to := SNCFStation{Code: "FRLYS", Name: "Lyon Part-Dieu", City: "Lyon"}
-	routes, err := parseSNCFResponse(strings.NewReader(`[{"date":"2026-07-15","price":4500}]`), from, to, "2026-07-15", "EUR")
-	if err != nil {
-		t.Fatalf("parseSNCFResponse: %v", err)
-	}
-	assertNeverLiveThenClassified(t, "sncf calendar", routes)
 }
 
 // TestNonLiveProducer_EurostarDayCheapest: cheapestFaresSearch returns one

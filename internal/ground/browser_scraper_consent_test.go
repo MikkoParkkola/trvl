@@ -26,7 +26,7 @@ func TestBrowserScrapeRoutesRefusesOnTier2Decline(t *testing.T) {
 	t.Setenv(consent.CookiesEnv, "")
 	t.Setenv(consent.Tier2Env, "1")
 
-	routes, err := BrowserScrapeRoutes(context.Background(), "sncf", "PAR", "LYS", "2026-09-15", "EUR")
+	routes, err := BrowserScrapeRoutes(context.Background(), "trainline", "Paris", "Lyon", "2026-09-15", "EUR")
 	if err == nil {
 		t.Fatalf("a browser was allowed to start after the user declined Tier-2; got %d routes", len(routes))
 	}

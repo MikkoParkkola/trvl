@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- SNCF is no longer queried. SNCF Connect retired the calendar and search endpoints trvl used (they answer 404), and its one remaining search endpoint sits behind DataDome bot protection, which refuses automated clients. A French route now shows SNCF as `disabled` with reason `blocked` and a hint naming Trainline, Deutsche Bahn and Transitous, which still cover French trains; nothing is sent to SNCF and no browser starts. Before, every French search spent a calendar request, a cookie read, a curl run and up to two headless Chrome sessions, could open a visible browser window, and returned no trains. The keyless badge reads 41 and the ground provider count 22 (#884).
+
 ## [1.29.1] - 2026-12-03
 
 ### Fixed

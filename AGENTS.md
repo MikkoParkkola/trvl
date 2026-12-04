@@ -555,7 +555,7 @@ Searches all providers (Google Hotels, Trivago, Airbnb, Booking.com, Hostelworld
 {"from": "Amsterdam", "to": "Paris", "date": "2027-07-01"}
 ```
 Optional: `type` ("bus"|"train"|"ferry"), `currency`, `max_price`, `provider`
-Searches 22+ providers in parallel including FlixBus, RegioJet, Eurostar, DB, NS, SNCF, Trainline, Trenitalia, Italo, and ferries. Eurostar Snap fares auto-searched for valid routes.
+Searches 22+ providers in parallel including FlixBus, RegioJet, Eurostar, DB, NS, Trainline, Trenitalia, Italo, and ferries. Eurostar Snap fares auto-searched for valid routes.
 
 ### onboard_profile — Progressive user interview
 ```json

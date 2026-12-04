@@ -11,6 +11,27 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
+func TestBrowserScrape_StationMissIsNotApplicable(t *testing.T) {
+	ctx := context.Background()
+	const d = "2026-07-15"
+	cases := []struct {
+		name, missing string // missing: the city the error must name
+		call          func() error
+	}{
+		{"trainline from", "Narnia", func() error { _, err := browserScrapeTrainline(ctx, "Narnia", "Paris", d, "EUR"); return err }},
+		{"trainline to", "Atlantis", func() error { _, err := browserScrapeTrainline(ctx, "Paris", "Atlantis", d, "EUR"); return err }},
+	}
+	for _, c := range cases {
+		err := c.call()
+		if !errors.Is(err, models.ErrNotApplicable) {
+			t.Errorf("%s: err = %v, want it to wrap models.ErrNotApplicable", c.name, err)
+		}
+		if err == nil || !strings.Contains(err.Error(), c.missing) {
+			t.Errorf("%s: err = %v, want it to name %q", c.name, err, c.missing)
+		}
+	}
+}
+
 func TestParseBrowserPrice(t *testing.T) {
 	t.Parallel()
 
@@ -129,86 +150,6 @@ func TestBrowserScrapeRoutes_TrainlineUsesGoBrowserSeam(t *testing.T) {
 	}
 }
 
-func TestBrowserScrapeRoutes_SNCFUsesGoBrowserSeam(t *testing.T) {
-	orig := browserScraperSNCFResponses
-	t.Cleanup(func() { browserScraperSNCFResponses = orig })
-
-	browserScraperSNCFResponses = func(_ context.Context, bookingURL string, fromStation, toStation SNCFStation, date string) ([]map[string]any, string, error) {
-		if !strings.Contains(bookingURL, "/FRPAR/FRLYS/2026-04-10") {
-			t.Fatalf("booking URL = %q", bookingURL)
-		}
-		if fromStation.Code != "FRPAR" || toStation.Code != "FRLYS" || date != "2026-04-10" {
-			t.Fatalf("unexpected SNCF arguments: %+v %+v %s", fromStation, toStation, date)
-		}
-		return []map[string]any{{
-			"journeys": []any{map[string]any{
-				"price":             map[string]any{"amount": 2900.0, "currency": "EUR"},
-				"departureDate":     "2026-04-10T07:00:00",
-				"arrivalDate":       "2026-04-10T09:00:00",
-				"durationInMinutes": 120.0,
-			}},
-		}}, "key", nil
-	}
-
-	routes, err := BrowserScrapeRoutes(context.Background(), "sncf", "Paris", "Lyon", "2026-04-10", "EUR")
-	if err != nil {
-		t.Fatalf("BrowserScrapeRoutes: %v", err)
-	}
-	if len(routes) != 1 {
-		t.Fatalf("routes = %d, want 1", len(routes))
-	}
-	route := routes[0]
-	if route.Provider != "sncf" || route.Price != 2900 {
-		t.Fatalf("route parse mismatch: %+v", route)
-	}
-	if route.Departure.City != "Paris" || route.Departure.Station == "" {
-		t.Fatalf("departure not enriched: %+v", route.Departure)
-	}
-	if route.Arrival.City != "Lyon" || route.Arrival.Station == "" {
-		t.Fatalf("arrival not enriched: %+v", route.Arrival)
-	}
-}
-
-func TestCaptureSNCFKey_UsesGoBrowserSeam(t *testing.T) {
-	orig := browserScraperCaptureHeader
-	t.Cleanup(func() { browserScraperCaptureHeader = orig })
-
-	browserScraperCaptureHeader = func(_ context.Context, targetURLs []string, headerName string, dwell time.Duration) (string, error) {
-		if len(targetURLs) != 2 {
-			t.Fatalf("target URLs = %d, want 2", len(targetURLs))
-		}
-		if headerName != "x-bff-key" {
-			t.Fatalf("header = %q, want x-bff-key", headerName)
-		}
-		if dwell != 5*time.Second {
-			t.Fatalf("dwell = %v, want 5s", dwell)
-		}
-		return "live-key", nil
-	}
-
-	if got := captureSNCFKey(context.Background()); got != "live-key" {
-		t.Fatalf("captureSNCFKey = %q, want live-key", got)
-	}
-}
-
-func TestDecodeBrowserJSONBodies(t *testing.T) {
-	t.Parallel()
-
-	bodies := []string{
-		`{"journeys":[{"price":42}]}`,
-		`{"_httpError":403,"_body":"blocked"}`,
-		`<html>not json</html>`,
-		``,
-	}
-	got := decodeBrowserJSONBodies(bodies)
-	if len(got) != 1 {
-		t.Fatalf("decoded = %d, want 1", len(got))
-	}
-	if _, ok := got[0]["journeys"]; !ok {
-		t.Fatalf("decoded body missing journeys: %+v", got[0])
-	}
-}
-
 func TestBrowserScrapeRoutes_Integration(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping browser integration test in short mode")
@@ -230,33 +171,5 @@ func TestBrowserScrapeRoutes_Integration(t *testing.T) {
 	}
 	if routes[0].Price <= 0 {
 		t.Fatalf("price = %f, want > 0", routes[0].Price)
-	}
-}
-
-// TestBrowserScrape_StationMissIsNotApplicable: a station missing from the
-// static tables means the pair is not served. SearchTrainline and SearchSNCF
-// run the same lookups first and their callers only log scraper errors
-// (sncf.go, trainline.go), so this keeps the scraper's errors consistent; it
-// changes no status a search shows today.
-func TestBrowserScrape_StationMissIsNotApplicable(t *testing.T) {
-	ctx := context.Background()
-	const d = "2026-07-15"
-	cases := []struct {
-		name, missing string // missing: the city the error must name
-		call          func() error
-	}{
-		{"trainline from", "Narnia", func() error { _, err := browserScrapeTrainline(ctx, "Narnia", "Paris", d, "EUR"); return err }},
-		{"trainline to", "Atlantis", func() error { _, err := browserScrapeTrainline(ctx, "Paris", "Atlantis", d, "EUR"); return err }},
-		{"sncf from", "Narnia", func() error { _, err := browserScrapeSNCF(ctx, "Narnia", "Paris", d, "EUR"); return err }},
-		{"sncf to", "Atlantis", func() error { _, err := browserScrapeSNCF(ctx, "Paris", "Atlantis", d, "EUR"); return err }},
-	}
-	for _, c := range cases {
-		err := c.call()
-		if !errors.Is(err, models.ErrNotApplicable) {
-			t.Errorf("%s: err = %v, want it to wrap models.ErrNotApplicable", c.name, err)
-		}
-		if err == nil || !strings.Contains(err.Error(), c.missing) {
-			t.Errorf("%s: err = %v, want it to name %q", c.name, err, c.missing)
-		}
 	}
 }

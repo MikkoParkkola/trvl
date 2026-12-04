@@ -16,7 +16,7 @@ cmd/trvl                          CLI entry point (cobra)
   |     +-- internal/jsonutil
   |     +-- internal/models
   |
-  +-- internal/ground             Bus + train + ferry search (23 providers in parallel)
+  +-- internal/ground             Bus + train + ferry search (22 providers in parallel)
   |     +-- flixbus.go            FlixBus REST API (global.api.flixbus.com)
   |     +-- regiojet.go           RegioJet REST API (brn-ybus-pubapi.sa.cz)
   |     +-- eurostar.go           Eurostar GraphQL (site-api.eurostar.com)
@@ -24,7 +24,7 @@ cmd/trvl                          CLI entry point (cobra)
   |     +-- oebb.go               ÖBB Austrian Railways (shop/HAFAS APIs)
   |     +-- ns.go                 NS Dutch Railways (public API, embedded key)
   |     +-- digitransit.go        VR Finnish Railways via Digitransit GraphQL
-  |     +-- sncf.go               SNCF Connect API (curl BFF fallback + Go CDP)
+  |     +-- sncf.go               SNCF station table; reports SNCF blocked (DataDome)
   |     +-- trainline.go          Trainline aggregated rail API (browser cookie auth)
   |     +-- renfe.go              Renfe Spanish Railways (REST price calendar)
   |     +-- trenitalia.go         Trenitalia Italian Railways (lefrecce.it BFF JSON)
@@ -80,7 +80,7 @@ cmd/trvl                          CLI entry point (cobra)
   |
   +-- internal/models             Shared types: Flight, Hotel, GroundRoute, Airport, formatting
   +-- internal/cache              TTL cache (5m flights, 10m hotels, 1h destinations)
-  +-- internal/cookies            Browser cookie loader for CAPTCHA-protected providers (Trainline, Eurostar, SNCF)
+  +-- internal/cookies            Browser cookie loader for CAPTCHA-protected providers (Trainline, Eurostar)
   +-- internal/jsonutil           Safe nested JSON array access
 
 mcp/                              MCP server (1 advertised smart tool + 66 legacy-compatible capabilities, stdio + HTTP)
@@ -164,7 +164,7 @@ User: "ground Prague Vienna 2026-07-01"
           +---> oebb.go          Shop/HAFAS API -> Railjet journey
           +---> ns.go            Station lookup -> journey query (embedded key)
           +---> digitransit.go   GraphQL query -> VR fare lookup (public key)
-          +---> sncf.go          curl BFF -> offer query (1 req/6s limit)
+          +---> sncf.go          no query: blocked status row only
           +---> trainline.go     Station search -> journey query (browser cookie auth)
           +---> renfe.go         REST price calendar -> AVE journey
           +---> transitous.go    Geocode -> MOTIS2 routing (1 req/6s limit)
@@ -278,8 +278,8 @@ The tradeoff is maintenance: when Google changes their protocol (rare but possib
 When you search "Prague to Vienna", trvl queries all relevant ground providers simultaneously:
 
 ```
-Sequential: FlixBus(2s) + RegioJet(1s) + DB(3s) + ÖBB(4s) + NS(1s) + VR(1s) + SNCF(2s) + Trainline(2s) + Renfe(4s) + Eurostar(1s) + Transitous(1s) + ferries(1s) = 23s
-Parallel:   max(all 23 providers)                                                                                                                                   = 4s
+Sequential: FlixBus(2s) + RegioJet(1s) + DB(3s) + ÖBB(4s) + NS(1s) + VR(1s) + Trainline(2s) + Renfe(4s) + Eurostar(1s) + Transitous(1s) + ferries(1s) = 21s
+Parallel:   max(all 22 providers)                                                                                                                                   = 4s
 ```
 
 Parallel search gives you the best price across all providers in the time it takes to query the slowest one. The implementation is straightforward Go concurrency: one goroutine per provider, results collected via a channel, merged and sorted after all complete.
@@ -342,7 +342,7 @@ order: the cache under `~/.trvl`, then the installed browser's cookies via
 the installed Chrome. A token obtained that way is written back to that cache and reused
 for days.
 
-**On a rail search.** When Trainline, Eurostar or SNCF answers with a 403 challenge,
+**On a rail search.** When Trainline or Eurostar answers with a 403 challenge,
 trvl runs [nab](https://github.com/MikkoParkkola/nab) to read cookies for that operator
 and retries with them.
 
@@ -397,7 +397,7 @@ means giving a client shared by every provider its own redirect policy. Tracked 
 [#537](https://github.com/MikkoParkkola/trvl/issues/537).
 
 The host check above lives on the room-lookup path because that is the only path taking a
-web address from the caller. The rail providers (Trainline, Eurostar, SNCF) attach browser
+web address from the caller. The rail providers (Trainline, Eurostar) attach browser
 cookies through `cookies.HeaderIfPermitted`, which enforces the user's consent but not a
 destination — they do not need one, because their request URLs are constants in this
 repository rather than caller input. That is safety by construction, not by check: if any

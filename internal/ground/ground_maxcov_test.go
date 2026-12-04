@@ -3,11 +3,9 @@ package ground
 import (
 	"encoding/json"
 	"net/http"
-	"net/url"
+
 	"testing"
 )
-
-// --- oebb ---
 
 func TestOebbShopParseTime(t *testing.T) {
 	tests := []struct {
@@ -33,8 +31,6 @@ func TestOebbShopParseTime(t *testing.T) {
 	}
 }
 
-// --- ferryhopper ---
-
 func TestFerryhopperSanitizeURL(t *testing.T) {
 	tests := []struct {
 		input string
@@ -57,8 +53,6 @@ func TestFerryhopperSanitizeURL(t *testing.T) {
 		})
 	}
 }
-
-// --- eurostar headers ---
 
 func TestEurostarRequestHeaders(t *testing.T) {
 	headers := eurostarRequestHeaders("")
@@ -98,8 +92,6 @@ func TestApplyEurostarHeaders(t *testing.T) {
 	}
 }
 
-// --- trainline headers ---
-
 func TestTrainlineRequestHeaders(t *testing.T) {
 	headers := trainlineRequestHeaders("")
 	if len(headers) == 0 {
@@ -134,48 +126,6 @@ func TestApplyTrainlineHeaders(t *testing.T) {
 		t.Errorf("Content-Type = %q, want application/json", req.Header.Get("Content-Type"))
 	}
 }
-
-// --- sncf headers ---
-
-func TestSNCFRequestHeaders(t *testing.T) {
-	headers := sncfRequestHeaders("")
-	if len(headers) == 0 {
-		t.Fatal("expected non-empty headers")
-	}
-	hasCookie := false
-	for _, h := range headers {
-		if h.name == "Cookie" {
-			hasCookie = true
-		}
-	}
-	if hasCookie {
-		t.Error("should not include Cookie when empty")
-	}
-
-	headers2 := sncfRequestHeaders("sid=abc")
-	hasCookie2 := false
-	for _, h := range headers2 {
-		if h.name == "Cookie" && h.value == "sid=abc" {
-			hasCookie2 = true
-		}
-	}
-	if !hasCookie2 {
-		t.Error("should include Cookie when provided")
-	}
-}
-
-func TestBuildSNCFBookingURL_Escaping(t *testing.T) {
-	u := buildSNCFBookingURL("FR PAR", "FR LYS", "2026-04-18")
-	parsed, err := url.Parse(u)
-	if err != nil {
-		t.Fatalf("invalid URL: %v", err)
-	}
-	if parsed.Host != "www.sncf-connect.com" {
-		t.Errorf("host = %q, want www.sncf-connect.com", parsed.Host)
-	}
-}
-
-// --- parseSNCFBFFResponse pure data tests ---
 
 func TestParseSNCFBFFResponse_Basic(t *testing.T) {
 	// Test the parseSNCFBFFResponse function with a simple response format

@@ -2,14 +2,13 @@ package ground
 
 import (
 	"context"
-	"encoding/json"
+
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"golang.org/x/time/rate"
@@ -32,11 +31,6 @@ func dfdsTestMux(t *testing.T, availJSON string) (*httptest.Server, func()) {
 	}
 	return srv, cleanup
 }
-
-// fetchDFDSAvailability redirected to test server via dfdsClient but the URL
-// is still dfdsAvailabilityBase (const). The test client will make a real TCP
-// connection to that host. Instead, we test fetchDFDSAvailability directly
-// by overriding dfdsClient with a transport that returns canned responses.
 
 type tallinkTransportMock struct {
 	bookingPageBody string
@@ -290,10 +284,6 @@ func TestFetchDFDSAvailability_ViaTransport_NonOK(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// SearchDFDS — full path with transport mock
-// ---------------------------------------------------------------------------
-
 func TestSearchDFDS_FullPath_WithOffer(t *testing.T) {
 	origClient := dfdsClient
 	origLimiter := dfdsLimiter
@@ -394,70 +384,6 @@ func TestSearchDFDS_DefaultCurrency(t *testing.T) {
 	_ = routes
 }
 
-// ---------------------------------------------------------------------------
-// SearchSNCF — more branches via sncfDo transport
-// ---------------------------------------------------------------------------
-
-func TestSearchSNCF_WithRoutes(t *testing.T) {
-	origDo := sncfDo
-	origLimiter := sncfLimiter
-	t.Cleanup(func() {
-		sncfDo = origDo
-		sncfLimiter = origLimiter
-	})
-	sncfLimiter = rate.NewLimiter(rate.Limit(1000), 1)
-
-	// Return valid SNCF response with journeys
-	sncfDo = func(req *http.Request) (*http.Response, error) {
-		rec := httptest.NewRecorder()
-		rec.WriteHeader(http.StatusOK)
-		// parseSNCFResponse expects []sncfCalendarResponse
-		price := 4500 // price in cents
-		resp := []sncfCalendarResponse{{
-			Date:  "2026-08-15",
-			Price: &price,
-		}}
-		_ = json.NewEncoder(rec).Encode(resp)
-		return rec.Result(), nil
-	}
-
-	ctx := context.Background()
-	routes, err := SearchSNCF(ctx, "Paris", "Lyon", "2026-08-15", "EUR", false)
-	if err != nil {
-		t.Fatalf("SearchSNCF: %v", err)
-	}
-	if len(routes) == 0 {
-		t.Error("expected at least 1 route")
-	}
-}
-
-func TestSearchSNCF_403_NoBrowserFallback_v2(t *testing.T) {
-	origDo := sncfDo
-	origLimiter := sncfLimiter
-	t.Cleanup(func() {
-		sncfDo = origDo
-		sncfLimiter = origLimiter
-	})
-	sncfLimiter = rate.NewLimiter(rate.Limit(1000), 1)
-
-	sncfDo = func(req *http.Request) (*http.Response, error) {
-		rec := httptest.NewRecorder()
-		rec.WriteHeader(http.StatusForbidden)
-		_, _ = fmt.Fprint(rec, `forbidden`)
-		return rec.Result(), nil
-	}
-
-	ctx := context.Background()
-	_, err := SearchSNCF(ctx, "Paris", "Lyon", "2026-08-15", "EUR", false)
-	if err == nil || !strings.Contains(err.Error(), "HTTP 403") {
-		t.Errorf("expected HTTP 403 error, got %v", err)
-	}
-}
-
-// ---------------------------------------------------------------------------
-// SearchTrainline — additional branches
-// ---------------------------------------------------------------------------
-
 func TestSearchTrainline_403_WithBrowserFallbackAllowed(t *testing.T) {
 	// When allowBrowserFallbacks=true and 403, it tries every fallback.
 	// Stub the complete escalation chain: availability of nab, curl, browser
@@ -500,28 +426,6 @@ func TestSearchTrainline_InvalidDateFormat(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// SearchSNCF — RateLimiter cancel path
-// ---------------------------------------------------------------------------
-
-func TestSearchSNCF_RateLimiterCancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	origLimiter := sncfLimiter
-	sncfLimiter = newProviderLimiter(60 * time.Second)
-	defer func() { sncfLimiter = origLimiter }()
-
-	_, err := SearchSNCF(ctx, "Paris", "Lyon", "2026-08-15", "EUR", false)
-	if err == nil {
-		t.Error("expected rate-limiter error on cancelled context")
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Finnlines — basic coverage
-// ---------------------------------------------------------------------------
-
 func TestSearchFinnlines_UnknownRoute(t *testing.T) {
 	ctx := context.Background()
 	_, err := SearchFinnlines(ctx, "Tokyo", "Paris", "2026-08-15", "EUR")
@@ -529,7 +433,3 @@ func TestSearchFinnlines_UnknownRoute(t *testing.T) {
 		t.Error("expected error for unknown Finnlines route")
 	}
 }
-
-// ---------------------------------------------------------------------------
-// geocodeCity — empty results branch
-// ---------------------------------------------------------------------------
