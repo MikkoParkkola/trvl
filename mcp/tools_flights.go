@@ -424,8 +424,14 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	// MIK-6229/6234: log price history + compute price-position signal and
 	// call-free counterfactual savings. Best-effort: errors are silently
 	// discarded so a store failure never breaks the search.
-	// Single O/D only — multi-airport searches are skipped inside the helper.
-	pricePos, cfSavings := flightPriceSignals(primaryOrigin, primaryDest, date, result)
+	// Single O/D only: a search over several airports has no one route its
+	// cheapest fare belongs to, so it is neither logged nor positioned. The
+	// check is the one dispatch uses to pick SearchMultiAirport.
+	var pricePos *pricesignal.Position
+	var cfSavings []counterfactual.Saving
+	if !multiAirportRoute(flights.ParseAirports(origin), flights.ParseAirports(dest)) {
+		pricePos, cfSavings = flightPriceSignals(primaryOrigin, primaryDest, date, opts.ReturnDate, result)
+	}
 
 	// Build structured response.
 	type enrichedFlightSearchResult struct {

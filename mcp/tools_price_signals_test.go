@@ -275,7 +275,7 @@ func TestFlightPriceSignals_StoreErrorReturnsNil(t *testing.T) {
 	}
 
 	// WHEN flightPriceSignals is called for a single O/D
-	pos, savings := flightPriceSignals("HEL", "CDG", "2027-06-01", result)
+	pos, savings := flightPriceSignals("HEL", "CDG", "2027-06-01", "", result)
 
 	// THEN no panic; pos may be nil (no prior history) or non-nil (after observation)
 	_ = pos
@@ -290,7 +290,7 @@ func TestFlightPriceSignals_MultiAirportSkipped(t *testing.T) {
 		Flights: []models.FlightResult{{Price: 400, Currency: "EUR"}},
 	}
 	// WHEN called with empty origin
-	pos, savings := flightPriceSignals("", "CDG", "2027-06-01", result)
+	pos, savings := flightPriceSignals("", "CDG", "2027-06-01", "", result)
 	// THEN both nil — never errors, never panics
 	if pos != nil || savings != nil {
 		t.Error("multi-airport path must return nil, nil")
@@ -299,7 +299,7 @@ func TestFlightPriceSignals_MultiAirportSkipped(t *testing.T) {
 
 func TestFlightPriceSignals_NilResult(t *testing.T) {
 	t.Parallel()
-	pos, savings := flightPriceSignals("HEL", "CDG", "2027-06-01", nil)
+	pos, savings := flightPriceSignals("HEL", "CDG", "2027-06-01", "", nil)
 	if pos != nil || savings != nil {
 		t.Error("nil result must yield nil pos and nil savings")
 	}
@@ -355,7 +355,7 @@ func TestSameDayAlternativeSaving(t *testing.T) {
 	}
 
 	// WHEN flightPriceSignals is called
-	_, savings := flightPriceSignals("AMS", "LHR", "2027-04-01", result)
+	_, savings := flightPriceSignals("AMS", "LHR", "2027-04-01", "", result)
 
 	// THEN a same_day_alternative saving of 100 EUR is present
 	found := false
@@ -435,7 +435,7 @@ func TestSavingsAreAlwaysCallFree(t *testing.T) {
 			{Price: 350, Currency: "USD"},
 		},
 	}
-	_, savings := flightPriceSignals("JFK", "LAX", "2027-08-15", result)
+	_, savings := flightPriceSignals("JFK", "LAX", "2027-08-15", "", result)
 	for _, s := range savings {
 		if !s.CallFree {
 			t.Errorf("saving %s must be call_free, got false", s.Kind)

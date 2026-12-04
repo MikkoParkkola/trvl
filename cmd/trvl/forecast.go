@@ -29,11 +29,13 @@ prices exist.
 
 Prices are recorded when you search a single route (trvl flights, trvl
 hotel prices) and when a price watch checks it. For flights, <route> is
-ORIGIN-DEST as searched (e.g. AMS-VLC); for hotels it is the hotel id.
+ORIGIN-DEST as searched (e.g. AMS-VLC) and the quote is compared with the
+one-way history; for hotels it is the hotel id.
 
 The quote is read in your display currency unless --currency says
 otherwise; only history in that currency is compared. Recorded prices can
-be weeks old, and flight history may include round-trip fares.`,
+be weeks old, and flight history saved by trvl 1.30.1 or older may include
+round-trip fares.`,
 		Args:    cobra.ExactArgs(1),
 		Example: "  trvl forecast AMS-VLC --trip-date 2027-01-15 --price 140\n  trvl forecast <hotel-id> --kind hotel --trip-date 2027-01-15 --price 95 --currency USD --format json",
 		RunE:    runForecast,

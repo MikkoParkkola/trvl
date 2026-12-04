@@ -18,8 +18,8 @@ import (
 
 // flightPriceSignals returns the price-position and call-free savings for a
 // single-O/D flight search (delegates to pricefeed.Flight).
-func flightPriceSignals(origin, dest, date string, result *models.FlightSearchResult) (*pricesignal.Position, []counterfactual.Saving) {
-	fr := pricefeed.Flight(origin, dest, date, result, time.Now())
+func flightPriceSignals(origin, dest, date, returnDate string, result *models.FlightSearchResult) (*pricesignal.Position, []counterfactual.Saving) {
+	fr := pricefeed.Flight(origin, dest, date, returnDate, result, time.Now())
 	return fr.Position, fr.Savings
 }
 
