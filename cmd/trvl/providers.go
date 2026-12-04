@@ -250,7 +250,7 @@ func enableShippedProvider(reg *providers.Registry, id string, acceptTOS bool) e
 	if shipped == nil {
 		return fmt.Errorf("provider %q is not shipped with this binary; contribute a reviewed JSON definition or use a fork", id)
 	}
-	_, _ = fmt.Fprintf(os.Stderr, shippedProviderNotice, shipped.EndpointDomain())
+	_, _ = fmt.Fprintf(os.Stderr, "\n%s\n\n", providers.ConsentNotice(shipped.EndpointDomain()))
 	if !acceptTOS {
 		if interactive := term.IsTerminal(int(os.Stdin.Fd())); !interactive {
 			return fmt.Errorf("enabling a shipped provider non-interactively requires --accept-tos")
@@ -324,6 +324,13 @@ func runProvidersDisable(id string) error {
 
 	if err := reg.Delete(id); err != nil {
 		return fmt.Errorf("disable provider: %w", err)
+	}
+	// A confirmed disable also answers the first-search offer (#912) with no,
+	// so hotel searches stop asking. MCP remove_provider deliberately does not.
+	if id == providers.OfferedProvider {
+		if err := reg.AnswerOffer(id, false); err != nil {
+			return fmt.Errorf("disable provider: %w", err)
+		}
 	}
 
 	fmt.Printf("Provider %q disabled.\n", cfg.Name)
