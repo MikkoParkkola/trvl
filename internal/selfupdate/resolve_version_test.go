@@ -26,7 +26,12 @@ func TestResolveVersion(t *testing.T) {
 		{"go build in a checkout", "dev", info("(devel)"), "dev"},
 		{"no build info", "dev", noInfo, "dev"},
 		{"empty module version", "dev", info(""), "dev"},
-		{"pseudo version kept", "dev", info("v0.0.0-20261204120000-abcdef123456"), "0.0.0-20261204120000-abcdef123456"},
+		{"pseudo version from a checkout stays dev", "dev", info("v1.29.2-0.20261204120000-abcdef123456"), "dev"},
+		{"dirty VCS build stays dev", "dev", info("v1.29.1+dirty"), "dev"},
+		{"pre-release stays dev", "dev", info("v1.30.0-rc.1"), "dev"},
+		{"host program embedding the server", "dev", func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Main: debug.Module{Path: "example.com/host", Version: "v3.1.0"}}, true
+		}, "dev"},
 	}
 	for _, c := range cases {
 		if got := ResolveVersion(c.stamped, c.read); got != c.want {

@@ -22,7 +22,8 @@ var versionJSON bool
 // `trvl version --json`. Stable contract: tools script against this.
 //
 // Fields:
-//   - version: the build-time Version stamp (e.g. "1.2.0", or "dev").
+//   - version: the release, from the link-time stamp or, for `go install`
+//     builds, trvl's module tag (e.g. "1.2.0"); "dev" for checkout builds.
 //   - install_method: how trvl was installed; one of
 //     {dev, brew, go, npm, standalone, unclassified}.
 //   - upgrade_hint: the channel-correct upgrade command for this user;
