@@ -5,7 +5,7 @@ The original registry-submission work was tracked in closed issue [#19](https://
 
 ## Release Channels
 
-Each release tag publishes to all six channels through the release workflow. `X.Y.Z` stands for the newest version, shown on the [latest GitHub release](https://github.com/MikkoParkkola/trvl/releases/latest).
+The release workflow publishes each tag to GitHub Releases, Homebrew, npm, GHCR and the MCP Registry. The Go module proxy is not pushed to; it fetches a tag from GitHub the first time anyone requests it. `X.Y.Z` stands for the version you want; the newest is on the [latest GitHub release](https://github.com/MikkoParkkola/trvl/releases/latest).
 
 | Channel | Artifact |
 | --- | --- |
@@ -16,7 +16,7 @@ Each release tag publishes to all six channels through the release workflow. `X.
 | [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.MikkoParkkola%2Ftrvl) | `io.github.MikkoParkkola/trvl@X.Y.Z` |
 | Go module proxy | `github.com/MikkoParkkola/trvl@vX.Y.Z` |
 
-Checked 2026-12-04 for v1.30.1: GitHub Releases (19 assets), npm, Homebrew, GHCR (`1.30.1` and `latest`) and the MCP Registry (marked latest) were read directly. The Go module proxy was not queried; the release run that publishes every channel succeeded.
+Checked 2026-12-04 for v1.30.1: GitHub Releases (19 assets), npm, Homebrew, GHCR (`1.30.1` and `latest`) and the MCP Registry (marked latest) were read directly. The Go module proxy was not queried. The [release run](https://github.com/MikkoParkkola/trvl/actions/runs/47349619539) succeeded, which covers the five published channels only.
 
 ## GitHub Referrer Baseline
 
