@@ -9,12 +9,12 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
 
-// TestUnitedCanaryProbe is an early warning for airline agent policy drift.
-// United limited AI-agent access to united.com in November 2026. trvl never
-// calls united.com: it reads fares from Google Flights and hands booking to
-// the airline. EWR->SFO is a United hub route with many daily nonstops, so a
-// result set with no UA leg means United fares vanished from search.
-// Opt-in via TRVL_TEST_LIVE_PROBES=1.
+// TestUnitedCanaryProbe is an early warning for airline agent-policy drift.
+// It runs one EWR->SFO search for a departure 30 days out, a United hub route
+// with many daily nonstops, and fails when no itinerary has a United leg.
+// Errors classified as transient skip. trvl makes no automated use of
+// united.com; it reads fares from Google Flights and the other default
+// sources and hands booking to the traveller. Opt-in via TRVL_TEST_LIVE_PROBES=1.
 func TestUnitedCanaryProbe(t *testing.T) {
 	testutil.RequireLiveProbe(t)
 
@@ -37,7 +37,9 @@ func TestUnitedCanaryProbe(t *testing.T) {
 
 	withUA := 0
 	seen := map[string]int{}
+	providers := map[string]int{}
 	for _, f := range res.Flights {
+		providers[f.Provider]++
 		hasUA := false
 		for _, leg := range f.Legs {
 			seen[leg.AirlineCode+" "+leg.Airline]++
@@ -48,7 +50,7 @@ func TestUnitedCanaryProbe(t *testing.T) {
 		}
 	}
 	if withUA == 0 {
-		t.Fatalf("none of %d EWR->SFO itineraries on %s has a United (UA) leg; legs seen: %v", len(res.Flights), day, seen)
+		t.Fatalf("none of %d EWR->SFO itineraries on %s has a United (UA) leg; legs seen: %v; providers: %v", len(res.Flights), day, seen, providers)
 	}
 	t.Logf("EWR->SFO %s: %d of %d itineraries include United", day, withUA, len(res.Flights))
 }
