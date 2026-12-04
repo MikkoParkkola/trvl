@@ -1,6 +1,6 @@
 //go:build windows
 
-package batchexec
+package filelock
 
 import (
 	"errors"
@@ -9,9 +9,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// tryLockFile takes an exclusive lock on the first byte without blocking, so
-// trvl processes on Windows share one Google cooldown too. false with a nil
-// error means another process holds it.
+// tryLockFile takes an exclusive lock on the first byte without blocking.
+// false with a nil error means another process (or another handle) holds it.
 func tryLockFile(f *os.File) (bool, error) {
 	ol := new(windows.Overlapped)
 	err := windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, ol)

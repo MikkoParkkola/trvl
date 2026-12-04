@@ -1,6 +1,6 @@
 //go:build unix
 
-package batchexec
+package filelock
 
 import (
 	"errors"

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Two trvl processes (for example the MCP server and a terminal) no longer overwrite each other's provider settings. Every change to `provider-state.json` now takes a lock shared by all trvl processes, rereads the file and changes only its own provider, so an `enable`, `disable` or Airbnb answer made in one process survives the other's next write. Settings for providers a newer or older trvl ships are kept. If the lock cannot be taken, an enable, disable or answer reports an error instead of writing unguarded; a search's success or failure count is then kept in memory only. After upgrading, restart a running MCP server so no older process keeps writing without the lock (#919).
+
 ## [1.30.0] - 2026-12-04
 
 ### Added

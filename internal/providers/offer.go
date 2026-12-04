@@ -46,39 +46,31 @@ func (r *Registry) offerPendingLocked() bool {
 // open, so a late answer never overwrites a newer enable or disable made by
 // another process or another search.
 func (r *Registry) AnswerOffer(id string, yes bool) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if !r.sourceOnly || r.configs[id] == nil {
+	if !r.sourceOnly || !r.ships(id) {
 		return fmt.Errorf("providers: %s is not a shipped provider", id)
 	}
-	if err := r.loadSourceState(); err != nil {
-		return err
-	}
-	cfg := r.configs[id]
-	if r.enabled[id] || cfg.Consent != nil {
+	domain := r.domainOf(id)
+	return r.mutateState(id, true, func(rec *sourceProviderState) error {
+		if rec.Enabled || rec.Consent != nil {
+			return errNoChange // answered meanwhile, here or in another process
+		}
+		rec.Consent = &ConsentRecord{Granted: yes, Timestamp: time.Now(), Domain: domain}
+		rec.Enabled = yes
 		return nil
-	}
-	answered := *cfg
-	answered.Consent = &ConsentRecord{Granted: yes, Timestamp: time.Now(), Domain: cfg.EndpointDomain()}
-	return r.saveSourceStateLocked(&answered, yes)
+	})
 }
 
 // DisableAndDecline turns a shipped provider off and records a declined
 // consent in one write: what `trvl providers disable` means for the offered
 // provider, so a concurrent late yes cannot slip in between two writes.
 func (r *Registry) DisableAndDecline(id string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	cfg := r.configs[id]
-	if !r.sourceOnly || cfg == nil {
+	if !r.sourceOnly || !r.ships(id) {
 		return fmt.Errorf("providers: %s is not a shipped provider", id)
 	}
-	previousEnabled, previousConsent := r.enabled[id], cfg.Consent
-	r.enabled[id] = false
-	cfg.Consent = &ConsentRecord{Granted: false, Timestamp: time.Now(), Domain: cfg.EndpointDomain()}
-	if err := r.persistSourceStateLocked(); err != nil {
-		r.enabled[id], cfg.Consent = previousEnabled, previousConsent
-		return err
-	}
-	return nil
+	domain := r.domainOf(id)
+	return r.mutateState(id, true, func(rec *sourceProviderState) error {
+		rec.Enabled = false
+		rec.Consent = &ConsentRecord{Granted: false, Timestamp: time.Now(), Domain: domain}
+		return nil
+	})
 }
