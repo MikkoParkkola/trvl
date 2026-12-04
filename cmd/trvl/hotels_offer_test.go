@@ -10,7 +10,9 @@ import (
 
 func offerTestRegistry(t *testing.T) *providers.Registry {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir) // Windows reads the home folder from here
 	reg, err := providers.NewRegistry()
 	if err != nil {
 		t.Fatal(err)
