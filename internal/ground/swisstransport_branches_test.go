@@ -130,7 +130,7 @@ func TestSwissTransportDurationFallsBackToTimes(t *testing.T) {
 	if got := swissTransportDuration("00d02:51:00", "", ""); got != 171 {
 		t.Errorf("API duration = %d, want 171", got)
 	}
-	// A night train past midnight carries whole days.
+	// A trip over 24 hours carries a day count before the clock part.
 	if got := swissTransportDuration("01d01:05:00", "", ""); got != 1505 {
 		t.Errorf("multi-day duration = %d, want 1505", got)
 	}
