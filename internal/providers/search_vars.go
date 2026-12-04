@@ -122,13 +122,14 @@ func normalizeAirbnbListing(item any, h *models.HotelResult, nights int) {
 	// displayPriceStyle is not translated, unlike the "total" qualifier.
 	style, _ := jsonPath(item, "structuredDisplayPrice.displayPriceStyle").(string)
 	qualifier, _ := jsonPath(item, "structuredDisplayPrice.primaryLine.qualifier").(string)
-	if (strings.Contains(style, "TOTAL") || qualifier == "total") && nights > 1 {
-		h.Price /= float64(nights)
-	}
 	// From 28 nights Airbnb quotes a monthly rate instead; the nightly
-	// equivalent is spread over the average month (365/12 days).
-	if style == "MONTHLY" || qualifier == "monthly" {
+	// equivalent is spread over the average month (365/12 days). The display
+	// style decides first, so a listing is converted at most once.
+	switch {
+	case style == "MONTHLY" || (style == "" && qualifier == "monthly"):
 		h.Price = h.Price * 12 / 365
+	case (strings.Contains(style, "TOTAL") || qualifier == "total") && nights > 1:
+		h.Price /= float64(nights)
 	}
 }
 

@@ -168,10 +168,18 @@ func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float6
 			route.Legs = append(route.Legs, groundLeg)
 		}
 
-		// Set station names from first/last transit leg.
+		// The summary names the first and last station, so it takes their
+		// times too: the itinerary's own start and end include the walk to
+		// and from the city point, up to an hour each way.
 		if len(route.Legs) > 0 {
-			route.Departure.Station = route.Legs[0].Departure.Station
-			route.Arrival.Station = route.Legs[len(route.Legs)-1].Arrival.Station
+			first, last := route.Legs[0], route.Legs[len(route.Legs)-1]
+			route.Departure.Station, route.Departure.Time = first.Departure.Station, first.Departure.Time
+			route.Arrival.Station, route.Arrival.Time = last.Arrival.Station, last.Arrival.Time
+			if dep, err1 := time.Parse(time.RFC3339, first.Departure.Time); err1 == nil {
+				if arr, err2 := time.Parse(time.RFC3339, last.Arrival.Time); err2 == nil && arr.After(dep) {
+					route.Duration = int(arr.Sub(dep).Minutes())
+				}
+			}
 		}
 
 		routes = append(routes, route)
