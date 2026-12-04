@@ -113,7 +113,8 @@ func (run *probeRun) addFail(ev event, k key) {
 
 // leafFailures lists what actually failed: failing tests without failing
 // subtests, plus packages that failed with no failing test (build errors and
-// panics), plus a placeholder when go test failed but nothing was parsed.
+// panics), plus a placeholder when go test exited non-zero with no parsed
+// failure (passes and skips may still have been parsed).
 func (run *probeRun) leafFailures(exitCode string) []key {
 	all := append([]key(nil), run.fails...)
 	var broken []string

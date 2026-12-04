@@ -569,7 +569,7 @@ func mergeRoomTypes(google, booking []RoomType) []RoomType {
 	return out
 }
 
-// mergeKey is the case- and space-insensitive name rooms are matched on.
+// mergeKey is the room name lowercased, with surrounding whitespace trimmed.
 func mergeKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
 
 // foldBookingRate adds one Booking rate to the room built so far (cur) for the
@@ -578,7 +578,8 @@ func mergeKey(name string) string { return strings.ToLower(strings.TrimSpace(nam
 // A priced Google room keeps its own numbers, with Booking's quotes kept in
 // InventoryOptions, so the headline, watch, confidence and readiness all read
 // one seller (#808, #823). An unpriced Google room takes a Booking quote
-// whole: the first, or a later verified one when the adopted one is not.
+// whole: the first priced one, replaced later only by a quote that can
+// headline as verified when the adopted one cannot.
 func foldBookingRate(cur, orig, b RoomType, first bool) RoomType {
 	if first {
 		cur.InventoryOptions = appendRoomInventoryOption(cur.InventoryOptions, roomInventoryQuote(orig))

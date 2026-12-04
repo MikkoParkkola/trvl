@@ -26,7 +26,8 @@ func appendRoomInventoryOption(options []models.RoomInventoryQuote, quote models
 }
 
 // sameRateIndex finds the one listed option that is the same rate as quote.
-// An exact rate-ID match wins outright. A quote that fits several options and
+// Among options with the same display fields and compatible terms, an exact
+// rate-ID match wins outright. A quote that fits several options and
 // cannot say which stays separate rather than pinned to the wrong one (#890
 // review), so that case, like no match, reports false.
 func sameRateIndex(options []models.RoomInventoryQuote, quote models.RoomInventoryQuote) (int, bool) {
