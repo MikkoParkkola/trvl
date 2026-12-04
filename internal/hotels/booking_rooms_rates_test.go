@@ -81,6 +81,22 @@ func TestDeduplicateOffers_EqualPriceVariantsStaySeparate(t *testing.T) {
 			{Name: "Double Room", Price: 120, TotalPrice: 240},
 			{Name: "Double Room", Price: 120, TotalPrice: 260},
 		},
+		"nightly": {
+			{Name: "Double Room", TotalPrice: 240, NightlyPrice: 120},
+			{Name: "Double Room", TotalPrice: 240, NightlyPrice: 110},
+		},
+		"cancellation policy": {
+			{Name: "Double Room", Price: 120, CancellationPolicy: "Free cancellation"},
+			{Name: "Double Room", Price: 120, CancellationPolicy: "Non-refundable"},
+		},
+		"refundable": {
+			{Name: "Double Room", Price: 120, Refundable: &yes},
+			{Name: "Double Room", Price: 120, Refundable: &no},
+		},
+		"breakfast": {
+			{Name: "Double Room", Price: 120, BreakfastIncluded: &yes},
+			{Name: "Double Room", Price: 120, BreakfastIncluded: &no},
+		},
 	}
 	for name, pair := range cases {
 		if got := deduplicateOffers(pair[:]); len(got) != 2 {
@@ -141,8 +157,35 @@ func TestDeduplicateOffers_AmbiguousPartialStaysSeparate(t *testing.T) {
 		{Name: "Double Room", Price: 145, RateID: "b"},
 		{Name: "Double Room", Description: "Quiet room."},
 	})
-	if len(got) != 3 || got[0].Description != "" || got[1].Description != "" {
+	if len(got) != 3 || got[0].Description != "" || got[1].Description != "" ||
+		got[0].RateID != "a" || got[0].Price != 120 || got[1].RateID != "b" || got[1].Price != 145 {
 		t.Fatalf("got %+v, want the partial offer kept separate and neither rate changed", got)
+	}
+}
+
+// The same holds when the partial offer sits between the two rates on the
+// page: it must not merge into the first before the second has been seen.
+// Output keeps page order.
+func TestDeduplicateOffers_AmbiguousPartialBetweenRates(t *testing.T) {
+	got := deduplicateOffers([]bookingRoomOffer{
+		{Name: "Double Room", Price: 120, RateID: "a"},
+		{Name: "Double Room", Description: "Quiet room."},
+		{Name: "Double Room", Price: 145, RateID: "b"},
+	})
+	if len(got) != 3 || got[0].RateID != "a" || got[0].Description != "" ||
+		got[1].Description != "Quiet room." || got[2].RateID != "b" {
+		t.Fatalf("got %+v, want rate a, the partial offer, rate b, unmerged and in page order", got)
+	}
+}
+
+// Rate ids are opaque: ids differing only in letter case are different rates.
+func TestDeduplicateOffers_RateIDCaseSensitive(t *testing.T) {
+	got := deduplicateOffers([]bookingRoomOffer{
+		{Name: "Double Room", Price: 120, RateID: "abc"},
+		{Name: "Double Room", Price: 120, RateID: "ABC"},
+	})
+	if len(got) != 2 {
+		t.Fatalf("got %d offers, want 2", len(got))
 	}
 }
 
@@ -151,9 +194,10 @@ func TestParseOfferObject_RateIDPrecedence(t *testing.T) {
 		offer map[string]any
 		want  string
 	}{
-		{map[string]any{"name": "R", "sku": "s", "identifier": "i", "@id": "x"}, "s"},
+		{map[string]any{"name": "R", "sku": "s", "identifier": "i"}, "s"},
 		{map[string]any{"name": "R", "identifier": "i", "@id": "x"}, "i"},
-		{map[string]any{"name": "R", "@id": "x"}, "x"},
+		{map[string]any{"name": "R", "identifier": map[string]any{"@type": "PropertyValue", "value": "pv"}}, "pv"},
+		{map[string]any{"name": "R", "@id": "x"}, ""},
 		{map[string]any{"name": "R", "sku": "  "}, ""},
 	}
 	for _, c := range cases {

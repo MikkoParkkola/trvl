@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -365,8 +366,15 @@ func parseOfferObject(offer map[string]any) bookingRoomOffer {
 	room.Name, _ = offer["name"].(string)
 	room.Description, _ = offer["description"].(string)
 	room.URL, _ = offer["url"].(string)
-	for _, key := range []string{"sku", "identifier", "@id"} {
-		if id, ok := offer[key].(string); ok && strings.TrimSpace(id) != "" {
+	// The rate id is the offer's own key (schema.org sku or identifier; an
+	// identifier may be a PropertyValue object). A JSON-LD @id names the node,
+	// not the rate, so it is not used.
+	for _, key := range []string{"sku", "identifier"} {
+		v := offer[key]
+		if pv, ok := v.(map[string]any); ok {
+			v = pv["value"]
+		}
+		if id, ok := v.(string); ok && strings.TrimSpace(id) != "" {
 			room.RateID = strings.TrimSpace(id)
 			break
 		}
@@ -533,28 +541,70 @@ func ldBoolPtr(obj map[string]any, key string) (*bool, bool) {
 // one only when every rate field both state agrees. A field one side leaves
 // blank does not disagree, and the merge fills it in. A partial offer that
 // fits two different earlier rates is ambiguous and stays separate, so its
-// details are never pinned to the wrong rate.
+// details are never pinned to the wrong rate. Offers are considered most
+// complete first, so every rate is known before a partial offer is placed,
+// whatever the page order; the result keeps page order.
 func deduplicateOffers(offers []bookingRoomOffer) []bookingRoomOffer {
-	var result []bookingRoomOffer
-	for _, offer := range offers {
+	order := make([]int, len(offers))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(x, y int) bool {
+		return offerRateFieldCount(offers[order[x]]) > offerRateFieldCount(offers[order[y]])
+	})
+
+	type kept struct {
+		pos   int
+		offer bookingRoomOffer
+	}
+	var result []kept
+	for _, i := range order {
+		offer := offers[i]
 		key := strings.ToLower(strings.TrimSpace(offer.Name))
 		if key == "" {
 			continue
 		}
 		match, matches := -1, 0
-		for i := range result {
-			if strings.ToLower(strings.TrimSpace(result[i].Name)) == key && offersCompatible(result[i], offer) {
-				match = i
+		for j := range result {
+			if strings.ToLower(strings.TrimSpace(result[j].offer.Name)) == key && offersCompatible(result[j].offer, offer) {
+				match = j
 				matches++
 			}
 		}
 		if matches == 1 {
-			result[match] = mergeOffers(result[match], offer)
+			result[match].offer = mergeOffers(result[match].offer, offer)
+			result[match].pos = min(result[match].pos, i)
 		} else {
-			result = append(result, offer)
+			result = append(result, kept{pos: i, offer: offer})
 		}
 	}
-	return result
+	sort.SliceStable(result, func(x, y int) bool { return result[x].pos < result[y].pos })
+	out := make([]bookingRoomOffer, len(result))
+	for j, k := range result {
+		out[j] = k.offer
+	}
+	return out
+}
+
+// offerRateFieldCount counts the rate-defining fields an offer states.
+func offerRateFieldCount(o bookingRoomOffer) int {
+	n := 0
+	for _, s := range []string{o.RateID, o.Board, o.CancellationPolicy, o.Currency} {
+		if strings.TrimSpace(s) != "" {
+			n++
+		}
+	}
+	for _, f := range []float64{o.Price, o.NightlyPrice, o.TotalPrice, o.TaxesAndFees} {
+		if f != 0 {
+			n++
+		}
+	}
+	for _, b := range []*bool{o.BreakfastIncluded, o.Refundable, o.FreeCancellation, o.TaxesFeesIncluded} {
+		if b != nil {
+			n++
+		}
+	}
+	return n
 }
 
 func offersCompatible(a, b bookingRoomOffer) bool {
@@ -562,9 +612,14 @@ func offersCompatible(a, b bookingRoomOffer) bool {
 		x, y = strings.TrimSpace(x), strings.TrimSpace(y)
 		return x == "" || y == "" || strings.EqualFold(x, y)
 	}
+	// Rate ids are opaque provider keys: compared exactly, case included.
+	sameID := func(x, y string) bool {
+		x, y = strings.TrimSpace(x), strings.TrimSpace(y)
+		return x == "" || y == "" || x == y
+	}
 	sameNum := func(x, y float64) bool { return x == 0 || y == 0 || x == y }
 	sameBool := func(x, y *bool) bool { return x == nil || y == nil || *x == *y }
-	return sameStr(a.RateID, b.RateID) && sameStr(a.Board, b.Board) &&
+	return sameID(a.RateID, b.RateID) && sameStr(a.Board, b.Board) &&
 		sameStr(a.CancellationPolicy, b.CancellationPolicy) && sameStr(a.Currency, b.Currency) &&
 		sameNum(a.Price, b.Price) && sameNum(a.NightlyPrice, b.NightlyPrice) &&
 		sameNum(a.TotalPrice, b.TotalPrice) && sameNum(a.TaxesAndFees, b.TaxesAndFees) &&
