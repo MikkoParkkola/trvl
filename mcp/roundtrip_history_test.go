@@ -57,4 +57,8 @@ func TestSearchFlights_HistoryKeyFollowsTheSearch(t *testing.T) {
 	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "")); n != 0 {
 		t.Fatalf("multi-airport search logged %d points under HEL-LIS, want 0", n)
 	}
+	search("HEL", "LIS,OPO", "")
+	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "")); n != 0 {
+		t.Fatalf("multi-destination search logged %d points under HEL-LIS, want 0", n)
+	}
 }
