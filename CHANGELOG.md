@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Airbnb rooms for a stay of 28 nights or more show a nightly price. Airbnb quotes those stays as a monthly rate, which was listed as if it were the price per night; it is now spread as rent × 12 ÷ 365 (#906).
+- CLI commands print only errors to stderr. Provider warnings (a blocked site, a rate limit, a browser cookie store that could not be read) repeated dozens of times above the results, though each command already sums them up in its provider status. `-v` / `--verbose` or `TRVL_LOG_LEVEL=debug|info|warn` shows them again; the MCP server logs as before (#907).
+- Transitous finds long-distance trains for dates weeks ahead. From a city centre, MOTIS reaches the main station by local transit, whose timetables often end sooner than rail ones, so Paris to Lyon a month out returned nothing; the request now allows an hour's walk at each end (#908).
+
 ### Added
 
 - Hotel lists (`trvl hotels`, `search_hotels`, `search_hotels_with_details`) for a stay of a calendar month or more also show monthly rentals whose own minimum stay fits. The price stays the monthly rent, labelled `monthly`, with how a part-month is charged (`monthly_billing`) and, where the provider charges part-months by the day, an approximate `nightly_equivalent` (rent x 12 / 365). The per-night price filter and the cheapest sort compare them by their rent spread over the stay. Shorter stays, trip costs and watches still leave them out (#802).

@@ -81,6 +81,12 @@ func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float6
 		"toPlace":        {fmt.Sprintf("%.6f,%.6f", toLat, toLon)},
 		"time":           {departureTime},
 		"numItineraries": {"5"},
+		// A city-centre point reaches the main station by local transit, and
+		// local feeds often end weeks before rail timetables; with MOTIS's
+		// 15-minute default a search a month out found no itinerary at all.
+		// An hour's walk at each end keeps the long-distance train reachable.
+		"maxPreTransitTime":  {"3600"},
+		"maxPostTransitTime": {"3600"},
 	}
 
 	apiURL := transitousEndpoint + "?" + params.Encode()

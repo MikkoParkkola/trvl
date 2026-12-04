@@ -38,6 +38,8 @@ func init() {
 	rootCmd.PersistentFlags().BoolVar(&noCache, "no-cache", false, "bypass response cache")
 	rootCmd.PersistentFlags().DurationVar(&cliTimeout, "timeout", 120*time.Second, "request timeout (e.g. 30s, 2m)")
 	rootCmd.PersistentFlags().BoolVar(&openFlag, "open", false, "open the first result's booking URL in the default browser")
+	rootCmd.PersistentFlags().BoolVarP(&verboseFlag, "verbose", "v", false, "print provider warnings to stderr (or set TRVL_LOG_LEVEL)")
+	rootCmd.PersistentPreRun = func(cmd *cobra.Command, _ []string) { applyCLILogLevel(cmd) }
 
 	// Star nudge: shown once after a few successful searches (CLI interactive only).
 	rootCmd.PersistentPostRun = func(cmd *cobra.Command, args []string) {
