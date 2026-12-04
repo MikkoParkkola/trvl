@@ -28,9 +28,7 @@ const europeanSleeperAdultType = 72
 var europeanSleeperLimiter = newProviderLimiter(6 * time.Second)
 
 // europeanSleeperClient is a shared HTTP client for European Sleeper API calls.
-var europeanSleeperClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var europeanSleeperClient = newGuardedHTTPClient()
 
 // EuropeanSleeperStation holds metadata for a European Sleeper station.
 type EuropeanSleeperStation struct {

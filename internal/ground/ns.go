@@ -24,9 +24,7 @@ var nsLimiter = newProviderLimiter(12 * time.Second)
 
 // nsClient is a dedicated HTTP client for NS API calls.
 // NS has a public API so the standard client (no Chrome TLS) is sufficient.
-var nsClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var nsClient = newGuardedHTTPClient()
 
 // nsStation holds metadata for an NS station.
 type nsStation struct {

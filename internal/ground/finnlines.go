@@ -26,9 +26,7 @@ const finnlinesAPIKey = "da2-zvuktusyubbstlw7khps4vyeie" // #nosec G101 -- publi
 var finnlinesLimiter = newProviderLimiter(6 * time.Second)
 
 // finnlinesClient is a shared HTTP client for Finnlines API calls.
-var finnlinesClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var finnlinesClient = newGuardedHTTPClient()
 
 // finnlinesPort holds metadata for a Finnlines ferry port.
 type finnlinesPort struct {

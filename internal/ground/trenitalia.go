@@ -24,9 +24,7 @@ var trenitaliaHost = "https://www.lefrecce.it"
 var trenitaliaLimiter = newProviderLimiter(12 * time.Second)
 
 // trenitaliaClient is a shared HTTP client for Trenitalia API calls.
-var trenitaliaClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var trenitaliaClient = newGuardedHTTPClient()
 
 // trenitaliaLocationResult is one entry from the station resolver endpoint.
 type trenitaliaLocationResult struct {

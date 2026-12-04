@@ -30,9 +30,7 @@ const (
 var snalltagetLimiter = newProviderLimiter(6 * time.Second)
 
 // snalltagetClient is a shared HTTP client for Snälltåget API calls.
-var snalltagetClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var snalltagetClient = newGuardedHTTPClient()
 
 // SnalltagetStation holds metadata for a Snälltåget stop.
 type SnalltagetStation struct {

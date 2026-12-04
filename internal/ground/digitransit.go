@@ -24,9 +24,7 @@ const digitransitAPIKey = "195ac14f2a2b40e6b06ede06b2b33bb9" // #nosec G101 -- p
 var digitransitLimiter = newProviderLimiter(12 * time.Second)
 
 // digitransitClient is a dedicated HTTP client for Digitransit API calls.
-var digitransitClient = &http.Client{
-	Timeout: 30 * time.Second,
-}
+var digitransitClient = newGuardedHTTPClient()
 
 // digitransitStation holds lat/lon for Finnish train stations.
 type digitransitStation struct {
