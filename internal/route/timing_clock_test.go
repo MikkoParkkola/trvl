@@ -3,6 +3,8 @@ package route
 import (
 	"testing"
 	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // Two zoned times subtract as instants; when either side lacks an offset the
@@ -52,6 +54,49 @@ func TestConstraintBeforeAfter(t *testing.T) {
 	}
 	if _, ok := local.after("garbage"); ok {
 		t.Error("after(garbage) ok; want not-ok")
+	}
+}
+
+// A gap of exactly the minimum transfer time is feasible; a minute less is not.
+func TestConnectionFeasibleAtTheMinimum(t *testing.T) {
+	if !IsConnectionFeasible("2026-12-17T10:00:00", "2026-12-17T10:30:00", "train", "train") {
+		t.Error("30-minute train change rejected; 30 minutes is the minimum")
+	}
+	if IsConnectionFeasible("2026-12-17T10:00:00", "2026-12-17T10:29:00", "train", "train") {
+		t.Error("29-minute train change accepted; below the 30-minute minimum")
+	}
+	if IsConnectionFeasible("garbage", "2026-12-17T10:30:00", "train", "train") {
+		t.Error("unreadable arrival time accepted")
+	}
+}
+
+// computeTotalDuration's boundaries: a zero ride time or a negative change
+// skips the ride-sum rule, a zero-minute change still uses it, and a
+// non-positive wall-clock span falls back to the minimum connection time.
+func TestComputeTotalDurationBoundaries(t *testing.T) {
+	leg := func(dep, arr string, dur int) models.RouteLeg {
+		return models.RouteLeg{Mode: "train", Departure: dep, Arrival: arr, Duration: dur}
+	}
+	cases := []struct {
+		name   string
+		l1, l2 models.RouteLeg
+		want   int
+	}{
+		{"zero-minute change uses the ride sum",
+			leg("2026-12-17T08:00:00", "2026-12-17T09:00:00", 60), leg("2026-12-17T09:00:00", "2026-12-17T10:00:00", 60), 120},
+		{"first ride time 0 skips the ride sum",
+			leg("2026-12-17T08:00:00", "2026-12-17T09:00:00", 0), leg("2026-12-17T09:30:00", "2026-12-17T10:00:00", 30), 120},
+		{"second ride time 0 skips the ride sum",
+			leg("2026-12-17T08:00:00", "2026-12-17T09:00:00", 60), leg("2026-12-17T09:30:00", "2026-12-17T10:00:00", 0), 120},
+		{"negative change skips the ride sum",
+			leg("2026-12-17T08:00:00", "2026-12-17T09:00:00", 60), leg("2026-12-17T08:50:00", "2026-12-17T10:00:00", 70), 120},
+		{"zero wall-clock span falls back to the minimum connection",
+			leg("2026-12-17T08:00:00", "2026-12-17T09:00:00", 0), leg("2026-12-17T07:00:00", "2026-12-17T08:00:00", 0), 30},
+	}
+	for _, c := range cases {
+		if got := computeTotalDuration(c.l1, c.l2); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
 	}
 }
 

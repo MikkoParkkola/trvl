@@ -99,9 +99,40 @@ func TestLookupSwissStationName(t *testing.T) {
 	}
 }
 
+// A walk between two stations is a leg; a walk inside one station is platform
+// time and is dropped.
+func TestParseSwissTransportWalks(t *testing.T) {
+	body := []byte(`{"connections":[{"from":{"station":{"name":"Zürich HB"},"departure":"2026-12-17T08:00:00+0100"},
+	"to":{"station":{"name":"Bern"},"arrival":"2026-12-17T09:10:00+0100"},"duration":"00d01:10:00","sections":[
+	{"journey":{"category":"IC","name":"000712"},"departure":{"station":{"name":"Zürich HB"},"departure":"2026-12-17T08:00:00+0100"},"arrival":{"station":{"name":"Bern"},"arrival":"2026-12-17T08:56:00+0100"}},
+	{"walk":{},"departure":{"station":{"name":"Bern"},"departure":"2026-12-17T08:56:00+0100"},"arrival":{"station":{"name":"Bern"},"arrival":"2026-12-17T09:00:00+0100"}},
+	{"walk":{},"departure":{"station":{"name":"Bern"},"departure":"2026-12-17T09:00:00+0100"},"arrival":{"station":{"name":"Bern, Bahnhof"},"arrival":"2026-12-17T09:10:00+0100"}}]}]}`)
+	routes, err := parseSwissTransportConnections(body, "Zurich", "Bern")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(routes) != 1 {
+		t.Fatalf("routes = %d, want 1", len(routes))
+	}
+	var types []string
+	for _, l := range routes[0].Legs {
+		types = append(types, l.Type)
+	}
+	if strings.Join(types, ",") != "train,walk" {
+		t.Fatalf("legs = %v, want train then the one cross-station walk", types)
+	}
+	if walk := routes[0].Legs[1]; walk.Departure.Station != "Bern" || walk.Arrival.Station != "Bern, Bahnhof" {
+		t.Errorf("walk = %s→%s, want the cross-station walk Bern→Bern, Bahnhof", walk.Departure.Station, walk.Arrival.Station)
+	}
+}
+
 func TestSwissTransportDurationFallsBackToTimes(t *testing.T) {
 	if got := swissTransportDuration("00d02:51:00", "", ""); got != 171 {
 		t.Errorf("API duration = %d, want 171", got)
+	}
+	// A night train past midnight carries whole days.
+	if got := swissTransportDuration("01d01:05:00", "", ""); got != 1505 {
+		t.Errorf("multi-day duration = %d, want 1505", got)
 	}
 	if got := swissTransportDuration("", "2026-12-17T08:00:00+01:00", "2026-12-17T09:30:00+01:00"); got != 90 {
 		t.Errorf("fallback duration = %d, want 90", got)
