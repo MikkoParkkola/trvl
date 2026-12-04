@@ -69,6 +69,17 @@ func TestRefuseTLSDowngrade(t *testing.T) {
 	if err := refuseTLSDowngrade(req("http://169.254.169.254/latest/meta-data/"), start); !errors.Is(err, netguard.ErrDestinationRefused) {
 		t.Errorf("https->http redirect: err = %v, want ErrDestinationRefused", err)
 	}
+	// An http start that upgrades and then downgrades must still be refused.
+	chain := []*http.Request{req("http://example.com/"), req("https://example.com/")}
+	if err := refuseTLSDowngrade(req("http://example.com/x"), chain); !errors.Is(err, netguard.ErrDestinationRefused) {
+		t.Errorf("http->https->http chain: err = %v, want ErrDestinationRefused", err)
+	}
+	// Redirect-time address check, independent of the dial-time one.
+	for _, target := range []string{"https://127.0.0.1/", "https://169.254.169.254/", "https://localhost/", "https://[::1]/", "https://10.0.0.5/"} {
+		if err := refuseTLSDowngrade(req(target), start); !errors.Is(err, netguard.ErrDestinationRefused) {
+			t.Errorf("redirect to %s: err = %v, want ErrDestinationRefused", target, err)
+		}
+	}
 	if err := refuseTLSDowngrade(req("https://transport.opendata.ch/v1/other"), start); err != nil {
 		t.Errorf("https->https redirect refused: %v", err)
 	}
