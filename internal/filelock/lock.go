@@ -1,16 +1,21 @@
 // Package filelock takes an exclusive advisory lock on a file shared by
-// several trvl processes: flock on Unix, LockFileEx on Windows, and no lock
-// elsewhere (callers keep their in-process mutex).
+// several trvl processes: flock on Unix, LockFileEx on Windows. Elsewhere Lock
+// returns ErrUnsupported and the caller decides whether to go on unguarded.
 package filelock
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
 )
 
 const poll = 10 * time.Millisecond
+
+// ErrUnsupported is returned where no inter-process file lock exists, so a
+// caller that needs exclusion can fail closed.
+var ErrUnsupported = errors.New("filelock: no inter-process file lock on this platform")
 
 // Lock takes an exclusive lock on path, creating the file and its directory
 // (owner-only) if needed, and polls until it is free or ctx ends. The lock is
@@ -27,6 +32,10 @@ func Lock(ctx context.Context, path string) (unlock func(), err error) {
 	t := time.NewTimer(0)
 	defer t.Stop()
 	for {
+		if err := ctx.Err(); err != nil {
+			_ = f.Close()
+			return nil, err
+		}
 		locked, err := tryLockFile(f)
 		if err != nil {
 			_ = f.Close()

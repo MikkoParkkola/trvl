@@ -76,6 +76,12 @@ func runStateWriters(t *testing.T, root string, ids []string, count int) sourceR
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { // never leave a child behind if the test stops early
+			if cmd.ProcessState == nil {
+				_ = cmd.Process.Kill()
+				_ = cmd.Wait()
+			}
+		})
 		cmds = append(cmds, cmd)
 	}
 	for _, r := range ready {
@@ -195,6 +201,41 @@ func TestStateWriteKeepsUnknownProvider(t *testing.T) {
 	got, ok := readState(t, root).Providers["future-provider"]
 	if !ok || !got.Enabled || got.ErrorCount != 7 {
 		t.Fatalf("entry for a provider this binary does not ship was dropped or changed: %+v (present=%v)", got, ok)
+	}
+}
+
+func TestStateWriteKeepsFieldsAndRefusesNewerFormat(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "provider-state.json")
+	seed := `{"schema_version":1,"providers":{"airbnb":{"enabled":false,"future_field":"keep me"}}}`
+	if err := os.WriteFile(path, []byte(seed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reg, err := newSourceRegistry(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.MarkSuccess(OfferedProvider)
+	data, _ := os.ReadFile(path) // #nosec G304 -- test temp dir
+	var doc struct {
+		Providers map[string]map[string]any `json:"providers"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Providers[OfferedProvider]["future_field"] != "keep me" {
+		t.Fatalf("a field this binary does not know was dropped: %s", data)
+	}
+
+	newer := `{"schema_version":2,"providers":{}}`
+	if err := os.WriteFile(path, []byte(newer), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.AnswerOffer(OfferedProvider, true); err == nil {
+		t.Fatal("rewrote a state file from a newer format")
+	}
+	if got, _ := os.ReadFile(path); string(got) != newer { // #nosec G304 -- test temp dir
+		t.Fatalf("newer-format file changed: %s", got)
 	}
 }
 

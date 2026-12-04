@@ -23,24 +23,89 @@ var (
 // process answered first.
 var errNoChange = errors.New("providers: no state change")
 
-// readStateFile decodes the state file. Absent means empty; a file that cannot
-// be read or decoded is an error, so no writer replaces what it does not understand.
-func (r *Registry) readStateFile() (sourceRegistryState, error) {
-	out := sourceRegistryState{SchemaVersion: 1, Providers: map[string]sourceProviderState{}}
-	raw, err := os.ReadFile(r.statePath)
+// stateSchema is the provider-state.json format this binary writes. A file
+// from a newer format is never rewritten: fields it added would be lost.
+const stateSchema = 1
+
+// stateDoc keeps the state file as raw JSON, so a rewrite changes only the
+// one record it means to and carries every other byte through: records of
+// providers this binary lacks, and fields a newer trvl added to any record.
+type stateDoc struct {
+	top   map[string]json.RawMessage
+	provs map[string]json.RawMessage
+}
+
+// readRawState decodes the state file. Absent means empty; an unreadable or
+// undecodable file, or one from a newer format, is an error, so no writer
+// replaces what it does not understand.
+func (r *Registry) readRawState() (*stateDoc, map[string]sourceProviderState, error) {
+	doc := &stateDoc{top: map[string]json.RawMessage{}, provs: map[string]json.RawMessage{}}
+	recs := map[string]sourceProviderState{}
+	data, err := os.ReadFile(r.statePath)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return out, nil
+		doc.top["schema_version"] = json.RawMessage(fmt.Sprint(stateSchema))
+		return doc, recs, nil
 	case err != nil:
-		return out, fmt.Errorf("providers: open state file: %w", err)
+		return nil, nil, fmt.Errorf("providers: open state file: %w", err)
 	}
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return out, fmt.Errorf("providers: decode state file: %w", err)
+	if err := json.Unmarshal(data, &doc.top); err != nil {
+		return nil, nil, fmt.Errorf("providers: decode state file: %w", err)
 	}
-	if out.Providers == nil {
-		out.Providers = map[string]sourceProviderState{}
+	var version int
+	if v, ok := doc.top["schema_version"]; ok {
+		if err := json.Unmarshal(v, &version); err != nil {
+			return nil, nil, fmt.Errorf("providers: decode state version: %w", err)
+		}
 	}
-	return out, nil
+	if version > stateSchema {
+		return nil, nil, fmt.Errorf("providers: state file uses format %d, newer than this trvl (%d); upgrade trvl", version, stateSchema)
+	}
+	if p, ok := doc.top["providers"]; ok && string(p) != "null" {
+		if err := json.Unmarshal(p, &doc.provs); err != nil {
+			return nil, nil, fmt.Errorf("providers: decode provider records: %w", err)
+		}
+	}
+	for id, blob := range doc.provs {
+		var rec sourceProviderState
+		if err := json.Unmarshal(blob, &rec); err != nil {
+			return nil, nil, fmt.Errorf("providers: decode record %s: %w", id, err)
+		}
+		recs[id] = rec
+	}
+	return doc, recs, nil
+}
+
+// setRecord writes rec into the record for id, keeping any fields this binary
+// does not know about.
+func (d *stateDoc) setRecord(id string, rec sourceProviderState) error {
+	fields := map[string]json.RawMessage{}
+	if old, ok := d.provs[id]; ok {
+		if err := json.Unmarshal(old, &fields); err != nil {
+			return fmt.Errorf("providers: decode record %s: %w", id, err)
+		}
+	}
+	for _, known := range []string{"enabled", "consent", "last_success", "last_error", "last_error_at", "error_count"} {
+		delete(fields, known) // omitempty fields that are now empty must go
+	}
+	mine, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(mine, &fields); err != nil {
+		return err
+	}
+	blob, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	d.provs[id] = blob
+	provs, err := json.Marshal(d.provs)
+	if err != nil {
+		return err
+	}
+	d.top["providers"] = provs
+	return nil
 }
 
 // putRecordLocked copies a stored record into the live registry; ids this
@@ -87,25 +152,26 @@ func (r *Registry) mutateState(id string, explicit bool, op func(*sourceProvider
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	disk, err := r.readStateFile()
+	doc, recs, err := r.readRawState()
 	if err != nil {
 		return err
 	}
-	for other, stored := range disk.Providers {
-		r.putRecordLocked(other, stored)
+	// Disk is the truth: a shipped provider with no stored record is in its
+	// default state, whatever this process last held in memory.
+	for known := range r.configs {
+		r.putRecordLocked(known, recs[known])
 	}
-	rec, found := disk.Providers[id]
-	if !found {
-		rec = r.recordOfLocked(id)
-	}
+	rec := recs[id]
 	if err := op(&rec); err != nil {
 		if errors.Is(err, errNoChange) {
 			return nil
 		}
 		return err
 	}
-	disk.Providers[id] = rec
-	if err := atomicjson.Write(r.statePath, disk); err != nil {
+	if err := doc.setRecord(id, rec); err != nil {
+		return err
+	}
+	if err := atomicjson.Write(r.statePath, doc.top); err != nil {
 		return fmt.Errorf("providers: save state file: %w", err)
 	}
 	r.putRecordLocked(id, rec)
@@ -148,9 +214,8 @@ func (r *Registry) markShippedSuccess(id string) {
 	if !r.ships(id) {
 		return
 	}
-	now := time.Now()
 	r.recordHealth(id, func(rec *sourceProviderState) {
-		rec.LastSuccess, rec.ErrorCount = now, 0
+		rec.LastSuccess, rec.ErrorCount = time.Now(), 0 // stamped under the lock, in commit order
 	})
 }
 
@@ -158,10 +223,9 @@ func (r *Registry) markShippedError(id, msg string) {
 	if !r.ships(id) {
 		return
 	}
-	now := time.Now()
 	r.recordHealth(id, func(rec *sourceProviderState) {
 		rec.ErrorCount++
-		rec.LastError, rec.LastErrorAt = msg, now
+		rec.LastError, rec.LastErrorAt = msg, time.Now()
 	})
 }
 
