@@ -198,7 +198,7 @@ Searches 22 providers in parallel: FlixBus (buses, pan-European), RegioJet (buse
 API routes are the default path. If you want trvl to try browser/curl/cookie-assisted fallbacks for protected providers such as Trainline, pass `--allow-browser-fallbacks` (or set `TRVL_ALLOW_BROWSER_FALLBACKS=true`).
 
 ```bash
-trvl ground Prague Vienna 2027-07-01                  # All 23 providers
+trvl ground Prague Vienna 2027-07-01                  # Every provider that serves the route
 trvl ground London Paris 2027-07-01                   # Eurostar + FlixBus + DB
 trvl bus Prague Krakow 2027-07-01                     # Same command, bus alias
 trvl train Prague Vienna 2027-07-01 --type train      # Trains only
@@ -218,7 +218,7 @@ trvl airport-transfer CDG "Hotel Lutetia Paris" 2027-07-01 --provider taxi
 
 ### Multi-Modal Routing
 
-Combines flights, trains, buses and ferries into optimal itineraries across all 23 providers. `--avoid` filters only the avoided mode, and `--depart-after` / `--arrive-by` are applied against the assembled itinerary times.
+Combines flights, trains, buses and ferries into optimal itineraries across all 22 providers. `--avoid` filters only the avoided mode, and `--depart-after` / `--arrive-by` are applied against the assembled itinerary times.
 
 ```bash
 trvl route Helsinki Dubrovnik --arrive-by 2027-04-10     # Pareto-optimal itineraries

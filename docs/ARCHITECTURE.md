@@ -260,7 +260,7 @@ Create `internal/ground/amtrak_test.go` with:
 - **Single binary**: `trvl` compiles to a ~15MB static binary. Users download it and it works. No Python environment, no Node.js, no Docker. `curl | tar | run`.
 - **No runtime dependencies**: No pip install, no npm install, no virtualenv. The binary is the whole application.
 - **Fast compilation**: The full test suite (980+ tests) runs in seconds. CI builds complete in under a minute.
-- **Concurrency**: Goroutines make parallel provider search natural. Searching 23 ground transport providers in parallel is a `sync.WaitGroup` and one goroutine per provider whose route gate accepts the trip.
+- **Concurrency**: Goroutines make parallel provider search natural. Searching 22 ground transport providers in parallel is a `sync.WaitGroup` and one goroutine per provider whose route gate accepts the trip.
 - **MCP fit**: MCP servers are long-running stdio processes. Go's low memory footprint and fast startup make it ideal for a tool that launches per-conversation.
 
 ### Why reverse-engineer vs official APIs?

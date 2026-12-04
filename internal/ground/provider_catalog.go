@@ -62,11 +62,12 @@ func ValidProviderNames() []string {
 }
 
 // launchProviderIDs returns the canonical id of every provider search can
-// launch, sorted: the valid names without the alternative spellings.
+// launch, sorted: the valid names without the alternative spellings, and
+// without sncf, which is never launched (#884).
 func launchProviderIDs() []string {
 	var ids []string
 	for _, n := range ValidProviderNames() {
-		if _, alias := providerCanonical[n]; !alias {
+		if _, alias := providerCanonical[n]; !alias && n != "sncf" {
 			ids = append(ids, n)
 		}
 	}
