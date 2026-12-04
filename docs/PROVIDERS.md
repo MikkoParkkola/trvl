@@ -106,6 +106,8 @@ trvl ships with **Google Flights** (hand-rolled protobuf) on the default code pa
 
 The default flight search merges results from Google Flights, Kiwi, and Skiplagged into a single sorted list, so plain `trvl flights HEL BCN 2027-07-01` already includes hidden-city / virtual-interlining options. Use `--provider skiplagged` to query Skiplagged on its own when you want to cross-validate or see only the hidden-city candidates.
 
+trvl never signs in, books or pays on an airline's site, and makes no automated use of united.com. It reads fares from the sources above and hands the traveller a link to book themselves. The nightly live check `TestUnitedCanaryProbe` runs one New York (EWR)–San Francisco search and fails if no itinerary includes a United flight.
+
 ```bash
 # Default (Google Flights + Kiwi + Skiplagged merge):
 trvl flights HEL BCN 2027-07-01
