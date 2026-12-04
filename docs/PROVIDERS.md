@@ -30,6 +30,14 @@ not counted among the keyless providers in the README badge.
 Any provider that takes a map box (`${ne_lat}` and friends) now gets the geocoded place
 extent rather than a fixed box around the centre, capped at about 1° each way.
 
+## Hotel Sources
+
+A default hotel search needs no key or setup and asks 13 sources at once: Google Hotels,
+Trivago, Booking.com (with your browser session), Agoda, HomeToGo, and the mid-term rental
+sites Anyplace, Uniplaces, Wunderflats, HousingAnywhere, Landing, Spotahome, Flatio and
+Blueground. Airbnb joins once you run `trvl providers enable airbnb` (see above). SerpAPI
+adds detail-verified prices when `SERPAPI_KEY` is set.
+
 ## Travel Hack Detectors
 
 `detect_travel_hacks` and `trvl hacks` run 36 detectors in parallel. Each one is independent and has a 20-second timeout:
