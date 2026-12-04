@@ -86,6 +86,10 @@ jobs:
             }
       - name: Fail on real probe failures
         if: steps.classify.outputs.failed == 'true'
+        # The title reaches the script through the environment, never as an
+        # expanded expression inside it, so its text cannot become shell.
+        env:
+          PROBE_TITLE: ${{ steps.classify.outputs.title }}
         run: |
-          echo "::error::${{ steps.classify.outputs.title }}"
+          echo "::error::${PROBE_TITLE}"
           exit 1
