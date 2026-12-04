@@ -69,6 +69,9 @@ type InitializeResult struct {
 	ProtocolVersion string       `json:"protocolVersion"`
 	Capabilities    Capabilities `json:"capabilities"`
 	ServerInfo      ServerInfo   `json:"serverInfo"`
+	// Instructions is the optional server-wide guidance both supported
+	// protocol versions define; clients may add it to the model's context.
+	Instructions string `json:"instructions,omitempty"`
 }
 
 // Capabilities describes the server's MCP capabilities.

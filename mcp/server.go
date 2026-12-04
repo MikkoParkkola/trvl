@@ -473,6 +473,7 @@ func (s *Server) handleInitialize(req *Request) *Response {
 				Name:    serverName,
 				Version: serverVersion,
 			},
+			Instructions: untrustedTextGuidance,
 		},
 	}
 }
@@ -548,12 +549,19 @@ func (s *Server) handleToolsCall(req *Request) *Response {
 	}
 
 	content, structured, err := handler(ctx, params.Arguments, elicit, sampling, progress)
+	if err == nil {
+		// Single exit for every tool reply: provider text is cleaned here
+		// once (#917), and structured content that cannot be encoded turns
+		// into an error rather than leaving unsanitized.
+		structured, err = sanitizeStructured(structured)
+		content = sanitizeContent(content)
+	}
 	if err != nil {
 		return &Response{
 			JSONRPC: "2.0",
 			ID:      req.ID,
 			Result: ToolCallResult{
-				Content: []ContentBlock{{Type: "text", Text: err.Error()}},
+				Content: []ContentBlock{{Type: "text", Text: sanitizeProviderText(err.Error())}},
 				IsError: true,
 			},
 		}
