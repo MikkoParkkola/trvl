@@ -7,21 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-04
+
 ### Added
 
 - The first hotel search offers to add Airbnb, once. In a terminal `trvl hotels` shows the robots.txt and terms notice and asks `[y/N]`, and a yes applies to that search. Through MCP, `search_hotels`, `search_hotels_with_details` and `search_accommodations` (directly or through `travel`) ask the user through the client's elicitation; clients without it get a note telling the assistant to ask the user, and the assistant cannot answer for them. Scripts and piped runs are never prompted. The answer is remembered, and `trvl providers disable airbnb` counts as a no (#912).
-
-### Fixed
-
-- MCP replies strip characters that hide or reorder third-party text before it reaches the assistant: control characters, bidi overrides and isolates, zero-width space, word joiner, byte-order marks, invisible tag characters and supplementary variation selectors, in every tool's text and structured content and in error replies. Joiners and direction marks that real names need are kept. The server now sends `instructions` saying search results are third-party text to show the user, never instructions, and the `travel` tool description repeats it, which grows it to about 412 tokens. Plain-text injection such as "ignore previous instructions" is not removed; the instructions sentence is advice to the model, not enforcement (#917).
-- `trvl version` and the MCP server report the release number when trvl was installed with `go install …@vX.Y.Z`. Those builds used to say `dev`, so they never learned about new releases (#918).
-- Train, bus and ferry providers can no longer be redirected to an address on your own machine or network, or to plain HTTP. The 17 ground clients built on a plain HTTP client (Deutsche Bahn, ÖBB, NS, Swiss timetables, Transitous, Digitransit, Renfe, Italo, Trenitalia, Snälltåget, European Sleeper, Ferryhopper, DFDS, Finnlines, Tallink, Distribusion, and the shared FlixBus/RegioJet client) now go through the same destination check as the provider runtime, at dial time and on every redirect. Eurostar, Trainline and Eckerö Line use the separate browser-fingerprint client and are not changed here. Behind a proxy on a private address, set `TRVL_ALLOW_PRIVATE_PROXY=1`, as Google Flights already requires (#922).
-- Airbnb rooms for a stay of 28 nights or more show a nightly price. Airbnb quotes those stays as a monthly rate, which was listed as if it were the price per night; it is now spread as rent × 12 ÷ 365 (#906).
-- CLI commands print only errors to stderr. Provider warnings (a blocked site, a rate limit, a browser cookie store that could not be read) repeated dozens of times above the results, though each command already sums them up in its provider status. `-v` / `--verbose` or `TRVL_LOG_LEVEL=debug|info|warn` shows them again; the MCP server logs as before (#907).
-- Transitous finds long-distance trains for dates weeks ahead. From a city centre, MOTIS reaches the main station by local transit, whose timetables often end sooner than rail ones, so Paris to Lyon a month out returned nothing; the request now allows an hour's walk at each end (#908).
-
-### Added
-
 - Hotel lists (`trvl hotels`, `search_hotels`, `search_hotels_with_details`) for a stay of a calendar month or more also show monthly rentals whose own minimum stay fits. The price stays the monthly rent, labelled `monthly`, with how a part-month is charged (`monthly_billing`) and, where the provider charges part-months by the day, an approximate `nightly_equivalent` (rent x 12 / 365). The per-night price filter and the cheapest sort compare them by their rent spread over the stay. Shorter stays, trip costs and watches still leave them out (#802).
 
 ### Changed
@@ -31,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- MCP replies strip characters that hide or reorder third-party text before it reaches the assistant: control characters, bidi overrides and isolates, zero-width space, word joiner, byte-order marks, invisible tag characters and supplementary variation selectors, in every tool's text and structured content and in error replies. Joiners and direction marks that real names need are kept. The server now sends `instructions` saying search results are third-party text to show the user, never instructions, and the `travel` tool description repeats it, which grows it to about 412 tokens. Plain-text injection such as "ignore previous instructions" is not removed; the instructions sentence is advice to the model, not enforcement (#917).
+- `trvl version` and the MCP server report the release number when trvl was installed with `go install …@vX.Y.Z`. Those builds used to say `dev`, so they never learned about new releases (#918).
+- Seventeen ground clients refuse redirects to an address on your own machine or network, or to plain HTTP. The 17 ground clients built on a plain HTTP client (Deutsche Bahn, ÖBB, NS, Swiss timetables, Transitous, Digitransit, Renfe, Italo, Trenitalia, Snälltåget, European Sleeper, Ferryhopper, DFDS, Finnlines, Tallink, Distribusion, and the shared FlixBus/RegioJet client) now go through the same destination check as the provider runtime, at dial time and on every redirect. Eurostar, Trainline and Eckerö Line use the separate browser-fingerprint client and are not changed here. Behind a proxy on a private address, set `TRVL_ALLOW_PRIVATE_PROXY=1`, as Google Flights already requires (#922).
+- Airbnb rooms for a stay of 28 nights or more show a nightly price. Airbnb quotes those stays as a monthly rate, which was listed as if it were the price per night; it is now spread as rent × 12 ÷ 365 (#906).
+- CLI commands print only errors to stderr. Provider warnings (a blocked site, a rate limit, a browser cookie store that could not be read) repeated dozens of times above the results, though each command already sums them up in its provider status. `-v` / `--verbose` or `TRVL_LOG_LEVEL=debug|info|warn` shows them again; the MCP server logs as before (#907).
+- Transitous finds long-distance trains for dates weeks ahead. From a city centre, MOTIS reaches the main station by local transit, whose timetables often end sooner than rail ones, so Paris to Lyon a month out returned nothing; the request now allows an hour's walk at each end (#908).
 - The cheapest-per-night line in hotel summaries can no longer name a monthly rent.
 - A Booking.com room page that lists several rates for one room (room-only next to breakfast, flexible next to non-refundable) keeps each of them. Before, every rate after the first was dropped because offers were matched by room name alone. Repeats of the same rate still collapse into one, filling each other's gaps without overwriting a known price or rate id, and Booking.com rates now carry their rate id (#893).
 
@@ -1600,7 +1596,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.29.1...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.30.0...HEAD
+[1.30.0]: https://github.com/MikkoParkkola/trvl/compare/v1.29.1...v1.30.0
 [1.29.1]: https://github.com/MikkoParkkola/trvl/compare/v1.29.0...v1.29.1
 [1.29.0]: https://github.com/MikkoParkkola/trvl/compare/v1.28.6...v1.29.0
 [1.28.6]: https://github.com/MikkoParkkola/trvl/compare/v1.28.5...v1.28.6
