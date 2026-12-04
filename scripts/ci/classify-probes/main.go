@@ -209,7 +209,24 @@ func failureSection(l key, logs []string) []string {
 	if name == "" {
 		name = "(package build/panic)"
 	}
-	return []string{fmt.Sprintf("### `%s` %s", pkgBase(l.pkg), name), "", "```", tail, "```", ""}
+	fence := codeFence(tail)
+	return []string{fmt.Sprintf("### `%s` %s", pkgBase(l.pkg), name), "", fence, tail, fence, ""}
+}
+
+// codeFence is a backtick fence longer than any backtick run in s, so provider
+// output quoted into a public issue cannot close its own code block (threat
+// review F2). Output with no run of three returns the usual ```.
+func codeFence(s string) string {
+	longest, run := 0, 0
+	for _, c := range s {
+		if c == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	return strings.Repeat("`", max(3, longest+1))
 }
 
 // alertTitle names the failing providers and up to four top-level tests,

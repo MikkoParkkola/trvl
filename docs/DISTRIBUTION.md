@@ -116,3 +116,17 @@ Canonical links:
 - Repository: https://github.com/MikkoParkkola/trvl
 - Positioning: https://github.com/MikkoParkkola/trvl/blob/main/docs/POSITIONING.md
 - Comparison matrix: https://github.com/MikkoParkkola/trvl/blob/main/docs/COMPARISON.md
+
+## Rolling Back
+
+Every channel keeps older versions, so a bad release is undone by pinning the previous one; nothing has to be deleted. Tested on 2026-12-04 from Spark, installing v1.29.0 and v1.28.6 side by side: `go install` built both, and each ran `trvl visa --passport FI --destination JP` correctly. The checksums files of both GitHub releases returned HTTP 200, npm lists both versions, and GHCR serves both image tags.
+
+| Channel | Roll back to `X.Y.Z` |
+| --- | --- |
+| Go | `go install github.com/MikkoParkkola/trvl/cmd/trvl@vX.Y.Z` |
+| npm (MCP clients) | pin `trvl-mcp@X.Y.Z` in the client config, or `npm install -g trvl-mcp@X.Y.Z` |
+| Docker | `docker pull ghcr.io/mikkoparkkola/trvl:X.Y.Z` |
+| GitHub Releases | download `https://github.com/MikkoParkkola/trvl/releases/download/vX.Y.Z/<archive>` and check it against that release's `checksums.txt` |
+| Homebrew | the tap keeps only the latest formula: install the GitHub release archive above, or `brew pin trvl` before upgrading |
+
+To pull a release back for everyone, cut a new patch release that reverts the change; do not delete tags or published packages, which breaks pinned installs. A `go install` build currently reports its version as `dev` (#918), so check the version you installed with `go version -m $(which trvl)`.
