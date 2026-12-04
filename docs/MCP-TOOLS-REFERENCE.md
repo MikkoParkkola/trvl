@@ -113,9 +113,9 @@ trvl sizes the result itself; there is no limit argument.
 
 ### Result Size (every list tool)
 
-Every tool that returns a list keeps its whole `tools/call` result under 50 KB. That limit covers both the JSON text block and `structuredContent`, which carry the same data. trvl picks the size itself; there is no limit argument. A reply that fits is unchanged.
+Every tool that returns a list keeps its whole `tools/call` result under 50 KB. trvl picks the size itself; there is no limit argument. A reply that fits is unchanged: a summary text block, a JSON text block that repeats `structuredContent` (as the MCP spec recommends for clients that only read text), and `structuredContent`.
 
-When a reply would pass 50 KB, trvl leaves out the fewest lowest-ranked rows that make it fit. `count` is the rows in this response, and the summary says `Showing 19 of 120 hotels; narrow with ...`. `budget_omitted` counts the rows left out on every list tool except `search_ground`, which reports the cut through `count` and `total_count` as described above. The summary still describes everything found (`Found 120 hotels`, the cheapest, the highest rated, failed detail lookups). Fields computed from rows, such as readiness, verified rates, match counts and comparison labels, describe the rows in the reply. Where the cut starts, by tool:
+When a reply would pass 50 KB, trvl first replaces the repeated JSON text block with a one-line pointer to `structuredContent`, which keeps every row and roughly doubles how many fit. Clients that read only text then get the summary, which names the lead rows, not every row. If the reply is still over 50 KB, trvl leaves out the fewest lowest-ranked rows that make it fit. `count` is the rows in this response, and the summary says `Showing 19 of 120 hotels; narrow with ...`. `budget_omitted` counts the rows left out on every list tool except `search_ground`, which reports the cut through `count` and `total_count` as described above. The summary still describes everything found (`Found 120 hotels`, the cheapest, the highest rated, failed detail lookups). Fields computed from rows, such as readiness, verified rates, match counts and comparison labels, describe the rows in the reply. Where the cut starts, by tool:
 
 | Tool | What goes first | Always kept |
 |---|---|---|

@@ -411,6 +411,11 @@ func TestSearchGroundRoundTripCapKeepsInbound(t *testing.T) {
 	}
 
 	rich := roundTripFixture(25, false)
+	// Pad the rows so even the reply without its JSON text copy (#825) is
+	// over budget at 20 rows a direction, and rows must go.
+	for i := range rich {
+		rich[i].BookingURL += "&pad=" + strings.Repeat("u", 1200)
+	}
 	stubGroundRoutes(t, rich)
 	got = callSearchGround(t, args)
 	dirs := dirCounts(got)
