@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `trvl version` and the MCP server report the release number when trvl was installed with `go install …@vX.Y.Z`. Those builds used to say `dev`, so they never learned about new releases (#918).
 - Airbnb rooms for a stay of 28 nights or more show a nightly price. Airbnb quotes those stays as a monthly rate, which was listed as if it were the price per night; it is now spread as rent × 12 ÷ 365 (#906).
 - CLI commands print only errors to stderr. Provider warnings (a blocked site, a rate limit, a browser cookie store that could not be read) repeated dozens of times above the results, though each command already sums them up in its provider status. `-v` / `--verbose` or `TRVL_LOG_LEVEL=debug|info|warn` shows them again; the MCP server logs as before (#907).
 - Transitous finds long-distance trains for dates weeks ahead. From a city centre, MOTIS reaches the main station by local transit, whose timetables often end sooner than rail ones, so Paris to Lyon a month out returned nothing; the request now allows an hour's walk at each end (#908).

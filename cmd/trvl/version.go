@@ -3,15 +3,17 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"runtime/debug"
 
 	"github.com/spf13/cobra"
 
 	"github.com/MikkoParkkola/trvl/internal/selfupdate"
 )
 
-// Version is set at build time via -ldflags. Production releases are
-// stamped via goreleaser (.goreleaser.yaml ldflags), so the dev string
-// "dev" only ever appears for `go build` / `go run` invocations.
+// Version is the release stamp. goreleaser writes it with -X, which
+// needs this constant initializer; `go install …@vX.Y.Z` does not, so
+// init falls back to the module version in the build info (#918). Only a
+// checkout build (`go build`, `go run`) is left reporting "dev".
 var Version = "dev"
 
 var versionJSON bool
@@ -83,6 +85,7 @@ func buildVersionReport(currentVer string) VersionReport {
 }
 
 func init() {
+	Version = selfupdate.ResolveVersion(Version, debug.ReadBuildInfo)
 	versionCmd.Flags().BoolVar(&versionJSON, "json", false,
 		"Emit a structured JSON report instead of the plain version string.")
 	rootCmd.AddCommand(versionCmd)
