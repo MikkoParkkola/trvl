@@ -3,15 +3,17 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"runtime/debug"
 
 	"github.com/spf13/cobra"
 
 	"github.com/MikkoParkkola/trvl/internal/selfupdate"
 )
 
-// Version is set at build time via -ldflags. Production releases are
-// stamped via goreleaser (.goreleaser.yaml ldflags), so the dev string
-// "dev" only ever appears for `go build` / `go run` invocations.
+// Version is the release stamp. goreleaser writes it with -X, which
+// needs this constant initializer; `go install …@vX.Y.Z` does not, so
+// init falls back to the module version in the build info (#918). Only a
+// checkout build (`go build`, `go run`) is left reporting "dev".
 var Version = "dev"
 
 var versionJSON bool
@@ -20,7 +22,9 @@ var versionJSON bool
 // `trvl version --json`. Stable contract: tools script against this.
 //
 // Fields:
-//   - version: the build-time Version stamp (e.g. "1.2.0", or "dev").
+//   - version: the release, from the link-time stamp or, for `go install`
+//     builds, trvl's module tag (e.g. "1.2.0"). "dev" for checkout builds
+//     and for `go install` of a pre-release or pseudo-version.
 //   - install_method: how trvl was installed; one of
 //     {dev, brew, go, npm, standalone, unclassified}.
 //   - upgrade_hint: the channel-correct upgrade command for this user;
@@ -83,6 +87,7 @@ func buildVersionReport(currentVer string) VersionReport {
 }
 
 func init() {
+	Version = selfupdate.ResolveVersion(Version, debug.ReadBuildInfo)
 	versionCmd.Flags().BoolVar(&versionJSON, "json", false,
 		"Emit a structured JSON report instead of the plain version string.")
 	rootCmd.AddCommand(versionCmd)

@@ -23,10 +23,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sync"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/logredact"
+	"github.com/MikkoParkkola/trvl/internal/selfupdate"
 
 	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/livecheck"
@@ -60,8 +62,12 @@ const (
 // non-responding client can never leak a blocked handler goroutine.
 const elicitationTimeout = 5 * time.Minute
 
-// serverVersion is set at link time for release builds.
+// serverVersion is set at link time for release builds; init falls back to
+// the module version for `go install …@vX.Y.Z` builds (#918). The -X linker
+// flag needs the constant initializer, so the fallback cannot live here.
 var serverVersion = "dev"
+
+func init() { serverVersion = selfupdate.ResolveVersion(serverVersion, debug.ReadBuildInfo) }
 
 // effectiveToolTimeout returns the per-tool-call wall-clock cap. It defaults to
 // toolTimeout but can be tightened via TRVL_MCP_TOOL_TIMEOUT (a Go duration,
