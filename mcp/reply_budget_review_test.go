@@ -161,7 +161,7 @@ func TestReplyBudgetDetailsKeepsTrimmedHotelErrors(t *testing.T) {
 // not a blanket ten.
 func TestReplyBudgetDetailsNoBlanketFirstCut(t *testing.T) {
 	stubHotelSearch(t, budgetHotelFixture(1, 300))
-	stubRoomsAndAmenities(t, 16, 200)
+	stubRoomsAndAmenities(t, 16, 2000)
 	got := callGroundTool(t, "search_hotels_with_details", mergeArgs(budgetDetailArgs, map[string]any{"max_hotels": 1}))
 	if got.isError {
 		t.Fatalf("isError: %s", got.errText)
@@ -257,7 +257,7 @@ func TestReplyBudgetTransfersMatchCountsAndLabels(t *testing.T) {
 // price; only one fits. Pinning must keep one of them, not all three.
 func TestReplyBudgetHotelRoomsPinsOneOccurrence(t *testing.T) {
 	room := hotels.RoomType{Name: "Twin", Price: 60, NightlyPrice: 60, Currency: "EUR", Provider: "booking", MaxGuests: 2,
-		Description: strings.Repeat("r", 15_000)}
+		Description: strings.Repeat("r", 30_000)}
 	stubRoomList(t, []hotels.RoomType{room, room, room})
 	got := callGroundTool(t, "hotel_rooms", budgetRoomArgs)
 	if got.isError {
@@ -272,7 +272,7 @@ func TestReplyBudgetHotelRoomsPinsOneOccurrence(t *testing.T) {
 // Only one room fits. The EUR 150 three-night total (EUR 50 a night) beats
 // EUR 80 a night, so it is the room kept and the room the summary names.
 func TestReplyBudgetHotelRoomsKeepsCheapestPerNight(t *testing.T) {
-	pad := strings.Repeat("r", 15_000)
+	pad := strings.Repeat("r", 30_000)
 	stubRoomList(t, []hotels.RoomType{
 		{Name: "Night 80", Price: 80, NightlyPrice: 80, Currency: "EUR", Provider: "agoda", MaxGuests: 2, Description: pad},
 		{Name: "Stay 150", Price: 150, TotalPrice: 150, Currency: "EUR", Provider: "google", MaxGuests: 2, Description: pad},
@@ -311,7 +311,8 @@ func TestFitReplyFindsFitWhenSizeIsNotMonotone(t *testing.T) {
 	}
 }
 
-// fitReply keeps the most rows that fit: here 2 of 10, the first measured fit.
+// fitReply keeps the most rows that fit: with the JSON copy replaced by the
+// structuredContent pointer, 5 of 10, the first measured fit.
 func TestFitReplyFewestSteps(t *testing.T) {
 	build := func(shown []int, _ bool) (string, any) {
 		return "s", map[string]any{"rows": shown, "pad": strings.Repeat("p", len(shown)*8_000)}
@@ -320,8 +321,8 @@ func TestFitReplyFewestSteps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := data.(map[string]any)["rows"].([]int); !slices.Equal(got, []int{0, 1}) {
-		t.Errorf("kept %v, want [0 1]", got)
+	if got := data.(map[string]any)["rows"].([]int); !slices.Equal(got, []int{0, 1, 2, 3, 4}) {
+		t.Errorf("kept %v, want [0 1 2 3 4]", got)
 	}
 }
 
@@ -336,8 +337,8 @@ func TestFitReplyFloorError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "50 KB") {
 		t.Fatalf("err = %v, want the 50 KB budget error", err)
 	}
-	if calls != 4 {
-		t.Errorf("measured %d replies, want 4 (every step down to the floor)", calls)
+	if calls != 5 {
+		t.Errorf("measured %d replies, want 5 (the pointer step, then every row step down to the floor)", calls)
 	}
 }
 

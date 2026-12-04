@@ -29,7 +29,7 @@ Add to `claude_desktop_config.json`:
 
 - **1 smart `travel` MCP tool** — natural-language router; advertises one tool (~378 tokens) instead of a full per-domain list (~33,500), so your AI's context window stays lean. Older clients that call legacy per-domain tool names still work, reachable as legacy-compatible capabilities via the `intent` field (set `TRVL_MCP_TOOL_MODE=legacy` to advertise the full list for clients that require it).
 - Default flight search (Google Flights, Kiwi, Skiplagged), with solo or opt-in AFKLM and low-cost-carrier integrations
-- Criteria-first accommodation search plus hotel discovery (Google Hotels, Booking.com, Airbnb, Hostelworld, Trivago, HomeToGo) and verified room/detail flows for shortlisted candidates
+- Criteria-first accommodation search plus hotel discovery (Google Hotels, Booking.com, Trivago, Agoda, HomeToGo, mid-term rental sites, and Airbnb once enabled) and verified room/detail flows for shortlisted candidates
 - Ground transport (buses, trains, ferries — 23 providers)
 - Destination intelligence (weather, safety, holidays, events)
 - Trip planning and price alerts

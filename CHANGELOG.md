@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A list reply that would reach 48,000 bytes (the fitting threshold under the 50 KB cap) first replaces its JSON text copy of `structuredContent` with a pointer to `structuredContent`, sends the summary to both user and assistant, and leaves out rows only if it is still too big. That step keeps every row and fits about twice as many: with hotel rows of the live Vienna size, 25 hotels fit where 12 did. A reply that fits keeps the JSON copy, as the MCP spec recommends (#825).
+
 ### Fixed
 
 - A Booking.com room page that lists several rates for one room (room-only next to breakfast, flexible next to non-refundable) keeps each of them. Before, every rate after the first was dropped because offers were matched by room name alone. Repeats of the same rate still collapse into one, filling each other's gaps without overwriting a known price or rate id, and Booking.com rates now carry their rate id (#893).
