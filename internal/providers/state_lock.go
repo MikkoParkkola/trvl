@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/atomicjson"
@@ -28,8 +29,9 @@ var errNoChange = errors.New("providers: no state change")
 const stateSchema = 1
 
 // stateDoc keeps the state file as raw JSON, so a rewrite changes only the
-// one record it means to and carries every other byte through: records of
-// providers this binary lacks, and fields a newer trvl added to any record.
+// one record it means to; every other value survives the rewrite (its JSON
+// spacing may change): records of providers this binary lacks, and fields a
+// newer trvl added to any record.
 type stateDoc struct {
 	top   map[string]json.RawMessage
 	provs map[string]json.RawMessage
@@ -52,6 +54,12 @@ func (r *Registry) readRawState() (*stateDoc, map[string]sourceProviderState, er
 	if err := json.Unmarshal(data, &doc.top); err != nil {
 		return nil, nil, fmt.Errorf("providers: decode state file: %w", err)
 	}
+	if doc.top == nil { // the file holds a bare null
+		doc.top = map[string]json.RawMessage{"schema_version": json.RawMessage(fmt.Sprint(stateSchema))}
+	}
+	if err := exactKeys(doc.top, []string{"schema_version", "providers"}); err != nil {
+		return nil, nil, fmt.Errorf("providers: state file: %w", err)
+	}
 	var version int
 	if v, ok := doc.top["schema_version"]; ok {
 		if err := json.Unmarshal(v, &version); err != nil {
@@ -67,6 +75,12 @@ func (r *Registry) readRawState() (*stateDoc, map[string]sourceProviderState, er
 		}
 	}
 	for id, blob := range doc.provs {
+		var keys map[string]json.RawMessage
+		if json.Unmarshal(blob, &keys) == nil {
+			if err := exactKeys(keys, recordKeys); err != nil {
+				return nil, nil, fmt.Errorf("providers: record %s: %w", id, err)
+			}
+		}
 		var rec sourceProviderState
 		if err := json.Unmarshal(blob, &rec); err != nil {
 			return nil, nil, fmt.Errorf("providers: decode record %s: %w", id, err)
@@ -78,22 +92,38 @@ func (r *Registry) readRawState() (*stateDoc, map[string]sourceProviderState, er
 
 // setRecord writes rec into the record for id, keeping any fields this binary
 // does not know about.
-func (d *stateDoc) setRecord(id string, rec sourceProviderState) error {
+func (d *stateDoc) setRecord(id string, old, rec sourceProviderState) error {
 	fields := map[string]json.RawMessage{}
-	if old, ok := d.provs[id]; ok {
-		if err := json.Unmarshal(old, &fields); err != nil {
+	if blob, ok := d.provs[id]; ok {
+		if err := json.Unmarshal(blob, &fields); err != nil {
 			return fmt.Errorf("providers: decode record %s: %w", id, err)
 		}
 	}
-	for _, known := range []string{"enabled", "consent", "last_success", "last_error", "last_error_at", "error_count"} {
-		delete(fields, known) // omitempty fields that are now empty must go
+	if fields == nil {
+		fields = map[string]json.RawMessage{}
 	}
-	mine, err := json.Marshal(rec)
+	if err := exactKeys(fields, recordKeys); err != nil {
+		return fmt.Errorf("providers: record %s: %w", id, err)
+	}
+	before, err := asFields(old)
 	if err != nil {
 		return err
 	}
-	if err := json.Unmarshal(mine, &fields); err != nil {
+	after, err := asFields(rec)
+	if err != nil {
 		return err
+	}
+	// Touch only the fields this write changed, so a value this binary
+	// cannot fully represent (extra keys inside consent, say) is left as stored.
+	for _, k := range recordKeys {
+		if string(before[k]) == string(after[k]) {
+			continue
+		}
+		if v, set := after[k]; set {
+			fields[k] = v
+		} else {
+			delete(fields, k) // omitempty: the field is now empty
+		}
 	}
 	blob, err := json.Marshal(fields)
 	if err != nil {
@@ -105,6 +135,32 @@ func (d *stateDoc) setRecord(id string, rec sourceProviderState) error {
 		return err
 	}
 	d.top["providers"] = provs
+	return nil
+}
+
+// recordKeys are the JSON fields of sourceProviderState.
+var recordKeys = []string{"enabled", "consent", "last_success", "last_error", "last_error_at", "error_count"}
+
+func asFields(rec sourceProviderState) (map[string]json.RawMessage, error) {
+	blob, err := json.Marshal(rec)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]json.RawMessage{}
+	return out, json.Unmarshal(blob, &out)
+}
+
+// exactKeys refuses a document holding a known key in another capitalisation:
+// Go's typed decoder would read it while the raw rewrite would not, and the
+// two views would disagree.
+func exactKeys(m map[string]json.RawMessage, known []string) error {
+	for k := range m {
+		for _, want := range known {
+			if k != want && strings.EqualFold(k, want) {
+				return fmt.Errorf("unexpected key %q (expected %q)", k, want)
+			}
+		}
+	}
 	return nil
 }
 
@@ -161,14 +217,15 @@ func (r *Registry) mutateState(id string, explicit bool, op func(*sourceProvider
 	for known := range r.configs {
 		r.putRecordLocked(known, recs[known])
 	}
-	rec := recs[id]
+	old := recs[id]
+	rec := old
 	if err := op(&rec); err != nil {
 		if errors.Is(err, errNoChange) {
 			return nil
 		}
 		return err
 	}
-	if err := doc.setRecord(id, rec); err != nil {
+	if err := doc.setRecord(id, old, rec); err != nil {
 		return err
 	}
 	if err := atomicjson.Write(r.statePath, doc.top); err != nil {

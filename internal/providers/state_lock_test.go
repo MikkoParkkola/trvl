@@ -207,7 +207,7 @@ func TestStateWriteKeepsUnknownProvider(t *testing.T) {
 func TestStateWriteKeepsFieldsAndRefusesNewerFormat(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "provider-state.json")
-	seed := `{"schema_version":1,"providers":{"airbnb":{"enabled":false,"future_field":"keep me"}}}`
+	seed := `{"schema_version":1,"providers":{"airbnb":{"enabled":false,"future_field":"keep me","consent":{"granted":false,"timestamp":"2026-12-01T00:00:00Z","future_nested":"keep too"}}}}`
 	if err := os.WriteFile(path, []byte(seed), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -223,8 +223,15 @@ func TestStateWriteKeepsFieldsAndRefusesNewerFormat(t *testing.T) {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.Providers[OfferedProvider]["future_field"] != "keep me" {
+	rec := doc.Providers[OfferedProvider]
+	if rec["last_success"] == nil {
+		t.Fatalf("health write never reached the file: %s", data)
+	}
+	if rec["future_field"] != "keep me" {
 		t.Fatalf("a field this binary does not know was dropped: %s", data)
+	}
+	if c, _ := rec["consent"].(map[string]any); c == nil || c["future_nested"] != "keep too" {
+		t.Fatalf("a health write rewrote the consent record: %s", data)
 	}
 
 	newer := `{"schema_version":2,"providers":{}}`
@@ -236,6 +243,38 @@ func TestStateWriteKeepsFieldsAndRefusesNewerFormat(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(path); string(got) != newer { // #nosec G304 -- test temp dir
 		t.Fatalf("newer-format file changed: %s", got)
+	}
+}
+
+func TestStateWriteOddFiles(t *testing.T) {
+	for name, tc := range map[string]struct {
+		seed    string
+		wantErr bool
+	}{
+		"bare null":           {`null`, false},
+		"key in other case":   {`{"Schema_Version":2,"providers":{}}`, true},
+		"record key in other": {`{"schema_version":1,"providers":{"airbnb":{"Enabled":true}}}`, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, "provider-state.json")
+			if err := os.WriteFile(path, []byte(tc.seed), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			reg, err := newSourceRegistry(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = reg.AnswerOffer(OfferedProvider, false)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("AnswerOffer error = %v, want error %v", err, tc.wantErr)
+			}
+			if tc.wantErr {
+				if got, _ := os.ReadFile(path); string(got) != tc.seed { // #nosec G304 -- test temp dir
+					t.Fatalf("refused file was changed: %s", got)
+				}
+			}
+		})
 	}
 }
 
