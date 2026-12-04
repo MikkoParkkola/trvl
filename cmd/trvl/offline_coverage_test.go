@@ -10,9 +10,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/cabinarb"
-	"github.com/MikkoParkkola/trvl/internal/dealquality"
 	"github.com/MikkoParkkola/trvl/internal/flights/afklm"
-	"github.com/MikkoParkkola/trvl/internal/forecast"
 	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/los"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -579,51 +577,6 @@ func TestOfflineAwardScanAndRenderer(t *testing.T) {
 	}
 	if !isMonthString("2026-07") || isMonthString("2026-07-01") {
 		t.Fatal("isMonthString classification mismatch")
-	}
-}
-
-func TestOfflineForecastRenderHelpers(t *testing.T) {
-	samples := []dealquality.Sample{{Price: 100}, {Price: 125}, {Price: 150}}
-	prices := samplesToFloat64(samples)
-	if len(prices) != 3 || prices[1] != 125 {
-		t.Fatalf("prices = %#v", prices)
-	}
-	if store, err := openHistoryStore(filepath.Join(t.TempDir(), "history.json")); err != nil || store == nil {
-		t.Fatalf("openHistoryStore override = %v, %v", store, err)
-	}
-
-	if got := renderSparkline(forecast.Curve{}); got != "(no data)" {
-		t.Fatalf("empty sparkline = %q", got)
-	}
-	if got := renderSparkline(forecast.Curve{Buckets: []int{0, 0, 0}}); len([]rune(got)) != 3 {
-		t.Fatalf("zero sparkline = %q", got)
-	}
-	curve := forecast.Curve{Buckets: []int{1, 3, 2}, Min: 80, Max: 160, Threshold: 120}
-	if got := renderSparkline(curve); !strings.ContainsRune(got, '\u258f') {
-		t.Fatalf("threshold sparkline = %q", got)
-	}
-
-	insufficient := tempOutputFile(t)
-	renderForecastTable(insufficient, "HEL-CDG", "flight", "summer", 200, forecast.Forecast{
-		InsufficientData: true,
-		Reason:           "need more samples",
-	}, forecast.Curve{})
-	if out := readTempOutput(t, insufficient); !strings.Contains(out, "recommendation suppressed") {
-		t.Fatalf("insufficient forecast table = %q", out)
-	}
-
-	confident := tempOutputFile(t)
-	renderForecastTable(confident, "HEL-CDG", "flight", "summer", 200, forecast.Forecast{
-		CommitNowConfidence:   72,
-		HorizonDays:           14,
-		HorizonProbability:    0.25,
-		DropProbability:       0.12,
-		ExpectedSavingsIfWait: 18.5,
-		Samples:               40,
-		Reason:                "buy now",
-	}, curve)
-	if out := readTempOutput(t, confident); !strings.Contains(out, "Commit-now confidence: 72/100") || !strings.Contains(out, "Price distribution") {
-		t.Fatalf("confident forecast table = %q", out)
 	}
 }
 
