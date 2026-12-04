@@ -19,7 +19,12 @@ is disabled until the user explicitly enables it.
 `airbnb` fetches Airbnb's public search page with no key and reads the listing data the
 page embeds. It is off by default because Airbnb's robots.txt disallows automated search;
 `trvl providers enable airbnb` turns it on and records that you accept responsibility for
-Airbnb's terms. It searches the place's map area from OpenStreetMap's geocoder, never
+Airbnb's terms. You don't have to find that command: the first hotel search asks once.
+In a terminal, `trvl hotels` shows the notice and asks `[y/N]`; a yes applies to that same
+search. Through MCP, a client that supports elicitation shows the same question to you,
+not to the assistant; other clients get a note telling the assistant to ask you and name
+the command. A script or piped run is never prompted and only prints a one-line hint. Your
+answer is remembered, and `trvl providers disable airbnb` counts as a no. It searches the place's map area from OpenStreetMap's geocoder, never
 smaller than ±0.15° around the centre and never more than ±1°, clipped at the poles and
 the date line. It reads a second results page when Airbnb lists one and the caller has
 not asked for a single page, provided at least 6 seconds of the search budget remain. It

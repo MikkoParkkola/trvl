@@ -341,6 +341,7 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 		return nil, nil, err
 	}
 
+	note := hotelOfferNote(ctx, offerRegistry.Load(), elicit) // #912: ask before searching
 	result, err := runHotelSearch(ctx, req)
 	if err != nil {
 		return nil, nil, err
@@ -405,7 +406,8 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 		hotelsWithDetails = append(hotelsWithDetails, detailed)
 	}
 
-	return fitHotelDetailsReply(req, result, need, hotelsWithDetails)
+	content, structured, err := fitHotelDetailsReply(req, result, need, hotelsWithDetails)
+	return withOfferNote(note, content), structured, err
 }
 
 func accommodationNeedFromHotelSearchRequest(req hotelSearchRequest) models.AccommodationNeed {

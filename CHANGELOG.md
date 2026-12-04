@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The first hotel search offers to add Airbnb, once. In a terminal `trvl hotels` shows the robots.txt and terms notice and asks `[y/N]`, and a yes applies to that search. Through MCP, `search_hotels`, `search_hotels_with_details` and `search_accommodations` (directly or through `travel`) ask the user through the client's elicitation; clients without it get a note telling the assistant to ask the user, and the assistant cannot answer for them. Scripts and piped runs are never prompted. The answer is remembered, and `trvl providers disable airbnb` counts as a no (#912).
+
 ### Fixed
 
 - Airbnb rooms for a stay of 28 nights or more show a nightly price. Airbnb quotes those stays as a monthly rate, which was listed as if it were the price per night; it is now spread as rent × 12 ÷ 365 (#906).
