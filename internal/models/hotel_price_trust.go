@@ -15,6 +15,11 @@ const (
 	// nightly rate.
 	PriceBasisMonthly = "monthly"
 
+	// How a monthly rental charges a part-month, from each provider's terms.
+	MonthlyBillingProratedDaily = "prorated_daily"
+	MonthlyBillingPerListing    = "per_listing"
+	MonthlyBillingNotStated     = "not_stated"
+
 	PriceConfidenceUnverified = "unverified"
 	PriceConfidenceRoomLevel  = "room_level"
 	PriceConfidenceVerified   = "verified"
@@ -23,6 +28,12 @@ const (
 	// PriceWarningCurrencyNotConverted marks a headline left in its source
 	// currency because conversion into the requested currency failed.
 	PriceWarningCurrencyNotConverted = "currency_not_converted"
+	// PriceWarningMinStayUnknown marks a monthly rental whose listing data
+	// gives no minimum stay, so a month-long search cannot check it fits.
+	PriceWarningMinStayUnknown = "min_stay_unknown"
+	// PriceWarningFirstMonthRent marks a quote that is the first month's rent
+	// (Spotahome), not necessarily the recurring monthly rent.
+	PriceWarningFirstMonthRent = "first_month_rent"
 )
 
 // FinalizeHotelPriceTrust fills source-level trust metadata, chooses the

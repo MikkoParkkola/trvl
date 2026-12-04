@@ -131,6 +131,7 @@ func buildHotelSearchRequest(args map[string]any) (hotelSearchRequest, error) {
 
 	opts := hotels.HotelSearchOptions{
 		CheckIn:            checkIn,
+		StayTerm:           hotels.StayAuto, // a month or more also lists monthly rentals (#802)
 		CheckOut:           checkOut,
 		Guests:             guests,
 		ChildrenAges:       argIntSlice(args, "children_ages"),
@@ -387,20 +388,17 @@ func hotelFartherNote(omitted int, capKm float64, statuses []models.ProviderStat
 }
 
 func hotelSummary(result *models.HotelSearchResult, location string) string {
-	return hotelSummaryText(result, location) + hotelMonthlyNote(result.MonthlyOmitted)
+	return hotelSummaryText(result, location) + hotelMonthlyNote(result.MonthlyOmitted, result.Hotels)
 }
 
-// hotelMonthlyNote says how many monthly rentals a nightly list left out and
-// why; empty when none.
-func hotelMonthlyNote(n int) string {
-	if n <= 0 {
+// hotelMonthlyNote says how many monthly rentals the list left out, or
+// explains the ones it shows; empty when neither applies.
+func hotelMonthlyNote(omitted int, rows []models.HotelResult) string {
+	note := strings.TrimSpace(hotels.MonthlyOmittedNote(omitted) + " " + hotels.MonthlyRowsNote(rows))
+	if note == "" {
 		return ""
 	}
-	noun := "monthly rentals"
-	if n == 1 {
-		noun = "monthly rental"
-	}
-	return fmt.Sprintf(" Left out %d %s: their prices are monthly rents, not nightly rates.", n, noun)
+	return " " + note
 }
 
 func hotelSummaryText(result *models.HotelSearchResult, location string) string {

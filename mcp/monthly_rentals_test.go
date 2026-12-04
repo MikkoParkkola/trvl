@@ -88,8 +88,10 @@ func TestNightlyHotelListsLeaveMonthlyRentalsOut(t *testing.T) {
 		assertMonthlyNote(t, tool, reply.userText, "1 monthly rental")
 	}
 	for _, term := range *terms {
-		if term != hotels.StayNightly {
-			t.Errorf("a nightly hotel tool asked for stay term %v, want StayNightly", term)
+		// StayAuto: nightly for this short stay; a month or more would also
+		// list monthly rentals (#802, tested in internal/hotels).
+		if term != hotels.StayAuto {
+			t.Errorf("a hotel list tool asked for stay term %v, want StayAuto", term)
 		}
 	}
 }

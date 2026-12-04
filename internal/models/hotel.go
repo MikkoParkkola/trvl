@@ -119,15 +119,25 @@ type HotelResult struct {
 	Amenities       []string      `json:"amenities,omitempty"`
 	BookingURL      string        `json:"booking_url,omitempty"`
 	EcoCertified    bool          `json:"eco_certified,omitempty"`
-	AdultsOnly      bool          `json:"adults_only,omitempty"`      // property does not accept children (detected from name/description)
-	Sources         []PriceSource `json:"sources,omitempty"`          // All providers that found this hotel
-	Savings         float64       `json:"savings,omitempty"`          // price difference: most expensive source - cheapest source
-	CheapestSource  string        `json:"cheapest_source,omitempty"`  // provider name of cheapest source
-	PriceBasis      string        `json:"price_basis,omitempty"`      // basis for primary Price
-	PriceConfidence string        `json:"price_confidence,omitempty"` // confidence for primary Price
-	RetrievedAt     time.Time     `json:"retrieved_at,omitempty"`     // checked time for primary Price
-	Freshness       string        `json:"freshness,omitempty"`        // freshness for primary Price
-	PriceWarnings   []string      `json:"price_warnings,omitempty"`   // machine-readable caveats, e.g. mixed_source_currencies
+	AdultsOnly      bool          `json:"adults_only,omitempty"`     // property does not accept children (detected from name/description)
+	Sources         []PriceSource `json:"sources,omitempty"`         // All providers that found this hotel
+	Savings         float64       `json:"savings,omitempty"`         // price difference: most expensive source - cheapest source
+	CheapestSource  string        `json:"cheapest_source,omitempty"` // provider name of cheapest source
+	PriceBasis      string        `json:"price_basis,omitempty"`     // basis for primary Price
+	// Monthly rentals only (PriceBasis monthly): Price stays the monthly rent.
+	// NightlyEquivalent is rent x 12 / 365, set only where the provider prorates
+	// part-months by day; it is a comparison figure, never a nightly rate.
+	NightlyEquivalent float64 `json:"nightly_equivalent,omitempty"`
+	MonthlyBilling    string  `json:"monthly_billing,omitempty"` // prorated_daily|per_listing|not_stated
+	MinStayNights     int     `json:"min_stay_nights,omitempty"` // listing's own minimum, when published
+	MinStayMonths     int     `json:"min_stay_months,omitempty"`
+	// PerNightKey is the per-night figure a monthly rent is filtered and
+	// sorted by (hotels.perNightKey); internal only.
+	PerNightKey     float64   `json:"-"`
+	PriceConfidence string    `json:"price_confidence,omitempty"` // confidence for primary Price
+	RetrievedAt     time.Time `json:"retrieved_at,omitempty"`     // checked time for primary Price
+	Freshness       string    `json:"freshness,omitempty"`        // freshness for primary Price
+	PriceWarnings   []string  `json:"price_warnings,omitempty"`   // machine-readable caveats, e.g. mixed_source_currencies
 	// HeadlineProvider names the source whose quote is the headline Price,
 	// picked by the trust rule (confidence, then basis); CheapestSource can
 	// name a different, cheaper but less trusted quote.
@@ -247,8 +257,12 @@ type HotelPriceResult struct {
 }
 
 // PriceForRanking returns the normalized comparable price when available,
-// falling back to raw Price. Cross-currency-safe ranking uses this.
+// falling back to raw Price. Cross-currency-safe ranking uses this. A monthly
+// rental in a month-long hotel list ranks by its per-night key instead.
 func (h HotelResult) PriceForRanking() float64 {
+	if h.PerNightKey > 0 {
+		return h.PerNightKey
+	}
 	if h.ComparablePrice > 0 {
 		return h.ComparablePrice
 	}

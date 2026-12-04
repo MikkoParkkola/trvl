@@ -331,6 +331,15 @@ func dominantProviderCurrency(providers []models.ProviderPrice) string {
 // then lowest price, mirroring CheapestProvider. Full payload is retained
 // elsewhere; only the headline pick is guarded.
 func CheapestHotel(hotels []models.HotelResult) models.HotelResult {
+	// A monthly rent is not a night's price (#802): it never heads a
+	// "cheapest per night" line.
+	nightly := make([]models.HotelResult, 0, len(hotels))
+	for _, h := range hotels {
+		if h.PriceBasis != models.PriceBasisMonthly {
+			nightly = append(nightly, h)
+		}
+	}
+	hotels = nightly
 	var best models.HotelResult
 	comparableExists := false
 	for _, h := range hotels {

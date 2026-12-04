@@ -473,7 +473,9 @@ func SearchHousingAnywhere(ctx context.Context, location string, opts HotelSearc
 	city, country := haDestinationFromLocation(location)
 	index := haIndexForSort(opts.Sort)
 	hitsPerPage := 20
-	params := buildAlgoliaParams(city, hitsPerPage, 0, opts.MinPrice, opts.MaxPrice)
+	// No price bounds: priceEUR is a monthly rent and opts.Min/MaxPrice are per
+	// night; the shared filter compares the rent per night (#802).
+	params := buildAlgoliaParams(city, hitsPerPage, 0, 0, 0)
 
 	res, err := haSearchOnce(ctx, index, params)
 	if err != nil {
@@ -513,31 +515,27 @@ func haSearchOnce(ctx context.Context, index, params string) (*algoliaResult, er
 
 // mapHAHit converts a single Algolia listing hit to a HotelResult. Returns
 // ok=false for hits with no usable price (priceEUR is whole EUR, not cents).
-func mapHAHit(h algoliaHit, fallbackCurrency string) (models.HotelResult, bool) {
+func mapHAHit(h algoliaHit, _ string) (models.HotelResult, bool) {
 	if h.PriceEUR <= 0 {
 		return models.HotelResult{}, false
 	}
-	currency := strings.TrimSpace(h.Currency)
-	if currency == "" {
-		if fallbackCurrency != "" {
-			currency = strings.ToUpper(fallbackCurrency)
-		} else {
-			currency = "EUR"
-		}
-	}
+	// priceEUR is always euros, whatever the listing's own currency or the
+	// requested one; the shared conversion handles the rest.
+	currency := "EUR"
 
 	name := haDisplayName(h)
 	out := models.HotelResult{
-		Name:         name,
-		HotelID:      h.ObjectID,
-		Price:        h.PriceEUR,
-		Currency:     currency,
-		Lat:          h.Geoloc.Lat,
-		Lon:          h.Geoloc.Lng,
-		Address:      haAddress(h),
-		PropertyType: strings.ToLower(strings.TrimSpace(h.PropertyType)),
-		BookingURL:   haListingURL(h.Path),
-		Description:  haDescription(h),
+		Name:          name,
+		HotelID:       h.ObjectID,
+		Price:         h.PriceEUR,
+		Currency:      currency,
+		Lat:           h.Geoloc.Lat,
+		Lon:           h.Geoloc.Lng,
+		Address:       haAddress(h),
+		PropertyType:  strings.ToLower(strings.TrimSpace(h.PropertyType)),
+		BookingURL:    haListingURL(h.Path),
+		Description:   haDescription(h),
+		MinStayMonths: h.MinimumStayMonths,
 	}
 	out.Sources = []models.PriceSource{{
 		Provider:   "housinganywhere",

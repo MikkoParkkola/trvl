@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Hotel lists (`trvl hotels`, `search_hotels`, `search_hotels_with_details`) for a stay of a calendar month or more also show monthly rentals whose own minimum stay fits. The price stays the monthly rent, labelled `monthly`, with how a part-month is charged (`monthly_billing`) and, where the provider charges part-months by the day, an approximate `nightly_equivalent` (rent x 12 / 365). The per-night price filter and the cheapest sort compare them by their rent spread over the stay. Shorter stays, trip costs and watches still leave them out (#802).
+
 ### Changed
 
 - SNCF is no longer queried. SNCF Connect retired the calendar and search endpoints trvl used (they answer 404), and its one remaining search endpoint sits behind DataDome bot protection, which refuses automated clients. A French route now shows SNCF as `disabled` with reason `blocked` and a hint naming Trainline, Deutsche Bahn and Transitous, which still cover French trains; nothing is sent to SNCF and no browser starts. Before, every French search spent a calendar request, a cookie read, a curl run and up to two headless Chrome sessions, could open a visible browser window, and returned no trains. The keyless badge reads 41 and the ground provider count 22 (#884).
@@ -14,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The cheapest-per-night line in hotel summaries can no longer name a monthly rent.
 - A Booking.com room page that lists several rates for one room (room-only next to breakfast, flexible next to non-refundable) keeps each of them. Before, every rate after the first was dropped because offers were matched by room name alone. Repeats of the same rate still collapse into one, filling each other's gaps without overwriting a known price or rate id, and Booking.com rates now carry their rate id (#893).
 
 ## [1.29.1] - 2026-12-03
