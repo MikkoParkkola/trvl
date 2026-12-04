@@ -48,7 +48,7 @@ type FlightResult struct {
 // The watch store, grid store, and probe cache are read independently: a watch
 // store failure still yields shift-day and Tier-1 savings (which do not depend
 // on it).
-func Flight(origin, dest, date string, result *models.FlightSearchResult, now time.Time) FlightResult {
+func Flight(origin, dest, date, returnDate string, result *models.FlightSearchResult, now time.Time) FlightResult {
 	var out FlightResult
 	if result == nil || !result.Success || len(result.Flights) == 0 || origin == "" || dest == "" {
 		return out
@@ -57,7 +57,7 @@ func Flight(origin, dest, date string, result *models.FlightSearchResult, now ti
 
 	// Price-position + observation logging (watch store; independent best-effort).
 	if store, err := watch.DefaultStore(); err == nil && store.Load() == nil {
-		_ = obslog.FlightSearch(store, origin, dest, date, result)
+		_ = obslog.FlightSearch(store, origin, dest, date, returnDate, result)
 		// A blank currency yields no position at all (trvl#570). RoutePrices
 		// exact-matches its argument since #564, so an empty one selects every
 		// currencyless observation on the route -- and those can be different
@@ -73,7 +73,7 @@ func Flight(origin, dest, date string, result *models.FlightSearchResult, now ti
 		// saving at least rendered a conspicuous double space where the currency
 		// belonged, whereas a position renders normally and reads as trustworthy.
 		if cur := strings.ToUpper(strings.TrimSpace(cheapestCurrency)); cheapestPrice > 0 && cur != "" {
-			key := watch.RouteKey("flight", origin, dest, date)
+			key := watch.FlightRouteKey(origin, dest, date, returnDate)
 			p := pricesignal.Compute(store.RoutePrices(key, cur), cheapestPrice, 0)
 			out.Position = &p
 		}

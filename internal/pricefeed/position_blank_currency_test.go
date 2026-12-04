@@ -55,7 +55,7 @@ func TestFlightRefusesAPositionWhenTheCheapestFareHasNoCurrency(t *testing.T) {
 		},
 	}
 
-	got := Flight("HEL", "NRT", "2026-09-01", res, time.Now())
+	got := Flight("HEL", "NRT", "2026-09-01", "", res, time.Now())
 
 	if got.Position != nil {
 		t.Errorf("a currencyless cheapest fare produced a price-position %+v -- its median comes "+
@@ -96,7 +96,7 @@ func TestFlightStillProducesAPositionForALabelledFare(t *testing.T) {
 		},
 	}
 
-	got := Flight("HEL", "NRT", "2026-09-01", res, time.Now())
+	got := Flight("HEL", "NRT", "2026-09-01", "", res, time.Now())
 
 	if got.Position == nil {
 		t.Error("a labelled fare produced no price-position; the guard must refuse an unlabelled " +

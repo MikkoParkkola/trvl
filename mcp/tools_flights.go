@@ -425,7 +425,13 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	// call-free counterfactual savings. Best-effort: errors are silently
 	// discarded so a store failure never breaks the search.
 	// Single O/D only — multi-airport searches are skipped inside the helper.
-	pricePos, cfSavings := flightPriceSignals(primaryOrigin, primaryDest, date, result)
+	// A multi-airport search has no single route its cheapest fare belongs
+	// to, so it is neither logged nor positioned (same rule as the CLI).
+	var pricePos *pricesignal.Position
+	var cfSavings []counterfactual.Saving
+	if !strings.Contains(origin, ",") && !strings.Contains(dest, ",") {
+		pricePos, cfSavings = flightPriceSignals(primaryOrigin, primaryDest, date, opts.ReturnDate, result)
+	}
 
 	// Build structured response.
 	type enrichedFlightSearchResult struct {

@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The `trvl forecast` price-distribution bars printed broken characters. The quote marker now also appears at the highest price and on a flat history.
+- Round-trip flight searches saved their price in the one-way history for the outbound date, so the low / typical / high badge and `trvl forecast` compared one-way quotes with round-trip fares. Round trips now keep their own history per outbound and return date, and their badge reads it. Older mixed entries cannot be told apart; they stop mattering once their travel dates pass.
+- An MCP flight search over several airports (for example `AMS,RTM`) saved its cheapest fare under the first airport, though the fare could come from any of them. Such searches are no longer saved or badged, matching the command line.
 
 ## [1.30.1] - 2026-12-04
 

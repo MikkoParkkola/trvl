@@ -23,6 +23,24 @@ func (f *fakeRecorder) RecordObservation(key string, price float64, currency str
 	return f.err
 }
 
+func TestFlightSearchRoundTripHasItsOwnKey(t *testing.T) {
+	res := &models.FlightSearchResult{Flights: []models.FlightResult{{Price: 400, Currency: "EUR"}}}
+	r := &fakeRecorder{}
+	if err := FlightSearch(r, "AMS", "VLC", "2026-07-15", "2026-07-20", res); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.calls) != 1 || r.calls[0].key != "FLIGHT-ROUNDTRIP|AMS|VLC|2026-07-15/2026-07-20" {
+		t.Fatalf("round trip recorded %+v, want the round-trip key", r.calls)
+	}
+	r = &fakeRecorder{}
+	if err := FlightSearch(r, "AMS", "VLC", "2026-07-15", "", res); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.calls) != 1 || r.calls[0].key != "FLIGHT|AMS|VLC|2026-07-15" {
+		t.Fatalf("one-way recorded %+v, want the one-way key", r.calls)
+	}
+}
+
 func TestFlightSearchLogsCheapest(t *testing.T) {
 	r := &fakeRecorder{}
 	res := &models.FlightSearchResult{Flights: []models.FlightResult{
@@ -30,7 +48,7 @@ func TestFlightSearchLogsCheapest(t *testing.T) {
 		{Price: 150, Currency: "EUR"},
 		{Price: 175, Currency: "EUR"},
 	}}
-	if err := FlightSearch(r, "ams", "VLC", "2026-07-15", res); err != nil {
+	if err := FlightSearch(r, "ams", "VLC", "2026-07-15", "", res); err != nil {
 		t.Fatalf("FlightSearch: %v", err)
 	}
 	if len(r.calls) != 1 {
@@ -47,14 +65,14 @@ func TestFlightSearchLogsCheapest(t *testing.T) {
 
 func TestNoOpOnEmptyOrZero(t *testing.T) {
 	r := &fakeRecorder{}
-	if err := FlightSearch(r, "AMS", "VLC", "d", &models.FlightSearchResult{}); err != nil {
+	if err := FlightSearch(r, "AMS", "VLC", "d", "", &models.FlightSearchResult{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := FlightSearch(r, "AMS", "VLC", "d", nil); err != nil {
+	if err := FlightSearch(r, "AMS", "VLC", "d", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	// All zero/negative prices -> no record.
-	if err := FlightSearch(r, "AMS", "VLC", "d", &models.FlightSearchResult{
+	if err := FlightSearch(r, "AMS", "VLC", "d", "", &models.FlightSearchResult{
 		Flights: []models.FlightResult{{Price: 0, Currency: "EUR"}},
 	}); err != nil {
 		t.Fatal(err)
@@ -63,7 +81,7 @@ func TestNoOpOnEmptyOrZero(t *testing.T) {
 		t.Fatalf("expected no records, got %d", len(r.calls))
 	}
 	// Nil recorder must not panic.
-	if err := FlightSearch(nil, "AMS", "VLC", "d", &models.FlightSearchResult{
+	if err := FlightSearch(nil, "AMS", "VLC", "d", "", &models.FlightSearchResult{
 		Flights: []models.FlightResult{{Price: 100, Currency: "EUR"}},
 	}); err != nil {
 		t.Fatal(err)
@@ -93,7 +111,7 @@ func TestEndToEndThroughStore(t *testing.T) {
 	s := watch.NewStore(dir)
 	for _, p := range []float64{120, 110, 130, 140, 100} {
 		res := &models.FlightSearchResult{Flights: []models.FlightResult{{Price: p, Currency: "EUR"}}}
-		if err := FlightSearch(s, "AMS", "VLC", "2026-07-15", res); err != nil {
+		if err := FlightSearch(s, "AMS", "VLC", "2026-07-15", "", res); err != nil {
 			t.Fatal(err)
 		}
 	}

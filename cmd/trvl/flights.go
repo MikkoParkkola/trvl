@@ -236,7 +236,7 @@ Examples:
 			var savings []counterfactual.Saving
 			if len(origins) == 1 && len(destinations) == 1 && result != nil && len(result.Flights) > 0 {
 				now := time.Now()
-				fr := pricefeed.Flight(origins[0], destinations[0], date, result, now)
+				fr := pricefeed.Flight(origins[0], destinations[0], date, returnDate, result, now)
 				pricePos = fr.Position
 				savings = fr.Savings
 
