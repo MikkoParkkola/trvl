@@ -29,8 +29,8 @@ prices exist.
 
 Prices are recorded when you search a single route (trvl flights, trvl
 hotel prices) and when a price watch checks it. For flights, <route> is
-ORIGIN-DEST as searched (e.g. AMS-VLC) and the quote is compared with
-one-way fares only; for hotels it is the hotel id.
+ORIGIN-DEST as searched (e.g. AMS-VLC) and the quote is compared with the
+one-way history; for hotels it is the hotel id.
 
 The quote is read in your display currency unless --currency says
 otherwise; only history in that currency is compared. Recorded prices can
