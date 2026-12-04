@@ -546,72 +546,74 @@ func mergeRoomTypes(google, booking []RoomType) []RoomType {
 	if len(google) == 0 {
 		return booking
 	}
-
-	// Index Google rooms by lowercase name for matching.
-	googleByName := make(map[string]int, len(google))
-	for i, r := range google {
-		key := strings.ToLower(strings.TrimSpace(r.Name))
-		googleByName[key] = i
+	pos := make(map[string]int, len(google))
+	for i, g := range google {
+		pos[mergeKey(g.Name)] = i
 	}
-
-	merged := make([]RoomType, len(google))
-	copy(merged, google)
-
-	matched := make(map[string]bool)
-
-	for _, br := range booking {
-		bKey := strings.ToLower(strings.TrimSpace(br.Name))
-		if gi, found := googleByName[bKey]; found {
-			// Merge: enrich Google room with Booking data. Start from the
-			// room as merged so far, so a second Booking rate for the same
-			// room adds its quote instead of replacing the first (#828). The
-			// Google room's own quote goes in once, from the original room.
-			enriched := merged[gi]
-			if !matched[bKey] {
-				enriched.InventoryOptions = appendRoomInventoryOption(enriched.InventoryOptions, roomInventoryQuote(google[gi]))
-			}
-			enriched.InventoryOptions = appendRoomInventoryOption(enriched.InventoryOptions, roomInventoryQuote(br))
-			if br.Description != "" && enriched.Description == "" {
-				enriched.Description = br.Description
-			}
-			if br.BedType != "" && enriched.BedType == "" {
-				enriched.BedType = br.BedType
-			}
-			if br.SizeM2 > 0 && enriched.SizeM2 == 0 {
-				enriched.SizeM2 = br.SizeM2
-			}
-			if br.MaxGuests > 0 && enriched.MaxGuests == 0 {
-				enriched.MaxGuests = br.MaxGuests
-			}
-			if len(br.Amenities) > 0 {
-				enriched.Amenities = mergeStringSlices(enriched.Amenities, br.Amenities)
-			}
-			// One seller's quote per room: a priced Google room keeps its own
-			// numbers and rate terms, and Booking's stay in InventoryOptions
-			// above. Splicing them made the headline, the room watch, the
-			// confidence tier and the readiness verdict each read a different
-			// seller (#808, #823). An unpriced Google room takes Booking's whole
-			// quote: price, seller, link and rate terms, its own replaced. Of
-			// several Booking rates it adopts the first, unless a later one is
-			// verified and can headline where the adopted one cannot.
-			if !roomHasPrice(google[gi]) && roomHasPrice(br) &&
-				(!roomHasPrice(enriched) || (!verifiedHeadline(roomInventoryQuote(enriched)) && verifiedHeadline(roomInventoryQuote(br)))) {
-				enriched = adoptQuote(enriched, br)
-			}
-			merged[gi] = enriched
-			matched[bKey] = true
+	out := append([]RoomType(nil), google...)
+	hit := make(map[string]bool)
+	for _, b := range booking {
+		k := mergeKey(b.Name)
+		i, ok := pos[k]
+		if !ok {
+			continue
+		}
+		out[i] = foldBookingRate(out[i], google[i], b, !hit[k])
+		hit[k] = true
+	}
+	for _, b := range booking {
+		if !hit[mergeKey(b.Name)] {
+			out = append(out, b) // only Booking lists this room
 		}
 	}
+	return out
+}
 
-	// Append unmatched Booking rooms (rooms only on Booking).
-	for _, br := range booking {
-		bKey := strings.ToLower(strings.TrimSpace(br.Name))
-		if !matched[bKey] {
-			merged = append(merged, br)
-		}
+// mergeKey is the room name lowercased, with surrounding whitespace trimmed.
+func mergeKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
+
+// foldBookingRate adds one Booking rate to the room built so far (cur) for the
+// Google room orig. Starting from cur lets several Booking rates for one room
+// each add a quote (#828); orig's own quote goes in only on the first match.
+// A priced Google room keeps its own numbers, with Booking's quotes kept in
+// InventoryOptions, so the headline, watch, confidence and readiness all read
+// one seller (#808, #823). An unpriced Google room takes a Booking quote
+// whole: the first priced one, replaced later only by a quote that can
+// headline as verified when the adopted one cannot.
+func foldBookingRate(cur, orig, b RoomType, first bool) RoomType {
+	if first {
+		cur.InventoryOptions = appendRoomInventoryOption(cur.InventoryOptions, roomInventoryQuote(orig))
 	}
+	cur.InventoryOptions = appendRoomInventoryOption(cur.InventoryOptions, roomInventoryQuote(b))
+	cur = fillRoomGaps(cur, b)
+	if roomHasPrice(orig) || !roomHasPrice(b) {
+		return cur
+	}
+	if !roomHasPrice(cur) || (!verifiedHeadline(roomInventoryQuote(cur)) && verifiedHeadline(roomInventoryQuote(b))) {
+		cur = adoptQuote(cur, b)
+	}
+	return cur
+}
 
-	return merged
+// fillRoomGaps copies descriptive details from b only where room lacks them;
+// amenities are unioned.
+func fillRoomGaps(room, b RoomType) RoomType {
+	if room.Description == "" {
+		room.Description = b.Description
+	}
+	if room.BedType == "" {
+		room.BedType = b.BedType
+	}
+	if room.SizeM2 == 0 && b.SizeM2 > 0 {
+		room.SizeM2 = b.SizeM2
+	}
+	if room.MaxGuests == 0 && b.MaxGuests > 0 {
+		room.MaxGuests = b.MaxGuests
+	}
+	if len(b.Amenities) > 0 {
+		room.Amenities = mergeStringSlices(room.Amenities, b.Amenities)
+	}
+	return room
 }
 
 // adoptQuote is an unpriced room taking the donor's whole quote by

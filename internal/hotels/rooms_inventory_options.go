@@ -11,53 +11,62 @@ func appendRoomInventoryOption(options []models.RoomInventoryQuote, quote models
 	if quote.Provider == "" && quote.ProviderRoomName == "" && quote.NightlyPrice == 0 && quote.TotalPrice == 0 {
 		return options
 	}
-	key := quoteDisplayKey(quote)
-	match, matches := -1, 0
-	for i, existing := range options {
-		if quoteDisplayKey(existing) != key || !sameRateTerms(existing, quote) {
-			continue
-		}
-		// The same rate ID beats a record that merely leaves the ID out.
-		if quote.RateID != "" && existing.RateID == quote.RateID {
-			match, matches = i, 1
-			break
-		}
-		match = i
-		matches++
-	}
-	if matches > 1 {
-		// The quote fits more than one listed rate and cannot say which: it
-		// stays a separate option rather than being pinned to the wrong one
-		// (#890 review).
+	at, ok := sameRateIndex(options, quote)
+	if !ok {
 		return append(options, quote)
 	}
-	if match < 0 {
-		return append(options, quote)
-	}
-	// The same rate seen twice keeps the record that says it is verified, so
-	// a duplicate never erases a verified rate, and keeps every rate term
-	// either record knew, so a later rate can still be told apart. The slice
-	// may be shared with a caller's room, so it is copied before any change.
-	existing := options[match]
-	kept, other := existing, quote
-	if quote.PriceConfidence == models.PriceConfidenceVerified && existing.PriceConfidence != models.PriceConfidenceVerified {
-		kept, other = quote, existing
-	}
-	if kept.RateID == "" {
-		kept.RateID = other.RateID
-	}
-	if strings.TrimSpace(kept.Board) == "" {
-		kept.Board = other.Board
-	}
-	if kept.BreakfastIncluded == nil {
-		kept.BreakfastIncluded = other.BreakfastIncluded
-	}
-	if kept.RateID == existing.RateID && kept.Board == existing.Board && kept.BreakfastIncluded == existing.BreakfastIncluded && kept.PriceConfidence == existing.PriceConfidence {
+	kept, changed := combineSameRate(options[at], quote)
+	if !changed {
 		return options
 	}
+	// options may be shared with a caller's room: change a copy.
 	out := append([]models.RoomInventoryQuote(nil), options...)
-	out[match] = kept
+	out[at] = kept
 	return out
+}
+
+// sameRateIndex finds the one listed option that is the same rate as quote.
+// Among options with the same display fields and compatible terms, an exact
+// rate-ID match wins outright. A quote that fits several options and
+// cannot say which stays separate rather than pinned to the wrong one (#890
+// review), so that case, like no match, reports false.
+func sameRateIndex(options []models.RoomInventoryQuote, quote models.RoomInventoryQuote) (int, bool) {
+	want := quoteDisplayKey(quote)
+	found, count := -1, 0
+	for i, o := range options {
+		if quoteDisplayKey(o) != want || !sameRateTerms(o, quote) {
+			continue
+		}
+		if quote.RateID != "" && o.RateID == quote.RateID {
+			return i, true
+		}
+		found = i
+		count++
+	}
+	return found, count == 1
+}
+
+// combineSameRate merges two sightings of one rate. The verified sighting is
+// kept, so a duplicate never erases a verified rate, and each rate term either
+// sighting knew is kept, so later rates can still be told apart. changed is
+// false when the result equals prior.
+func combineSameRate(prior, quote models.RoomInventoryQuote) (models.RoomInventoryQuote, bool) {
+	kept, donor := prior, quote
+	if quote.PriceConfidence == models.PriceConfidenceVerified && prior.PriceConfidence != models.PriceConfidenceVerified {
+		kept, donor = quote, prior
+	}
+	if kept.RateID == "" {
+		kept.RateID = donor.RateID
+	}
+	if strings.TrimSpace(kept.Board) == "" {
+		kept.Board = donor.Board
+	}
+	if kept.BreakfastIncluded == nil {
+		kept.BreakfastIncluded = donor.BreakfastIncluded
+	}
+	same := kept.RateID == prior.RateID && kept.Board == prior.Board &&
+		kept.BreakfastIncluded == prior.BreakfastIncluded && kept.PriceConfidence == prior.PriceConfidence
+	return kept, !same
 }
 
 // quoteDisplayKey is the part of a quote a traveller sees: seller, room, rate
