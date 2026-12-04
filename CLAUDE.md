@@ -1,6 +1,6 @@
 # trvl
 
-Travel MCP server + CLI. 1 smart MCP tool plus 66 legacy-compatible capabilities, 57 CLI commands. Go 1.26.9, no frameworks.
+Travel MCP server + CLI. 1 smart MCP tool plus 66 legacy-compatible capabilities, 57 CLI commands. Go 1.27.4, no frameworks.
 
 ## Product Vision
 
@@ -8,12 +8,13 @@ trvl is a travel MCP server + CLI that gives any AI assistant (Claude, Cursor, W
 
 ## Current Status
 
-- Go 1.26.9 · MCP 2026-07-28 and 2025-11-25 · single binary · 25 transport providers (+ flight & hotel sources below)
-- Hotel providers working: Google Hotels, Booking.com (browser cookies), Airbnb (SSR/Niobe), Hostelworld (autocomplete), Trivago (Streamable HTTP MCP), HomeToGo (public SSR+JSON, vacation rentals)
+- Go 1.27.4 · MCP 2026-07-28 and 2025-11-25 · single binary · 24 transport providers (+ flight & hotel sources below)
+- Default hotel search: 13 keyless sources (Google Hotels, Trivago, Booking.com via browser cookies, Agoda, HomeToGo, and 8 mid-term rental sites whose monthly rents appear for stays of a calendar month or more). Airbnb is a built-in definition, off until `trvl providers enable airbnb`. Hostelworld is a catalog template only. See docs/PROVIDERS.md "Hotel Sources".
 - Flight providers: the default path merges Google Flights, Kiwi, and Skiplagged. Solo or opt-in integrations cover Ryanair, Wizz Air, Air France–KLM, Transavia, easyJet, Vueling, and Norwegian; protected or credentialed paths return typed setup/block statuses when unavailable. Travelpayouts/Aviasales price signals are opt-in through `trvl pricetrends` and are not part of the bookable merge.
 - Enrichment (free, unauthenticated): weather (Open-Meteo), air quality (`trvl air`), sun times (`trvl sun`, sunrise-sunset.org), bike-share (`trvl bikes`, CityBikes)
 - CI: build, vet, and race tests on Ubuntu and Windows; staticcheck, golangci-lint, govulncheck, and the >=80% coverage gate run on Ubuntu
-- Current release: v1.27.0, published 2026-10-10 from `main` to GitHub Releases, Homebrew, npm, GHCR, the Go module proxy, and the official MCP Registry.
+- Latest release is v1.29.1 (2026-12-03), shipped from `main` to all six channels (GitHub, Homebrew, npm, GHCR, Go proxy, MCP Registry); CHANGELOG.md lists what each release changed.
+- v1.29.0 added keyless Swiss timetables with ÖBB fares and a built-in Airbnb that stays off until enabled; v1.29.1 fixed visas, Google refusals, room merging and duplicate trains.
 - v1.27.0 names failed providers wherever partial results are shown, keeps trip-plan prices in their own currency when an exchange rate is missing, and keeps the default test suite offline.
 - v1.25.0 sends the daily heartbeat to `https://telemetry.revaluator.ai/v1/heartbeat`. `TRVL_TELEMETRY_ENDPOINT` replaces that URL.
 - v1.24.0 adds `trvl open-jaw`, `seat_preference` on flight search, and bucket-list ranking. MCP compatibility stays 2026-07-28 and 2025-11-25. A handshake with no `_meta` is answered as 2025-11-25.
@@ -21,7 +22,7 @@ trvl is a travel MCP server + CLI that gives any AI assistant (Claude, Cursor, W
 
 ## Plan Forward (near-term, technical)
 
-- No GitHub issues are open as of 2026-08-12. Do not invent release scope from this file; use the live issue tracker.
+- Do not invent release scope from this file; use the live issue tracker.
 - Keep provider-version self-healing and typed failure states healthy as upstream endpoints change.
 - Keep public counts, release metadata, the README, and the wiki aligned whenever a provider, command, or MCP capability changes.
 - New work needs a scoped issue with acceptance criteria before implementation.
@@ -32,7 +33,7 @@ trvl is a travel MCP server + CLI that gives any AI assistant (Claude, Cursor, W
 |---|---|---|
 | **No frameworks** — stdlib + carefully chosen libs only | Predictable behavior, minimal deps, long-lived binary | Add web frameworks, ORMs, DI containers |
 | **No API keys required by default** | Zero-friction onboarding; "API-first" phrasing uses *provider* APIs, not user-paid ones | Introduce paid-API requirements on default code paths |
-| **`GOTOOLCHAIN=go1.26.9` pinning via Makefile** | CI reproducibility; host `go` on PATH may be older | Run raw `go build/test` without the prefix on older hosts |
+| **`GOTOOLCHAIN=go1.27.4` pinning via Makefile** | CI reproducibility; host `go` on PATH may be older | Run raw `go build/test` without the prefix on older hosts |
 | **`internal/models` is the shared type package** | Unidirectional import flow; no cycles | Import from other `internal/` packages into `models/` |
 | **Live tests are opt-in** via `TRVL_TEST_LIVE_INTEGRATIONS=1` and `TRVL_TEST_LIVE_PROBES=1` | Default suite must be deterministic and offline | Enable live probes in the default `go test ./...` suite |
 | **Protobuf-style encoding for Google Flights is hand-rolled** (no `.proto` files) | The upstream format is undocumented; hand-rolled is auditable | Add `protoc` / `.proto`-generation to the build pipeline |
@@ -67,14 +68,16 @@ trvl is a travel MCP server + CLI that gives any AI assistant (Claude, Cursor, W
 | Run fastest test loop | `go test -short ./...` |
 | Check CI parity | `make lint && make test` (matches GitHub Actions) |
 
-## Hotel Providers (6 working)
+## Hotel Sources
 
-- **Google Hotels** — direct scraping, no auth
-- **Booking.com** — direct GraphQL (dml/graphql); requires browser cookies (auto-detected from any installed browser via kooky)
-- **Airbnb** — SSR via Niobe cache unwrapper + deferred-state-0; dynamic city resolver
-- **Hostelworld** — dynamic city resolver via autocomplete API; rich descriptions + district names
-- **Trivago** — Streamable HTTP MCP protocol
-- **HomeToGo** — public SSR + JSON vacation-rental inventory
+The default search and its 13 keyless sources are listed under Current Status; docs/PROVIDERS.md "Hotel Sources" is the authority. Implementation notes:
+
+- **Google Hotels**: direct scraping, no auth; quota refusals read as `rate_limited`
+- **Booking.com**: direct GraphQL (dml/graphql) with browser cookies (auto-detected via kooky); room pages keep every rate per room
+- **Airbnb**: built-in definition in `internal/providers/definitions/airbnb.json`, off by default; reads the search page's embedded data, converts stay totals and monthly rates to nightly
+- **Trivago**: Streamable HTTP MCP protocol
+- **HomeToGo**: public SSR + JSON vacation-rental inventory
+- **Hostelworld**: catalog template only, not in default search
 
 ## Architecture
 
@@ -125,9 +128,9 @@ go vet ./...                        # Vet (CI runs this)
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yaml`): build, vet, staticcheck, govulncheck, test with race detector, coverage threshold (80%). Runs on ubuntu + windows, Go 1.26.9.
+GitHub Actions (`.github/workflows/ci.yaml`): build, vet, staticcheck, govulncheck, test with race detector, coverage threshold (80%). Runs on ubuntu + windows, Go 1.27.4.
 
-Make targets pin `GOTOOLCHAIN=go1.26.9` so local build/test entrypoints match CI even when the host `go` on `PATH` is older. For raw `go ...` commands on such hosts, prefix `GOTOOLCHAIN=go1.26.9`.
+Make targets pin `GOTOOLCHAIN=go1.27.4` so local build/test entrypoints match CI even when the host `go` on `PATH` is older. For raw `go ...` commands on such hosts, prefix `GOTOOLCHAIN=go1.27.4`.
 
 ## Key Details
 
