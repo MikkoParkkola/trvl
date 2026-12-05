@@ -28,10 +28,18 @@ func TestFlatHistoryQuoteAtThePriceIsTypical(t *testing.T) {
 			t.Errorf("quote %v over 100..190 = %s, want %s", quote, p.Band, want)
 		}
 	}
-	// Mostly flat: both cuts land between equal neighbours (100), so a quote
-	// at 100 is typical on every architecture.
+	// Mostly flat: both cuts land between equal neighbours (100), so they
+	// coincide and a quote at 100 is typical on every architecture.
 	nearFlat := []float64{100, 100, 100, 100, 100, 100, 100, 100, 100, 101}
 	if p := Compute(nearFlat, 100, 0); p.Band != BandTypical {
 		t.Errorf("quote 100 over nine 100s and a 101 = %s, want typical", p.Band)
+	}
+}
+
+// Equal neighbours at a fractional position must come back exactly:
+// 0.1*0.7 + 0.1*0.3 is 0.09999999999999999 in float64 on any processor.
+func TestQuantileEqualNeighboursAreExact(t *testing.T) {
+	if got := quantile([]float64{0.1, 0.1}, 0.3); got != 0.1 {
+		t.Fatalf("quantile of equal neighbours = %.17g, want exactly 0.1", got)
 	}
 }

@@ -110,8 +110,9 @@ func Compute(history []float64, current float64, floor int) Position {
 
 	loCut := quantile(prices, 1.0/3.0)
 	hiCut := quantile(prices, 2.0/3.0)
-	// The second comparison in each case only matters when the cuts coincide
-	// (a flat history): a quote at that one price is typical, not low/buy.
+	// The second comparison in each case only matters when the two cuts
+	// coincide (a flat or mostly flat history): a quote at that price is
+	// typical, not low/buy.
 	switch {
 	case current <= loCut && current < hiCut:
 		pos.Band = BandLow
