@@ -110,11 +110,13 @@ func Compute(history []float64, current float64, floor int) Position {
 
 	loCut := quantile(prices, 1.0/3.0)
 	hiCut := quantile(prices, 2.0/3.0)
+	// The second comparison in each case only matters when the cuts coincide
+	// (a flat history): a quote at that one price is typical, not low/buy.
 	switch {
-	case current <= loCut:
+	case current <= loCut && current < hiCut:
 		pos.Band = BandLow
 		pos.Verdict = VerdictBuy
-	case current >= hiCut:
+	case current >= hiCut && current > loCut:
 		pos.Band = BandHigh
 		pos.Verdict = VerdictWait
 	default:
@@ -152,5 +154,12 @@ func quantile(sorted []float64, q float64) float64 {
 		return sorted[n-1]
 	}
 	frac := pos - float64(lo)
+	// Equal neighbours return the stored value untouched. The interpolation
+	// below can be compiled with a fused multiply-add (arm64), which turns
+	// 100*(1-f) + 100*f into 100.00000000000001 and breaks the exact cut
+	// comparisons Compute relies on for flat histories.
+	if sorted[lo] == sorted[lo+1] {
+		return sorted[lo]
+	}
 	return sorted[lo]*(1-frac) + sorted[lo+1]*frac
 }
