@@ -7,9 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-05
+
+> Note on versioning: `trvl forecast` changed its flags and JSON output, which strict Semantic Versioning would put in 2.0.0. A v2 tag would require renaming the Go module path to `github.com/MikkoParkkola/trvl/v2`, so this ships as a minor release with the change marked BREAKING, as 1.21.0 did. The command never returned data before this release.
+
 ### Changed
 
-- `trvl forecast` now places a quoted price among the prices trvl has recorded for the same trip: lowest, median and highest seen, distance from the median, and a low / typical / high verdict once 10 prices exist. It reads the watch store, which searches and price watches fill. Before, it read a file nothing wrote, so every run reported insufficient history.
+- **BREAKING for scripts calling `trvl forecast`** (see the list below). `trvl forecast` now places a quoted price among the prices trvl has recorded for the same trip: lowest, median and highest seen, distance from the median, and a low / typical / high verdict once 10 prices exist. It reads the watch store, which searches and price watches fill. Before, it read a file nothing wrote, so every run reported insufficient history.
   - `--trip-date` is now required, because history is kept per travel date. A date that has passed is refused.
   - `--price` must be a positive number. It is read in your display currency, unless the new `--currency` names another; only history in that currency is compared.
   - `--horizon` and `--history-path` are accepted but ignored, and print a deprecation notice. A script that pointed `--history-path` elsewhere now reads the default store.
@@ -1621,7 +1625,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.30.1...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.31.0...HEAD
+[1.31.0]: https://github.com/MikkoParkkola/trvl/compare/v1.30.1...v1.31.0
 [1.30.1]: https://github.com/MikkoParkkola/trvl/compare/v1.30.0...v1.30.1
 [1.30.0]: https://github.com/MikkoParkkola/trvl/compare/v1.29.1...v1.30.0
 [1.29.1]: https://github.com/MikkoParkkola/trvl/compare/v1.29.0...v1.29.1
