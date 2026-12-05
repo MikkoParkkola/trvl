@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When every recorded price for a trip was the same, the price badge called a quote at that price "low, buy". It now reads "typical"; only a quote below it is low and only one above it is high. On ARM machines the badge's cut-off prices could also come out a hair off from rounding, which made the verdict depend on the processor; equal prices now give exact cut-offs everywhere.
 - The `trvl forecast` price-distribution bars printed broken characters. The quote marker now also appears at the highest price and on a flat history.
 - Round-trip flight searches saved their price in the one-way history for the outbound date, so the low / typical / high badge and `trvl forecast` compared one-way quotes with round-trip fares. Round trips now keep their own history per outbound and return date, and their badge reads it. Older mixed entries cannot be told apart; they stop mattering once their travel dates pass.
 - An MCP flight search over several airports (for example `AMS,RTM`) saved its cheapest fare under the first airport, though the fare could come from any of them. Such searches are no longer saved or badged, matching the command line.
