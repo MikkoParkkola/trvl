@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.31.0] - 2026-12-05
 
+> Note on versioning: `trvl forecast` changed its flags and JSON output, which strict Semantic Versioning would put in 2.0.0. A v2 tag would require renaming the Go module path to `github.com/MikkoParkkola/trvl/v2`, so this ships as a minor release with the change marked BREAKING, as 1.21.0 did. The command never returned data before this release.
+
 ### Changed
 
 - **BREAKING for scripts calling `trvl forecast`** (see the list below). `trvl forecast` now places a quoted price among the prices trvl has recorded for the same trip: lowest, median and highest seen, distance from the median, and a low / typical / high verdict once 10 prices exist. It reads the watch store, which searches and price watches fill. Before, it read a file nothing wrote, so every run reported insufficient history.
