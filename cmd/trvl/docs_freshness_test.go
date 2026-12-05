@@ -48,7 +48,7 @@ func TestReleaseFacingDocsStayAligned(t *testing.T) {
 			"no personal keys for default search",
 		},
 		"ROADMAP.md": {
-			"v1.30.1** (2026-12-04): current release line",
+			"v1.30.2** (2026-12-05): current release line",
 		},
 		"CHANGELOG.md": {
 			"## [1.21.6] - 2026-09-10",
