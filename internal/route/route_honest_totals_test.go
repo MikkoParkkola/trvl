@@ -18,18 +18,15 @@ import (
 // routes, 10 s on 2 of 5.
 func TestSegmentSearchesGetTimeToAnswer(t *testing.T) {
 	var mu sync.Mutex
-	shortest := map[string]time.Duration{}
+	budgets := map[string][]time.Duration{}
 	record := func(kind string, ctx context.Context) {
-		dl, ok := ctx.Deadline()
+		var b time.Duration // a leg search without any budget fails the check
+		if dl, ok := ctx.Deadline(); ok {
+			b = time.Until(dl)
+		}
 		mu.Lock()
 		defer mu.Unlock()
-		if !ok {
-			shortest[kind] = 0 // a leg search without any budget fails the check
-			return
-		}
-		if b, seen := shortest[kind]; !seen || time.Until(dl) < b {
-			shortest[kind] = time.Until(dl)
-		}
+		budgets[kind] = append(budgets[kind], b)
 	}
 	withSearchMocks(t,
 		func(ctx context.Context, _, _, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
@@ -45,8 +42,13 @@ func TestSegmentSearchesGetTimeToAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, kind := range []string{"flights", "ground"} {
-		if b, ok := shortest[kind]; !ok || b < 55*time.Second || b > segmentTimeout {
-			t.Errorf("a %s leg search gets %v, want the %v segment budget", kind, b, segmentTimeout)
+		if len(budgets[kind]) == 0 {
+			t.Errorf("no %s leg search ran", kind)
+		}
+		for _, b := range budgets[kind] {
+			if b < 55*time.Second || b > 60*time.Second {
+				t.Errorf("a %s leg search gets %v, want 60 s", kind, b)
+			}
 		}
 	}
 }
