@@ -45,8 +45,8 @@ func TestSegmentSearchesGetTimeToAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, kind := range []string{"flights", "ground"} {
-		if b, ok := shortest[kind]; !ok || b < 30*time.Second {
-			t.Errorf("a %s leg search gets %v; observed searches need 13-21 s plus margin", kind, b)
+		if b, ok := shortest[kind]; !ok || b < 55*time.Second || b > segmentTimeout {
+			t.Errorf("a %s leg search gets %v, want the %v segment budget", kind, b, segmentTimeout)
 		}
 	}
 }
@@ -125,6 +125,23 @@ func TestSearchRoute_CancelledCallerStartsNoSearch(t *testing.T) {
 	}
 	if len(res.ProviderStatuses) == 0 || res.Success {
 		t.Errorf("cancelled search reported %+v", res)
+	}
+}
+
+// A search queued behind a full slot pool gives up when its caller cancels,
+// and leaves the pool as it found it.
+func TestAcquire_QueuedSearchGivesUpOnCancel(t *testing.T) {
+	sem := make(chan struct{}, 1)
+	sem <- struct{}{}
+	ctx, cancel := context.WithCancel(context.Background())
+	got := make(chan bool)
+	go func() { got <- acquire(ctx, sem) }()
+	cancel()
+	if <-got {
+		t.Fatal("acquired a slot after cancellation")
+	}
+	if len(sem) != 1 {
+		t.Errorf("slot pool holds %d, want 1", len(sem))
 	}
 }
 

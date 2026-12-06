@@ -25,7 +25,8 @@ type RouteItinerary struct {
 	Legs       []RouteLeg `json:"legs"`
 	TotalPrice float64    `json:"total_price"`
 	// PriceProvenance is "unavailable" when any leg has no fare (a
-	// timetable-only result); TotalPrice is then 0, never a partial sum.
+	// timetable-only result), no currency, or a currency the other legs do
+	// not share; TotalPrice is then 0 and Currency empty, never a partial sum.
 	PriceProvenance PriceProvenance `json:"price_provenance,omitempty"`
 	Currency        string          `json:"currency"`
 	TotalDuration   int             `json:"total_duration"` // minutes including connection times

@@ -10,7 +10,7 @@ import (
 // priced one carries no label.
 func TestRouteItineraryPriceProvenanceJSON(t *testing.T) {
 	b, _ := json.Marshal(RouteItinerary{PriceProvenance: PriceUnavailable})
-	if !strings.Contains(string(b), `"price_provenance":"unavailable"`) || !strings.Contains(string(b), `"total_price":0`) {
+	if !strings.Contains(string(b), `"price_provenance":"unavailable"`) || !strings.Contains(string(b), `"total_price":0`) || !strings.Contains(string(b), `"currency":""`) {
 		t.Errorf("fare-less itinerary JSON: %s", b)
 	}
 	b, _ = json.Marshal(RouteItinerary{TotalPrice: 70, Currency: "EUR"})

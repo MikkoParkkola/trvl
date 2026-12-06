@@ -27,6 +27,11 @@ func acquire(ctx context.Context, sem chan struct{}) bool {
 	}
 	select {
 	case sem <- struct{}{}:
+		// The caller may have cancelled while this goroutine waited.
+		if ctx.Err() != nil {
+			<-sem
+			return false
+		}
 		return true
 	case <-ctx.Done():
 		return false

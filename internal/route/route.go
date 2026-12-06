@@ -493,7 +493,6 @@ func assembleItineraries(paths []path, segResults map[string]*segResult, opts Op
 func singleLegItinerary(leg models.RouteLeg) models.RouteItinerary {
 	return withTotals(models.RouteItinerary{
 		Legs:             []models.RouteLeg{leg},
-		Currency:         leg.Currency,
 		TotalDuration:    leg.Duration,
 		Transfers:        leg.Transfers,
 		TransfersUnknown: leg.TransfersUnknown,
@@ -544,11 +543,6 @@ func combineSegments(p path, segResults map[string]*segResult, opts Options) []m
 				slog.Debug("feasible connection", "l1", l1.Mode, "l2", l2.Mode, "arr", l1.Arrival, "dep", l2.Departure)
 			}
 
-			currency := l1.Currency
-			if l2.Currency != "" {
-				currency = l2.Currency
-			}
-
 			totalDuration := computeTotalDuration(l1, l2)
 			transfers := 1 // one mode change at the hub
 			if l1.Mode == l2.Mode {
@@ -562,7 +556,6 @@ func combineSegments(p path, segResults map[string]*segResult, opts Options) []m
 
 			itineraries = append(itineraries, withTotals(models.RouteItinerary{
 				Legs:          []models.RouteLeg{l1, l2},
-				Currency:      currency,
 				TotalDuration: totalDuration,
 				Transfers:     transfers,
 				// A leg's count that is not known makes the total a lower
@@ -757,14 +750,7 @@ func diverseFilter(its []models.RouteItinerary) []models.RouteItinerary {
 	}
 
 	// Sort by price so the first per mode is the cheapest.
-	sort.Slice(its, func(i, j int) bool {
-		if rankPrice(its[i]) == rankPrice(its[j]) {
-			return its[i].TotalDuration < its[j].TotalDuration
-		}
-		return rankPrice(its[i]) < rankPrice(its[j])
-	})
-
-	// Keep cheapest per mode.
+	sortItineraries(its, Options{SortBy: "price"})
 	kept := make(map[string]bool)
 	var result []models.RouteItinerary
 	var rest []models.RouteItinerary
