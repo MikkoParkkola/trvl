@@ -50,6 +50,54 @@ func TestSearchRoute_EmptyResultNamesFailedProviders(t *testing.T) {
 	if res.Completeness.State == models.CompletenessComplete {
 		t.Errorf("completeness state = complete for a result with failed providers")
 	}
+	for _, id := range []string{"db", "flights"} {
+		if !strings.Contains(res.Error, id) {
+			t.Errorf("error %q does not name %s", res.Error, id)
+		}
+	}
+}
+
+func TestSearchFlightLeg_KeepsStatusesAndSkipsUnpriced(t *testing.T) {
+	sts := []models.ProviderStatus{{ID: "google_flights", Status: models.StatusRateLimited}}
+	withSearchMocks(t,
+		func(context.Context, string, string, string, flights.SearchOptions) (*models.FlightSearchResult, error) {
+			return &models.FlightSearchResult{ProviderStatuses: sts}, context.DeadlineExceeded
+		}, nil, nil)
+	legs, got := searchFlightLeg(context.Background(), Hub{City: "A", Airports: []string{"AMS"}}, Hub{City: "B", Airports: []string{"CPH"}}, "2027-01-21", Options{})
+	if len(legs) != 0 || len(got) != 1 || got[0].ID != "google_flights" {
+		t.Fatalf("errored search with statuses: legs=%d statuses=%+v", len(legs), got)
+	}
+
+	withSearchMocks(t,
+		func(context.Context, string, string, string, flights.SearchOptions) (*models.FlightSearchResult, error) {
+			return &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{
+				{Price: 0, PriceProvenance: models.PriceUnavailable},
+				{Price: 120, Currency: "EUR"},
+			}}, nil
+		}, nil, nil)
+	legs, _ = searchFlightLeg(context.Background(), Hub{City: "A", Airports: []string{"AMS"}}, Hub{City: "B", Airports: []string{"CPH"}}, "2027-01-21", Options{})
+	if len(legs) != 1 || legs[0].Price != 120 {
+		t.Fatalf("unpriced flight used as a route leg: %+v", legs)
+	}
+}
+
+func TestLegStatuses_EmptyLegIsNeverSilent(t *testing.T) {
+	if got := legStatuses("ground", nil, ""); len(got) != 1 || got[0].Status != models.StatusCheckedNoHit {
+		t.Errorf("empty leg without error = %+v", got)
+	}
+	if got := legStatuses("ground", nil, "upstream timed out"); len(got) != 1 || got[0].Status != models.StatusTimeout {
+		t.Errorf("empty leg with error = %+v", got)
+	}
+}
+
+func TestMergeRouteStatuses_IndependentOfArrivalOrder(t *testing.T) {
+	a := models.ProviderStatus{ID: "db", Status: models.StatusSkipped}
+	b := models.ProviderStatus{ID: "db", Status: models.StatusTimeout}
+	for _, in := range [][]models.ProviderStatus{{a, b}, {b, a}} {
+		if got := mergeRouteStatuses(in); len(got) != 1 || got[0].Status != models.StatusTimeout {
+			t.Errorf("merge(%v) = %+v, want timeout", in, got)
+		}
+	}
 }
 
 func TestMergeRouteStatuses_KeepsWorstPerProvider(t *testing.T) {

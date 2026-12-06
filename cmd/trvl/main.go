@@ -32,10 +32,20 @@ func main() {
 	// (MIK-6568).
 	telemetry.HeartbeatInBackground(context.Background(), Version)
 
-	if cmd, err := rootCmd.ExecuteC(); err != nil {
-		reportFailureAsJSON(cmd, err, os.Stdout)
+	if !executeReportingJSON(rootCmd, os.Stdout) {
 		os.Exit(1)
 	}
+}
+
+// executeReportingJSON runs the CLI and reports whether it succeeded; a
+// failure in --format json mode also leaves a JSON error object on w.
+func executeReportingJSON(root *cobra.Command, w io.Writer) bool {
+	cmd, err := root.ExecuteC()
+	if err == nil {
+		return true
+	}
+	reportFailureAsJSON(cmd, err, w)
+	return false
 }
 
 // reportFailureAsJSON gives a failed command run with --format json a JSON

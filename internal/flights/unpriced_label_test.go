@@ -3,6 +3,7 @@ package flights
 import (
 	"os"
 	"testing"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -45,10 +46,11 @@ func TestParseFlights_UnpricedResultsAreLabelled(t *testing.T) {
 	}
 }
 
-// TestLabelUnpricedFlights covers results from any provider in the merged path.
+// TestLabelUnpricedFlights covers results from any provider in the merged path,
+// through the annotation step every merged search runs.
 func TestLabelUnpricedFlights(t *testing.T) {
 	fl := []models.FlightResult{{Price: 0}, {Price: 120, Currency: "EUR"}, {Price: -1}, {Price: 99, PriceProvenance: models.PriceUnavailable}}
-	labelUnpricedFlights(fl)
+	annotateFlightConfidence(fl, time.Now())
 	if fl[0].PriceProvenance != models.PriceUnavailable || fl[2].PriceProvenance != models.PriceUnavailable {
 		t.Errorf("unpriced not labelled: %q %q", fl[0].PriceProvenance, fl[2].PriceProvenance)
 	}

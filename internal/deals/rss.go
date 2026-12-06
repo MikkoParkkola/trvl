@@ -201,8 +201,9 @@ var (
 		regexp.MustCompile(`(\d+(?:\.\d{2})?)\s*(EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK)`),
 		// Pounds: "£199"
 		regexp.MustCompile(`\x{00a3}\s*(\d+(?:\.\d{2})?)`),
-		// Euros: "€57", "€ 9.50", "€1,299" (MIK-11041)
-		regexp.MustCompile(`\x{20ac}\s*(\d[\d.,]*\d|\d)`),
+		// Euros: "€57", "€ 9.50", "€1,299", "€1 299,50", "299 €" (MIK-11041)
+		regexp.MustCompile(`\x{20ac}[\s\x{00a0}]*(\d{1,3}(?:[ \x{00a0}.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)`),
+		regexp.MustCompile(`(\d{1,3}(?:[ \x{00a0}.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)[\s\x{00a0}]*\x{20ac}`),
 	}
 
 	// "from Rome to Taiwan" or "Helsinki to Tokyo" -- captures single or two-word city names around "to".
@@ -237,6 +238,7 @@ var (
 // followed by exactly three digits groups thousands; otherwise it is the
 // decimal point.
 func parseGroupedAmount(s string) float64 {
+	s = strings.NewReplacer(" ", "", "\u00a0", "").Replace(s)
 	last := strings.LastIndexAny(s, ".,")
 	if last == -1 {
 		return parseFloat(s)

@@ -354,6 +354,9 @@ func TestExtractPrice_DollarVariants(t *testing.T) {
 		{"Bali from \u20ac1,299", 1299, "EUR"},
 		{"Bali from \u20ac1.299", 1299, "EUR"},
 		{"Lunch for \u20ac9,50", 9.5, "EUR"},
+		{"Bali from \u20ac1 299,50", 1299.5, "EUR"},
+		{"Bali from \u20ac\u00a01\u00a0299", 1299, "EUR"},
+		{"Rome hotel 299 \u20ac per night", 299, "EUR"},
 	}
 
 	for _, tt := range tests {

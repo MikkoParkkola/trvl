@@ -9,6 +9,7 @@ package route
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"math"
 	"sort"
@@ -142,40 +143,69 @@ func SearchRoute(ctx context.Context, origin, destination, date string, opts Opt
 	return result, nil
 }
 
-// mergeRouteStatuses keeps one status per provider: the leg searches query the
-// same provider for several segments, and one failed segment is enough to
-// make the route incomplete, so the worst outcome wins. Order of first
-// appearance is kept.
+// mergeRouteStatuses reduces the leg statuses to one per provider. Several
+// segments can query one provider; any single failure leaves the route
+// incomplete, so the worst outcome is kept. Arrival order varies, hence a
+// fixed tie-break and output ordered by provider id.
 func mergeRouteStatuses(in []models.ProviderStatus) []models.ProviderStatus {
-	var out []models.ProviderStatus
-	idx := map[string]int{}
-	for _, s := range in {
-		i, seen := idx[s.ID]
-		if !seen {
-			idx[s.ID] = len(out)
-			out = append(out, s)
-			continue
+	worst := map[string]models.ProviderStatus{}
+	var ids []string
+	for _, st := range in {
+		prev, known := worst[st.ID]
+		if !known {
+			ids = append(ids, st.ID)
 		}
-		if statusDefinitiveRoute(out[i].Status) && !statusDefinitiveRoute(s.Status) {
-			out[i] = s
+		if !known || worseStatus(st, prev) {
+			worst[st.ID] = st
 		}
 	}
-	return out
+	sort.Strings(ids)
+	merged := make([]models.ProviderStatus, len(ids))
+	for i, id := range ids {
+		merged[i] = worst[id]
+	}
+	return merged
 }
 
-// statusDefinitiveRoute reports a provider outcome that answered the query.
-func statusDefinitiveRoute(status string) bool {
+// statusRank puts an attempted failure (2) above a skip or missing setup (1),
+// and both above an answer (0).
+func statusRank(status string) int {
 	switch status {
-	case models.StatusOK, models.StatusCheckedHit, models.StatusCheckedNoHit:
-		return true
+	case models.StatusCheckedHit, models.StatusCheckedNoHit, models.StatusOK:
+		return 0
+	case models.StatusDisabled, models.StatusSkipped, models.StatusStale, models.StatusNotConfigured:
+		return 1
 	}
-	return false
+	return 2
+}
+
+// worseStatus reports whether a is the worse outcome, with a fixed tie-break.
+func worseStatus(a, b models.ProviderStatus) bool {
+	if ra, rb := statusRank(a.Status), statusRank(b.Status); ra != rb {
+		return ra > rb
+	}
+	if a.Status != b.Status {
+		return a.Status < b.Status
+	}
+	return a.Error < b.Error
 }
 
 // legFailure records a leg search that failed before returning any provider
 // statuses (the whole flight or ground search errored).
 func legFailure(id string, err error) []models.ProviderStatus {
 	return []models.ProviderStatus{{ID: id, Name: id, Status: models.ClassifyProviderError(err), Error: err.Error()}}
+}
+
+// legStatuses returns a leg search's provider statuses, or one status for the
+// whole leg when the search reported none, so an empty leg is never silent.
+func legStatuses(id string, statuses []models.ProviderStatus, errMsg string) []models.ProviderStatus {
+	if len(statuses) > 0 {
+		return statuses
+	}
+	if errMsg != "" {
+		return legFailure(id, errors.New(errMsg))
+	}
+	return []models.ProviderStatus{{ID: id, Name: id, Status: models.StatusCheckedNoHit}}
 }
 
 // resolveCity converts an IATA code to a city name, or returns the input as-is.
@@ -327,21 +357,31 @@ func searchFlightLeg(ctx context.Context, from, to Hub, date string, opts Option
 	result, err := searchFlightsFunc(ctx, origin, dest, date, flights.SearchOptions{})
 	if err != nil {
 		slog.Debug("route flight search failed", "err", logredact.Err(err))
+		if result != nil && len(result.ProviderStatuses) > 0 {
+			return nil, result.ProviderStatuses
+		}
 		return nil, legFailure("flights", err)
 	}
 
 	if !result.Success || len(result.Flights) == 0 {
-		return nil, result.ProviderStatuses
+		return nil, legStatuses("flights", result.ProviderStatuses, result.Error)
 	}
 
-	// Convert top 5 results to RouteLeg.
+	// Convert the top 5 priced results to RouteLeg. An unpriced flight would
+	// add 0 to the itinerary total and make it look cheaper than it is.
+	var pricedFlights []models.FlightResult
+	for _, f := range result.Flights {
+		if f.Price > 0 {
+			pricedFlights = append(pricedFlights, f)
+		}
+	}
 	limit := 5
-	if len(result.Flights) < limit {
-		limit = len(result.Flights)
+	if len(pricedFlights) < limit {
+		limit = len(pricedFlights)
 	}
 
 	var legs []models.RouteLeg
-	for _, f := range result.Flights[:limit] {
+	for _, f := range pricedFlights[:limit] {
 		airline := ""
 		depTime := ""
 		arrTime := ""
@@ -391,11 +431,14 @@ func searchGroundLeg(ctx context.Context, from, to Hub, date string, opts Option
 	})
 	if err != nil {
 		slog.Debug("route ground search failed", "err", logredact.Err(err))
+		if result != nil && len(result.ProviderStatuses) > 0 {
+			return nil, result.ProviderStatuses
+		}
 		return nil, legFailure("ground", err)
 	}
 
 	if !result.Success || len(result.Routes) == 0 {
-		return nil, result.ProviderStatuses
+		return nil, legStatuses("ground", result.ProviderStatuses, result.Error)
 	}
 
 	var allowed []models.GroundRoute
