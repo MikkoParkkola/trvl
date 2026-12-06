@@ -85,8 +85,9 @@ var ErrWizzRejected = errors.New("wizzair declined the request (validationCodes)
 
 // wizzDefaultVersion is the last-known-good API version path segment. See the
 // package comment: the segment rotates, so this is a fallback, not a contract.
-// No runtime auto-discovery exists by design (JS-gated, undiscoverable
-// server-side); WIZZAIR_API_VERSION is the operator's authoritative override.
+// On a timetable 404, SearchWizzair tries to rediscover the live version at
+// runtime (wizzHeal in wizzair_selfheal.go). WIZZAIR_API_VERSION pins the
+// version and disables that healing, as does WIZZAIR_NO_AUTOHEAL=1.
 //
 // 2026-06-19: rotated "10.1.0" -> "29.3.0". Verified against the web app's own
 // config (wizzair.com/en-gb embeds apiUrl:"https://be.wizzair.com/29.3.0/Api")
