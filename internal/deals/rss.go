@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/time/rate"
 )
@@ -257,16 +258,29 @@ func euroAmount(title string) float64 {
 		at := i + j
 		next := at + len("€")
 		after := euroAfterSign.FindStringSubmatch(title[next:])
-		before := euroBeforeSign.FindStringSubmatch(title[:at])
-		var amount string
+		// Only a short window before the sign can hold its amount; scanning
+		// the whole prefix at every sign would be quadratic.
+		from := max(0, at-40)
+		before := euroBeforeSign.FindStringSubmatch(title[from:at])
+		// Spacing is compared in characters: a no-break space is one gap
+		// like a plain space, though it takes two bytes.
+		var first, second string
 		switch {
-		case after != nil && (before == nil || len(after[1]) < len(before[2])):
-			amount = after[2]
+		case after != nil && (before == nil || utf8.RuneCountInString(after[1]) < utf8.RuneCountInString(before[2])):
+			first = after[2]
+			if before != nil {
+				second = before[1]
+			}
 		case before != nil:
-			amount = before[1]
+			first = before[1]
+			if after != nil {
+				second = after[2]
+			}
 		}
-		if v := parseGroupedAmount(amount); v > 0 {
-			return v
+		for _, amount := range []string{first, second} {
+			if v := parseGroupedAmount(amount); v > 0 {
+				return v
+			}
 		}
 		i = next
 	}

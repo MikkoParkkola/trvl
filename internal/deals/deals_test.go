@@ -360,6 +360,8 @@ func TestExtractPrice_DollarVariants(t *testing.T) {
 		{"Hotel 299 \u20ac 3 nights", 299, "EUR"},
 		{"Paris 2027 \u20ac299 return", 299, "EUR"},
 		{"Hotel 0 \u20ac deposit, \u20ac299 per night", 299, "EUR"},
+		{"Hotel 299\u00a0\u20ac 3 nights", 299, "EUR"},
+		{"Fee 0 \u20ac 45 per night", 45, "EUR"},
 		{"Bali from \u20ac1\u202f299,50", 1299.5, "EUR"},
 		{"Bali 1\u202f299,50 \u20ac return", 1299.5, "EUR"},
 	}
