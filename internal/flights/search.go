@@ -588,6 +588,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 // shared fareintel scorer. Synthetic separate-ticket itineraries are flagged as
 // higher risk. Results with no usable signal are left unrated, never faked.
 func annotateFlightConfidence(flights []models.FlightResult, now time.Time) {
+	labelUnpricedFlights(flights)
 	for i := range flights {
 		f := &flights[i]
 		provider := f.Provider
@@ -604,6 +605,20 @@ func annotateFlightConfidence(flights []models.FlightResult, now time.Time) {
 			SeparateTickets: f.BookDirect || f.SelfConnect,
 		})
 		f.Confidence = &c
+	}
+}
+
+// labelUnpricedFlights marks results without a fare as price-unavailable and
+// clears the label from results a merge has since priced, so merged results
+// from any provider never present price 0 as a fare or a fare as unknown.
+func labelUnpricedFlights(flights []models.FlightResult) {
+	for i := range flights {
+		switch f := &flights[i]; {
+		case f.Price <= 0:
+			f.PriceProvenance = models.PriceUnavailable
+		case f.PriceProvenance == models.PriceUnavailable:
+			f.PriceProvenance = ""
+		}
 	}
 }
 
