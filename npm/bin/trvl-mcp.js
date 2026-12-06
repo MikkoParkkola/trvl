@@ -12,7 +12,13 @@ const exeName = process.platform === "win32" ? "trvl.exe" : "trvl";
 // progress goes to stderr; stdout belongs to the MCP protocol.
 async function main({
   binaryPath = path.join(__dirname, exeName),
-  exists = (p) => fs.statSync(p, { throwIfNoEntry: false })?.size > 0,
+  exists = (p) => {
+    try {
+      return fs.statSync(p, { throwIfNoEntry: false })?.size > 0;
+    } catch {
+      return false; // unreadable: let install report the real error
+    }
+  },
   install = (...args) => require("./install.js").install(...args),
   spawn = childProcess.spawn,
   exit = process.exit,

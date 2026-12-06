@@ -254,6 +254,12 @@ test("publishBinary accepts a binary a racing installer published, and nothing e
     assert.strictEqual(fs.readFileSync(p, "utf8"), "winner");
     assert.throws(() => withRenameError("EXDEV", () => publishBinary(dir, "trvl", Buffer.from("x"))), /stubbed EXDEV/);
     assert.deepStrictEqual(fs.readdirSync(dir), ["trvl"]);
+    // A race error only counts when the winner's binary is really there.
+    fs.writeFileSync(path.join(dir, "trvl"), "");
+    assert.throws(() => withRenameError("EPERM", () => publishBinary(dir, "trvl", Buffer.from("x"))), /stubbed EPERM/);
+    fs.rmSync(path.join(dir, "trvl"));
+    assert.throws(() => withRenameError("EPERM", () => publishBinary(dir, "trvl", Buffer.from("x"))), /stubbed EPERM/);
+    assert.deepStrictEqual(fs.readdirSync(dir), []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

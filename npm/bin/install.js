@@ -189,7 +189,7 @@ function publishBinary(binDir, binaryName, bytes) {
       // fails with one of these; that binary is complete, so use it. Any
       // other failure, or no binary at the path, is a real error.
       const raced = ["EPERM", "EACCES", "EBUSY", "EEXIST"].includes(err.code);
-      if (!raced || !fs.statSync(finalPath, { throwIfNoEntry: false })?.isFile()) throw err;
+      if (!raced || !(fs.statSync(finalPath, { throwIfNoEntry: false })?.size > 0)) throw err;
     }
   } finally {
     try {
@@ -217,9 +217,11 @@ async function install({
   const binaryName = os === "windows" ? "trvl.exe" : "trvl";
   const binaryPath = path.join(binDir, binaryName);
 
-  // A non-empty binary was published by rename, so it is complete; an empty
-  // file is a crashed older install and is replaced. A binary is not
-  // re-verified: verification covers the download this script performs.
+  // This installer publishes by rename, so a binary it wrote is complete. An
+  // empty file (a crashed install) is replaced. A non-empty file written by
+  // the v1.31.0-and-older installer, which extracted in place, is trusted as
+  // it always was. A binary is not re-verified: verification covers the
+  // download this script performs.
   if (fs.statSync(binaryPath, { throwIfNoEntry: false })?.size > 0) {
     console.error(`trvl binary already exists at ${binaryPath}`);
     return binaryPath;
