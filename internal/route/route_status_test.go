@@ -79,6 +79,39 @@ func TestSearchFlightLeg_KeepsStatusesAndSkipsUnpriced(t *testing.T) {
 	if len(legs) != 1 || legs[0].Price != 120 {
 		t.Fatalf("unpriced flight used as a route leg: %+v", legs)
 	}
+
+	withSearchMocks(t,
+		func(context.Context, string, string, string, flights.SearchOptions) (*models.FlightSearchResult, error) {
+			return &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{Price: 0}}}, nil
+		}, nil, nil)
+	legs, got = searchFlightLeg(context.Background(), Hub{City: "A", Airports: []string{"AMS"}}, Hub{City: "B", Airports: []string{"CPH"}}, "2027-01-21", Options{})
+	if len(legs) != 0 || len(got) == 0 {
+		t.Fatalf("all-unpriced leg must report a status: legs=%d statuses=%+v", len(legs), got)
+	}
+}
+
+func TestSearchGroundLeg_KeepsStatusesOnError(t *testing.T) {
+	sts := []models.ProviderStatus{{ID: "db", Status: models.StatusFailed}}
+	withSearchMocks(t, nil,
+		func(context.Context, string, string, string, ground.SearchOptions) (*models.GroundSearchResult, error) {
+			return &models.GroundSearchResult{ProviderStatuses: sts}, context.DeadlineExceeded
+		}, nil)
+	_, got := searchGroundLeg(context.Background(), Hub{City: "Prague"}, Hub{City: "Vienna"}, "2027-01-21", Options{})
+	if len(got) != 1 || got[0].ID != "db" {
+		t.Fatalf("statuses = %+v, want the search's own db status", got)
+	}
+}
+
+func TestMergeRouteStatuses_EqualRankTieBreak(t *testing.T) {
+	a := models.ProviderStatus{ID: "db", Status: models.StatusFailed, Error: "b"}
+	b := models.ProviderStatus{ID: "db", Status: models.StatusFailed, Error: "a"}
+	c := models.ProviderStatus{ID: "db", Status: models.StatusTimeout}
+	for _, in := range [][]models.ProviderStatus{{a, b, c}, {c, b, a}, {b, c, a}} {
+		got := mergeRouteStatuses(in)
+		if len(got) != 1 || got[0].Status != models.StatusFailed || got[0].Error != "a" {
+			t.Errorf("merge(%v) = %+v, want failed/a", in, got)
+		}
+	}
 }
 
 func TestLegStatuses_EmptyLegIsNeverSilent(t *testing.T) {

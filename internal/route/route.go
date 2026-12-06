@@ -379,6 +379,9 @@ func searchFlightLeg(ctx context.Context, from, to Hub, date string, opts Option
 	if len(pricedFlights) < limit {
 		limit = len(pricedFlights)
 	}
+	if limit == 0 {
+		return nil, legStatuses("flights", result.ProviderStatuses, result.Error)
+	}
 
 	var legs []models.RouteLeg
 	for _, f := range pricedFlights[:limit] {
