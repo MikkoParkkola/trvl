@@ -15,7 +15,8 @@ claude plugin install trvl --scope user
 ```
 
 The plugin starts the MCP server with `npx trvl-mcp@<version>`, pinned to the
-plugin's release, so it needs Node.js (with npx) and nothing else. The first
+plugin's release, so it needs Node.js (with npx) and npm's install scripts
+enabled, which is npm's default. The first
 start downloads the matching trvl binary (about 40 MB) from GitHub releases and
 checks it against the release checksums. On a slow connection that first start
 can exceed Claude Code's 30-second MCP startup limit; if it does, start Claude

@@ -32,7 +32,8 @@ async function main({
     console.error(`Could not start trvl: ${err.message}`);
     exit(1);
   });
-  child.on("exit", (code) => exit(code ?? 0));
+  // A child killed by a signal has no exit code; report that as a failure.
+  child.on("exit", (code) => exit(code ?? 1));
 }
 
 if (require.main === module) {

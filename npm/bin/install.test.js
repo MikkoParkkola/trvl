@@ -132,8 +132,32 @@ test("extractBinary throws when the binary is absent", () => {
 test("extractBinary throws on a truncated archive", () => {
   const zlib = require("node:zlib");
   const raw = zlib.gunzipSync(fixture("unix.tar.gz"));
-  const cut = zlib.gzipSync(raw.subarray(0, 700));
-  assert.throws(() => extractBinary(cut, "trvl"), /truncated|not found/i);
+  // Cut inside the trvl entry's own body, so a reader without size bounds
+  // would hand back a short binary instead of failing.
+  const at = raw.indexOf("#!fake-trvl-unix");
+  assert.ok(at > 0);
+  const cut = zlib.gzipSync(raw.subarray(0, at + 5));
+  assert.throws(() => extractBinary(cut, "trvl"), /truncated or corrupt/i);
+});
+
+test("extractBinary does not read GNU timestamps as a name prefix", () => {
+  // gnu.tar.gz: one GNU-format trvl entry with access and change times set,
+  // which occupy the bytes where ustar keeps its name prefix.
+  assert.strictEqual(extractBinary(fixture("gnu.tar.gz"), "trvl").toString(), "#!fake-trvl-gnu\n");
+});
+
+test("publishBinary rethrows a failed rename and leaves no temp file", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trvl-pubfail-"));
+  try {
+    // A non-empty directory at the final path makes the rename fail with an
+    // error that is not a publish race.
+    fs.mkdirSync(path.join(dir, "trvl"));
+    fs.writeFileSync(path.join(dir, "trvl", "keep"), "x");
+    assert.throws(() => publishBinary(dir, "trvl", Buffer.from("new")));
+    assert.deepStrictEqual(fs.readdirSync(dir), ["trvl"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("installer source has no child_process", () => {

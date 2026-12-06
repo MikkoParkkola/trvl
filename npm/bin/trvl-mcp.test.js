@@ -41,6 +41,42 @@ test("launcher starts an existing binary without installing", async () => {
   assert.deepStrictEqual(calls, [["spawn", "/x/trvl", ["mcp"], "inherit"]]);
 });
 
+test("launcher starts the binary only after install finishes", async () => {
+  const calls = [];
+  let finish;
+  const done = main({
+    binaryPath: "/x/trvl",
+    exists: () => false,
+    install: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    spawn: fakeSpawn(calls),
+  });
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(calls, [], "spawn must wait for the install");
+  finish("/x/trvl");
+  await done;
+  assert.strictEqual(calls.length, 1);
+});
+
+test("launcher exits non-zero when the server is killed by a signal", async () => {
+  let code;
+  let child;
+  await main({
+    binaryPath: "/x/trvl",
+    exists: () => true,
+    spawn: () => (child = new EventEmitter()),
+    exit: (c) => {
+      code = c;
+    },
+  });
+  child.emit("exit", null, "SIGKILL");
+  assert.strictEqual(code, 1);
+  child.emit("exit", 3, null);
+  assert.strictEqual(code, 3);
+});
+
 test("launcher exits 1 with the reason on stderr when install fails", async () => {
   let code;
   const errs = [];

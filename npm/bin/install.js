@@ -97,6 +97,9 @@ function manualDownloadHint(version = VERSION) {
   return `You can manually download from:\n  https://github.com/MikkoParkkola/trvl/releases/tag/v${version}`;
 }
 
+// USTAR_MAGIC marks a POSIX ustar header, the only kind with a name prefix.
+const USTAR_MAGIC = Buffer.from("ustar\0", "latin1");
+
 // tarField reads a NUL-terminated string field from a 512-byte tar header.
 function tarField(header, start, len) {
   const raw = header.subarray(start, start + len);
@@ -135,7 +138,9 @@ function extractBinary(tarGz, name) {
     if (h.every((b) => b === 0)) break;
     let entryName = tarField(h, 0, 100);
     const prefix = tarField(h, 345, 155);
-    if (prefix && tarField(h, 257, 6).startsWith("ustar")) entryName = `${prefix}/${entryName}`;
+    // Only POSIX ustar ("ustar\0") has a prefix field there; GNU headers
+    // ("ustar  \0") keep access and change times in those bytes.
+    if (prefix && h.subarray(257, 263).equals(USTAR_MAGIC)) entryName = `${prefix}/${entryName}`;
     let size = parseInt(tarField(h, 124, 12).trim() || "0", 8);
     const type = h[156] === 0 ? "0" : String.fromCharCode(h[156]);
     if (pax.path !== undefined) entryName = pax.path;
@@ -172,13 +177,21 @@ function publishBinary(binDir, binaryName, bytes) {
   try {
     fs.writeFileSync(tmp, bytes, { mode: 0o755 });
     fs.chmodSync(tmp, 0o755);
-    fs.renameSync(tmp, finalPath);
-  } catch (err) {
-    // On Windows a rename onto a binary another installer just published
-    // fails; that binary is complete, so use it.
-    if (!fs.existsSync(finalPath)) throw err;
+    try {
+      fs.renameSync(tmp, finalPath);
+    } catch (err) {
+      // On Windows a rename onto a binary another installer just published
+      // fails with one of these; that binary is complete, so use it. Any
+      // other failure, or no binary at the path, is a real error.
+      const raced = ["EPERM", "EACCES", "EBUSY", "EEXIST"].includes(err.code);
+      if (!raced || !fs.statSync(finalPath, { throwIfNoEntry: false })?.isFile()) throw err;
+    }
   } finally {
-    fs.rmSync(tmp, { force: true });
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      // A leftover temp file is harmless; never let cleanup mask the result.
+    }
   }
   return finalPath;
 }
