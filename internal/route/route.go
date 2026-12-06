@@ -103,7 +103,7 @@ func SearchRoute(ctx context.Context, origin, destination, date string, opts Opt
 	if opts.MaxPrice > 0 {
 		filtered := itineraries[:0]
 		for _, it := range itineraries {
-			if it.TotalPrice <= opts.MaxPrice {
+			if it.PriceProvenance != models.PriceUnavailable && it.TotalPrice <= opts.MaxPrice {
 				filtered = append(filtered, it)
 			}
 		}
@@ -225,9 +225,12 @@ func fetchAllPaths(ctx context.Context, paths []path, date string, opts Options)
 			wg.Add(1)
 			go func(k string, from, to Hub) {
 				defer wg.Done()
-				sem <- struct{}{}
+				if !acquire(ctx, sem) {
+					results <- segResult{key: k, statuses: legFailure("flights", ctx.Err())}
+					return
+				}
 				defer func() { <-sem }()
-				segCtx, segCancel := context.WithTimeout(ctx, 10*time.Second)
+				segCtx, segCancel := context.WithTimeout(ctx, segmentTimeout)
 				defer segCancel()
 				legs, sts := searchFlightLeg(segCtx, from, to, date, opts)
 				if len(legs) > 0 || len(sts) > 0 {
@@ -240,9 +243,12 @@ func fetchAllPaths(ctx context.Context, paths []path, date string, opts Options)
 		wg.Add(1)
 		go func(k string, from, to Hub) {
 			defer wg.Done()
-			sem <- struct{}{}
+			if !acquire(ctx, sem) {
+				results <- segResult{key: k, statuses: legFailure("ground", ctx.Err())}
+				return
+			}
 			defer func() { <-sem }()
-			segCtx, segCancel := context.WithTimeout(ctx, 10*time.Second)
+			segCtx, segCancel := context.WithTimeout(ctx, segmentTimeout)
 			defer segCancel()
 			legs, sts := searchGroundLeg(segCtx, from, to, date, opts)
 			if len(legs) > 0 || len(sts) > 0 {
@@ -485,16 +491,14 @@ func assembleItineraries(paths []path, segResults map[string]*segResult, opts Op
 // singleLegItinerary wraps a single leg into an itinerary. Its changes are the
 // leg's own, as combineSegments counts them for hub routes.
 func singleLegItinerary(leg models.RouteLeg) models.RouteItinerary {
-	return models.RouteItinerary{
+	return withTotals(models.RouteItinerary{
 		Legs:             []models.RouteLeg{leg},
-		TotalPrice:       leg.Price,
-		Currency:         leg.Currency,
 		TotalDuration:    leg.Duration,
 		Transfers:        leg.Transfers,
 		TransfersUnknown: leg.TransfersUnknown,
 		DepartTime:       leg.Departure,
 		ArriveTime:       leg.Arrival,
-	}
+	})
 }
 
 // combineSegments builds multi-leg itineraries for a hub path.
@@ -539,12 +543,6 @@ func combineSegments(p path, segResults map[string]*segResult, opts Options) []m
 				slog.Debug("feasible connection", "l1", l1.Mode, "l2", l2.Mode, "arr", l1.Arrival, "dep", l2.Departure)
 			}
 
-			totalPrice := l1.Price + l2.Price
-			currency := l1.Currency
-			if l2.Currency != "" {
-				currency = l2.Currency
-			}
-
 			totalDuration := computeTotalDuration(l1, l2)
 			transfers := 1 // one mode change at the hub
 			if l1.Mode == l2.Mode {
@@ -556,10 +554,8 @@ func combineSegments(p path, segResults map[string]*segResult, opts Options) []m
 				continue
 			}
 
-			itineraries = append(itineraries, models.RouteItinerary{
+			itineraries = append(itineraries, withTotals(models.RouteItinerary{
 				Legs:          []models.RouteLeg{l1, l2},
-				TotalPrice:    math.Round(totalPrice*100) / 100,
-				Currency:      currency,
 				TotalDuration: totalDuration,
 				Transfers:     transfers,
 				// A leg's count that is not known makes the total a lower
@@ -567,7 +563,7 @@ func combineSegments(p path, segResults map[string]*segResult, opts Options) []m
 				TransfersUnknown: l1.TransfersUnknown || l2.TransfersUnknown,
 				DepartTime:       l1.Departure,
 				ArriveTime:       l2.Arrival,
-			})
+			}))
 		}
 	}
 
@@ -626,6 +622,9 @@ func paretoFilter(its []models.RouteItinerary) []models.RouteItinerary {
 			// A count that is not known cannot be shown no worse, so with one on
 			// either side nothing dominates on transfers and both stay.
 			known := !a.TransfersUnknown && !b.TransfersUnknown
+			if a.PriceProvenance == models.PriceUnavailable || b.PriceProvenance == models.PriceUnavailable {
+				known = false // an unknown total is no better and no worse (MIK-11055)
+			}
 			if known && b.TotalPrice <= a.TotalPrice &&
 				b.TotalDuration <= a.TotalDuration &&
 				b.Transfers <= a.Transfers &&
@@ -691,7 +690,7 @@ func sortItineraries(its []models.RouteItinerary, opts Options) {
 		switch opts.SortBy {
 		case "duration":
 			if its[i].TotalDuration == its[j].TotalDuration {
-				return its[i].TotalPrice < its[j].TotalPrice
+				return rankPrice(its[i]) < rankPrice(its[j])
 			}
 			return its[i].TotalDuration < its[j].TotalDuration
 		case "transfers":
@@ -699,14 +698,14 @@ func sortItineraries(its []models.RouteItinerary, opts Options) {
 				return !its[i].TransfersUnknown
 			}
 			if its[i].Transfers == its[j].Transfers {
-				return its[i].TotalPrice < its[j].TotalPrice
+				return rankPrice(its[i]) < rankPrice(its[j])
 			}
 			return its[i].Transfers < its[j].Transfers
 		default: // "price"
-			if its[i].TotalPrice == its[j].TotalPrice {
+			if rankPrice(its[i]) == rankPrice(its[j]) {
 				return its[i].TotalDuration < its[j].TotalDuration
 			}
-			return its[i].TotalPrice < its[j].TotalPrice
+			return rankPrice(its[i]) < rankPrice(its[j])
 		}
 	})
 }
@@ -751,11 +750,7 @@ func diverseFilter(its []models.RouteItinerary) []models.RouteItinerary {
 	}
 
 	// Sort by price so the first per mode is the cheapest.
-	sort.Slice(its, func(i, j int) bool {
-		return its[i].TotalPrice < its[j].TotalPrice
-	})
-
-	// Keep cheapest per mode.
+	sortItineraries(its, Options{SortBy: "price"})
 	kept := make(map[string]bool)
 	var result []models.RouteItinerary
 	var rest []models.RouteItinerary
