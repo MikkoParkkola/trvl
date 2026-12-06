@@ -4,7 +4,7 @@ This policy covers the trvl plugin in this folder and the trvl program it starts
 
 ## What stays on your machine
 
-trvl keeps trips, preferences, the traveller profile, price watches, search history, cached cookies, provider tokens, and a random install id under `~/.trvl`. Those files remain until you delete them. The plugin runs the `trvl` binary already on your PATH. It sends none of your Claude conversation to the author.
+trvl keeps trips, preferences, the traveller profile, price watches, search history, cached cookies, provider tokens, and a random install id under `~/.trvl`. Those files remain until you delete them. The plugin starts trvl through `npx trvl-mcp@<version>`; on first start that fetches the npm package from the npm registry and the trvl binary from GitHub releases. It sends none of your Claude conversation to the author.
 
 ## Searches
 
