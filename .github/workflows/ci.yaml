@@ -64,8 +64,8 @@ jobs:
         run: scripts/ci/check-test-only-helpers.sh
       - name: Test the heartbeat receiver
         run: node --test workers/heartbeat/src/index.test.js
-      - name: Test the npm installer's download verification
-        run: node --test npm/bin/install.test.js
+      - name: Test the npm installer and launcher
+        run: node --test npm/bin/install.test.js npm/bin/trvl-mcp.test.js
 
   test:
     # Name without the Go version so a toolchain bump does not rename the

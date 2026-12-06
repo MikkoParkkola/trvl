@@ -5,7 +5,7 @@ const https = require("https");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const { execSync } = require("child_process");
+const zlib = require("zlib");
 
 const VERSION = require("../package.json").version;
 
@@ -92,76 +92,147 @@ function download(url, get = https.get, redirects = 0) {
   });
 }
 
-function fail(message) {
-  console.error(`\n${message}\n`);
-  console.error("You can manually download from:");
-  console.error(`  https://github.com/MikkoParkkola/trvl/releases/tag/v${VERSION}\n`);
-  process.exit(1);
+// manualDownloadHint is printed with every install failure the user sees.
+function manualDownloadHint(version = VERSION) {
+  return `You can manually download from:\n  https://github.com/MikkoParkkola/trvl/releases/tag/v${version}`;
 }
 
-async function install() {
-  const os = getPlatform();
-  const arch = getArch();
-  const filename = `trvl_${VERSION}_${os}_${arch}.tar.gz`;
-  const url = `https://github.com/MikkoParkkola/trvl/releases/download/v${VERSION}/${filename}`;
-  const binDir = path.join(__dirname);
+// tarField reads a NUL-terminated string field from a 512-byte tar header.
+function tarField(header, start, len) {
+  const raw = header.subarray(start, start + len);
+  const nul = raw.indexOf(0);
+  return raw.subarray(0, nul === -1 ? len : nul).toString("utf8");
+}
+
+// paxRecords parses the "<len> key=value\n" records of a PAX extended header.
+function paxRecords(body) {
+  const out = {};
+  let i = 0;
+  while (i < body.length) {
+    const space = body.indexOf(0x20, i);
+    if (space === -1) break;
+    const len = parseInt(body.subarray(i, space).toString(), 10);
+    if (!(len > 0)) break;
+    const rec = body.subarray(space + 1, i + len - 1).toString("utf8");
+    const eq = rec.indexOf("=");
+    if (eq > 0) out[rec.slice(0, eq)] = rec.slice(eq + 1);
+    i += len;
+  }
+  return out;
+}
+
+// extractBinary returns the bytes of the regular file named exactly `name`
+// (one leading "./" allowed) at the top level of a gzipped tar. It reads the
+// header shapes Go's archive/tar writes (ustar prefix, PAX path and size, GNU
+// long names) and never writes entries to disk, so no entry path can escape.
+function extractBinary(tarGz, name) {
+  const buf = zlib.gunzipSync(tarGz);
+  let off = 0;
+  let pax = {};
+  let longName = null;
+  while (off + 512 <= buf.length) {
+    const h = buf.subarray(off, off + 512);
+    if (h.every((b) => b === 0)) break;
+    let entryName = tarField(h, 0, 100);
+    const prefix = tarField(h, 345, 155);
+    if (prefix && tarField(h, 257, 6).startsWith("ustar")) entryName = `${prefix}/${entryName}`;
+    let size = parseInt(tarField(h, 124, 12).trim() || "0", 8);
+    const type = h[156] === 0 ? "0" : String.fromCharCode(h[156]);
+    if (pax.path !== undefined) entryName = pax.path;
+    if (pax.size !== undefined) size = parseInt(pax.size, 10);
+    if (longName !== null) entryName = longName;
+    const bodyStart = off + 512;
+    const bodyEnd = bodyStart + size;
+    if (!Number.isFinite(size) || size < 0 || bodyEnd > buf.length) {
+      throw new Error("truncated or corrupt trvl archive");
+    }
+    const body = buf.subarray(bodyStart, bodyEnd);
+    off = bodyStart + Math.ceil(size / 512) * 512;
+    if (type === "x") {
+      pax = paxRecords(body);
+      continue;
+    }
+    if (type === "L") {
+      longName = tarField(body, 0, body.length);
+      continue;
+    }
+    pax = {};
+    longName = null;
+    if (type === "0" && entryName.replace(/^\.\//, "") === name) return Buffer.from(body);
+  }
+  throw new Error(`${name} not found in archive`);
+}
+
+// publishBinary writes the binary to a unique sibling file and renames it into
+// place, so a concurrent or interrupted install never leaves a partial file
+// where the launcher looks for one.
+function publishBinary(binDir, binaryName, bytes) {
+  const finalPath = path.join(binDir, binaryName);
+  const tmp = path.join(binDir, `${binaryName}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`);
+  try {
+    fs.writeFileSync(tmp, bytes, { mode: 0o755 });
+    fs.chmodSync(tmp, 0o755);
+    fs.renameSync(tmp, finalPath);
+  } catch (err) {
+    // On Windows a rename onto a binary another installer just published
+    // fails; that binary is complete, so use it.
+    if (!fs.existsSync(finalPath)) throw err;
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+  return finalPath;
+}
+
+// install downloads, verifies and publishes the trvl binary and returns its
+// path. Progress goes to stderr: when the launcher calls this, stdout carries
+// the MCP protocol.
+async function install({
+  binDir = __dirname,
+  version = VERSION,
+  os = getPlatform(),
+  arch = getArch(),
+  get = https.get,
+  checksums,
+} = {}) {
+  const filename = `trvl_${version}_${os}_${arch}.tar.gz`;
+  const url = `https://github.com/MikkoParkkola/trvl/releases/download/v${version}/${filename}`;
   const binaryName = os === "windows" ? "trvl.exe" : "trvl";
   const binaryPath = path.join(binDir, binaryName);
 
-  // Skip if binary already exists. It is not re-verified: verification covers
-  // the download this script performs, not a file already on disk.
+  // A binary on disk was published by rename, so it is complete. It is not
+  // re-verified: verification covers the download this script performs.
   if (fs.existsSync(binaryPath)) {
-    console.log(`trvl binary already exists at ${binaryPath}`);
-    return;
+    console.error(`trvl binary already exists at ${binaryPath}`);
+    return binaryPath;
   }
 
-  let expected;
-  try {
-    expected = expectedSha(fs.readFileSync(CHECKSUMS_PATH, "utf8"), filename);
-  } catch (err) {
-    fail(`Cannot verify the trvl download: ${err.message}`);
-  }
+  const expected = expectedSha(checksums ?? fs.readFileSync(CHECKSUMS_PATH, "utf8"), filename);
 
-  console.log(`Downloading trvl v${VERSION} for ${os}/${arch}...`);
-  console.log(`  ${url}`);
+  console.error(`Downloading trvl v${version} for ${os}/${arch}...`);
+  console.error(`  ${url}`);
+  const tarball = await download(url, get);
+  verifySha(tarball, expected);
 
-  let tarball;
-  try {
-    tarball = await download(url);
-    verifySha(tarball, expected);
-  } catch (err) {
-    fail(`Failed to download a verified trvl binary:\n  ${err.message}`);
-  }
-
-  // Write tarball to temp file and extract
-  const tmpFile = path.join(binDir, filename);
-  fs.writeFileSync(tmpFile, tarball);
-
-  try {
-    if (os === "windows") {
-      // On Windows, use tar which is available since Windows 10
-      execSync(`tar -xzf "${tmpFile}" -C "${binDir}" trvl.exe`, { stdio: "pipe" });
-    } else {
-      execSync(`tar -xzf "${tmpFile}" -C "${binDir}" trvl`, { stdio: "pipe" });
-    }
-  } catch (err) {
-    console.error(`Failed to extract binary: ${err.message}`);
-    process.exit(1);
-  } finally {
-    // Clean up tarball
-    fs.unlinkSync(tmpFile);
-  }
-
-  // Make executable on Unix
-  if (os !== "windows") {
-    fs.chmodSync(binaryPath, 0o755);
-  }
-
-  console.log(`trvl v${VERSION} installed successfully.`);
+  publishBinary(binDir, binaryName, extractBinary(tarball, binaryName));
+  console.error(`trvl v${version} installed successfully.`);
+  return binaryPath;
 }
 
 if (require.main === module) {
-  install();
+  install().catch((err) => {
+    console.error(`\nFailed to install a verified trvl binary:\n  ${err.message}\n`);
+    console.error(manualDownloadHint());
+    process.exit(1);
+  });
 }
 
-module.exports = { expectedSha, verifySha, isAllowedUrl, download };
+module.exports = {
+  expectedSha,
+  verifySha,
+  isAllowedUrl,
+  download,
+  extractBinary,
+  publishBinary,
+  install,
+  manualDownloadHint,
+};

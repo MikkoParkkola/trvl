@@ -55,6 +55,17 @@ check_equal "server.json npm version" "$server_npm_version" "$latest_version"
 check_equal "npm/package.json version" "$npm_version" "$latest_version"
 check_equal "plugin.json version" "$plugin_version" "$latest_version"
 
+# The plugin starts trvl through npx pinned to the latest release. The args may
+# carry --ignore-scripts once the pinned launcher installs the binary itself.
+plugin_launcher="$(jq -c '.mcpServers.trvl | [.command] + .args' plugin/.mcp.json 2>/dev/null || echo invalid)"
+case "$plugin_launcher" in
+  "[\"npx\",\"-y\",\"trvl-mcp@${latest_version}\"]" | "[\"npx\",\"-y\",\"--ignore-scripts\",\"trvl-mcp@${latest_version}\"]")
+    printf 'ok: plugin .mcp.json launches trvl-mcp@%s\n' "$latest_version" ;;
+  *)
+    printf 'error: plugin .mcp.json launcher is %s, expected npx -y [--ignore-scripts] trvl-mcp@%s\n' "$plugin_launcher" "$latest_version" >&2
+    fail=1 ;;
+esac
+
 check_contains "release workflow derives metadata from RELEASE_TAG" 'VERSION="${RELEASE_TAG#v}"' .github/workflows/release.yml
 check_contains "RELEASE_TAG comes from dispatch tag or github.ref_name" 'github.event.inputs.tag || github.ref_name' .github/workflows/release.yml
 check_contains "release workflow stamps server.json version" '.version = $v' .github/workflows/release.yml

@@ -1,7 +1,8 @@
 {
   "mcpServers": {
     "trvl": {
-      "command": "${CLAUDE_PLUGIN_ROOT}/bin/trvl-mcp.sh"
+      "command": "npx",
+      "args": ["-y", "trvl-mcp@1.31.0"]
     }
   }
 }

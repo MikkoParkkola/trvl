@@ -106,3 +106,102 @@ test("download stops after too many redirects", async () => {
   const { get } = fakeGet(table);
   await assert.rejects(download(start, get), /too many redirects/i);
 });
+
+// MIK-9147 + MIK-7608: extraction without a shell, atomic publish, and an
+// installer that never writes to stdout (the launcher's stdout is MCP).
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { extractBinary, publishBinary, install } = require("./install.js");
+
+const fixture = (n) => fs.readFileSync(path.join(__dirname, "testdata", n));
+
+test("extractBinary returns the top-level trvl from a Go-written archive", () => {
+  // unix.tar.gz holds PAX, GNU long-name, nested sub/trvl and */trvl decoys.
+  assert.strictEqual(extractBinary(fixture("unix.tar.gz"), "trvl").toString(), "#!fake-trvl-unix\n");
+});
+
+test("extractBinary accepts a ./ prefix and the Windows name", () => {
+  assert.strictEqual(extractBinary(fixture("windows.tar.gz"), "trvl.exe").toString(), "MZfake-trvl-windows\n");
+});
+
+test("extractBinary throws when the binary is absent", () => {
+  assert.throws(() => extractBinary(fixture("missing.tar.gz"), "trvl"), /not found in archive/i);
+});
+
+test("extractBinary throws on a truncated archive", () => {
+  const zlib = require("node:zlib");
+  const raw = zlib.gunzipSync(fixture("unix.tar.gz"));
+  const cut = zlib.gzipSync(raw.subarray(0, 700));
+  assert.throws(() => extractBinary(cut, "trvl"), /truncated|not found/i);
+});
+
+test("installer source has no child_process", () => {
+  const src = fs.readFileSync(path.join(__dirname, "install.js"), "utf8");
+  assert.ok(!/child_process/.test(src), "install.js must not shell out");
+});
+
+test("publishBinary replaces the target atomically and leaves no temp files", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trvl-pub-"));
+  try {
+    const p = publishBinary(dir, "trvl", Buffer.from("one"));
+    assert.strictEqual(fs.readFileSync(p, "utf8"), "one");
+    publishBinary(dir, "trvl", Buffer.from("two"));
+    assert.strictEqual(fs.readFileSync(p, "utf8"), "two");
+    assert.deepStrictEqual(fs.readdirSync(dir), ["trvl"]);
+    if (process.platform !== "win32") assert.strictEqual(fs.statSync(p).mode & 0o111, 0o111);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// captureStdout records every write to stdout while fn runs.
+async function captureStdout(fn) {
+  const orig = process.stdout.write;
+  let out = "";
+  process.stdout.write = (chunk, ...rest) => {
+    out += chunk;
+    return true;
+  };
+  try {
+    await fn();
+  } finally {
+    process.stdout.write = orig;
+  }
+  return out;
+}
+
+test("install success and already-present paths write nothing to stdout", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trvl-inst-"));
+  try {
+    const archive = fixture("unix.tar.gz");
+    const file = "trvl_9.9.9_linux_amd64.tar.gz";
+    const url = `https://github.com/MikkoParkkola/trvl/releases/download/v9.9.9/${file}`;
+    const { get } = fakeGet({ [url]: { status: 200, body: archive } });
+    const opts = { binDir: dir, version: "9.9.9", os: "linux", arch: "amd64", get, checksums: `${sha(archive)}  ${file}\n` };
+    let p;
+    const out1 = await captureStdout(async () => {
+      p = await install(opts);
+    });
+    assert.strictEqual(fs.readFileSync(p, "utf8"), "#!fake-trvl-unix\n");
+    const out2 = await captureStdout(() => install(opts));
+    assert.strictEqual(out1 + out2, "", "stdout is the MCP channel");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("install rejects a tampered download without writing the binary or stdout", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trvl-bad-"));
+  try {
+    const file = "trvl_9.9.9_linux_amd64.tar.gz";
+    const url = `https://github.com/MikkoParkkola/trvl/releases/download/v9.9.9/${file}`;
+    const { get } = fakeGet({ [url]: { status: 200, body: Buffer.from("tampered") } });
+    const opts = { binDir: dir, version: "9.9.9", os: "linux", arch: "amd64", get, checksums: `${sha(fixture("unix.tar.gz"))}  ${file}\n` };
+    const out = await captureStdout(() => assert.rejects(install(opts), /checksum mismatch/i));
+    assert.strictEqual(out, "");
+    assert.deepStrictEqual(fs.readdirSync(dir), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
