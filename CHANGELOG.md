@@ -11,20 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `trvl route` output names each provider's outcome in `provider_statuses` and lists the ones that did not answer in `completeness.missing`, as other searches do.
-- Route itineraries and flight results carry `price_provenance: "unavailable"` when no fare is known, so a missing price is never read as free.
+- `trvl route` output names each provider's outcome in `provider_statuses` and lists the ones that did not answer in `completeness.missing`, as other searches do (#941).
+- `price_provenance: "unavailable"` marks a flight result or route itinerary whose fare is not known; its price field still reads 0, so check the marker before treating 0 as a price (#941, #942).
 
 ### Changed
 
-- The Claude plugin starts trvl through `npx trvl-mcp@<version>`, pinned to the release, instead of expecting a `trvl` binary on the path. A fresh plugin install now works on its own; the npm launcher downloads and checks the release binary on first run.
+- The Claude plugin starts trvl with `npx trvl-mcp@<version>`, pinned to the release, instead of running a `trvl` binary from the path, which a fresh plugin install did not have. The plugin now needs Node.js (for `npx`); when no binary is installed yet, the npm launcher downloads the release binary from GitHub and checks its checksum before starting it. A launcher whose server is killed by a signal now exits 1 (#939).
+- `trvl route` builds flight legs from priced flights only. A leg whose flights all lack a fare offers no flight option and its provider status says why (#941).
 
 ### Fixed
 
-- `trvl route` returned no itineraries for most journeys: each flight and ground leg search was cut off after 10 seconds, while a search takes 13-21 s. Each leg search now gets 60 s, and searches still queued when the caller gives up never start. Amsterdam-Prague went from 0 itineraries to 12.
-- A route itinerary whose leg has no fare, no currency, or a different currency from the other legs added up a partial or mixed total. Its `total_price` is now 0 with an empty `currency` and `price_provenance: "unavailable"`; such trips rank after priced ones when sorted by price and are dropped by `--max-price`.
-- Flight results without a fare are labelled `price_provenance: "unavailable"` instead of showing a price of 0.
-- `trvl deals` read no price from deal titles priced in euros; it now reads "€299", "299 €" and amounts grouped with spaces, and skips a sign attached to 0.
-- A command run with `--format json` that failed printed plain text; it now prints `{"success": false, "error": "..."}`.
+- `trvl route` cut every flight and ground leg search off after 10 seconds, while plain searches took 13-21 s; in a 5-route measurement it found itineraries on 2 routes. Each leg search now gets 60 s (5 of 5 routes), and a search still queued when the caller gives up never starts (#942).
+- A route itinerary whose leg has no fare, no currency, or a different currency from the other legs showed a partial or mixed total. Its `total_price` is now 0 with an empty `currency` and the unavailable marker; such trips rank after priced ones when sorted by price and are dropped by `--max-price` (#942).
+- `trvl deals` read no price from deal titles priced in euros; it now reads "€299", "299 €" and amounts grouped with spaces, and skips a sign attached to 0 (#941).
+- A command run with `--format json` that failed printed its error only as text on stderr; it now also prints `{"success": false, "error": "..."}` on stdout, and still exits 1 (#941).
 - Wizz Air searches use API version 29.29.0 after 29.28.0 was retired (#934).
 - Ferryhopper port list includes PAKNAM (CHUMPHON) (#937).
 
