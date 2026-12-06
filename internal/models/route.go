@@ -22,11 +22,14 @@ type RouteLeg struct {
 
 // RouteItinerary is a complete multi-modal journey from origin to destination.
 type RouteItinerary struct {
-	Legs          []RouteLeg `json:"legs"`
-	TotalPrice    float64    `json:"total_price"`
-	Currency      string     `json:"currency"`
-	TotalDuration int        `json:"total_duration"` // minutes including connection times
-	Transfers     int        `json:"transfers"`      // mode changes at hubs plus changes within legs
+	Legs       []RouteLeg `json:"legs"`
+	TotalPrice float64    `json:"total_price"`
+	// PriceProvenance is "unavailable" when any leg has no fare (a
+	// timetable-only result); TotalPrice is then 0, never a partial sum.
+	PriceProvenance PriceProvenance `json:"price_provenance,omitempty"`
+	Currency        string          `json:"currency"`
+	TotalDuration   int             `json:"total_duration"` // minutes including connection times
+	Transfers       int             `json:"transfers"`      // mode changes at hubs plus changes within legs
 	// TransfersUnknown: some leg's change count is not known, so Transfers
 	// is a lower bound.
 	TransfersUnknown bool   `json:"transfers_unknown,omitempty"`
