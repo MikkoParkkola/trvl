@@ -4,6 +4,7 @@ package outputeval
 // returns pass, fail or n/a for one captured command output.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -41,27 +42,56 @@ var failedStatuses = map[string]bool{
 	"circuit_broken": true, "rate_limited": true,
 }
 
-// c1JSON: stdout is JSON; a failed command prints a JSON object with an error.
-func c1JSON(c capture) (result, map[string]any) {
+// decodeJSON parses stdout keeping numbers exact, so a huge number in an
+// unchecked field cannot fail C1.
+func decodeJSON(b []byte) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
 	var doc any
-	if err := json.Unmarshal(c.Stdout, &doc); err != nil {
+	if err := dec.Decode(&doc); err != nil {
+		return nil, err
+	}
+	if dec.More() {
+		return nil, fmt.Errorf("trailing data after JSON value")
+	}
+	return doc, nil
+}
+
+// num reads a JSON number; absent, null, strings and booleans are not numbers.
+func num(v any) (float64, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	f, err := n.Float64()
+	return f, err == nil
+}
+
+// c1JSON: stdout is JSON; a failed command prints a JSON object with an error.
+// It returns the decoded value only when the check passes.
+func c1JSON(c capture) (result, any) {
+	doc, err := decodeJSON(c.Stdout)
+	if err != nil {
 		return result{fail, fmt.Sprintf("stdout is not JSON (%d bytes, exit %d)", len(c.Stdout), c.Exit)}, nil
 	}
-	obj, _ := doc.(map[string]any)
 	if c.Exit != 0 {
+		obj, _ := doc.(map[string]any)
 		if msg, _ := obj["error"].(string); strings.TrimSpace(msg) == "" {
-			return result{fail, "failed command printed no JSON error object"}, obj
+			return result{fail, "failed command printed no JSON error object"}, nil
 		}
 	}
-	return result{pass, ""}, obj
+	return result{pass, ""}, doc
 }
 
 // c2Surfaced: a search command that exited 0 lists provider statuses and names
 // every failed provider in completeness.missing or, as a whole word, in error.
 // A failed command (exit not 0) is C1's concern, so C2 is n/a there.
 func c2Surfaced(c capture, doc map[string]any) result {
-	if doc == nil || !searchKinds[c.Kind] || c.Exit != 0 {
+	if !searchKinds[c.Kind] || c.Exit != 0 {
 		return result{na, ""}
+	}
+	if doc == nil {
+		return result{fail, "search output is not a JSON object"}
 	}
 	sts, ok := doc["provider_statuses"].([]any)
 	if !ok || len(sts) == 0 {
@@ -77,25 +107,64 @@ func c2Surfaced(c capture, doc map[string]any) result {
 			}
 		}
 	}
-	errText, _ := doc["error"].(string)
+	type entry struct{ id, status string }
+	var entries []entry
 	for _, s := range sts {
 		st, _ := s.(map[string]any)
 		id, _ := st["id"].(string)
 		status, _ := st["status"].(string)
-		inError := regexp.MustCompile(`\b` + regexp.QuoteMeta(id) + `\b`).MatchString(errText)
-		if failedStatuses[status] && !named[id] && !inError {
-			return result{fail, fmt.Sprintf("provider %s is %s but not surfaced", id, status)}
+		if strings.TrimSpace(id) == "" || strings.TrimSpace(status) == "" {
+			return result{fail, "provider status entry without id or status"}
+		}
+		entries = append(entries, entry{id, status})
+	}
+	errText, _ := doc["error"].(string)
+	for _, e := range entries {
+		if !failedStatuses[e.status] || named[e.id] {
+			continue
+		}
+		// Blank out longer ids that contain this one (eurostar_snap for
+		// eurostar), so naming the longer provider does not count for it.
+		text := errText
+		for _, o := range entries {
+			if len(o.id) > len(e.id) && strings.Contains(o.id, e.id) {
+				text = strings.ReplaceAll(text, o.id, " ")
+			}
+		}
+		if !regexp.MustCompile(`\b` + regexp.QuoteMeta(e.id) + `\b`).MatchString(text) {
+			return result{fail, fmt.Sprintf("provider %s is %s but not surfaced", e.id, e.status)}
 		}
 	}
 	return result{pass, ""}
 }
 
-// offerPrice matches a currency amount right after "for" or "from".
-var offerPrice = regexp.MustCompile(`\b(?:for|from)\s+(€|£|\$)\s?(\d+(?:[.,]\d{2})?)`)
+// offerPrice matches a whole currency amount right after "for" or "from":
+// a symbol or ISO code, then digits with optional separators.
+var offerPrice = regexp.MustCompile(`\b(?:for|from)\s+(€|£|\$|EUR|GBP|USD)\s?(\d[\d.,]*\d|\d)\b`)
 
-var symbolCurrency = map[string]string{"€": "EUR", "£": "GBP", "$": "USD"}
+var symbolCurrency = map[string]string{"€": "EUR", "£": "GBP", "$": "USD", "EUR": "EUR", "GBP": "GBP", "USD": "USD"}
 
-// c3DealPrice: a deal whose title states an offer price carries that price.
+// parseAmount reads "1,299", "1.299,50", "57.5" or "57". A separator followed
+// by exactly three digits at the end of a group is a thousands separator.
+func parseAmount(s string) (float64, bool) {
+	last := strings.LastIndexAny(s, ".,")
+	if last == -1 {
+		f, err := strconv.ParseFloat(s, 64)
+		return f, err == nil
+	}
+	intPart, frac := s[:last], s[last+1:]
+	if len(frac) == 3 {
+		// Thousands separator: drop every separator.
+		f, err := strconv.ParseFloat(strings.NewReplacer(".", "", ",", "").Replace(s), 64)
+		return f, err == nil
+	}
+	intPart = strings.NewReplacer(".", "", ",", "").Replace(intPart)
+	f, err := strconv.ParseFloat(intPart+"."+frac, 64)
+	return f, err == nil
+}
+
+// c3DealPrice: a deal whose title states an offer price carries that price
+// as a JSON number, in the same currency.
 func c3DealPrice(c capture, doc map[string]any) result {
 	deals, ok := doc["deals"].([]any)
 	if doc == nil || c.Kind != "deals" || !ok {
@@ -109,12 +178,15 @@ func c3DealPrice(c capture, doc map[string]any) result {
 		if m == nil {
 			continue
 		}
+		want, ok := parseAmount(m[2])
+		if !ok {
+			continue
+		}
 		checked++
-		want, _ := strconv.ParseFloat(strings.ReplaceAll(m[2], ",", "."), 64)
-		got, _ := deal["price"].(float64)
+		got, isNum := num(deal["price"])
 		cur, _ := deal["currency"].(string)
-		if got != want || cur != symbolCurrency[m[1]] {
-			bad = append(bad, fmt.Sprintf("%q -> %v %s", m[0], got, cur))
+		if !isNum || got != want || cur != symbolCurrency[m[1]] {
+			bad = append(bad, fmt.Sprintf("%q -> %v %s", m[0], deal["price"], cur))
 		}
 	}
 	switch {
@@ -141,30 +213,34 @@ func c4Unpriced(c capture, doc map[string]any) result {
 	if len(items) == 0 {
 		return result{na, ""}
 	}
-	bad := 0
-	for _, it := range items {
+	bad, first := 0, ""
+	for i, it := range items {
 		item, _ := it.(map[string]any)
-		price, _ := item["price"].(float64) // absent or null reads as 0
+		price, _ := num(item["price"]) // absent, null or non-number reads as unpriced
 		prov, _ := item["price_provenance"].(string)
-		if price <= 0 && prov != "unavailable" {
+		if (price <= 0 && prov != "unavailable") || (price > 0 && prov == "unavailable") {
 			bad++
-		}
-		if price > 0 && prov == "unavailable" {
-			bad++
+			if first == "" {
+				first = fmt.Sprintf("item %d: price %v, provenance %q", i, item["price"], prov)
+			}
 		}
 	}
 	if bad > 0 {
-		return result{fail, fmt.Sprintf("%d of %d items mislabel their price", bad, len(items))}
+		return result{fail, fmt.Sprintf("%d of %d items mislabel their price, first %s", bad, len(items), first)}
 	}
 	return result{pass, ""}
 }
 
-// evaluate runs every check; C2 to C4 are n/a when stdout is not JSON.
+// evaluate runs every check; C2 to C4 are n/a whenever C1 fails.
 func evaluate(c capture) map[string]result {
 	r1, doc := c1JSON(c)
-	out := map[string]result{"c1": r1}
-	out["c2"] = c2Surfaced(c, doc)
-	out["c3"] = c3DealPrice(c, doc)
-	out["c4"] = c4Unpriced(c, doc)
+	out := map[string]result{"c1": r1, "c2": {na, ""}, "c3": {na, ""}, "c4": {na, ""}}
+	if r1.V != pass {
+		return out
+	}
+	obj, _ := doc.(map[string]any)
+	out["c2"] = c2Surfaced(c, obj)
+	out["c3"] = c3DealPrice(c, obj)
+	out["c4"] = c4Unpriced(c, obj)
 	return out
 }

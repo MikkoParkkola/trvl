@@ -32,6 +32,17 @@ func TestOutputEval(t *testing.T) {
 	if len(cases) == 0 {
 		t.Fatal("no cases")
 	}
+	// Every capture in testdata is listed exactly once.
+	files, _ := filepath.Glob(filepath.Join("testdata", "*.json"))
+	listed := map[string]int{}
+	for _, tc := range cases {
+		listed[tc.File]++
+	}
+	for _, f := range files {
+		if b := filepath.Base(f); b != "cases.json" && listed[b] != 1 {
+			t.Errorf("testdata/%s listed %d times in cases.json, want 1", b, listed[b])
+		}
+	}
 	for _, tc := range cases {
 		t.Run(tc.File, func(t *testing.T) {
 			out, err := os.ReadFile(filepath.Join("testdata", tc.File))
@@ -60,6 +71,11 @@ func TestChecksPassFixedShapes(t *testing.T) {
 		{"genuine no-match", "c2", capture{"route", 0, []byte(`{"success":true,"count":0,"provider_statuses":[{"id":"db","status":"checked_no_hit"}]}`)}},
 		{"euro deal read", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Flights from Paris to Rome for €57","price":57,"currency":"EUR"}]}`)}},
 		{"unpriced labelled", "c4", capture{"ground", 0, []byte(`{"routes":[{"price":0,"price_provenance":"unavailable"},{"price":12,"price_provenance":"live"}]}`)}},
+		{"thousands separator read", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Bali from €1,299","price":1299,"currency":"EUR"}]}`)}},
+		{"ISO code offer read", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Hotel for EUR 59","price":59,"currency":"EUR"}]}`)}},
+		{"decimal amount read", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Bus from £7.50","price":7.5,"currency":"GBP"}]}`)}},
+		{"underscore id named alone", "c2", capture{"flights", 0, []byte(`{"flights":[],"error":"google_flights refused","provider_statuses":[{"id":"google_flights","status":"rate_limited"}]}`)}},
+		{"huge number in an unchecked field", "c1", capture{"destination", 0, []byte(`{"population":1e400}`)}},
 	}
 	for _, tc := range cases {
 		if r := evaluate(tc.c)[tc.check]; r.V != pass {
@@ -82,6 +98,18 @@ func TestChecksCatchBrokenShapes(t *testing.T) {
 		{"estimated at zero", "c4", capture{"hotels", 0, []byte(`{"hotels":[{"price":0,"price_provenance":"estimated"}]}`)}},
 		{"empty status list", "c2", capture{"route", 0, []byte(`{"success":true,"count":0,"provider_statuses":[]}`)}},
 		{"provider id only inside another word", "c2", capture{"ground", 0, []byte(`{"routes":[],"error":"feedback unavailable","provider_statuses":[{"id":"db","status":"failed"}]}`)}},
+		{"invalid JSON from a successful command", "c1", capture{"flights", 0, []byte(`{"flights":[`)}},
+		{"search output not an object", "c2", capture{"flights", 0, []byte(`[]`)}},
+		{"search output null", "c2", capture{"hotels", 0, []byte(`null`)}},
+		{"status entry without id", "c2", capture{"ground", 0, []byte(`{"routes":[],"error":"x failed","provider_statuses":[{"id":"","status":"failed"}]}`)}},
+		{"null status entry", "c2", capture{"ground", 0, []byte(`{"routes":[],"provider_statuses":[null]}`)}},
+		{"longer id named, shorter one not", "c2", capture{"ground", 0, []byte(`{"routes":[],"error":"eurostar snap failed","provider_statuses":[{"id":"eurostar","status":"failed"},{"id":"eurostar snap","status":"failed"}]}`)}},
+		{"trailing data after the JSON", "c1", capture{"flights", 0, []byte(`{"flights":[]} {"extra":1}`)}},
+		{"id inside a longer snake_case token", "c2", capture{"flights", 0, []byte(`{"flights":[],"error":"google_flights_cache failed","provider_statuses":[{"id":"google_flights","status":"failed"}]}`)}},
+		{"wrong amount, right currency", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Rome for €57","price":75,"currency":"EUR"}]}`)}},
+		{"price as a string", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Rome for €57","price":"57","currency":"EUR"}]}`)}},
+		{"thousands read as decimals", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Bali from €1,299","price":1.29,"currency":"EUR"}]}`)}},
+		{"priced item labelled unavailable", "c4", capture{"ground", 0, []byte(`{"routes":[{"price":12,"price_provenance":"unavailable"}]}`)}},
 	}
 	for _, tc := range cases {
 		if r := evaluate(tc.c)[tc.check]; r.V != fail {
@@ -95,6 +123,12 @@ func TestChecksCatchBrokenShapes(t *testing.T) {
 	// A search command that failed outright is judged by C1, not C2.
 	if r := evaluate(capture{"flights", 1, []byte(`{"error":"invalid date"}`)})["c2"]; r.V != na {
 		t.Errorf("failed search command: c2 = %s, want n/a", r.V)
+	}
+	// When C1 fails, nothing else is judged.
+	for id, r := range evaluate(capture{"deals", 1, []byte(`{"deals":[{"title":"Rome for €57"}]}`)}) {
+		if id != "c1" && r.V != na {
+			t.Errorf("after a C1 failure %s = %s, want n/a", id, r.V)
+		}
 	}
 }
 
@@ -123,14 +157,21 @@ func TestOutputEvalDir(t *testing.T) {
 			t.Fatalf("duplicate capture id %s", f[0])
 		}
 		seen[f[0]] = true
-		exit, _ := strconv.Atoi(f[1])
+		exit, err := strconv.Atoi(f[1])
+		if err != nil {
+			t.Fatalf("row %s: bad exit code %q", f[0], f[1])
+		}
+		fields := strings.Fields(f[3])
+		if len(fields) == 0 {
+			t.Fatalf("row %s: empty command", f[0])
+		}
 		out, err := os.ReadFile(filepath.Join(dir, f[0]+".json"))
 		if err != nil {
 			t.Fatalf("capture %s: %v", f[0], err)
 		}
 		digest.Write([]byte(f[0] + "\n"))
 		digest.Write(out)
-		kind := strings.Fields(f[3])[0]
+		kind := fields[0]
 		res := evaluate(capture{kind, exit, out})
 		ok := true
 		for id, r := range res {
@@ -147,6 +188,9 @@ func TestOutputEvalDir(t *testing.T) {
 			allPass++
 		}
 		n++
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatalf("reading index.tsv: %v", err)
 	}
 	if n == 0 {
 		t.Fatal("index.tsv lists no captures")
