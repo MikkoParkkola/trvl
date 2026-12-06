@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -35,11 +36,11 @@ type result struct {
 // searchKinds return a provider-status envelope.
 var searchKinds = map[string]bool{"flights": true, "hotels": true, "ground": true, "route": true}
 
-// failedStatuses are provider outcomes a result must surface, because they
-// make an empty or short answer untrustworthy.
-var failedStatuses = map[string]bool{
-	"error": true, "failed": true, "timeout": true, "not_authorized": true,
-	"circuit_broken": true, "rate_limited": true,
+// okStatuses are provider outcomes that need no explanation. Every other
+// status, including ones added later, must be surfaced by the result.
+var okStatuses = map[string]bool{
+	"ok": true, "checked_hit": true, "checked_no_hit": true, "skipped": true,
+	"disabled": true, "not_configured": true, "stale": true,
 }
 
 // decodeJSON parses stdout keeping numbers exact, so a huge number in an
@@ -51,7 +52,7 @@ func decodeJSON(b []byte) (any, error) {
 	if err := dec.Decode(&doc); err != nil {
 		return nil, err
 	}
-	if dec.More() {
+	if err := dec.Decode(new(any)); err != io.EOF {
 		return nil, fmt.Errorf("trailing data after JSON value")
 	}
 	return doc, nil
@@ -113,22 +114,23 @@ func c2Surfaced(c capture, doc map[string]any) result {
 		st, _ := s.(map[string]any)
 		id, _ := st["id"].(string)
 		status, _ := st["status"].(string)
-		if strings.TrimSpace(id) == "" || strings.TrimSpace(status) == "" {
-			return result{fail, "provider status entry without id or status"}
+		if id == "" || status == "" || id != strings.TrimSpace(id) || status != strings.TrimSpace(status) {
+			return result{fail, fmt.Sprintf("malformed provider status entry %q/%q", id, status)}
 		}
 		entries = append(entries, entry{id, status})
 	}
 	errText, _ := doc["error"].(string)
 	for _, e := range entries {
-		if !failedStatuses[e.status] || named[e.id] {
+		if okStatuses[e.status] || named[e.id] {
 			continue
 		}
-		// Blank out longer ids that contain this one (eurostar_snap for
-		// eurostar), so naming the longer provider does not count for it.
+		// Blank out whole mentions of longer ids that contain this one
+		// ("eurostar snap" for "eurostar"), so naming the longer provider
+		// does not count for the shorter.
 		text := errText
 		for _, o := range entries {
 			if len(o.id) > len(e.id) && strings.Contains(o.id, e.id) {
-				text = strings.ReplaceAll(text, o.id, " ")
+				text = regexp.MustCompile(`\b`+regexp.QuoteMeta(o.id)+`\b`).ReplaceAllString(text, " ")
 			}
 		}
 		if !regexp.MustCompile(`\b` + regexp.QuoteMeta(e.id) + `\b`).MatchString(text) {
@@ -138,15 +140,17 @@ func c2Surfaced(c capture, doc map[string]any) result {
 	return result{pass, ""}
 }
 
-// offerPrice matches a whole currency amount right after "for" or "from":
-// a symbol or ISO code, then digits with optional separators.
-var offerPrice = regexp.MustCompile(`\b(?:for|from)\s+(€|£|\$|EUR|GBP|USD)\s?(\d[\d.,]*\d|\d)\b`)
+// offerPrice matches a whole currency amount right after "for" or "from" (any
+// case): a symbol or ISO code, then digits grouped by space, comma or dot, with
+// optional decimals. Unit suffixes such as "pp" may follow directly.
+var offerPrice = regexp.MustCompile(`(?i:\b(?:for|from))\s+(€|£|\$|EUR|GBP|USD)\s?(\d{1,3}(?:[ ,.]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)`)
 
 var symbolCurrency = map[string]string{"€": "EUR", "£": "GBP", "$": "USD", "EUR": "EUR", "GBP": "GBP", "USD": "USD"}
 
 // parseAmount reads "1,299", "1.299,50", "57.5" or "57". A separator followed
 // by exactly three digits at the end of a group is a thousands separator.
 func parseAmount(s string) (float64, bool) {
+	s = strings.ReplaceAll(s, " ", "")
 	last := strings.LastIndexAny(s, ".,")
 	if last == -1 {
 		f, err := strconv.ParseFloat(s, 64)

@@ -18,6 +18,13 @@ type evalCase struct {
 	Want map[string]verdict `json:"want"`
 }
 
+// knownKinds are the commands the collection covers. An unknown kind would
+// make C2 and C3 silently n/a and inflate the score, so the scorer refuses it.
+var knownKinds = map[string]bool{
+	"flights": true, "hotels": true, "ground": true, "route": true,
+	"deals": true, "destination": true, "weekend": true, "explore": true,
+}
+
 // TestOutputEval checks each real capture gets exactly the verdicts recorded
 // before the checks were written. Failing captures are detection controls.
 func TestOutputEval(t *testing.T) {
@@ -36,6 +43,9 @@ func TestOutputEval(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join("testdata", "*.json"))
 	listed := map[string]int{}
 	for _, tc := range cases {
+		if tc.File != filepath.Base(tc.File) {
+			t.Errorf("case file %q must be a bare file name", tc.File)
+		}
 		listed[tc.File]++
 	}
 	for _, f := range files {
@@ -76,6 +86,9 @@ func TestChecksPassFixedShapes(t *testing.T) {
 		{"decimal amount read", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Bus from £7.50","price":7.5,"currency":"GBP"}]}`)}},
 		{"underscore id named alone", "c2", capture{"flights", 0, []byte(`{"flights":[],"error":"google_flights refused","provider_statuses":[{"id":"google_flights","status":"rate_limited"}]}`)}},
 		{"huge number in an unchecked field", "c1", capture{"destination", 0, []byte(`{"population":1e400}`)}},
+		{"capitalised From read", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"From €468: Germany to Taiwan","price":468,"currency":"EUR"}]}`)}},
+		{"space-grouped amount read", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Bali from EUR 1 299","price":1299,"currency":"EUR"}]}`)}},
+		{"shorter id named next to a longer one", "c2", capture{"ground", 0, []byte(`{"routes":[],"error":"eurostar snapped offline","provider_statuses":[{"id":"eurostar","status":"failed"},{"id":"eurostar snap","status":"ok"}]}`)}},
 	}
 	for _, tc := range cases {
 		if r := evaluate(tc.c)[tc.check]; r.V != pass {
@@ -105,6 +118,10 @@ func TestChecksCatchBrokenShapes(t *testing.T) {
 		{"null status entry", "c2", capture{"ground", 0, []byte(`{"routes":[],"provider_statuses":[null]}`)}},
 		{"longer id named, shorter one not", "c2", capture{"ground", 0, []byte(`{"routes":[],"error":"eurostar snap failed","provider_statuses":[{"id":"eurostar","status":"failed"},{"id":"eurostar snap","status":"failed"}]}`)}},
 		{"trailing data after the JSON", "c1", capture{"flights", 0, []byte(`{"flights":[]} {"extra":1}`)}},
+		{"stray closing brace after the JSON", "c1", capture{"flights", 0, []byte(`{"flights":[]}}`)}},
+		{"whitespace-padded status", "c2", capture{"ground", 0, []byte(`{"routes":[],"provider_statuses":[{"id":"db","status":"timeout "}]}`)}},
+		{"unknown status not surfaced", "c2", capture{"ground", 0, []byte(`{"routes":[],"provider_statuses":[{"id":"db","status":"quarantined"}]}`)}},
+		{"partial amount before a unit", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Rome hotel from £49.99pp","price":49,"currency":"GBP"}]}`)}},
 		{"id inside a longer snake_case token", "c2", capture{"flights", 0, []byte(`{"flights":[],"error":"google_flights_cache failed","provider_statuses":[{"id":"google_flights","status":"failed"}]}`)}},
 		{"wrong amount, right currency", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Rome for €57","price":75,"currency":"EUR"}]}`)}},
 		{"price as a string", "c3", capture{"deals", 0, []byte(`{"deals":[{"title":"Rome for €57","price":"57","currency":"EUR"}]}`)}},
@@ -153,6 +170,9 @@ func TestOutputEvalDir(t *testing.T) {
 		if len(f) < 4 {
 			t.Fatalf("bad index row %q", sc.Text())
 		}
+		if f[0] == "" || f[0] != filepath.Base(f[0]) || strings.ContainsAny(f[0], `/\.`) {
+			t.Fatalf("row %q: capture id must be a plain file stem", f[0])
+		}
 		if seen[f[0]] {
 			t.Fatalf("duplicate capture id %s", f[0])
 		}
@@ -172,6 +192,9 @@ func TestOutputEvalDir(t *testing.T) {
 		digest.Write([]byte(f[0] + "\n"))
 		digest.Write(out)
 		kind := fields[0]
+		if !knownKinds[kind] {
+			t.Fatalf("row %s: unknown command kind %q; add it to knownKinds with the checks it needs", f[0], kind)
+		}
 		res := evaluate(capture{kind, exit, out})
 		ok := true
 		for id, r := range res {
