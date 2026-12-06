@@ -55,14 +55,16 @@ check_equal "server.json npm version" "$server_npm_version" "$latest_version"
 check_equal "npm/package.json version" "$npm_version" "$latest_version"
 check_equal "plugin.json version" "$plugin_version" "$latest_version"
 
-# The plugin starts trvl through npx pinned to the latest release. The args may
-# carry --ignore-scripts once the pinned launcher installs the binary itself.
+# The plugin starts trvl through npx pinned to the latest release. npm's
+# install-script output must stay off stdout (the MCP channel): either scripts
+# run in the background, or, once the pinned launcher installs the binary
+# itself, they are skipped.
 plugin_launcher="$(jq -c '.mcpServers.trvl | [.command] + .args' plugin/.mcp.json 2>/dev/null || echo invalid)"
 case "$plugin_launcher" in
-  "[\"npx\",\"-y\",\"trvl-mcp@${latest_version}\"]" | "[\"npx\",\"-y\",\"--ignore-scripts\",\"trvl-mcp@${latest_version}\"]")
+  "[\"npx\",\"-y\",\"--foreground-scripts=false\",\"trvl-mcp@${latest_version}\"]" | "[\"npx\",\"-y\",\"--ignore-scripts\",\"trvl-mcp@${latest_version}\"]")
     printf 'ok: plugin .mcp.json launches trvl-mcp@%s\n' "$latest_version" ;;
   *)
-    printf 'error: plugin .mcp.json launcher is %s, expected npx -y [--ignore-scripts] trvl-mcp@%s\n' "$plugin_launcher" "$latest_version" >&2
+    printf 'error: plugin .mcp.json launcher is %s, expected npx -y --foreground-scripts=false|--ignore-scripts trvl-mcp@%s\n' "$plugin_launcher" "$latest_version" >&2
     fail=1 ;;
 esac
 

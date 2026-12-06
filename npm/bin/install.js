@@ -77,7 +77,12 @@ function download(url, get = https.get, redirects = 0) {
         if (redirects >= MAX_REDIRECTS) {
           return reject(new Error(`too many redirects downloading ${url}`));
         }
-        const next = new URL(res.headers.location, url).toString();
+        let next;
+        try {
+          next = new URL(res.headers.location, url).toString();
+        } catch {
+          return reject(new Error(`invalid redirect from ${url}`));
+        }
         return download(next, get, redirects + 1).then(resolve, reject);
       }
       if (res.statusCode !== 200) {
@@ -212,9 +217,10 @@ async function install({
   const binaryName = os === "windows" ? "trvl.exe" : "trvl";
   const binaryPath = path.join(binDir, binaryName);
 
-  // A binary on disk was published by rename, so it is complete. It is not
+  // A non-empty binary was published by rename, so it is complete; an empty
+  // file is a crashed older install and is replaced. A binary is not
   // re-verified: verification covers the download this script performs.
-  if (fs.existsSync(binaryPath)) {
+  if (fs.statSync(binaryPath, { throwIfNoEntry: false })?.size > 0) {
     console.error(`trvl binary already exists at ${binaryPath}`);
     return binaryPath;
   }

@@ -2,7 +2,7 @@
   "mcpServers": {
     "trvl": {
       "command": "npx",
-      "args": ["-y", "trvl-mcp@1.31.0"]
+      "args": ["-y", "--foreground-scripts=false", "trvl-mcp@1.31.0"]
     }
   }
 }

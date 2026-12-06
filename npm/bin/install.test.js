@@ -229,3 +229,52 @@ test("install rejects a tampered download without writing the binary or stdout",
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// withRenameError makes fs.renameSync throw an error with the given code while
+// fn runs; install.js shares this fs module object.
+function withRenameError(code, fn) {
+  const orig = fs.renameSync;
+  fs.renameSync = () => {
+    const err = new Error(`stubbed ${code}`);
+    err.code = code;
+    throw err;
+  };
+  try {
+    return fn();
+  } finally {
+    fs.renameSync = orig;
+  }
+}
+
+test("publishBinary accepts a binary a racing installer published, and nothing else", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trvl-race-"));
+  try {
+    fs.writeFileSync(path.join(dir, "trvl"), "winner");
+    const p = withRenameError("EPERM", () => publishBinary(dir, "trvl", Buffer.from("loser")));
+    assert.strictEqual(fs.readFileSync(p, "utf8"), "winner");
+    assert.throws(() => withRenameError("EXDEV", () => publishBinary(dir, "trvl", Buffer.from("x"))), /stubbed EXDEV/);
+    assert.deepStrictEqual(fs.readdirSync(dir), ["trvl"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("download rejects an unparseable redirect instead of crashing", async () => {
+  const { get } = fakeGet({ [start]: { status: 302, location: "http://[bad" } });
+  await assert.rejects(download(start, get), /invalid redirect/i);
+});
+
+test("install replaces an empty binary left by a crashed install", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trvl-empty-"));
+  try {
+    fs.writeFileSync(path.join(dir, "trvl"), "");
+    const archive = fixture("unix.tar.gz");
+    const file = "trvl_9.9.9_linux_amd64.tar.gz";
+    const url = `https://github.com/MikkoParkkola/trvl/releases/download/v9.9.9/${file}`;
+    const { get } = fakeGet({ [url]: { status: 200, body: archive } });
+    const p = await install({ binDir: dir, version: "9.9.9", os: "linux", arch: "amd64", get, checksums: `${sha(archive)}  ${file}\n` });
+    assert.strictEqual(fs.readFileSync(p, "utf8"), "#!fake-trvl-unix\n");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
