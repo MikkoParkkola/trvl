@@ -1,0 +1,92 @@
+{
+ "success": true,
+ "count": 72,
+ "deals": [
+  {
+   "title": "HIGH SEASON 🌴 🥥  4* The Phu Beach Hotel in Krabi, Thailand for €57/double",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/4-star-hotel-in-krabi-e57-3/",
+   "published": "2026-12-06T12:00:09Z",
+   "summary": "Hotel bargain for your tropical escape! Book a bed and breakfast stay at the 4* resort starting at only €57 per night."
+  },
+  {
+   "title": "Cheap full-service flights from Germany to Taiwan 🍜 from €468",
+   "origin": "Germany",
+   "destination": "Taiwan",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-germany-to-taiwan-e468/",
+   "published": "2026-12-06T11:00:52Z",
+   "summary": "Looking for an affordable way to travel to Asia? These discounted Air China flights to Taipei could be the perfect opportunity! For only €468 return, you can plan an unforgettable getaway to an isla..."
+  },
+  {
+   "title": "LOT flights from Prague to Vietnam & Thailand 😍 from €523",
+   "origin": "Prague",
+   "destination": "Vietnam",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/lot-flights-from-prague-to-vietnam-thailand-e523/",
+   "published": "2026-12-06T10:00:51Z",
+   "summary": "Explore the wonders of Southeast Asia with these affordable LOT flights to Bangkok and Hanoi starting at just €523 return! Whether you want to discover the bustling streets of Bangkok, cruise throug..."
+  },
+  {
+   "title": "Australia is calling 🦘 Full-service flights from Frankfurt to Sydney for €665",
+   "origin": "Frankfurt",
+   "destination": "Sydney",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-frankfurt-to-sydney-e665/",
+   "published": "2026-12-06T09:00:42Z",
+   "summary": "China Southern Airlines has launched great-value fares to Sydney from just €665 return, making a long-haul trip to Australia more accessible than ever!"
+  },
+  {
+   "title": "Fares down! 💥 Cheap flights from many European cities to Cape Town, South Africa 🦒 from €380",
+   "origin": "cities",
+   "destination": "Cape",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-europe-to-cape-town-e380/",
+   "published": "2026-12-06T08:00:00Z",
+   "summary": "Escape to one of the world’s most spectacular destinations with discounted Condor flights to Cape Town from just €380 return. Framed by the iconic Table Mountain and surrounded by the Atlantic Oce..."
+  },
+  {
+   "title": "Qatar Airways flights from several German cities to Bali, Indonesia 🌸 from €669",
+   "origin": "cities",
+   "destination": "Bali",
+   "airline": "Qatar Airways",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/turkish-airlines-flights-from-germany-switzerland-to-bali-e669/",
+   "published": "2026-12-05T21:00:50Z",
+   "summary": "Discover the magic of Bali with Qatar Airways! Flights from Munich, Frankfurt, and Dusseldorf to this Indonesian island paradise start at just €669. From the iconic rice terraces of Tegallalang and ..."
+  },
+  {
+   "title": "PEAK SEASON 🌴 Cheap full-service flights from London to many destinations in South East Asia from £383",
+   "price": 383,
+   "currency": "GBP",
+   "origin": "London",
+   "destination": "many",
+   "airline": "United",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-london-to-south-east-asia-p383/",
+   "published": "2026-12-05T16:00:23Z",
+   "summary": "Explore the wonders of South East Asia these discounted Air China flights starting at just £383 return! Whether you're planning to discover Thailand's tropical beaches, explore Vietnam's vibrant citi..."
+  },
+  {
+   "title": "BEST SEASON 😎 🏝️ Qatar Airways flights from Manchester & London to exotic Maldives and Seychelles from £557",
+   "price": 557,
+   "currency": "GBP",
+   "origin": "London",
+   "destination": "exotic",
+   "airline": "Qatar Airways",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/qatar-airways-flights-from-the-uk-to-maldives-seychelles-p557/",
+   "published": "2026-12-05T11:00:34Z",
+   "summary": "The Seychelles and the Maldives are the kind of place that rarely disappoints expectations! Think powder-white beaches framed by giant granite boulders, crystal-clear turquoise water, lush tropical hi..."
+  }
+ ],
+ "error": "parse RSS (secretflying): expected element type <rss> but have <html>"
+}

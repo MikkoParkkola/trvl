@@ -1,0 +1,200 @@
+{
+ "success": false,
+ "count": 0,
+ "routes": [],
+ "destination": {
+  "location": "Hvar, Splitsko-dalmatinska županija, Hrvatska",
+  "country": {
+   "name": "",
+   "code": "",
+   "capital": "",
+   "languages": null,
+   "currencies": null,
+   "region": ""
+  },
+  "weather": {
+   "current": {
+    "date": "2026-12-06",
+    "temp_high_c": 9,
+    "temp_low_c": 4.8,
+    "precipitation_mm": 0,
+    "description": "Clear sky"
+   },
+   "forecast": [
+    {
+     "date": "2026-12-06",
+     "temp_high_c": 9,
+     "temp_low_c": 4.8,
+     "precipitation_mm": 0,
+     "description": "Clear sky"
+    },
+    {
+     "date": "2026-12-07",
+     "temp_high_c": 9.2,
+     "temp_low_c": 3.8,
+     "precipitation_mm": 0,
+     "description": "Overcast"
+    },
+    {
+     "date": "2026-12-08",
+     "temp_high_c": 10.7,
+     "temp_low_c": 5.8,
+     "precipitation_mm": 0,
+     "description": "Overcast"
+    },
+    {
+     "date": "2026-12-09",
+     "temp_high_c": 10.1,
+     "temp_low_c": 4.8,
+     "precipitation_mm": 1.4,
+     "description": "Rain"
+    },
+    {
+     "date": "2026-12-10",
+     "temp_high_c": 12.2,
+     "temp_low_c": 8.2,
+     "precipitation_mm": 1.6,
+     "description": "Rain showers"
+    },
+    {
+     "date": "2026-12-11",
+     "temp_high_c": 9.8,
+     "temp_low_c": 5.2,
+     "precipitation_mm": 7.9,
+     "description": "Rain"
+    },
+    {
+     "date": "2026-12-12",
+     "temp_high_c": 5.2,
+     "temp_low_c": 1.5,
+     "precipitation_mm": 0.2,
+     "description": "Overcast"
+    }
+   ]
+  },
+  "holidays": [
+   {
+    "date": "2027-01-01",
+    "name": "New Year's Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-01-06",
+    "name": "Epiphany",
+    "type": "Public"
+   },
+   {
+    "date": "2027-03-28",
+    "name": "Easter Sunday",
+    "type": "Public"
+   },
+   {
+    "date": "2027-03-29",
+    "name": "Easter Monday",
+    "type": "Public"
+   },
+   {
+    "date": "2027-05-01",
+    "name": "International Workers' Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-05-27",
+    "name": "Corpus Christi",
+    "type": "Public"
+   },
+   {
+    "date": "2027-05-30",
+    "name": "National Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-06-22",
+    "name": "Anti-Fascist Struggle Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-08-05",
+    "name": "Victory and Homeland Thanksgiving Day and the Day of Croatian defenders",
+    "type": "Public"
+   },
+   {
+    "date": "2027-08-15",
+    "name": "Assumption Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-11-01",
+    "name": "All Saints' Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-11-18",
+    "name": "Remembrance Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-12-25",
+    "name": "Christmas Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-12-26",
+    "name": "St. Stephen's Day",
+    "type": "Public"
+   }
+  ],
+  "safety": {
+   "level": 0,
+   "advisory": "",
+   "source": "",
+   "last_updated": ""
+  },
+  "currency": {
+   "local_currency": "",
+   "exchange_rate": 0,
+   "base_currency": ""
+  },
+  "timezone": "Europe/Zagreb"
+ },
+ "provider_statuses": [
+  {
+   "id": "ferryhopper",
+   "name": "ferryhopper",
+   "status": "checked_no_hit"
+  },
+  {
+   "id": "flixbus",
+   "name": "flixbus",
+   "status": "skipped",
+   "reason": "route_not_served"
+  },
+  {
+   "id": "regiojet",
+   "name": "regiojet",
+   "status": "skipped",
+   "reason": "route_not_served"
+  },
+  {
+   "id": "rome2rio",
+   "name": "rome2rio",
+   "status": "rate_limited",
+   "error": "rome2rio: blocked: bot wall (HTTP 403)",
+   "reason": "blocked"
+  },
+  {
+   "id": "transitous",
+   "name": "transitous",
+   "status": "checked_no_hit"
+  }
+ ],
+ "completeness": {
+  "state": "partial",
+  "queried": 3,
+  "succeeded": 2,
+  "missing": [
+   "rome2rio"
+  ]
+ },
+ "error": "rome2rio: rome2rio: blocked: bot wall (HTTP 403)"
+}

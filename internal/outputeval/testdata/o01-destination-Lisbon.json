@@ -1,0 +1,170 @@
+{
+ "location": "Lisboa, Portugal",
+ "country": {
+  "name": "",
+  "code": "",
+  "capital": "",
+  "languages": null,
+  "currencies": null,
+  "region": ""
+ },
+ "weather": {
+  "current": {
+   "date": "2026-12-06",
+   "temp_high_c": 11.8,
+   "temp_low_c": 8.1,
+   "precipitation_mm": 0,
+   "description": "Overcast"
+  },
+  "forecast": [
+   {
+    "date": "2026-12-06",
+    "temp_high_c": 11.8,
+    "temp_low_c": 8.1,
+    "precipitation_mm": 0,
+    "description": "Overcast"
+   },
+   {
+    "date": "2026-12-07",
+    "temp_high_c": 16.7,
+    "temp_low_c": 9.1,
+    "precipitation_mm": 0,
+    "description": "Clear sky"
+   },
+   {
+    "date": "2026-12-08",
+    "temp_high_c": 16.9,
+    "temp_low_c": 10.3,
+    "precipitation_mm": 0,
+    "description": "Clear sky"
+   },
+   {
+    "date": "2026-12-09",
+    "temp_high_c": 16.7,
+    "temp_low_c": 8.4,
+    "precipitation_mm": 0,
+    "description": "Clear sky"
+   },
+   {
+    "date": "2026-12-10",
+    "temp_high_c": 12.8,
+    "temp_low_c": 7.4,
+    "precipitation_mm": 0,
+    "description": "Partly cloudy"
+   },
+   {
+    "date": "2026-12-11",
+    "temp_high_c": 13,
+    "temp_low_c": 7.6,
+    "precipitation_mm": 0,
+    "description": "Clear sky"
+   },
+   {
+    "date": "2026-12-12",
+    "temp_high_c": 9.7,
+    "temp_low_c": 6.5,
+    "precipitation_mm": 0,
+    "description": "Fog"
+   }
+  ]
+ },
+ "holidays": [
+  {
+   "date": "2026-01-01",
+   "name": "New Year's Day",
+   "type": "Public"
+  },
+  {
+   "date": "2026-02-17",
+   "name": "Carnival",
+   "type": "Optional"
+  },
+  {
+   "date": "2026-04-03",
+   "name": "Good Friday",
+   "type": "Public"
+  },
+  {
+   "date": "2026-04-05",
+   "name": "Easter Sunday",
+   "type": "Public"
+  },
+  {
+   "date": "2026-04-25",
+   "name": "Freedom Day",
+   "type": "Public"
+  },
+  {
+   "date": "2026-05-01",
+   "name": "Labour Day",
+   "type": "Public"
+  },
+  {
+   "date": "2026-06-01",
+   "name": "Azores Day",
+   "type": "Public"
+  },
+  {
+   "date": "2026-06-04",
+   "name": "Corpus Christi",
+   "type": "Public"
+  },
+  {
+   "date": "2026-06-10",
+   "name": "National Day",
+   "type": "Public"
+  },
+  {
+   "date": "2026-07-01",
+   "name": "Madeira Day",
+   "type": "Public"
+  },
+  {
+   "date": "2026-08-15",
+   "name": "Assumption Day",
+   "type": "Public"
+  },
+  {
+   "date": "2026-10-05",
+   "name": "Republic Day",
+   "type": "Public"
+  },
+  {
+   "date": "2026-11-01",
+   "name": "All Saints Day",
+   "type": "Public"
+  },
+  {
+   "date": "2026-12-01",
+   "name": "Restoration of Independence",
+   "type": "Public"
+  },
+  {
+   "date": "2026-12-08",
+   "name": "Immaculate Conception",
+   "type": "Public"
+  },
+  {
+   "date": "2026-12-25",
+   "name": "Christmas Day",
+   "type": "Public"
+  },
+  {
+   "date": "2026-12-26",
+   "name": "St. Stephen's Day",
+   "type": "Public"
+  }
+ ],
+ "safety": {
+  "level": 0,
+  "advisory": "",
+  "source": "",
+  "last_updated": ""
+ },
+ "currency": {
+  "local_currency": "",
+  "exchange_rate": 0,
+  "base_currency": ""
+ },
+ "timezone": "Europe/Lisbon"
+}

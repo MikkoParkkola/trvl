@@ -1,0 +1,9 @@
+{
+ "success": false,
+ "origin": "Amsterdam",
+ "destination": "Prague",
+ "date": "2027-01-21",
+ "count": 0,
+ "itineraries": null,
+ "error": "no routes matched the requested providers or filters"
+}

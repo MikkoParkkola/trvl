@@ -1,0 +1,585 @@
+{
+ "success": true,
+ "count": 47,
+ "routes": [
+  {
+   "provider": "flixbus",
+   "type": "bus",
+   "price": 17.99,
+   "currency": "EUR",
+   "price_provenance": "live",
+   "comparable_price": 17.99,
+   "duration_minutes": 400,
+   "departure": {
+    "city": "Amsterdam",
+    "time": "2027-01-21T10:00:00+01:00"
+   },
+   "arrival": {
+    "city": "Paris",
+    "time": "2027-01-21T16:40:00+01:00"
+   },
+   "transfers": 0,
+   "legs": [
+    {
+     "type": "bus",
+     "provider": "flixbus",
+     "departure": {
+      "city": "",
+      "station": "dcbdd1b1-9603-11e6-9066-549f350fcb0c",
+      "time": "2027-01-21T10:00:00+01:00"
+     },
+     "arrival": {
+      "city": "",
+      "station": "9dc244f1-63d4-4db1-afbd-a10cc0377464",
+      "time": "2027-01-21T16:40:00+01:00"
+     },
+     "duration_minutes": 400,
+     "amenities": [
+      "wifi",
+      "power_sockets"
+     ]
+    }
+   ],
+   "amenities": [
+    "wifi",
+    "power_sockets"
+   ],
+   "seats_left": 72,
+   "booking_url": "https://shop.flixbus.com/search",
+   "sources": [
+    {
+     "provider": "flixbus",
+     "price": 17.99,
+     "currency": "EUR",
+     "price_provenance": "live",
+     "comparable_price": 17.99,
+     "booking_url": "https://shop.flixbus.com/search",
+     "retrieved_at": "2026-12-06T13:28:46.452936027+01:00",
+     "freshness": "live"
+    }
+   ],
+   "cheapest_source": "flixbus",
+   "confidence": {
+    "rated": true,
+    "score": 0.8166666666666667,
+    "label": "high",
+    "freshness": "live",
+    "basis": "82% likely bookable — live price, 1-source corroboration",
+    "signals": [
+     "freshness:live",
+     "sources:1"
+    ]
+   }
+  },
+  {
+   "provider": "flixbus",
+   "type": "bus",
+   "price": 17.99,
+   "currency": "EUR",
+   "price_provenance": "live",
+   "comparable_price": 17.99,
+   "duration_minutes": 435,
+   "departure": {
+    "city": "Amsterdam",
+    "time": "2027-01-21T14:45:00+01:00"
+   },
+   "arrival": {
+    "city": "Paris",
+    "time": "2027-01-21T22:00:00+01:00"
+   },
+   "transfers": 0,
+   "legs": [
+    {
+     "type": "bus",
+     "provider": "flixbus",
+     "departure": {
+      "city": "",
+      "station": "dcbdd1b1-9603-11e6-9066-549f350fcb0c",
+      "time": "2027-01-21T14:45:00+01:00"
+     },
+     "arrival": {
+      "city": "",
+      "station": "dcc5426b-9603-11e6-9066-549f350fcb0c",
+      "time": "2027-01-21T22:00:00+01:00"
+     },
+     "duration_minutes": 435,
+     "amenities": [
+      "wifi",
+      "power_sockets"
+     ]
+    }
+   ],
+   "amenities": [
+    "wifi",
+    "power_sockets"
+   ],
+   "seats_left": 47,
+   "booking_url": "https://shop.flixbus.com/search",
+   "sources": [
+    {
+     "provider": "flixbus",
+     "price": 17.99,
+     "currency": "EUR",
+     "price_provenance": "live",
+     "comparable_price": 17.99,
+     "booking_url": "https://shop.flixbus.com/search",
+     "retrieved_at": "2026-12-06T13:28:46.452935755+01:00",
+     "freshness": "live"
+    }
+   ],
+   "cheapest_source": "flixbus",
+   "confidence": {
+    "rated": true,
+    "score": 0.8166666666666667,
+    "label": "high",
+    "freshness": "live",
+    "basis": "82% likely bookable — live price, 1-source corroboration",
+    "signals": [
+     "freshness:live",
+     "sources:1"
+    ]
+   }
+  },
+  {
+   "provider": "flixbus",
+   "type": "bus",
+   "price": 17.99,
+   "currency": "EUR",
+   "price_provenance": "live",
+   "comparable_price": 17.99,
+   "duration_minutes": 445,
+   "departure": {
+    "city": "Amsterdam",
+    "time": "2027-01-21T10:00:00+01:00"
+   },
+   "arrival": {
+    "city": "Paris",
+    "time": "2027-01-21T17:25:00+01:00"
+   },
+   "transfers": 0,
+   "legs": [
+    {
+     "type": "bus",
+     "provider": "flixbus",
+     "departure": {
+      "city": "",
+      "station": "dcbdd1b1-9603-11e6-9066-549f350fcb0c",
+      "time": "2027-01-21T10:00:00+01:00"
+     },
+     "arrival": {
+      "city": "",
+      "station": "dcc5426b-9603-11e6-9066-549f350fcb0c",
+      "time": "2027-01-21T17:25:00+01:00"
+     },
+     "duration_minutes": 445,
+     "amenities": [
+      "wifi",
+      "power_sockets"
+     ]
+    }
+   ],
+   "amenities": [
+    "wifi",
+    "power_sockets"
+   ],
+   "seats_left": 72,
+   "booking_url": "https://shop.flixbus.com/search",
+   "sources": [
+    {
+     "provider": "flixbus",
+     "price": 17.99,
+     "currency": "EUR",
+     "price_provenance": "live",
+     "comparable_price": 17.99,
+     "booking_url": "https://shop.flixbus.com/search",
+     "retrieved_at": "2026-12-06T13:28:46.452935467+01:00",
+     "freshness": "live"
+    }
+   ],
+   "cheapest_source": "flixbus",
+   "confidence": {
+    "rated": true,
+    "score": 0.8166666666666667,
+    "label": "high",
+    "freshness": "live",
+    "basis": "82% likely bookable — live price, 1-source corroboration",
+    "signals": [
+     "freshness:live",
+     "sources:1"
+    ]
+   }
+  },
+  {
+   "provider": "transitous",
+   "type": "train",
+   "price": 0,
+   "currency": "",
+   "price_provenance": "unavailable",
+   "duration_minutes": 205,
+   "departure": {
+    "city": "Amsterdam",
+    "station": "Amsterdam Centraal",
+    "time": "2027-01-21T10:10:00Z"
+   },
+   "arrival": {
+    "city": "Paris",
+    "station": "Paris-Nord",
+    "time": "2027-01-21T13:35:00Z"
+   },
+   "transfers": 0,
+   "legs": [
+    {
+     "type": "train",
+     "provider": "transitous",
+     "departure": {
+      "city": "",
+      "station": "Amsterdam Centraal",
+      "time": "2027-01-21T10:10:00Z"
+     },
+     "arrival": {
+      "city": "",
+      "station": "Paris-Nord",
+      "time": "2027-01-21T13:35:00Z"
+     },
+     "duration_minutes": 205
+    }
+   ],
+   "booking_url": "",
+   "sources": [
+    {
+     "provider": "transitous",
+     "price": 0,
+     "currency": "",
+     "price_provenance": "unavailable",
+     "retrieved_at": "2026-12-06T13:28:46.452932827+01:00"
+    }
+   ],
+   "confidence": {
+    "rated": false,
+    "label": "unrated",
+    "basis": "no price to assess"
+   }
+  },
+  {
+   "provider": "transitous",
+   "type": "train",
+   "price": 0,
+   "currency": "",
+   "price_provenance": "unavailable",
+   "duration_minutes": 205,
+   "departure": {
+    "city": "Amsterdam",
+    "station": "Amsterdam Centraal",
+    "time": "2027-01-21T12:10:00Z"
+   },
+   "arrival": {
+    "city": "Paris",
+    "station": "Paris-Nord",
+    "time": "2027-01-21T15:35:00Z"
+   },
+   "transfers": 0,
+   "legs": [
+    {
+     "type": "train",
+     "provider": "transitous",
+     "departure": {
+      "city": "",
+      "station": "Amsterdam Centraal",
+      "time": "2027-01-21T12:10:00Z"
+     },
+     "arrival": {
+      "city": "",
+      "station": "Paris-Nord",
+      "time": "2027-01-21T15:35:00Z"
+     },
+     "duration_minutes": 205
+    }
+   ],
+   "booking_url": "",
+   "sources": [
+    {
+     "provider": "transitous",
+     "price": 0,
+     "currency": "",
+     "price_provenance": "unavailable",
+     "retrieved_at": "2026-12-06T13:28:46.452933339+01:00"
+    }
+   ],
+   "confidence": {
+    "rated": false,
+    "label": "unrated",
+    "basis": "no price to assess"
+   }
+  },
+  {
+   "provider": "transitous",
+   "type": "train",
+   "price": 0,
+   "currency": "",
+   "price_provenance": "unavailable",
+   "duration_minutes": 208,
+   "departure": {
+    "city": "Amsterdam",
+    "station": "Amsterdam, Rokin",
+    "time": "2027-01-21T10:07:00Z"
+   },
+   "arrival": {
+    "city": "Paris",
+    "station": "Paris-Nord",
+    "time": "2027-01-21T13:35:00Z"
+   },
+   "transfers": 1,
+   "legs": [
+    {
+     "type": "metro",
+     "provider": "transitous",
+     "departure": {
+      "city": "",
+      "station": "Amsterdam, Rokin",
+      "time": "2027-01-21T10:07:00Z"
+     },
+     "arrival": {
+      "city": "",
+      "station": "Amsterdam, Centraal Station",
+      "time": "2027-01-21T10:08:00Z"
+     },
+     "duration_minutes": 1
+    },
+    {
+     "type": "train",
+     "provider": "transitous",
+     "departure": {
+      "city": "",
+      "station": "Amsterdam Centraal",
+      "time": "2027-01-21T10:10:00Z"
+     },
+     "arrival": {
+      "city": "",
+      "station": "Paris-Nord",
+      "time": "2027-01-21T13:35:00Z"
+     },
+     "duration_minutes": 205
+    }
+   ],
+   "booking_url": "",
+   "sources": [
+    {
+     "provider": "transitous",
+     "price": 0,
+     "currency": "",
+     "price_provenance": "unavailable",
+     "retrieved_at": "2026-12-06T13:28:46.452933019+01:00"
+    }
+   ],
+   "confidence": {
+    "rated": false,
+    "label": "unrated",
+    "basis": "no price to assess"
+   }
+  }
+ ],
+ "destination": {
+  "location": "Paris, Île-de-France, France métropolitaine, France",
+  "country": {
+   "name": "",
+   "code": "",
+   "capital": "",
+   "languages": null,
+   "currencies": null,
+   "region": ""
+  },
+  "weather": {
+   "current": {
+    "date": "2026-12-06",
+    "temp_high_c": 5.4,
+    "temp_low_c": 1.8,
+    "precipitation_mm": 0,
+    "description": "Rain"
+   },
+   "forecast": [
+    {
+     "date": "2026-12-06",
+     "temp_high_c": 5.4,
+     "temp_low_c": 1.8,
+     "precipitation_mm": 0,
+     "description": "Rain"
+    },
+    {
+     "date": "2026-12-07",
+     "temp_high_c": 2.7,
+     "temp_low_c": 0.2,
+     "precipitation_mm": 0,
+     "description": "Fog"
+    },
+    {
+     "date": "2026-12-08",
+     "temp_high_c": 3,
+     "temp_low_c": -1.4,
+     "precipitation_mm": 0,
+     "description": "Fog"
+    },
+    {
+     "date": "2026-12-09",
+     "temp_high_c": 11.7,
+     "temp_low_c": 3,
+     "precipitation_mm": 0.4,
+     "description": "Rain"
+    },
+    {
+     "date": "2026-12-10",
+     "temp_high_c": 11.3,
+     "temp_low_c": 6.7,
+     "precipitation_mm": 1.3,
+     "description": "Rain"
+    },
+    {
+     "date": "2026-12-11",
+     "temp_high_c": 10.8,
+     "temp_low_c": 3,
+     "precipitation_mm": 1.1,
+     "description": "Overcast"
+    },
+    {
+     "date": "2026-12-12",
+     "temp_high_c": 6.5,
+     "temp_low_c": 1.5,
+     "precipitation_mm": 0,
+     "description": "Fog"
+    }
+   ]
+  },
+  "holidays": [
+   {
+    "date": "2027-01-01",
+    "name": "New Year's Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-03-29",
+    "name": "Easter Monday",
+    "type": "Public"
+   },
+   {
+    "date": "2027-05-01",
+    "name": "Labour Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-05-06",
+    "name": "Ascension Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-05-08",
+    "name": "Victory in Europe Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-05-17",
+    "name": "Whit Monday",
+    "type": "Public"
+   },
+   {
+    "date": "2027-07-14",
+    "name": "Bastille Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-08-15",
+    "name": "Assumption Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-11-01",
+    "name": "All Saints' Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-11-11",
+    "name": "Armistice Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-12-25",
+    "name": "Christmas Day",
+    "type": "Public"
+   }
+  ],
+  "safety": {
+   "level": 0,
+   "advisory": "",
+   "source": "",
+   "last_updated": ""
+  },
+  "currency": {
+   "local_currency": "",
+   "exchange_rate": 0,
+   "base_currency": ""
+  },
+  "timezone": "Europe/Paris"
+ },
+ "provider_statuses": [
+  {
+   "id": "db",
+   "name": "db",
+   "status": "checked_no_hit"
+  },
+  {
+   "id": "eurostar",
+   "name": "eurostar",
+   "status": "ok",
+   "results": 7
+  },
+  {
+   "id": "eurostar snap",
+   "name": "eurostar snap",
+   "status": "checked_no_hit"
+  },
+  {
+   "id": "flixbus",
+   "name": "flixbus",
+   "status": "ok",
+   "results": 35
+  },
+  {
+   "id": "ns",
+   "name": "ns",
+   "status": "skipped",
+   "reason": "route_not_served"
+  },
+  {
+   "id": "regiojet",
+   "name": "regiojet",
+   "status": "checked_no_hit"
+  },
+  {
+   "id": "rome2rio",
+   "name": "rome2rio",
+   "status": "rate_limited",
+   "error": "rome2rio: blocked: bot wall (HTTP 403)",
+   "reason": "blocked"
+  },
+  {
+   "id": "trainline",
+   "name": "trainline",
+   "status": "rate_limited",
+   "error": "trainline: HTTP 403: {\"url\":\"https://geo.captcha-delivery.com/captcha/\"}",
+   "reason": "blocked"
+  },
+  {
+   "id": "transitous",
+   "name": "transitous",
+   "status": "ok",
+   "results": 5
+  }
+ ],
+ "completeness": {
+  "state": "partial",
+  "queried": 8,
+  "succeeded": 6,
+  "missing": [
+   "rome2rio",
+   "trainline"
+  ]
+ }
+}
