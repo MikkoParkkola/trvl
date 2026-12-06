@@ -247,8 +247,8 @@ var (
 // each sign the amount after it ("€299") and the one before it ("299 €")
 // compete: the one with less space between it and the sign wins, the amount
 // before the sign on a tie (European style writes "299 €"). So "Paris 2027
-// €299" is 299 and "299 € 3 nights" is 299. A zero amount ("0 € deposit") is
-// skipped for the next sign.
+// €299" is 299 and "299 € 3 nights" is 299. A sign whose bound amount is zero
+// ("0 € deposit") is skipped for the next sign.
 func euroAmount(title string) float64 {
 	for i := 0; i < len(title); {
 		j := strings.Index(title[i:], "€")
@@ -259,28 +259,24 @@ func euroAmount(title string) float64 {
 		next := at + len("€")
 		after := euroAfterSign.FindStringSubmatch(title[next:])
 		// Only a short window before the sign can hold its amount; scanning
-		// the whole prefix at every sign would be quadratic.
+		// the whole prefix at every sign would be quadratic. The window never
+		// starts inside a number, which would cut it short.
 		from := max(0, at-40)
+		for from > 0 && from < at && strings.ContainsRune("0123456789.,", rune(title[from-1])) {
+			from++
+		}
 		before := euroBeforeSign.FindStringSubmatch(title[from:at])
 		// Spacing is compared in characters: a no-break space is one gap
 		// like a plain space, though it takes two bytes.
-		var first, second string
+		var amount string
 		switch {
 		case after != nil && (before == nil || utf8.RuneCountInString(after[1]) < utf8.RuneCountInString(before[2])):
-			first = after[2]
-			if before != nil {
-				second = before[1]
-			}
+			amount = after[2]
 		case before != nil:
-			first = before[1]
-			if after != nil {
-				second = after[2]
-			}
+			amount = before[1]
 		}
-		for _, amount := range []string{first, second} {
-			if v := parseGroupedAmount(amount); v > 0 {
-				return v
-			}
+		if v := parseGroupedAmount(amount); v > 0 {
+			return v
 		}
 		i = next
 	}

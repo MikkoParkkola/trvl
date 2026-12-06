@@ -17,6 +17,16 @@ func groundStub(res *models.GroundSearchResult, err error) groundStubFn {
 	}
 }
 
+func TestMergeKeepsTheBetterExplainedStatusInEitherOrder(t *testing.T) {
+	hinted := models.ProviderStatus{ID: "db", Status: models.StatusFailed, Error: "a", FixHint: "retry later"}
+	louder := models.ProviderStatus{ID: "db", Status: models.StatusFailed, Error: "zzz"}
+	for _, in := range [][]models.ProviderStatus{{hinted, louder}, {louder, hinted}} {
+		if got := mergeRouteStatuses(in); got[0].FixHint != "retry later" {
+			t.Errorf("merge(%v) = %+v, want the status with a fix hint", in, got)
+		}
+	}
+}
+
 func TestErroredLegStatuses_AccountsForTheError(t *testing.T) {
 	answered := []models.ProviderStatus{{ID: "kiwi", Status: models.StatusCheckedHit}}
 	got := erroredLegStatuses("flights", answered, context.DeadlineExceeded)
