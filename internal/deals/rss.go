@@ -201,6 +201,8 @@ var (
 		regexp.MustCompile(`(\d+(?:\.\d{2})?)\s*(EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK)`),
 		// Pounds: "£199"
 		regexp.MustCompile(`\x{00a3}\s*(\d+(?:\.\d{2})?)`),
+		// Euros: "€57", "€ 9.50", "€1,299" (MIK-11041)
+		regexp.MustCompile(`\x{20ac}\s*(\d[\d.,]*\d|\d)`),
 	}
 
 	// "from Rome to Taiwan" or "Helsinki to Tokyo" -- captures single or two-word city names around "to".
@@ -231,6 +233,21 @@ var (
 	cabinPattern = regexp.MustCompile(`(?i)\b(economy|premium economy|business class|business|first class|first)\b`)
 )
 
+// parseGroupedAmount reads "1,299", "1.299", "9,50" or "57". A final separator
+// followed by exactly three digits groups thousands; otherwise it is the
+// decimal point.
+func parseGroupedAmount(s string) float64 {
+	last := strings.LastIndexAny(s, ".,")
+	if last == -1 {
+		return parseFloat(s)
+	}
+	digits := strings.NewReplacer(".", "", ",", "")
+	if len(s)-last-1 == 3 {
+		return parseFloat(digits.Replace(s))
+	}
+	return parseFloat(digits.Replace(s[:last]) + "." + s[last+1:])
+}
+
 // extractPriceAndRoute parses the deal title to extract price, currency, origin, and destination.
 func extractPriceAndRoute(d *Deal) {
 	title := d.Title
@@ -255,6 +272,9 @@ func extractPriceAndRoute(d *Deal) {
 			// Pound pattern.
 			d.Price = parseFloat(m[1])
 			d.Currency = "GBP"
+		case strings.Contains(pat.String(), `\x{20ac}`):
+			d.Price = parseGroupedAmount(m[1])
+			d.Currency = "EUR"
 		default:
 			// EUR/other currency patterns.
 			if len(m) >= 3 {
