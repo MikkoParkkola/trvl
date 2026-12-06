@@ -103,7 +103,7 @@ func SearchRoute(ctx context.Context, origin, destination, date string, opts Opt
 	if opts.MaxPrice > 0 {
 		filtered := itineraries[:0]
 		for _, it := range itineraries {
-			if rankPrice(it) <= opts.MaxPrice {
+			if it.PriceProvenance != models.PriceUnavailable && it.TotalPrice <= opts.MaxPrice {
 				filtered = append(filtered, it)
 			}
 		}
@@ -752,6 +752,9 @@ func diverseFilter(its []models.RouteItinerary) []models.RouteItinerary {
 
 	// Sort by price so the first per mode is the cheapest.
 	sort.Slice(its, func(i, j int) bool {
+		if rankPrice(its[i]) == rankPrice(its[j]) {
+			return its[i].TotalDuration < its[j].TotalDuration
+		}
 		return rankPrice(its[i]) < rankPrice(its[j])
 	})
 

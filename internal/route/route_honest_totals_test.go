@@ -3,10 +3,12 @@ package route
 import (
 	"context"
 	"math"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
+	"github.com/MikkoParkkola/trvl/internal/ground"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -15,21 +17,100 @@ import (
 // receives must cover that. Measured: 60 s returned itineraries on 5 of 5
 // routes, 10 s on 2 of 5.
 func TestSegmentSearchesGetTimeToAnswer(t *testing.T) {
-	var budget time.Duration
+	var mu sync.Mutex
+	shortest := map[string]time.Duration{}
+	record := func(kind string, ctx context.Context) {
+		dl, ok := ctx.Deadline()
+		if !ok {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if b, seen := shortest[kind]; !seen || time.Until(dl) < b {
+			shortest[kind] = time.Until(dl)
+		}
+	}
 	withSearchMocks(t,
 		func(ctx context.Context, _, _, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
-			if dl, ok := ctx.Deadline(); ok {
-				budget = time.Until(dl)
-			}
+			record("flights", ctx)
 			return &models.FlightSearchResult{Success: true}, nil
 		},
-		groundStub(&models.GroundSearchResult{Success: true}, nil), nil)
+		func(ctx context.Context, _, _, _ string, _ ground.SearchOptions) (*models.GroundSearchResult, error) {
+			record("ground", ctx)
+			return &models.GroundSearchResult{Success: true}, nil
+		}, nil)
 
 	if _, err := SearchRoute(context.Background(), "AMS", "PRG", "2027-01-21", Options{}); err != nil {
 		t.Fatal(err)
 	}
-	if budget < 30*time.Second {
-		t.Fatalf("a flight leg search gets %v; observed searches need 13-18 s plus margin", budget)
+	for _, kind := range []string{"flights", "ground"} {
+		if b, ok := shortest[kind]; !ok || b < 30*time.Second {
+			t.Errorf("a %s leg search gets %v; observed searches need 13-21 s plus margin", kind, b)
+		}
+	}
+}
+
+// Through the whole pipeline: a priced flight and a fare-less train between
+// the same cities. The fare-less itinerary exists, ranks after the priced
+// one, carries no partial total, and is dropped by a price cap.
+func TestSearchRoute_FarelessLegsAreHonest(t *testing.T) {
+	routes := []models.GroundRoute{
+		{Provider: "transitous", Type: "train", Price: 0, Duration: 480,
+			Departure: models.GroundStop{City: "Amsterdam", Time: "2027-01-21T07:00:00"},
+			Arrival:   models.GroundStop{City: "Prague", Time: "2027-01-21T15:00:00"}},
+	}
+	withSearchMocks(t,
+		func(context.Context, string, string, string, flights.SearchOptions) (*models.FlightSearchResult, error) {
+			return &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{
+				Price: 129, Currency: "EUR", Duration: 90,
+				Legs: []models.FlightLeg{{Airline: "KLM", DepartureTime: "2027-01-21T09:00:00", ArrivalTime: "2027-01-21T10:30:00"}},
+			}}}, nil
+		},
+		groundStub(&models.GroundSearchResult{Success: true, Routes: routes}, nil), nil)
+
+	res, err := SearchRoute(context.Background(), "AMS", "PRG", "2027-01-21", Options{Currency: "EUR"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fareless := 0
+	for _, it := range res.Itineraries {
+		if it.PriceProvenance == models.PriceUnavailable {
+			fareless++
+			if it.TotalPrice != 0 {
+				t.Errorf("fare-less itinerary carries a partial total %v", it.TotalPrice)
+			}
+		}
+	}
+	if fareless == 0 || len(res.Itineraries) < 2 {
+		t.Fatalf("want a priced and a fare-less itinerary, got %+v", res.Itineraries)
+	}
+	if res.Itineraries[0].PriceProvenance == models.PriceUnavailable {
+		t.Errorf("a fare-less itinerary ranks first: %+v", res.Itineraries[0])
+	}
+
+	capped, _ := SearchRoute(context.Background(), "AMS", "PRG", "2027-01-21", Options{Currency: "EUR", MaxPrice: math.Inf(1)})
+	if len(capped.Itineraries) == 0 {
+		t.Fatalf("price cap dropped the priced itinerary too")
+	}
+	for _, it := range capped.Itineraries {
+		if it.PriceProvenance == models.PriceUnavailable {
+			t.Errorf("a price cap kept an itinerary whose total is not known")
+		}
+	}
+}
+
+func TestWithTotals_MixedCurrenciesAreNotSummed(t *testing.T) {
+	it := withTotals(models.RouteItinerary{Legs: []models.RouteLeg{
+		{Price: 40, Currency: "EUR"}, {Price: 30, Currency: "GBP"},
+	}})
+	if it.PriceProvenance != models.PriceUnavailable || it.TotalPrice != 0 {
+		t.Errorf("EUR+GBP summed to %v %s", it.TotalPrice, it.Currency)
+	}
+	it = withTotals(models.RouteItinerary{Legs: []models.RouteLeg{
+		{Price: 40, Currency: "EUR"}, {Price: 30, Currency: "EUR"},
+	}})
+	if it.TotalPrice != 70 || it.Currency != "EUR" || it.PriceProvenance != "" {
+		t.Errorf("EUR+EUR = %v %s %q", it.TotalPrice, it.Currency, it.PriceProvenance)
 	}
 }
 
