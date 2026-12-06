@@ -187,14 +187,17 @@ func worseStatus(a, b models.ProviderStatus) bool {
 	if a.Status != b.Status {
 		return a.Status < b.Status
 	}
+	// On equal outcomes keep the one that explains itself: a populated error
+	// or fix hint sorts after an empty one.
 	if a.Error != b.Error {
-		return a.Error < b.Error
+		return a.Error > b.Error
 	}
-	return a.FixHint < b.FixHint
+	return a.FixHint > b.FixHint
 }
 
-// legFailure records a leg search that failed before returning any provider
-// statuses (the whole flight or ground search errored).
+// legFailure turns a whole-leg search error into one status for the leg, used
+// alone when the search returned no statuses and appended when the returned
+// ones do not explain the error.
 func legFailure(id string, err error) []models.ProviderStatus {
 	return []models.ProviderStatus{{ID: id, Name: id, Status: models.ClassifyProviderError(err), Error: err.Error()}}
 }
@@ -469,7 +472,8 @@ func searchGroundLeg(ctx context.Context, from, to Hub, date string, opts Option
 		allowed = append(allowed, r)
 	}
 	if len(allowed) == 0 {
-		return nil, legStatuses("ground", result.ProviderStatuses, "")
+		sts := legStatuses("ground", result.ProviderStatuses, "")
+		return nil, append(sts, models.ProviderStatus{ID: "ground", Name: "ground", Status: models.StatusCheckedNoHit, Error: "every ground option excluded by --avoid " + opts.Avoid})
 	}
 
 	// Separate priced routes from schedule-only (price=0) routes.

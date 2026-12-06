@@ -108,8 +108,15 @@ func TestMergeRouteStatuses_EqualRankTieBreak(t *testing.T) {
 	c := models.ProviderStatus{ID: "db", Status: models.StatusTimeout}
 	for _, in := range [][]models.ProviderStatus{{a, b, c}, {c, b, a}, {b, c, a}} {
 		got := mergeRouteStatuses(in)
-		if len(got) != 1 || got[0].Status != models.StatusFailed || got[0].Error != "a" {
-			t.Errorf("merge(%v) = %+v, want failed/a", in, got)
+		if len(got) != 1 || got[0].Status != models.StatusFailed || got[0].Error != "b" {
+			t.Errorf("merge(%v) = %+v, want failed/b", in, got)
+		}
+	}
+	bare := models.ProviderStatus{ID: "flights", Status: models.StatusCheckedNoHit}
+	why := models.ProviderStatus{ID: "flights", Status: models.StatusCheckedNoHit, Error: "flights found but none has a fare"}
+	for _, in := range [][]models.ProviderStatus{{bare, why}, {why, bare}} {
+		if got := mergeRouteStatuses(in); got[0].Error == "" {
+			t.Errorf("merge(%v) dropped the explanation: %+v", in, got)
 		}
 	}
 }

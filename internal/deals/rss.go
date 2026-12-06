@@ -201,11 +201,18 @@ var (
 		regexp.MustCompile(`(\d+(?:\.\d{2})?)\s*(EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK)`),
 		// Pounds: "£199"
 		regexp.MustCompile(`\x{00a3}\s*(\d+(?:\.\d{2})?)`),
-		// Euros, symbol after or before the amount: "299 €", "€57", "€ 9.50",
-		// "€1,299", "€1 299,50" (MIK-11041). One pattern so the leftmost amount
-		// wins: in "299 € 3 nights" the fare is 299, not the night count.
-		regexp.MustCompile(`(?:((?:\d{1,3}(?:[ \x{00a0}\x{202f}.,]\d{3})+|\d+)(?:[.,]\d{1,2})?)[\s\x{00a0}\x{202f}]*\x{20ac}|\x{20ac}[\s\x{00a0}\x{202f}]*((?:\d{1,3}(?:[ \x{00a0}\x{202f}.,]\d{3})+|\d+)(?:[.,]\d{1,2})?))`),
+		// Euros: any "€" hands the title to euroAmount, which picks the amount
+		// bound to the sign (MIK-11041).
+		regexp.MustCompile(`\x{20ac}`),
 	}
+
+	// euroAmountPart is a euro amount: plain, or grouped by space, no-break
+	// space, narrow no-break space, dot or comma, with optional decimals.
+	euroAmountPart = `((?:\d{1,3}(?:[ \x{00a0}\x{202f}.,]\d{3})+|\d+)(?:[.,]\d{1,2})?)`
+	// euroAfterSign reads the amount right after a "€"; group 1 is the gap.
+	euroAfterSign = regexp.MustCompile(`^([\s\x{00a0}\x{202f}]*)` + euroAmountPart)
+	// euroBeforeSign reads the amount right before a "€"; group 2 is the gap.
+	euroBeforeSign = regexp.MustCompile(euroAmountPart + `([\s\x{00a0}\x{202f}]*)$`)
 
 	// "from Rome to Taiwan" or "Helsinki to Tokyo" -- captures single or two-word city names around "to".
 	routeFromToAnchored = regexp.MustCompile(`(?i)\bfrom\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\s+to\s+([A-Z][a-z]+)`)
@@ -234,6 +241,37 @@ var (
 	// Cabin class patterns in titles or categories.
 	cabinPattern = regexp.MustCompile(`(?i)\b(economy|premium economy|business class|business|first class|first)\b`)
 )
+
+// euroAmount returns the first positive amount bound to a "€" in title. At
+// each sign the amount after it ("€299") and the one before it ("299 €")
+// compete: the one with less space between it and the sign wins, the amount
+// before the sign on a tie (European style writes "299 €"). So "Paris 2027
+// €299" is 299 and "299 € 3 nights" is 299. A zero amount ("0 € deposit") is
+// skipped for the next sign.
+func euroAmount(title string) float64 {
+	for i := 0; i < len(title); {
+		j := strings.Index(title[i:], "€")
+		if j < 0 {
+			return 0
+		}
+		at := i + j
+		next := at + len("€")
+		after := euroAfterSign.FindStringSubmatch(title[next:])
+		before := euroBeforeSign.FindStringSubmatch(title[:at])
+		var amount string
+		switch {
+		case after != nil && (before == nil || len(after[1]) < len(before[2])):
+			amount = after[2]
+		case before != nil:
+			amount = before[1]
+		}
+		if v := parseGroupedAmount(amount); v > 0 {
+			return v
+		}
+		i = next
+	}
+	return 0
+}
 
 // parseGroupedAmount reads "1,299", "1.299", "9,50" or "57". A final separator
 // followed by exactly three digits groups thousands; otherwise it is the
@@ -276,12 +314,10 @@ func extractPriceAndRoute(d *Deal) {
 			d.Price = parseFloat(m[1])
 			d.Currency = "GBP"
 		case strings.Contains(pat.String(), `\x{20ac}`):
-			amount := m[1] // symbol after the amount
-			if amount == "" {
-				amount = m[2] // symbol before it
+			d.Price = euroAmount(title)
+			if d.Price > 0 {
+				d.Currency = "EUR"
 			}
-			d.Price = parseGroupedAmount(amount)
-			d.Currency = "EUR"
 		default:
 			// EUR/other currency patterns.
 			if len(m) >= 3 {
