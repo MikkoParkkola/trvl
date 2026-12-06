@@ -187,13 +187,27 @@ func worseStatus(a, b models.ProviderStatus) bool {
 	if a.Status != b.Status {
 		return a.Status < b.Status
 	}
-	return a.Error < b.Error
+	if a.Error != b.Error {
+		return a.Error < b.Error
+	}
+	return a.FixHint < b.FixHint
 }
 
 // legFailure records a leg search that failed before returning any provider
 // statuses (the whole flight or ground search errored).
 func legFailure(id string, err error) []models.ProviderStatus {
 	return []models.ProviderStatus{{ID: id, Name: id, Status: models.ClassifyProviderError(err), Error: err.Error()}}
+}
+
+// erroredLegStatuses keeps the statuses a failed leg search returned and adds
+// a leg failure when none of them accounts for the error.
+func erroredLegStatuses(id string, statuses []models.ProviderStatus, err error) []models.ProviderStatus {
+	for _, s := range statuses {
+		if statusRank(s.Status) == 2 {
+			return statuses
+		}
+	}
+	return append(append([]models.ProviderStatus(nil), statuses...), legFailure(id, err)...)
 }
 
 // legStatuses returns a leg search's provider statuses, or one status for the
@@ -357,8 +371,8 @@ func searchFlightLeg(ctx context.Context, from, to Hub, date string, opts Option
 	result, err := searchFlightsFunc(ctx, origin, dest, date, flights.SearchOptions{})
 	if err != nil {
 		slog.Debug("route flight search failed", "err", logredact.Err(err))
-		if result != nil && len(result.ProviderStatuses) > 0 {
-			return nil, result.ProviderStatuses
+		if result != nil {
+			return nil, erroredLegStatuses("flights", result.ProviderStatuses, err)
 		}
 		return nil, legFailure("flights", err)
 	}
@@ -380,7 +394,10 @@ func searchFlightLeg(ctx context.Context, from, to Hub, date string, opts Option
 		limit = len(pricedFlights)
 	}
 	if limit == 0 {
-		return nil, legStatuses("flights", result.ProviderStatuses, result.Error)
+		// Flights exist but none carries a fare; say so, or the empty route
+		// would show only provider hits.
+		sts := legStatuses("flights", result.ProviderStatuses, result.Error)
+		return nil, append(sts, models.ProviderStatus{ID: "flights", Name: "flights", Status: models.StatusCheckedNoHit, Error: "flights found but none has a fare"})
 	}
 
 	var legs []models.RouteLeg
@@ -434,8 +451,8 @@ func searchGroundLeg(ctx context.Context, from, to Hub, date string, opts Option
 	})
 	if err != nil {
 		slog.Debug("route ground search failed", "err", logredact.Err(err))
-		if result != nil && len(result.ProviderStatuses) > 0 {
-			return nil, result.ProviderStatuses
+		if result != nil {
+			return nil, erroredLegStatuses("ground", result.ProviderStatuses, err)
 		}
 		return nil, legFailure("ground", err)
 	}
@@ -452,7 +469,7 @@ func searchGroundLeg(ctx context.Context, from, to Hub, date string, opts Option
 		allowed = append(allowed, r)
 	}
 	if len(allowed) == 0 {
-		return nil, result.ProviderStatuses
+		return nil, legStatuses("ground", result.ProviderStatuses, "")
 	}
 
 	// Separate priced routes from schedule-only (price=0) routes.

@@ -201,9 +201,10 @@ var (
 		regexp.MustCompile(`(\d+(?:\.\d{2})?)\s*(EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK)`),
 		// Pounds: "£199"
 		regexp.MustCompile(`\x{00a3}\s*(\d+(?:\.\d{2})?)`),
-		// Euros: "€57", "€ 9.50", "€1,299", "€1 299,50", "299 €" (MIK-11041)
-		regexp.MustCompile(`\x{20ac}[\s\x{00a0}]*(\d{1,3}(?:[ \x{00a0}.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)`),
-		regexp.MustCompile(`(\d{1,3}(?:[ \x{00a0}.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)[\s\x{00a0}]*\x{20ac}`),
+		// Euros, symbol after or before the amount: "299 €", "€57", "€ 9.50",
+		// "€1,299", "€1 299,50" (MIK-11041). One pattern so the leftmost amount
+		// wins: in "299 € 3 nights" the fare is 299, not the night count.
+		regexp.MustCompile(`(?:((?:\d{1,3}(?:[ \x{00a0}\x{202f}.,]\d{3})+|\d+)(?:[.,]\d{1,2})?)[\s\x{00a0}\x{202f}]*\x{20ac}|\x{20ac}[\s\x{00a0}\x{202f}]*((?:\d{1,3}(?:[ \x{00a0}\x{202f}.,]\d{3})+|\d+)(?:[.,]\d{1,2})?))`),
 	}
 
 	// "from Rome to Taiwan" or "Helsinki to Tokyo" -- captures single or two-word city names around "to".
@@ -238,7 +239,7 @@ var (
 // followed by exactly three digits groups thousands; otherwise it is the
 // decimal point.
 func parseGroupedAmount(s string) float64 {
-	s = strings.NewReplacer(" ", "", "\u00a0", "").Replace(s)
+	s = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "").Replace(s)
 	last := strings.LastIndexAny(s, ".,")
 	if last == -1 {
 		return parseFloat(s)
@@ -275,7 +276,11 @@ func extractPriceAndRoute(d *Deal) {
 			d.Price = parseFloat(m[1])
 			d.Currency = "GBP"
 		case strings.Contains(pat.String(), `\x{20ac}`):
-			d.Price = parseGroupedAmount(m[1])
+			amount := m[1] // symbol after the amount
+			if amount == "" {
+				amount = m[2] // symbol before it
+			}
+			d.Price = parseGroupedAmount(amount)
 			d.Currency = "EUR"
 		default:
 			// EUR/other currency patterns.
