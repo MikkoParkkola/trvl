@@ -17,7 +17,7 @@ func TestSearchGroundLeg_CarriesTransfersFlag(t *testing.T) {
 				Departure: models.GroundStop{Time: "2026-11-20T10:21:00"}, Arrival: models.GroundStop{Time: "2026-11-20T15:32:00"}},
 		}}, nil
 	}, nil)
-	legs := searchGroundLeg(context.Background(), Hub{City: "Prague"}, Hub{City: "Vienna"}, "2026-11-20", Options{})
+	legs, _ := searchGroundLeg(context.Background(), Hub{City: "Prague"}, Hub{City: "Vienna"}, "2026-11-20", Options{})
 	if len(legs) != 1 || !legs[0].TransfersUnknown {
 		t.Fatalf("legs = %+v, want one leg flagged TransfersUnknown", legs)
 	}

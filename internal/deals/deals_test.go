@@ -346,6 +346,27 @@ func TestExtractPrice_DollarVariants(t *testing.T) {
 		{"From EUR 100 one way", 100, "EUR"},
 		{"Flights 299 EUR round trip", 299, "EUR"},
 		{"From \u00a3199 return", 199, "GBP"},
+		// MIK-11041: real fly4free titles, 2026-12-06.
+		{"4* The Phu Beach Hotel in Krabi, Thailand for \u20ac57/double", 57, "EUR"},
+		{"Cheap full-service flights from Germany to Taiwan from \u20ac468", 468, "EUR"},
+		{"Holiday in Krabi, Thailand for \u20ac797 p.p.", 797, "EUR"},
+		{"Bus to Rome for \u20ac 9.50", 9.5, "EUR"},
+		{"Bali from \u20ac1,299", 1299, "EUR"},
+		{"Bali from \u20ac1.299", 1299, "EUR"},
+		{"Lunch for \u20ac9,50", 9.5, "EUR"},
+		{"Bali from \u20ac1 299,50", 1299.5, "EUR"},
+		{"Bali from \u20ac\u00a01\u00a0299", 1299, "EUR"},
+		{"Rome hotel 299 \u20ac per night", 299, "EUR"},
+		{"Hotel 299 \u20ac 3 nights", 299, "EUR"},
+		{"Paris 2027 \u20ac299 return", 299, "EUR"},
+		{"Hotel 0 \u20ac deposit, \u20ac299 per night", 299, "EUR"},
+		{"Hotel 299\u00a0\u20ac 3 nights", 299, "EUR"},
+		{"Hotel 0\u20ac 3 nights, \u20ac299 per night", 299, "EUR"},
+		// An amount far from the sign is not bound to it; a fragment of it
+		// (\u20ac9 of 299) must never be read.
+		{"Fare 299                                       \u20ac", 0, ""},
+		{"Bali from \u20ac1\u202f299,50", 1299.5, "EUR"},
+		{"Bali 1\u202f299,50 \u20ac return", 1299.5, "EUR"},
 	}
 
 	for _, tt := range tests {

@@ -275,7 +275,7 @@ func TestSearchGroundLegAvoidKeepsUnavoidedAlternatives(t *testing.T) {
 	from := Hub{City: "Helsinki"}
 	to := Hub{City: "Tallinn"}
 
-	legs := searchGroundLeg(context.Background(), from, to, "2026-04-10", Options{Avoid: "bus"})
+	legs, _ := searchGroundLeg(context.Background(), from, to, "2026-04-10", Options{Avoid: "bus"})
 	if len(legs) != 1 {
 		t.Fatalf("searchGroundLeg returned %d legs, want 1", len(legs))
 	}
@@ -316,7 +316,7 @@ func TestSearchFlightLegConvertsCurrency(t *testing.T) {
 		},
 	)
 
-	legs := searchFlightLeg(context.Background(), Hub{City: "Helsinki", Airports: []string{"HEL"}}, Hub{City: "Vienna", Airports: []string{"VIE"}}, "2026-07-01", Options{Currency: "EUR"})
+	legs, _ := searchFlightLeg(context.Background(), Hub{City: "Helsinki", Airports: []string{"HEL"}}, Hub{City: "Vienna", Airports: []string{"VIE"}}, "2026-07-01", Options{Currency: "EUR"})
 	if len(legs) != 1 {
 		t.Fatalf("expected 1 leg, got %d", len(legs))
 	}
@@ -393,7 +393,7 @@ func TestSearchGroundLegPrefersPricedRoutesAndAppliesAvoid(t *testing.T) {
 		},
 	)
 
-	legs := searchGroundLeg(context.Background(), Hub{City: "Helsinki"}, Hub{City: "Vienna"}, "2026-07-01", Options{
+	legs, _ := searchGroundLeg(context.Background(), Hub{City: "Helsinki"}, Hub{City: "Vienna"}, "2026-07-01", Options{
 		Currency:              "EUR",
 		Avoid:                 "bus",
 		AllowBrowserFallbacks: true,

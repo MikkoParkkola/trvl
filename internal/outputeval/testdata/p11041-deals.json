@@ -1,0 +1,530 @@
+{
+ "success": true,
+ "count": 51,
+ "deals": [
+  {
+   "title": "Highly rated 4* Grotthuss Boutique Hotel Vilnius 🫶 for €68/double",
+   "price": 68,
+   "currency": "EUR",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/4-star-hotel-in-vilnius-e68/",
+   "published": "2026-12-06T17:00:34Z",
+   "summary": "Experience the magic of a city break in Lithuania's capital! Stay at a centrally located 4-star hotel in the heart of the city for just €68 per double room."
+  },
+  {
+   "title": "10 real-world tips you need for flying this holiday season",
+   "type": "package",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/news/holiday-travel-tips/",
+   "published": "2026-12-06T17:00:32Z",
+   "summary": "Traveling during the holidays doesn't have to leave you frazzled. Here are some tips to make those travel days easier."
+  },
+  {
+   "title": "Etihad Airways flights from Warsaw to the Philippines from €556 or €573 over High Season 🌴 🌊",
+   "price": 556,
+   "currency": "EUR",
+   "origin": "Warsaw",
+   "destination": "the",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/etihad-airways-flights-from-warsaw-to-the-philippines-e556/",
+   "published": "2026-12-06T16:00:20Z",
+   "summary": "Looking for your next tropical getaway? Take advantage of this great Etihad Airways flight deal to Manila for just €556 round trip!"
+  },
+  {
+   "title": "Vietnam’s High Season ☀️ 🏖️  B&B stay at top-rated 5* The Nalod in the beach city of Da Nang for €56/double",
+   "price": 56,
+   "currency": "EUR",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/5-star-hotel-in-da-nang-vietnam-e56-2/",
+   "published": "2026-12-06T15:00:14Z",
+   "summary": "Planning a trip to Vietnam? We've got a great hotel deal for you! Book a double room at the 5* hotel with a rooftop swimming pool for only €56 per night!"
+  },
+  {
+   "title": "Aeromexico's Dreamliners are getting an upgrade with new business class, premium economy seats",
+   "cabin_class": "business",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/news/aeromexico-new-business-class-premier-one-suites-premium-economy/",
+   "published": "2026-12-06T15:00:10Z",
+   "summary": "Aeromexico is bringing a major overhaul to its fleet of Boeing 787 Dreamliners with a new business class suite, plus the airline's first-ever premium economy."
+  },
+  {
+   "title": "These 6 cards offer Global Entry or TSA PreCheck credits for less than $100 in annual fees",
+   "price": 100,
+   "currency": "USD",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/credit-cards/best-global-entry-tsa-precheck-cards-less-than-100-annual-fee/",
+   "published": "2026-12-06T14:00:38Z",
+   "summary": "Discover the best credit cards with annual fees under $100 that offer statement credits for Global Entry or TSA PreCheck application fees."
+  },
+  {
+   "title": "HIGH SEASON ☀️ Full-service 2-in-1 flights from Frankfurt to Singapore & Oman for €531",
+   "price": 531,
+   "currency": "EUR",
+   "origin": "Frankfurt",
+   "destination": "Singapore",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-frankfurt-to-singapore-oman-e531/",
+   "published": "2026-12-06T14:00:03Z",
+   "summary": "Whether you're a foodie, nature lover, or city explorer, Singapore offers a dynamic mix of modern marvels and rich traditions! Book discounted Oman Air flights starting at €531 for a round trip."
+  },
+  {
+   "title": "CHEAP 💥 Non-stop flights from Barcelona to New York for €349",
+   "price": 349,
+   "currency": "EUR",
+   "origin": "Barcelona",
+   "destination": "New",
+   "stops": "nonstop",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-barcelona-to-new-york-e349-2/",
+   "published": "2026-12-06T13:00:11Z",
+   "summary": "Level by Iberia is offering discounted non-stop flights from to New York (JFK)! Tickets available from only €349 for a round trip."
+  },
+  {
+   "title": "HIGH SEASON 🌴 🥥  4* The Phu Beach Hotel in Krabi, Thailand for €57/double",
+   "price": 57,
+   "currency": "EUR",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/4-star-hotel-in-krabi-e57-3/",
+   "published": "2026-12-06T12:00:09Z",
+   "summary": "Hotel bargain for your tropical escape! Book a bed and breakfast stay at the 4* resort starting at only €57 per night."
+  },
+  {
+   "title": "Cheap full-service flights from Germany to Taiwan 🍜 from €468",
+   "price": 468,
+   "currency": "EUR",
+   "origin": "Germany",
+   "destination": "Taiwan",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-germany-to-taiwan-e468/",
+   "published": "2026-12-06T11:00:52Z",
+   "summary": "Looking for an affordable way to travel to Asia? These discounted Air China flights to Taipei could be the perfect opportunity! For only €468 return, you can plan an unforgettable getaway to an isla..."
+  },
+  {
+   "title": "LOT flights from Prague to Vietnam & Thailand 😍 from €523",
+   "price": 523,
+   "currency": "EUR",
+   "origin": "Prague",
+   "destination": "Vietnam",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/lot-flights-from-prague-to-vietnam-thailand-e523/",
+   "published": "2026-12-06T10:00:51Z",
+   "summary": "Explore the wonders of Southeast Asia with these affordable LOT flights to Bangkok and Hanoi starting at just €523 return! Whether you want to discover the bustling streets of Bangkok, cruise throug..."
+  },
+  {
+   "title": "Australia is calling 🦘 Full-service flights from Frankfurt to Sydney for €665",
+   "price": 665,
+   "currency": "EUR",
+   "origin": "Frankfurt",
+   "destination": "Sydney",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-frankfurt-to-sydney-e665/",
+   "published": "2026-12-06T09:00:42Z",
+   "summary": "China Southern Airlines has launched great-value fares to Sydney from just €665 return, making a long-haul trip to Australia more accessible than ever!"
+  },
+  {
+   "title": "Fares down! 💥 Cheap flights from many European cities to Cape Town, South Africa 🦒 from €380",
+   "price": 380,
+   "currency": "EUR",
+   "origin": "cities",
+   "destination": "Cape",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-europe-to-cape-town-e380/",
+   "published": "2026-12-06T08:00:00Z",
+   "summary": "Escape to one of the world’s most spectacular destinations with discounted Condor flights to Cape Town from just €380 return. Framed by the iconic Table Mountain and surrounded by the Atlantic Oce..."
+  },
+  {
+   "title": "Qatar Airways flights from several German cities to Bali, Indonesia 🌸 from €669",
+   "price": 669,
+   "currency": "EUR",
+   "origin": "cities",
+   "destination": "Bali",
+   "airline": "Qatar Airways",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/turkish-airlines-flights-from-germany-switzerland-to-bali-e669/",
+   "published": "2026-12-05T21:00:50Z",
+   "summary": "Discover the magic of Bali with Qatar Airways! Flights from Munich, Frankfurt, and Dusseldorf to this Indonesian island paradise start at just €669. From the iconic rice terraces of Tegallalang and ..."
+  },
+  {
+   "title": "Something for everyone: 6 things to know before you visit a Gaylord resort",
+   "origin": "things",
+   "destination": "know",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/hotel/reviews/gaylord-hotels-tips/",
+   "published": "2026-12-05T20:00:52Z",
+   "summary": "Ever wondered what it's like to visit a Gaylord resort? Here are the top things to know before you book your stay."
+  },
+  {
+   "title": "Holiday in Krabi, Thailand for €797 p.p. 🌴 🥥 Flights from Vienna + 10-night stay at top-rated 4* hotel",
+   "price": 797,
+   "currency": "EUR",
+   "type": "package",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/holiday-in-krabi-from-vienna-e797/",
+   "published": "2026-12-05T20:00:19Z",
+   "summary": "Jump at the chance to book a budget-friendly holiday in Thailand! The price includes discounted Scoot flights and accommodation at the well-rated 4* resort for €797 per person (based on 2 people sha..."
+  },
+  {
+   "title": "10 unusual train journeys across Europe: panoramic routes, night trains and historic railways",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/10-unusual-train-journeys-across-europe-panoramic-routes-night-trains-and-historic-railways/",
+   "published": "2026-12-05T19:23:11Z",
+   "summary": "Wake up in Lapland after a night in your own private compartment, travel high above the dramatic gorges of the Pyrenees or admire the snow-covered Alps through panoramic train windows. Europe's railwa..."
+  },
+  {
+   "title": "SUMMER ☀️ Cheap flights from several German cities to New York from €389",
+   "price": 389,
+   "currency": "EUR",
+   "origin": "cities",
+   "destination": "New",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-germany-to-new-york-e389-2/",
+   "published": "2026-12-05T19:00:33Z",
+   "summary": "Whether you're craving the iconic skyline of NYC or a classic American road trip, this is a fantastic opportunity to explore the United States without breaking the bank. Book discounted Aer Lingus fli..."
+  },
+  {
+   "title": "3-in-1 trip from Bucharest 😎 ✌️ Istanbul, Kuwait & Sri Lanka over Peak Season for €458",
+   "price": 458,
+   "currency": "EUR",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-bucharest-to-istanbul-kuwait-sri-lanka-e465/",
+   "published": "2026-12-05T18:00:39Z",
+   "summary": "Why settle for one destination when you can explore three? Start your adventure in Istanbul, continue to Kuwait and finish in beautiful Sri Lanka! This multi-country itinerary from Bucharest offers an..."
+  },
+  {
+   "title": "High-floor city stay in Warsaw 🏙️  Highly rated 4🌟 Leonardo Royal Hotel for €56/double",
+   "price": 56,
+   "currency": "EUR",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/4-star-hotel-in-warsaw-e56/",
+   "published": "2026-12-05T17:00:39Z",
+   "summary": "This Leonardo hotel in Warsaw is a smart choice if you want a comfortable city hotel with strong transport links, skyline views and a practical central location."
+  },
+  {
+   "title": "Paris Hilton starts her own hotel business, Park Hyatt's big plans, a first look at The Detroit Edition and other hotel news",
+   "cabin_class": "business",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/news/hotel-news-park-hyatt-lisbon-mexico-city-detroit-edition/",
+   "published": "2026-12-05T17:00:39Z",
+   "summary": "Park Hyatt is expanding in Mexico City and Lisbon, The Detroit Edition is gearing up to open and Bellagio has unveiled a luxurious new spa."
+  },
+  {
+   "title": "PEAK SEASON 🌴 Cheap full-service flights from London to many destinations in South East Asia from £383",
+   "price": 383,
+   "currency": "GBP",
+   "origin": "London",
+   "destination": "many",
+   "airline": "United",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-london-to-south-east-asia-p383/",
+   "published": "2026-12-05T16:00:23Z",
+   "summary": "Explore the wonders of South East Asia these discounted Air China flights starting at just £383 return! Whether you're planning to discover Thailand's tropical beaches, explore Vietnam's vibrant citi..."
+  },
+  {
+   "title": "Forgettable statement credits checklist: Perks and benefits not to be overlooked",
+   "origin": "not",
+   "destination": "be",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/credit-cards/forgettable-statement-credits-checklist/",
+   "published": "2026-12-05T15:00:06Z",
+   "summary": "There are numerous perks and credits you should be using on your credit cards. Track these overlooked or forgotten benefits so you maximize their savings."
+  },
+  {
+   "title": "B&B stay at highly rated 5* Sheraton Senggigi Beach Resort on the island Lombok, Indonesia 🌴 🌊 for €65/double",
+   "price": 65,
+   "currency": "EUR",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/5-star-resort-in-lombok-e65-2/",
+   "published": "2026-12-05T14:55:00Z",
+   "summary": "Set along the island's beautiful coastline, this beachfront resort offers the perfect setting for a relaxing getaway, complete with stunning sea views, inviting pools and excellent hospitality. Enjoy ..."
+  },
+  {
+   "title": "Discover Vietnam 🤩 🇻🇳  Flights from Prague to Hanoi for €563",
+   "price": 563,
+   "currency": "EUR",
+   "origin": "Prague",
+   "destination": "Hanoi",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-prague-to-hanoi-e563/",
+   "published": "2026-12-05T13:50:35Z",
+   "summary": "Discover the magic of Vietnam with discounted Vietjet Air flights from just €563 return! This deal is perfect for travellers looking for an affordable long-haul adventure filled with culture, food, ..."
+  },
+  {
+   "title": "New York JFK's new Terminal 6 is a jaw-dropper: 3 things I loved (and more)",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/news/new-york-jfk-international-airport-now-open/",
+   "published": "2026-12-05T13:00:07Z",
+   "summary": "JFK's new Terminal 6 marks one of the biggest steps yet in a broader $19 billion makeover effort for the airport."
+  },
+  {
+   "title": "JFK’s stunning new Terminal 6 is open — but what happened to Terminals 2 and 3?",
+   "origin": "happened",
+   "destination": "Terminals",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/news/first-new-terminal-new-york-jfk-opens/",
+   "published": "2026-12-05T12:55:27Z",
+   "summary": "The $4.2 billion Terminal 6 opens at New York's JFK Airport on Thursday."
+  },
+  {
+   "title": "B&B stay at 4* hotel in Kamadhoo, Maldives 🏝️ from €67/double",
+   "price": 67,
+   "currency": "EUR",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/4-star-hotel-in-kamadhoo-e67/",
+   "published": "2026-12-05T12:45:27Z",
+   "summary": "Take advantage of this amazing deal and book a double room at the 4* hotel starting at only €33.5 per person/night."
+  },
+  {
+   "title": "Are you eligible for the Citi / AA Platinum Select's 80,000-mile bonus?",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/credit-cards/citi-aadvantage-platinum-select-bonus-eligibility/",
+   "published": "2026-12-05T12:00:37Z",
+   "summary": "Wondering if you qualify for the Citi / AAdvantage Platinum Select's welcome bonus? Here's what to know about welcome offer eligibility before applying."
+  },
+  {
+   "title": "Unbeatable last-second fares! 🤩 Full-service direct charter flights from Poland to Sri Lanka🌴 from €382",
+   "price": 382,
+   "currency": "EUR",
+   "origin": "Poland",
+   "destination": "Sri",
+   "stops": "nonstop",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-poland-to-sri-lanka-e382/",
+   "published": "2026-12-05T11:40:22Z",
+   "summary": "Enter Air is offering discounted flights to Colombo from just €382 return, making Sri Lanka an easy last-minute option for anyone craving beaches, jungle, tea country and a completely different clim..."
+  },
+  {
+   "title": "BEST SEASON 😎 🏝️ Qatar Airways flights from Manchester & London to exotic Maldives and Seychelles from £557",
+   "price": 557,
+   "currency": "GBP",
+   "origin": "London",
+   "destination": "exotic",
+   "airline": "Qatar Airways",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/qatar-airways-flights-from-the-uk-to-maldives-seychelles-p557/",
+   "published": "2026-12-05T11:00:34Z",
+   "summary": "The Seychelles and the Maldives are the kind of place that rarely disappoints expectations! Think powder-white beaches framed by giant granite boulders, crystal-clear turquoise water, lush tropical hi..."
+  },
+  {
+   "title": "Full-service direct flights from Budapest to Ningbo, China 🍜 for €532",
+   "price": 532,
+   "currency": "EUR",
+   "origin": "Budapest",
+   "destination": "Ningbo",
+   "stops": "nonstop",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-budapest-to-ningbo-e532/",
+   "published": "2026-12-05T10:00:22Z",
+   "summary": "Shanghai Airlines are offering affordable flights from Hungary's capital to China! Book tickets starting at only €532 for a round trip."
+  },
+  {
+   "title": "HIGH SEASON ☀️ 🌴 Etihad Airways flights from several European cities to Sri Lanka from €547",
+   "price": 547,
+   "currency": "EUR",
+   "origin": "cities",
+   "destination": "Sri",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/etihad-flights-from-europe-to-sri-lanka-e547/",
+   "published": "2026-12-05T09:00:19Z",
+   "summary": "Jet off to Colombo from just €547 for a round trip! Etihad Airways are offering affordable flights to Sri Lanka, an island of dazzling contrasts and epic adventures."
+  },
+  {
+   "title": "Full-service flights from Frankfurt to Idaho, USA 🏔️ for €456",
+   "price": 456,
+   "currency": "EUR",
+   "origin": "Frankfurt",
+   "destination": "Idaho",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-frankfurt-to-boise-e456-2/",
+   "published": "2026-12-05T08:00:54Z",
+   "summary": "Dreaming of dramatic mountain scenery, pristine lakes, and unforgettable outdoor adventures? Idaho is an incredible destination for nature lovers looking to explore a different side of the United Stat..."
+  },
+  {
+   "title": "10 beautiful beach destinations that are better in the shoulder seasons",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/travel/shoulder-season-beaches/",
+   "published": "2026-12-04T23:00:34Z",
+   "summary": "Whether you opt for fall, winter or spring, these beach destinations are just as — if not more — relaxing in the shoulder seasons."
+  },
+  {
+   "title": "HIGH SEASON 🌴 Flights from Paris to the Dominican Republic for €563",
+   "price": 563,
+   "currency": "EUR",
+   "origin": "Paris",
+   "destination": "the",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-paris-to-the-dominican-republic-e563/",
+   "published": "2026-12-04T21:00:23Z",
+   "summary": "Swap grey skies for Caribbean sunshine with discounted Air Canada flights to Punta Cana available for €563 return! European winter is a wonderful time to experience this tropical destination, famous..."
+  },
+  {
+   "title": "Deal alert: Points and miles travel deals for December 2026",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/deals/points-and-miles-travel-deals/",
+   "published": "2026-12-04T21:00:10Z",
+   "summary": "Save, maximize and earn points and miles on various travel purchases this December"
+  },
+  {
+   "title": "All the ways the Chase Sapphire Reserve card can unlock exclusive access",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/credit-cards/sapphire-reserve-exclusive-access/",
+   "published": "2026-12-04T20:30:57Z",
+   "summary": "A look at how the Chase Sapphire Reserve card can unlock perks like airport lounge access, luxury hotel benefits, and hard-to-get dining reservations."
+  },
+  {
+   "title": "PEAK SEASON ☀️ Cheap full-service flights from London to Cambodia & Laos from £399",
+   "price": 399,
+   "currency": "GBP",
+   "origin": "London",
+   "destination": "Cambodia",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-london-to-cambodia-laos-p399/",
+   "published": "2026-12-04T20:00:40Z",
+   "summary": "China Southern Airlines are offering excellent fares to Phnom Penh and Vientiane starting at just £399 return — an especially attractive price!"
+  },
+  {
+   "title": "7 credit card welcome offers TPG experts recommend this December",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/credit-cards/best-credit-card-offers-this-month/",
+   "published": "2026-12-04T20:00:26Z",
+   "summary": "Discover seven of the best credit card welcome offers for December 2026, how much they're worth and why TPG experts recommend these cards."
+  },
+  {
+   "title": "Luxe all-inclusive Egypt family holiday at LUSH 4⭐️  DoubleTree by Hilton resort 🇪🇬🤩",
+   "type": "package",
+   "source": "holidaypirates",
+   "url": "https://www.holidaypirates.com/packages/doubletree-by-hilton-sharm-bay-sharm-el-sheikh-egypt",
+   "published": "2026-12-04T19:21:03Z",
+   "summary": "Pirates, we just spotted this luxury Sharm El Sheikh, Egypt deal from Thomas Cook.🔥From £280 each when you travel with your OH and your little one, you'll spend 7 nights at the 4-star DoubleTree b..."
+  },
+  {
+   "title": "Cheap last-minute charter flights from Warsaw to Cape Verde 🏝️ for €272",
+   "price": 272,
+   "currency": "EUR",
+   "origin": "Warsaw",
+   "destination": "Cape",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/flights-from-warsaw-to-cape-verde-e272/",
+   "published": "2026-12-04T19:00:34Z",
+   "summary": "Discover a tropical paradise in the Atlantic Ocean, where golden beaches, turquoise waters and spectacular volcanic landscapes await! Enter Air is offering discounted direct flights from Warsaw or Kat..."
+  },
+  {
+   "title": "4⭐ Finland countryside break with lake spa & epic views 😍❄️🇫🇮",
+   "type": "deal",
+   "source": "holidaypirates",
+   "url": "https://www.holidaypirates.com/packages/kuru-resort-rantasalmi-finland-vp",
+   "published": "2026-12-04T18:48:01Z",
+   "summary": "You've heard of Lapland, but Finland's lake country in snowy season is a different kind of special -- forests under frost, still water, air that smells of pine.You can spend three nights at Kuru Resor..."
+  },
+  {
+   "title": "BARGAIN 👉 Venice city break with ✈️ & central hotel 🍷🇮🇹",
+   "type": "deal",
+   "source": "holidaypirates",
+   "url": "https://www.holidaypirates.com/hotels/venice-city-break-with-central-hotel-stay-and-flights",
+   "published": "2026-12-04T18:23:55Z",
+   "summary": "Mateys, Wowcher are on the case with yet another bargain getaway, this time with up to 23% off a fab Venice trip. With prices starting from only £79❗️😲You can choose from a two-night stay, or ..."
+  },
+  {
+   "title": "Under Canvas stays will soon be even more rewarding for World of Hyatt members",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/news/world-of-hyatt-under-canvas-2027-updates/",
+   "published": "2026-12-04T18:10:29Z",
+   "summary": "Under Canvas is fully integrating with World of Hyatt in 2027, with new award options and elite perks, including late checkout and upgrades."
+  },
+  {
+   "title": "ALL-INCLUSIVE Maldives week with dolphin watching trip 🇲🇻🏝️🐬",
+   "type": "deal",
+   "source": "holidaypirates",
+   "url": "https://www.holidaypirates.com/packages/canareef-resort-maldives-voyage-prive",
+   "published": "2026-12-04T18:08:45Z",
+   "summary": "Pirates, we've found you a truly lush all-inclusive week in the Maldives with Voyage Privé from £1,590 per person (or 11 nights from £1,840). Not only does that price include your stay in a premium..."
+  },
+  {
+   "title": "4⭐ Porto break with flights, balcony room & breakfast  ☕🇵🇹",
+   "type": "deal",
+   "source": "holidaypirates",
+   "url": "https://www.holidaypirates.com/packages/hotel-705-porto-prime-home-porto",
+   "published": "2026-12-04T18:07:22Z",
+   "summary": "A two-night trip to Porto sounds short until you realise it is just long enough to do everything you could want to in the city -- wine tasting at port wine cellars, a mini-Douro cruise, a taste of cus..."
+  },
+  {
+   "title": "Turkish Airlines flights from major German cities & Zurich to Bali, Indonesia 🌸 from €647",
+   "price": 647,
+   "currency": "EUR",
+   "origin": "Zurich",
+   "destination": "Bali",
+   "airline": "Turkish Airlines",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/turkish-airlines-flights-from-germany-switzerland-to-bali-e647/",
+   "published": "2026-12-04T18:00:37Z",
+   "summary": "Fly in comfort and style with a full-service experience — meals, drinks, and checked baggage are all included for your journey. Whether you’re seeking adventure in Ubud’s rice terraces, relaxati..."
+  },
+  {
+   "title": "What is a mattress run — and when is it worth it?",
+   "type": "deal",
+   "source": "thepointsguy",
+   "url": "https://thepointsguy.com/loyalty-programs/using-hotel-mattress-runs/",
+   "published": "2026-12-04T18:00:05Z",
+   "summary": "A mattress run can help you earn hotel elite status, points or free nights. Learn when booking one may be worthwhile and what to consider first."
+  },
+  {
+   "title": "LOT will launch flights from Warsaw to Ibiza",
+   "origin": "Warsaw",
+   "destination": "Ibiza",
+   "type": "deal",
+   "source": "fly4free",
+   "url": "https://www.fly4free.com/flight-deals/europe/lot-to-launch-flights-from-warsaw-to-ibiza/",
+   "published": "2026-12-04T17:35:18Z",
+   "summary": "LOT Polish Airlines has opened ticket sales for a new summer route from Warsaw to Ibiza. In 2027, direct flights to the Spanish island will operate twice a week, on Wednesdays and Saturdays."
+  },
+  {
+   "title": "4⭐ Malta break at Damare Resort & Spa with a cave spa 🧖‍♀️✨",
+   "type": "deal",
+   "source": "holidaypirates",
+   "url": "https://www.holidaypirates.com/packages/damare-resort-spa-malta",
+   "published": "2026-12-04T17:26:39Z",
+   "summary": "The Damare Resort & Spa is the kind of place that makes a short break feel longer than it is. 🌞Three nights here mean time in the indoor pool, a soak in the cave spa with its waterfall feature, and..."
+  }
+ ],
+ "error": "parse RSS (secretflying): expected element type <rss> but have <html>"
+}

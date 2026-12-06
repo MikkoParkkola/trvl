@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/time/rate"
 )
@@ -201,7 +202,18 @@ var (
 		regexp.MustCompile(`(\d+(?:\.\d{2})?)\s*(EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK)`),
 		// Pounds: "£199"
 		regexp.MustCompile(`\x{00a3}\s*(\d+(?:\.\d{2})?)`),
+		// Euros: any "€" hands the title to euroAmount, which picks the amount
+		// bound to the sign (MIK-11041).
+		regexp.MustCompile(`\x{20ac}`),
 	}
+
+	// euroAmountPart is a euro amount: plain, or grouped by space, no-break
+	// space, narrow no-break space, dot or comma, with optional decimals.
+	euroAmountPart = `((?:\d{1,3}(?:[ \x{00a0}\x{202f}.,]\d{3})+|\d+)(?:[.,]\d{1,2})?)`
+	// euroAfterSign reads the amount right after a "€"; group 1 is the gap.
+	euroAfterSign = regexp.MustCompile(`^([\s\x{00a0}\x{202f}]*)` + euroAmountPart)
+	// euroBeforeSign reads the amount right before a "€"; group 2 is the gap.
+	euroBeforeSign = regexp.MustCompile(euroAmountPart + `([\s\x{00a0}\x{202f}]*)$`)
 
 	// "from Rome to Taiwan" or "Helsinki to Tokyo" -- captures single or two-word city names around "to".
 	routeFromToAnchored = regexp.MustCompile(`(?i)\bfrom\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\s+to\s+([A-Z][a-z]+)`)
@@ -231,6 +243,62 @@ var (
 	cabinPattern = regexp.MustCompile(`(?i)\b(economy|premium economy|business class|business|first class|first)\b`)
 )
 
+// euroAmount returns the first positive amount bound to a "€" in title. At
+// each sign the amount after it ("€299") and the one before it ("299 €")
+// compete: the one with less space between it and the sign wins, the amount
+// before the sign on a tie (European style writes "299 €"). So "Paris 2027
+// €299" is 299 and "299 € 3 nights" is 299. A sign whose bound amount is zero
+// ("0 € deposit") is skipped for the next sign.
+func euroAmount(title string) float64 {
+	for i := 0; i < len(title); {
+		j := strings.Index(title[i:], "€")
+		if j < 0 {
+			return 0
+		}
+		at := i + j
+		next := at + len("€")
+		after := euroAfterSign.FindStringSubmatch(title[next:])
+		// Only a short window before the sign can hold its amount; scanning
+		// the whole prefix at every sign would be quadratic. The window never
+		// starts inside a number, which would cut it short.
+		from := max(0, at-40)
+		for from > 0 && from < at && strings.ContainsRune("0123456789.,", rune(title[from-1])) {
+			from++
+		}
+		before := euroBeforeSign.FindStringSubmatch(title[from:at])
+		// Spacing is compared in characters: a no-break space is one gap
+		// like a plain space, though it takes two bytes.
+		var amount string
+		switch {
+		case after != nil && (before == nil || utf8.RuneCountInString(after[1]) < utf8.RuneCountInString(before[2])):
+			amount = after[2]
+		case before != nil:
+			amount = before[1]
+		}
+		if v := parseGroupedAmount(amount); v > 0 {
+			return v
+		}
+		i = next
+	}
+	return 0
+}
+
+// parseGroupedAmount reads "1,299", "1.299", "9,50" or "57". A final separator
+// followed by exactly three digits groups thousands; otherwise it is the
+// decimal point.
+func parseGroupedAmount(s string) float64 {
+	s = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "").Replace(s)
+	last := strings.LastIndexAny(s, ".,")
+	if last == -1 {
+		return parseFloat(s)
+	}
+	digits := strings.NewReplacer(".", "", ",", "")
+	if len(s)-last-1 == 3 {
+		return parseFloat(digits.Replace(s))
+	}
+	return parseFloat(digits.Replace(s[:last]) + "." + s[last+1:])
+}
+
 // extractPriceAndRoute parses the deal title to extract price, currency, origin, and destination.
 func extractPriceAndRoute(d *Deal) {
 	title := d.Title
@@ -255,6 +323,11 @@ func extractPriceAndRoute(d *Deal) {
 			// Pound pattern.
 			d.Price = parseFloat(m[1])
 			d.Currency = "GBP"
+		case strings.Contains(pat.String(), `\x{20ac}`):
+			d.Price = euroAmount(title)
+			if d.Price > 0 {
+				d.Currency = "EUR"
+			}
 		default:
 			// EUR/other currency patterns.
 			if len(m) >= 3 {

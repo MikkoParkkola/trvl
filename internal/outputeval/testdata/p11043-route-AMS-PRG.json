@@ -1,0 +1,105 @@
+{
+ "success": false,
+ "origin": "Amsterdam",
+ "destination": "Prague",
+ "date": "2027-01-21",
+ "count": 0,
+ "itineraries": null,
+ "error": "no routes found; these providers gave no answer: flights, ground, google_flights, kiwi, skiplagged",
+ "provider_statuses": [
+  {
+   "id": "flights",
+   "name": "flights",
+   "status": "timeout",
+   "error": "context deadline exceeded",
+   "reason": "timeout"
+  },
+  {
+   "id": "ground",
+   "name": "ground",
+   "status": "timeout",
+   "error": "context deadline exceeded",
+   "reason": "timeout"
+  },
+  {
+   "id": "google_flights",
+   "name": "Google Flights",
+   "status": "rate_limited",
+   "error": "google flights cooling down: upstream provider rate-limited or temporarily unavailable: google refused further requests until the cooldown ends; retry after 18:28:09 CET (in 856s)",
+   "reason": "rate_limited"
+  },
+  {
+   "id": "kiwi",
+   "name": "kiwi",
+   "status": "circuit_broken",
+   "error": "skipped: recent failures tripped the circuit breaker",
+   "fix_hint": "wait for the cooldown to elapse, then it retries automatically",
+   "reason": "other"
+  },
+  {
+   "id": "skiplagged",
+   "name": "skiplagged",
+   "status": "circuit_broken",
+   "error": "skipped: recent failures tripped the circuit breaker",
+   "fix_hint": "wait for the cooldown to elapse, then it retries automatically",
+   "reason": "other"
+  },
+  {
+   "id": "ryanair",
+   "name": "Ryanair",
+   "status": "checked_no_hit"
+  },
+  {
+   "id": "wizzair",
+   "name": "Wizz Air",
+   "status": "checked_no_hit"
+  },
+  {
+   "id": "transavia",
+   "name": "Transavia",
+   "status": "not_configured",
+   "error": "Transavia is opt-in and requires a free developer API key",
+   "fix_hint": "set TRANSAVIA_API_KEY (free key from developer.transavia.com)",
+   "reason": "other"
+  },
+  {
+   "id": "easyjet",
+   "name": "easyJet",
+   "status": "not_configured",
+   "error": "easyJet's public availability API is Akamai bot-defended (HTTP 403); it is opt-in and requires a reachable endpoint",
+   "fix_hint": "set EASYJET_API_BASE to an authorised partner endpoint or a self-hosted proxy that returns the JSON availability API",
+   "fix_hint_code": "AKAMAI_BLOCK",
+   "reason": "blocked"
+  },
+  {
+   "id": "vueling",
+   "name": "Vueling",
+   "status": "not_configured",
+   "error": "Vueling's public booking/availability engine is Akamai Bot Manager-defended; it is opt-in and requires a reachable endpoint",
+   "fix_hint": "set VUELING_API_BASE to an authorised partner endpoint or a self-hosted proxy that returns the JSON availability API",
+   "fix_hint_code": "AKAMAI_BLOCK",
+   "reason": "blocked"
+  },
+  {
+   "id": "norwegian",
+   "name": "Norwegian",
+   "status": "not_configured",
+   "error": "Norwegian's public site/booking funnel is Cloudflare Bot Management-defended (HTTP 403 cf-mitigated:challenge); it is opt-in and requires a reachable endpoint",
+   "fix_hint": "set NORWEGIAN_API_BASE to an authorised partner endpoint or a self-hosted proxy that returns the JSON availability API",
+   "fix_hint_code": "CLOUDFLARE_BLOCK",
+   "reason": "blocked"
+  }
+ ],
+ "completeness": {
+  "state": "partial",
+  "queried": 7,
+  "succeeded": 2,
+  "missing": [
+   "flights",
+   "ground",
+   "google_flights",
+   "kiwi",
+   "skiplagged"
+  ]
+ }
+}
