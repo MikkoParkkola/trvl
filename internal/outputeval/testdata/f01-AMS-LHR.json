@@ -1,0 +1,390 @@
+{
+ "success": true,
+ "count": 15,
+ "trip_type": "one_way",
+ "flights": [
+  {
+   "price": 105,
+   "currency": "EUR",
+   "duration": 70,
+   "stops": 0,
+   "provider": "kiwi",
+   "legs": [
+    {
+     "departure_airport": {
+      "code": "AMS",
+      "name": "Amsterdam"
+     },
+     "arrival_airport": {
+      "code": "LHR",
+      "name": "London"
+     },
+     "departure_time": "2027-01-21T20:40",
+     "arrival_time": "2027-01-21T20:50",
+     "duration": 70,
+     "airline": "",
+     "airline_code": "KL",
+     "flight_number": "KL1017"
+    }
+   ],
+   "booking_url": "https://kiwi.com/u/sbfdytnuzs",
+   "sources": [
+    {
+     "provider": "kiwi",
+     "price": 105,
+     "currency": "EUR",
+     "booking_url": "https://kiwi.com/u/sbfdytnuzs",
+     "retrieved_at": "2026-12-06T13:20:32.221180685+01:00",
+     "freshness": "live"
+    }
+   ],
+   "cheapest_source": "kiwi",
+   "confidence": {
+    "rated": true,
+    "score": 0.8705882352941176,
+    "label": "high",
+    "freshness": "live",
+    "basis": "87% likely bookable — live price, structured API source, 1-source corroboration",
+    "signals": [
+     "freshness:live",
+     "provider:api",
+     "sources:1"
+    ]
+   }
+  },
+  {
+   "price": 105,
+   "currency": "EUR",
+   "duration": 75,
+   "stops": 0,
+   "provider": "kiwi",
+   "legs": [
+    {
+     "departure_airport": {
+      "code": "AMS",
+      "name": "Amsterdam"
+     },
+     "arrival_airport": {
+      "code": "LHR",
+      "name": "London"
+     },
+     "departure_time": "2027-01-21T16:45",
+     "arrival_time": "2027-01-21T17:00",
+     "duration": 75,
+     "airline": "",
+     "airline_code": "KL",
+     "flight_number": "KL1013"
+    }
+   ],
+   "booking_url": "https://kiwi.com/u/rs24wf5gtp",
+   "sources": [
+    {
+     "provider": "kiwi",
+     "price": 105,
+     "currency": "EUR",
+     "booking_url": "https://kiwi.com/u/rs24wf5gtp",
+     "retrieved_at": "2026-12-06T13:20:32.221192157+01:00",
+     "freshness": "live"
+    }
+   ],
+   "cheapest_source": "kiwi",
+   "confidence": {
+    "rated": true,
+    "score": 0.8705882352941176,
+    "label": "high",
+    "freshness": "live",
+    "basis": "87% likely bookable — live price, structured API source, 1-source corroboration",
+    "signals": [
+     "freshness:live",
+     "provider:api",
+     "sources:1"
+    ]
+   }
+  },
+  {
+   "price": 105,
+   "currency": "EUR",
+   "duration": 80,
+   "stops": 0,
+   "provider": "kiwi",
+   "legs": [
+    {
+     "departure_airport": {
+      "code": "AMS",
+      "name": "Amsterdam"
+     },
+     "arrival_airport": {
+      "code": "LHR",
+      "name": "London"
+     },
+     "departure_time": "2027-01-21T07:20",
+     "arrival_time": "2027-01-21T07:40",
+     "duration": 80,
+     "airline": "",
+     "airline_code": "KL",
+     "flight_number": "KL1001"
+    }
+   ],
+   "booking_url": "https://kiwi.com/u/p8d6yrubhg",
+   "sources": [
+    {
+     "provider": "kiwi",
+     "price": 105,
+     "currency": "EUR",
+     "booking_url": "https://kiwi.com/u/p8d6yrubhg",
+     "retrieved_at": "2026-12-06T13:20:32.221196733+01:00",
+     "freshness": "live"
+    }
+   ],
+   "cheapest_source": "kiwi",
+   "confidence": {
+    "rated": true,
+    "score": 0.8705882352941176,
+    "label": "high",
+    "freshness": "live",
+    "basis": "87% likely bookable — live price, structured API source, 1-source corroboration",
+    "signals": [
+     "freshness:live",
+     "provider:api",
+     "sources:1"
+    ]
+   }
+  }
+ ],
+ "provider_statuses": [
+  {
+   "id": "google_flights",
+   "name": "Google Flights",
+   "status": "rate_limited",
+   "error": "google flights quota refusal (code 13): upstream provider rate-limited or temporarily unavailable",
+   "reason": "rate_limited"
+  },
+  {
+   "id": "kiwi",
+   "name": "Kiwi",
+   "status": "ok",
+   "results": 15
+  },
+  {
+   "id": "skiplagged",
+   "name": "Skiplagged",
+   "status": "rate_limited",
+   "error": "skiplagged flights: skiplagged: tool error: Failed to fetch from search: Request failed with status code 403",
+   "reason": "blocked"
+  },
+  {
+   "id": "ryanair",
+   "name": "Ryanair",
+   "status": "checked_no_hit"
+  },
+  {
+   "id": "wizzair",
+   "name": "Wizz Air",
+   "status": "checked_no_hit"
+  },
+  {
+   "id": "transavia",
+   "name": "Transavia",
+   "status": "not_configured",
+   "error": "Transavia is opt-in and requires a free developer API key",
+   "fix_hint": "set TRANSAVIA_API_KEY (free key from developer.transavia.com)",
+   "reason": "other"
+  },
+  {
+   "id": "easyjet",
+   "name": "easyJet",
+   "status": "not_configured",
+   "error": "easyJet's public availability API is Akamai bot-defended (HTTP 403); it is opt-in and requires a reachable endpoint",
+   "fix_hint": "set EASYJET_API_BASE to an authorised partner endpoint or a self-hosted proxy that returns the JSON availability API",
+   "fix_hint_code": "AKAMAI_BLOCK",
+   "reason": "blocked"
+  },
+  {
+   "id": "vueling",
+   "name": "Vueling",
+   "status": "not_configured",
+   "error": "Vueling's public booking/availability engine is Akamai Bot Manager-defended; it is opt-in and requires a reachable endpoint",
+   "fix_hint": "set VUELING_API_BASE to an authorised partner endpoint or a self-hosted proxy that returns the JSON availability API",
+   "fix_hint_code": "AKAMAI_BLOCK",
+   "reason": "blocked"
+  },
+  {
+   "id": "norwegian",
+   "name": "Norwegian",
+   "status": "not_configured",
+   "error": "Norwegian's public site/booking funnel is Cloudflare Bot Management-defended (HTTP 403 cf-mitigated:challenge); it is opt-in and requires a reachable endpoint",
+   "fix_hint": "set NORWEGIAN_API_BASE to an authorised partner endpoint or a self-hosted proxy that returns the JSON availability API",
+   "fix_hint_code": "CLOUDFLARE_BLOCK",
+   "reason": "blocked"
+  }
+ ],
+ "completeness": {
+  "state": "partial",
+  "queried": 5,
+  "succeeded": 3,
+  "missing": [
+   "google_flights",
+   "skiplagged"
+  ]
+ },
+ "destination": {
+  "location": "London Heathrow Airport, Inner Ring West, Harmondsworth, London Borough of Hillingdon, Greater London, England, TW6 1DB, United Kingdom",
+  "country": {
+   "name": "",
+   "code": "",
+   "capital": "",
+   "languages": null,
+   "currencies": null,
+   "region": ""
+  },
+  "weather": {
+   "current": {
+    "date": "2026-12-06",
+    "temp_high_c": 9.9,
+    "temp_low_c": 8.6,
+    "precipitation_mm": 0,
+    "description": "Overcast"
+   },
+   "forecast": [
+    {
+     "date": "2026-12-06",
+     "temp_high_c": 9.9,
+     "temp_low_c": 8.6,
+     "precipitation_mm": 0,
+     "description": "Overcast"
+    },
+    {
+     "date": "2026-12-07",
+     "temp_high_c": 8.7,
+     "temp_low_c": 7,
+     "precipitation_mm": 0,
+     "description": "Overcast"
+    },
+    {
+     "date": "2026-12-08",
+     "temp_high_c": 9.9,
+     "temp_low_c": 5.4,
+     "precipitation_mm": 0,
+     "description": "Overcast"
+    },
+    {
+     "date": "2026-12-09",
+     "temp_high_c": 11.1,
+     "temp_low_c": 8.3,
+     "precipitation_mm": 0,
+     "description": "Overcast"
+    },
+    {
+     "date": "2026-12-10",
+     "temp_high_c": 11.2,
+     "temp_low_c": 5.8,
+     "precipitation_mm": 1.5,
+     "description": "Drizzle"
+    },
+    {
+     "date": "2026-12-11",
+     "temp_high_c": 9.7,
+     "temp_low_c": 8,
+     "precipitation_mm": 0,
+     "description": "Overcast"
+    },
+    {
+     "date": "2026-12-12",
+     "temp_high_c": 9,
+     "temp_low_c": 7.9,
+     "precipitation_mm": 3.9,
+     "description": "Drizzle"
+    }
+   ]
+  },
+  "holidays": [
+   {
+    "date": "2027-01-01",
+    "name": "New Year's Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-01-02",
+    "name": "2 January",
+    "type": "Public"
+   },
+   {
+    "date": "2027-03-17",
+    "name": "Saint Patrick's Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-03-26",
+    "name": "Good Friday",
+    "type": "Public"
+   },
+   {
+    "date": "2027-03-29",
+    "name": "Easter Monday",
+    "type": "Public"
+   },
+   {
+    "date": "2027-05-03",
+    "name": "Early May Bank Holiday",
+    "type": "Public"
+   },
+   {
+    "date": "2027-05-31",
+    "name": "Spring Bank Holiday",
+    "type": "Public"
+   },
+   {
+    "date": "2027-07-12",
+    "name": "Battle of the Boyne",
+    "type": "Public"
+   },
+   {
+    "date": "2027-08-02",
+    "name": "Summer Bank Holiday",
+    "type": "Public"
+   },
+   {
+    "date": "2027-08-30",
+    "name": "Summer Bank Holiday",
+    "type": "Public"
+   },
+   {
+    "date": "2027-11-30",
+    "name": "Saint Andrew's Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-12-27",
+    "name": "Christmas Day",
+    "type": "Public"
+   },
+   {
+    "date": "2027-12-28",
+    "name": "St. Stephen's Day",
+    "type": "Public"
+   }
+  ],
+  "safety": {
+   "level": 0,
+   "advisory": "",
+   "source": "",
+   "last_updated": ""
+  },
+  "currency": {
+   "local_currency": "",
+   "exchange_rate": 0,
+   "base_currency": ""
+  },
+  "timezone": "Europe/London"
+ },
+ "price_position": {
+  "band": "unknown",
+  "verdict": "unknown",
+  "current": 105,
+  "low": 105,
+  "high": 105,
+  "median": 105,
+  "observations": 1,
+  "confident": false
+ }
+}

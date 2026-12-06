@@ -1,0 +1,494 @@
+{
+ "success": true,
+ "count": 82,
+ "hotels": [
+  {
+   "name": "B&B Sol",
+   "hotel_id": "1491353",
+   "rating": 8.7,
+   "review_count": 219,
+   "stars": 3,
+   "price": 33.59,
+   "currency": "EUR",
+   "comparable_price": 33.59,
+   "address": "Dubrovnik, Croatia",
+   "image_url": "https://q-xx.bstatic.com/xdata/images/hotel/max500/892501422.jpg",
+   "room_types": [
+    {
+     "name": "Agoda room rate",
+     "price": 33.59,
+     "nightly_price": 33.59,
+     "total_price": 129.78,
+     "taxes_and_fees": 29.00999999999999,
+     "taxes_fees_included": true,
+     "currency": "EUR",
+     "provider": "agoda",
+     "provider_url": "https://www.agoda.com/hostel-sol_2/hotel/all/dubrovnik-hr.html",
+     "match_confidence": "similar_room_match",
+     "price_basis": "tax_inclusive_total",
+     "price_confidence": "verified",
+     "refundable": false,
+     "cancellation_policy": "Non-refundable"
+    }
+   ],
+   "lat": 42.66021728515625,
+   "lon": 18.08588218688965,
+   "distance_km": 1.4009529537550487,
+   "property_type": "hotel",
+   "booking_url": "https://www.agoda.com/hostel-sol_2/hotel/all/dubrovnik-hr.html",
+   "sources": [
+    {
+     "provider": "agoda",
+     "price": 33.59,
+     "max_price": 37.42,
+     "currency": "EUR",
+     "booking_url": "https://www.agoda.com/hostel-sol_2/hotel/all/dubrovnik-hr.html",
+     "price_basis": "room_nightly",
+     "price_confidence": "unverified",
+     "retrieved_at": "2026-12-06T13:27:56.364388041+01:00",
+     "freshness": "live"
+    }
+   ],
+   "price_basis": "room_nightly",
+   "price_confidence": "unverified",
+   "retrieved_at": "2026-12-06T13:27:56.364388041+01:00",
+   "freshness": "live",
+   "headline_provider": "agoda",
+   "confidence": {
+    "rated": true,
+    "score": 0.7428571428571428,
+    "label": "medium",
+    "freshness": "live",
+    "basis": "74% likely bookable — live price, 1-source corroboration",
+    "signals": [
+     "freshness:live",
+     "sources:1",
+     "verification:unverified"
+    ]
+   }
+  },
+  {
+   "name": "La Vita e Bella II",
+   "hotel_id": "7676121",
+   "rating": 8.5,
+   "review_count": 11,
+   "stars": 4,
+   "price": 33.6,
+   "currency": "EUR",
+   "comparable_price": 33.6,
+   "address": "Dubrovnik, Croatia",
+   "image_url": "https://q-xx.bstatic.com/xdata/images/hotel/max500/149849347.jpg",
+   "room_types": [
+    {
+     "name": "Agoda room rate",
+     "price": 33.6,
+     "nightly_price": 33.6,
+     "total_price": 255.95999999999998,
+     "taxes_and_fees": 155.15999999999997,
+     "taxes_fees_included": true,
+     "currency": "EUR",
+     "provider": "agoda",
+     "provider_url": "https://www.agoda.com/la-vita-e-bella-ii/hotel/all/dubrovnik-hr.html",
+     "match_confidence": "similar_room_match",
+     "price_basis": "tax_inclusive_total",
+     "price_confidence": "verified",
+     "free_cancellation": true,
+     "refundable": true,
+     "cancellation_policy": "Free cancellation"
+    }
+   ],
+   "lat": 42.64231872558594,
+   "lon": 18.10849952697754,
+   "distance_km": 1.4089601181127798,
+   "property_type": "hotel",
+   "booking_url": "https://www.agoda.com/la-vita-e-bella-ii/hotel/all/dubrovnik-hr.html",
+   "sources": [
+    {
+     "provider": "agoda",
+     "price": 33.6,
+     "max_price": 37.45,
+     "currency": "EUR",
+     "booking_url": "https://www.agoda.com/la-vita-e-bella-ii/hotel/all/dubrovnik-hr.html",
+     "price_basis": "room_nightly",
+     "price_confidence": "unverified",
+     "retrieved_at": "2026-12-06T13:27:56.364388041+01:00",
+     "freshness": "live"
+    }
+   ],
+   "price_basis": "room_nightly",
+   "price_confidence": "unverified",
+   "retrieved_at": "2026-12-06T13:27:56.364388041+01:00",
+   "freshness": "live",
+   "headline_provider": "agoda",
+   "confidence": {
+    "rated": true,
+    "score": 0.7428571428571428,
+    "label": "medium",
+    "freshness": "live",
+    "basis": "74% likely bookable — live price, 1-source corroboration",
+    "signals": [
+     "freshness:live",
+     "sources:1",
+     "verification:unverified"
+    ]
+   }
+  },
+  {
+   "name": "Apartments Martha",
+   "hotel_id": "18934281",
+   "rating": 9.3,
+   "review_count": 63,
+   "stars": 2,
+   "price": 33.96,
+   "currency": "EUR",
+   "comparable_price": 33.96,
+   "address": "Dubrovnik, Croatia",
+   "image_url": "https://pix8.agoda.net/hotelImages/18934281/0/f2de2ec051f0bfffaedb6bb2f2c0b958.jpg",
+   "room_types": [
+    {
+     "name": "Agoda room rate",
+     "price": 33.96,
+     "nightly_price": 33.96,
+     "total_price": 151.56,
+     "taxes_and_fees": 49.68,
+     "taxes_fees_included": true,
+     "currency": "EUR",
+     "provider": "agoda",
+     "provider_url": "https://www.agoda.com/apartments-martha/hotel/dubrovnik-hr.html",
+     "match_confidence": "similar_room_match",
+     "price_basis": "tax_inclusive_total",
+     "price_confidence": "verified",
+     "refundable": false,
+     "cancellation_policy": "Non-refundable"
+    }
+   ],
+   "lat": 42.65408706665039,
+   "lon": 18.075468063354492,
+   "distance_km": 1.6099081993533755,
+   "property_type": "nonhotel",
+   "booking_url": "https://www.agoda.com/apartments-martha/hotel/dubrovnik-hr.html",
+   "sources": [
+    {
+     "provider": "agoda",
+     "price": 33.96,
+     "max_price": 39.54,
+     "currency": "EUR",
+     "booking_url": "https://www.agoda.com/apartments-martha/hotel/dubrovnik-hr.html",
+     "price_basis": "room_nightly",
+     "price_confidence": "unverified",
+     "retrieved_at": "2026-12-06T13:27:56.364388041+01:00",
+     "freshness": "live"
+    }
+   ],
+   "price_basis": "room_nightly",
+   "price_confidence": "unverified",
+   "retrieved_at": "2026-12-06T13:27:56.364388041+01:00",
+   "freshness": "live",
+   "headline_provider": "agoda",
+   "confidence": {
+    "rated": true,
+    "score": 0.7428571428571428,
+    "label": "medium",
+    "freshness": "live",
+    "basis": "74% likely bookable — live price, 1-source corroboration",
+    "signals": [
+     "freshness:live",
+     "sources:1",
+     "verification:unverified"
+    ]
+   }
+  },
+  {
+   "name": "Apartments Minerva - One Bedroom Apartment A1",
+   "hotel_id": "61563428",
+   "rating": 7.1,
+   "review_count": 6,
+   "stars": 3,
+   "price": 0,
+   "currency": "",
+   "address": "Dubrovnik, Croatia",
+   "image_url": "https://pix8.agoda.net/hotelImages/61563428/0/17b9b90764b74379f29af5e0c199ae92.jpeg",
+   "lat": 42.64217758178711,
+   "lon": 18.108877182006836,
+   "distance_km": 1.4434561839594873,
+   "property_type": "nonhotel",
+   "booking_url": "https://www.agoda.com/apartments-minerva/hotel/dubrovnik-hr.html",
+   "sources": [
+    {
+     "provider": "agoda",
+     "price": 0,
+     "currency": "",
+     "booking_url": "https://www.agoda.com/apartments-minerva/hotel/dubrovnik-hr.html",
+     "price_basis": "lead_in",
+     "price_confidence": "unverified",
+     "retrieved_at": "2026-12-06T13:27:56.364388041+01:00",
+     "freshness": "live"
+    }
+   ],
+   "retrieved_at": "0001-01-01T00:00:00Z",
+   "price_provenance": "unavailable",
+   "confidence": {
+    "rated": false,
+    "label": "unrated",
+    "basis": "no price to assess"
+   }
+  },
+  {
+   "name": "Private Accomodation Linda",
+   "hotel_id": "",
+   "rating": 9,
+   "review_count": 465,
+   "stars": 0,
+   "price": 0,
+   "currency": "EUR",
+   "address": "Dubrovnik, Croatia",
+   "lat": 42.64202,
+   "lon": 18.10884,
+   "distance_km": 1.4503263333268874,
+   "property_type": "unknown",
+   "booking_url": "https://www.google.com/travel/hotels/Dubrovnik",
+   "sources": [
+    {
+     "provider": "trivago",
+     "price": 0,
+     "currency": "EUR",
+     "price_basis": "lead_in",
+     "price_confidence": "unverified",
+     "retrieved_at": "2026-12-06T13:27:56.364388041+01:00",
+     "freshness": "live"
+    }
+   ],
+   "retrieved_at": "0001-01-01T00:00:00Z",
+   "price_provenance": "unavailable",
+   "confidence": {
+    "rated": false,
+    "label": "unrated",
+    "basis": "no price to assess"
+   }
+  },
+  {
+   "name": "Hotel Excelsior",
+   "hotel_id": "9202607",
+   "rating": 9.3,
+   "review_count": 295,
+   "stars": 5,
+   "price": 0,
+   "currency": "",
+   "address": "Dubrovnik, Croatia",
+   "image_url": "https://pix8.agoda.net/hotelImages/9202607/0/3de239daeb018a60e193c09e165f04d3.jpeg",
+   "lat": 42.6412200927734,
+   "lon": 18.1193408966064,
+   "distance_km": 2.2541374367658853,
+   "property_type": "hotel",
+   "booking_url": "https://www.agoda.com/hotel-excelsior/hotel/dubrovnik-hr.html",
+   "sources": [
+    {
+     "provider": "agoda",
+     "price": 0,
+     "currency": "",
+     "booking_url": "https://www.agoda.com/hotel-excelsior/hotel/dubrovnik-hr.html",
+     "price_basis": "lead_in",
+     "price_confidence": "unverified",
+     "retrieved_at": "2026-12-06T13:27:56.364388041+01:00",
+     "freshness": "live"
+    }
+   ],
+   "retrieved_at": "0001-01-01T00:00:00Z",
+   "price_provenance": "unavailable",
+   "confidence": {
+    "rated": false,
+    "label": "unrated",
+    "basis": "no price to assess"
+   }
+  }
+ ],
+ "provider_statuses": [
+  {
+   "id": "google_hotels",
+   "name": "Google Hotels",
+   "status": "rate_limited",
+   "error": "hotel search request: upstream provider rate-limited or temporarily unavailable: google refused further requests until the cooldown ends; retry after 13:35:27 CET (in 460s)",
+   "reason": "rate_limited"
+  },
+  {
+   "id": "trivago",
+   "name": "Trivago",
+   "status": "checked_hit",
+   "results": 25
+  },
+  {
+   "id": "hometogo",
+   "name": "HomeToGo",
+   "status": "checked_hit",
+   "results": 20
+  },
+  {
+   "id": "anyplace",
+   "name": "Anyplace",
+   "status": "checked_no_hit"
+  },
+  {
+   "id": "uniplaces",
+   "name": "Uniplaces",
+   "status": "failed",
+   "error": "uniplaces resolve: unexpected status 404 for https://www.uniplaces.com/accommodation/dubrovnik",
+   "reason": "other"
+  },
+  {
+   "id": "wunderflats",
+   "name": "Wunderflats",
+   "status": "failed",
+   "error": "wunderflats fetch: unexpected status 404 for https://wunderflats.com/en/furnished-apartments/dubrovnik",
+   "reason": "other"
+  },
+  {
+   "id": "housinganywhere",
+   "name": "HousingAnywhere",
+   "status": "checked_no_hit"
+  },
+  {
+   "id": "landing",
+   "name": "Landing",
+   "status": "skipped",
+   "reason": "city_not_served"
+  },
+  {
+   "id": "spotahome",
+   "name": "Spotahome",
+   "status": "failed",
+   "error": "spotahome fetch: unexpected status 404 for https://www.spotahome.com/s/dubrovnik/for-rent:apartments.data",
+   "reason": "other"
+  },
+  {
+   "id": "flatio",
+   "name": "Flatio",
+   "status": "checked_hit",
+   "results": 5
+  },
+  {
+   "id": "blueground",
+   "name": "Blueground",
+   "status": "skipped",
+   "reason": "city_not_served"
+  },
+  {
+   "id": "agoda",
+   "name": "Agoda",
+   "status": "checked_hit",
+   "results": 49
+  },
+  {
+   "id": "expedia",
+   "name": "Expedia",
+   "status": "not_configured",
+   "error": "Expedia's public hotel search is Akamai Bot Manager-defended (HTTP 429 + captcha challenge); it is opt-in and requires a reachable endpoint",
+   "fix_hint": "set EXPEDIA_API_BASE to an authorised partner/Rapid API endpoint or a self-hosted proxy that returns the JSON availability API",
+   "fix_hint_code": "AKAMAI_BLOCK",
+   "reason": "rate_limited"
+  },
+  {
+   "id": "booking",
+   "name": "Booking.com",
+   "status": "failed",
+   "error": "fetch booking search page: acquire aws-waf-token: cdp token harvest: tier2 cdp: no installed Chrome/Brave/Edge/Chromium browser found",
+   "reason": "other"
+  }
+ ],
+ "completeness": {
+  "state": "partial",
+  "queried": 11,
+  "succeeded": 6,
+  "missing": [
+   "google_hotels",
+   "uniplaces",
+   "wunderflats",
+   "spotahome",
+   "booking"
+  ]
+ },
+ "destination": {
+  "location": "Grad Dubrovnik, Dubrovačko-neretvanska županija, Hrvatska",
+  "country": {
+   "name": "",
+   "code": "",
+   "capital": "",
+   "languages": null,
+   "currencies": null,
+   "region": ""
+  },
+  "weather": {
+   "current": {
+    "date": "2026-12-06",
+    "temp_high_c": 11.3,
+    "temp_low_c": 6.9,
+    "precipitation_mm": 0,
+    "description": "Mainly clear"
+   },
+   "forecast": [
+    {
+     "date": "2026-12-06",
+     "temp_high_c": 11.3,
+     "temp_low_c": 6.9,
+     "precipitation_mm": 0,
+     "description": "Mainly clear"
+    },
+    {
+     "date": "2026-12-07",
+     "temp_high_c": 10.1,
+     "temp_low_c": 6.1,
+     "precipitation_mm": 0,
+     "description": "Partly cloudy"
+    },
+    {
+     "date": "2026-12-08",
+     "temp_high_c": 11.2,
+     "temp_low_c": 6.2,
+     "precipitation_mm": 0,
+     "description": "Overcast"
+    },
+    {
+     "date": "2026-12-09",
+     "temp_high_c": 12,
+     "temp_low_c": 7.3,
+     "precipitation_mm": 0.9,
+     "description": "Rain"
+    },
+    {
+     "date": "2026-12-10",
+     "temp_high_c": 13.4,
+     "temp_low_c": 9.8,
+     "precipitation_mm": 1.8,
+     "description": "Rain"
+    },
+    {
+     "date": "2026-12-11",
+     "temp_high_c": 10.7,
+     "temp_low_c": 5.9,
+     "precipitation_mm": 8.5,
+     "description": "Rain"
+    },
+    {
+     "date": "2026-12-12",
+     "temp_high_c": 8.1,
+     "temp_low_c": 2.5,
+     "precipitation_mm": 3.8,
+     "description": "Rain"
+    }
+   ]
+  },
+  "safety": {
+   "level": 0,
+   "advisory": "",
+   "source": "",
+   "last_updated": ""
+  },
+  "currency": {
+   "local_currency": "",
+   "exchange_rate": 0,
+   "base_currency": ""
+  },
+  "timezone": "Europe/Zagreb"
+ },
+ "max_distance_km": 25,
+ "monthly_omitted": 5
+}
