@@ -1,6 +1,7 @@
 package route
 
 import (
+	"context"
 	"math"
 	"time"
 
@@ -14,6 +15,24 @@ import (
 // default timeout.
 const segmentTimeout = 60 * time.Second
 
+// acquire takes a search slot unless the caller has given up first. Each leg
+// search's deadline is the earlier of the caller's and segmentTimeout, so on a
+// tight caller deadline route answers with what finished and reports the rest
+// as timed out; a search still queued when the caller cancels never starts.
+func acquire(ctx context.Context, sem chan struct{}) bool {
+	// select picks at random among ready cases, so a free slot could win
+	// over a cancellation that already happened; check that first.
+	if ctx.Err() != nil {
+		return false
+	}
+	select {
+	case sem <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
 // withTotals sets an itinerary's total and currency from its legs
 // (MIK-11055). A leg without a fare (a timetable-only result), or legs whose
 // fares are not all in one currency, make the total unknown: 0 with
@@ -23,13 +42,17 @@ func withTotals(it models.RouteItinerary) models.RouteItinerary {
 	for _, l := range it.Legs {
 		if l.Price <= 0 || l.Currency == "" || (currency != "" && l.Currency != currency) {
 			it.TotalPrice = 0
+			it.Currency = ""
 			it.PriceProvenance = models.PriceUnavailable
 			return it
 		}
 		currency = l.Currency
 		total += l.Price
 	}
-	it.TotalPrice = math.Round(total*100) / 100
+	if len(it.Legs) > 1 {
+		total = math.Round(total*100) / 100 // a single fare keeps its own precision
+	}
+	it.TotalPrice = total
 	it.Currency = currency
 	it.PriceProvenance = ""
 	return it

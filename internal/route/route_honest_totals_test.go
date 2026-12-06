@@ -21,11 +21,12 @@ func TestSegmentSearchesGetTimeToAnswer(t *testing.T) {
 	shortest := map[string]time.Duration{}
 	record := func(kind string, ctx context.Context) {
 		dl, ok := ctx.Deadline()
-		if !ok {
-			return
-		}
 		mu.Lock()
 		defer mu.Unlock()
+		if !ok {
+			shortest[kind] = 0 // a leg search without any budget fails the check
+			return
+		}
 		if b, seen := shortest[kind]; !seen || time.Until(dl) < b {
 			shortest[kind] = time.Until(dl)
 		}
@@ -99,12 +100,43 @@ func TestSearchRoute_FarelessLegsAreHonest(t *testing.T) {
 	}
 }
 
+// A caller that has already given up gets statuses, and no provider is called.
+func TestSearchRoute_CancelledCallerStartsNoSearch(t *testing.T) {
+	var mu sync.Mutex
+	calls := 0
+	count := func() { mu.Lock(); calls++; mu.Unlock() }
+	withSearchMocks(t,
+		func(context.Context, string, string, string, flights.SearchOptions) (*models.FlightSearchResult, error) {
+			count()
+			return &models.FlightSearchResult{Success: true}, nil
+		},
+		func(context.Context, string, string, string, ground.SearchOptions) (*models.GroundSearchResult, error) {
+			count()
+			return &models.GroundSearchResult{Success: true}, nil
+		}, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	res, err := SearchRoute(ctx, "AMS", "PRG", "2027-01-21", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 0 {
+		t.Errorf("%d provider searches started after cancellation", calls)
+	}
+	if len(res.ProviderStatuses) == 0 || res.Success {
+		t.Errorf("cancelled search reported %+v", res)
+	}
+}
+
 func TestWithTotals_MixedCurrenciesAreNotSummed(t *testing.T) {
-	it := withTotals(models.RouteItinerary{Legs: []models.RouteLeg{
+	it := withTotals(models.RouteItinerary{Currency: "GBP", Legs: []models.RouteLeg{
 		{Price: 40, Currency: "EUR"}, {Price: 30, Currency: "GBP"},
 	}})
-	if it.PriceProvenance != models.PriceUnavailable || it.TotalPrice != 0 {
-		t.Errorf("EUR+GBP summed to %v %s", it.TotalPrice, it.Currency)
+	if it.PriceProvenance != models.PriceUnavailable || it.TotalPrice != 0 || it.Currency != "" {
+		t.Errorf("EUR+GBP = %v %q %q", it.TotalPrice, it.Currency, it.PriceProvenance)
+	}
+	if it := withTotals(models.RouteItinerary{Legs: []models.RouteLeg{{Price: 12.346, Currency: "KWD"}}}); it.TotalPrice != 12.346 {
+		t.Errorf("a single fare lost precision: %v", it.TotalPrice)
 	}
 	it = withTotals(models.RouteItinerary{Legs: []models.RouteLeg{
 		{Price: 40, Currency: "EUR"}, {Price: 30, Currency: "EUR"},

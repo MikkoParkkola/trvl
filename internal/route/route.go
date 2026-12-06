@@ -225,7 +225,10 @@ func fetchAllPaths(ctx context.Context, paths []path, date string, opts Options)
 			wg.Add(1)
 			go func(k string, from, to Hub) {
 				defer wg.Done()
-				sem <- struct{}{}
+				if !acquire(ctx, sem) {
+					results <- segResult{key: k, statuses: legFailure("flights", ctx.Err())}
+					return
+				}
 				defer func() { <-sem }()
 				segCtx, segCancel := context.WithTimeout(ctx, segmentTimeout)
 				defer segCancel()
@@ -240,7 +243,10 @@ func fetchAllPaths(ctx context.Context, paths []path, date string, opts Options)
 		wg.Add(1)
 		go func(k string, from, to Hub) {
 			defer wg.Done()
-			sem <- struct{}{}
+			if !acquire(ctx, sem) {
+				results <- segResult{key: k, statuses: legFailure("ground", ctx.Err())}
+				return
+			}
 			defer func() { <-sem }()
 			segCtx, segCancel := context.WithTimeout(ctx, segmentTimeout)
 			defer segCancel()
