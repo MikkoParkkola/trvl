@@ -3,7 +3,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"os"
+
+	"github.com/spf13/cobra"
 
 	"github.com/MikkoParkkola/trvl/internal/selfupdate"
 	"github.com/MikkoParkkola/trvl/internal/telemetry"
@@ -28,7 +32,19 @@ func main() {
 	// (MIK-6568).
 	telemetry.HeartbeatInBackground(context.Background(), Version)
 
-	if err := rootCmd.Execute(); err != nil {
+	if cmd, err := rootCmd.ExecuteC(); err != nil {
+		reportFailureAsJSON(cmd, err, os.Stdout)
 		os.Exit(1)
 	}
+}
+
+// reportFailureAsJSON gives a failed command run with --format json a JSON
+// error object on stdout, so scripts and agents parsing stdout get the reason
+// (cobra already prints it to stderr). Commands with their own --format flag
+// are covered because the flag is read from the command that ran.
+func reportFailureAsJSON(cmd *cobra.Command, err error, w io.Writer) {
+	if f, ferr := cmd.Flags().GetString("format"); ferr != nil || f != "json" {
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": err.Error()})
 }

@@ -43,4 +43,9 @@ type RouteSearchResult struct {
 	Count       int              `json:"count"`
 	Itineraries []RouteItinerary `json:"itineraries"`
 	Error       string           `json:"error,omitempty"`
+	// ProviderStatuses holds the outcome of every flight and ground provider
+	// the route's leg searches queried, worst outcome per provider, so an
+	// empty or short result says which sources failed.
+	ProviderStatuses []ProviderStatus `json:"provider_statuses,omitempty"`
+	Completeness     Completeness     `json:"completeness,omitempty"`
 }

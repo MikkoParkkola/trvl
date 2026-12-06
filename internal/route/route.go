@@ -93,7 +93,7 @@ func SearchRoute(ctx context.Context, origin, destination, date string, opts Opt
 	slog.Debug("candidate paths", "count", len(paths))
 
 	// Fetch legs for all paths in parallel.
-	itineraries := fetchAllPaths(ctx, paths, date, opts)
+	itineraries, statuses := fetchAllPaths(ctx, paths, date, opts)
 
 	slog.Debug("raw itineraries", "count", len(itineraries))
 
@@ -131,10 +131,51 @@ func SearchRoute(ctx context.Context, origin, destination, date string, opts Opt
 		Count:       len(itineraries),
 		Itineraries: itineraries,
 	}
+	result.ProviderStatuses = mergeRouteStatuses(statuses)
+	result.Completeness = models.ComputeCompleteness(result.ProviderStatuses)
 	if !result.Success {
 		result.Error = "no routes matched the requested providers or filters"
+		if len(result.Completeness.Missing) > 0 {
+			result.Error = "no routes found; these providers gave no answer: " + strings.Join(result.Completeness.Missing, ", ")
+		}
 	}
 	return result, nil
+}
+
+// mergeRouteStatuses keeps one status per provider: the leg searches query the
+// same provider for several segments, and one failed segment is enough to
+// make the route incomplete, so the worst outcome wins. Order of first
+// appearance is kept.
+func mergeRouteStatuses(in []models.ProviderStatus) []models.ProviderStatus {
+	var out []models.ProviderStatus
+	idx := map[string]int{}
+	for _, s := range in {
+		i, seen := idx[s.ID]
+		if !seen {
+			idx[s.ID] = len(out)
+			out = append(out, s)
+			continue
+		}
+		if statusDefinitiveRoute(out[i].Status) && !statusDefinitiveRoute(s.Status) {
+			out[i] = s
+		}
+	}
+	return out
+}
+
+// statusDefinitiveRoute reports a provider outcome that answered the query.
+func statusDefinitiveRoute(status string) bool {
+	switch status {
+	case models.StatusOK, models.StatusCheckedHit, models.StatusCheckedNoHit:
+		return true
+	}
+	return false
+}
+
+// legFailure records a leg search that failed before returning any provider
+// statuses (the whole flight or ground search errored).
+func legFailure(id string, err error) []models.ProviderStatus {
+	return []models.ProviderStatus{{ID: id, Name: id, Status: models.ClassifyProviderError(err), Error: err.Error()}}
 }
 
 // resolveCity converts an IATA code to a city name, or returns the input as-is.
@@ -189,13 +230,14 @@ func buildPaths(origin, dest Hub, opts Options) []path {
 
 // segResult holds flight and ground search results for one segment (city pair).
 type segResult struct {
-	key     string
-	flights []models.RouteLeg
-	ground  []models.RouteLeg
+	key      string
+	flights  []models.RouteLeg
+	ground   []models.RouteLeg
+	statuses []models.ProviderStatus
 }
 
 // fetchAllPaths searches providers for all path segments in parallel.
-func fetchAllPaths(ctx context.Context, paths []path, date string, opts Options) []models.RouteItinerary {
+func fetchAllPaths(ctx context.Context, paths []path, date string, opts Options) ([]models.RouteItinerary, []models.ProviderStatus) {
 	// Collect all unique city pairs to search.
 	type segment struct {
 		from, to Hub
@@ -223,9 +265,9 @@ func fetchAllPaths(ctx context.Context, paths []path, date string, opts Options)
 				defer func() { <-sem }()
 				segCtx, segCancel := context.WithTimeout(ctx, 10*time.Second)
 				defer segCancel()
-				legs := searchFlightLeg(segCtx, from, to, date, opts)
-				if len(legs) > 0 {
-					results <- segResult{key: k, flights: legs}
+				legs, sts := searchFlightLeg(segCtx, from, to, date, opts)
+				if len(legs) > 0 || len(sts) > 0 {
+					results <- segResult{key: k, flights: legs, statuses: sts}
 				}
 			}(key, seg.from, seg.to)
 		}
@@ -238,9 +280,9 @@ func fetchAllPaths(ctx context.Context, paths []path, date string, opts Options)
 			defer func() { <-sem }()
 			segCtx, segCancel := context.WithTimeout(ctx, 10*time.Second)
 			defer segCancel()
-			legs := searchGroundLeg(segCtx, from, to, date, opts)
-			if len(legs) > 0 {
-				results <- segResult{key: k, ground: legs}
+			legs, sts := searchGroundLeg(segCtx, from, to, date, opts)
+			if len(legs) > 0 || len(sts) > 0 {
+				results <- segResult{key: k, ground: legs, statuses: sts}
 			}
 		}(key, seg.from, seg.to)
 	}
@@ -252,7 +294,12 @@ func fetchAllPaths(ctx context.Context, paths []path, date string, opts Options)
 
 	// Collect results by segment key.
 	segResults := make(map[string]*segResult)
+	var statuses []models.ProviderStatus
 	for r := range results {
+		statuses = append(statuses, r.statuses...)
+		if len(r.flights) == 0 && len(r.ground) == 0 {
+			continue
+		}
 		existing, ok := segResults[r.key]
 		if !ok {
 			existing = &segResult{key: r.key}
@@ -264,13 +311,13 @@ func fetchAllPaths(ctx context.Context, paths []path, date string, opts Options)
 	}
 
 	// Assemble itineraries from paths.
-	return assembleItineraries(paths, segResults, opts)
+	return assembleItineraries(paths, segResults, opts), statuses
 }
 
 // searchFlightLeg searches for flights between two hubs.
-func searchFlightLeg(ctx context.Context, from, to Hub, date string, opts Options) []models.RouteLeg {
+func searchFlightLeg(ctx context.Context, from, to Hub, date string, opts Options) ([]models.RouteLeg, []models.ProviderStatus) {
 	if len(from.Airports) == 0 || len(to.Airports) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	// Search the primary airport pair.
@@ -280,11 +327,11 @@ func searchFlightLeg(ctx context.Context, from, to Hub, date string, opts Option
 	result, err := searchFlightsFunc(ctx, origin, dest, date, flights.SearchOptions{})
 	if err != nil {
 		slog.Debug("route flight search failed", "err", logredact.Err(err))
-		return nil
+		return nil, legFailure("flights", err)
 	}
 
 	if !result.Success || len(result.Flights) == 0 {
-		return nil
+		return nil, result.ProviderStatuses
 	}
 
 	// Convert top 5 results to RouteLeg.
@@ -332,23 +379,23 @@ func searchFlightLeg(ctx context.Context, from, to Hub, date string, opts Option
 			Transfers: f.Stops,
 		})
 	}
-	return legs
+	return legs, result.ProviderStatuses
 }
 
 // searchGroundLeg searches for ground transport between two hubs.
 // It prefers routes with real prices over schedule-only (price=0) results.
-func searchGroundLeg(ctx context.Context, from, to Hub, date string, opts Options) []models.RouteLeg {
+func searchGroundLeg(ctx context.Context, from, to Hub, date string, opts Options) ([]models.RouteLeg, []models.ProviderStatus) {
 	result, err := searchGroundByNameFunc(ctx, from.City, to.City, date, ground.SearchOptions{
 		Currency:              opts.Currency,
 		AllowBrowserFallbacks: opts.AllowBrowserFallbacks,
 	})
 	if err != nil {
 		slog.Debug("route ground search failed", "err", logredact.Err(err))
-		return nil
+		return nil, legFailure("ground", err)
 	}
 
 	if !result.Success || len(result.Routes) == 0 {
-		return nil
+		return nil, result.ProviderStatuses
 	}
 
 	var allowed []models.GroundRoute
@@ -359,7 +406,7 @@ func searchGroundLeg(ctx context.Context, from, to Hub, date string, opts Option
 		allowed = append(allowed, r)
 	}
 	if len(allowed) == 0 {
-		return nil
+		return nil, result.ProviderStatuses
 	}
 
 	// Separate priced routes from schedule-only (price=0) routes.
@@ -409,7 +456,7 @@ func searchGroundLeg(ctx context.Context, from, to Hub, date string, opts Option
 			BookingURL:       r.BookingURL,
 		})
 	}
-	return legs
+	return legs, result.ProviderStatuses
 }
 
 // assembleItineraries combines segment results into complete itineraries.

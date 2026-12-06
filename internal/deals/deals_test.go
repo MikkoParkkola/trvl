@@ -346,6 +346,14 @@ func TestExtractPrice_DollarVariants(t *testing.T) {
 		{"From EUR 100 one way", 100, "EUR"},
 		{"Flights 299 EUR round trip", 299, "EUR"},
 		{"From \u00a3199 return", 199, "GBP"},
+		// MIK-11041: real fly4free titles, 2026-12-06.
+		{"4* The Phu Beach Hotel in Krabi, Thailand for \u20ac57/double", 57, "EUR"},
+		{"Cheap full-service flights from Germany to Taiwan from \u20ac468", 468, "EUR"},
+		{"Holiday in Krabi, Thailand for \u20ac797 p.p.", 797, "EUR"},
+		{"Bus to Rome for \u20ac 9.50", 9.5, "EUR"},
+		{"Bali from \u20ac1,299", 1299, "EUR"},
+		{"Bali from \u20ac1.299", 1299, "EUR"},
+		{"Lunch for \u20ac9,50", 9.5, "EUR"},
 	}
 
 	for _, tt := range tests {

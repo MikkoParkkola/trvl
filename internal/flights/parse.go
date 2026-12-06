@@ -108,6 +108,11 @@ func parseOneFlight(entry []any) (models.FlightResult, error) {
 		fr.Price = price
 		fr.Currency = currency
 	}
+	if fr.Price <= 0 {
+		// An empty price array: Google listed the itinerary without a fare
+		// (mostly mixed-carrier KL+SK; MIK-8338, MIK-11051).
+		fr.PriceProvenance = models.PriceUnavailable
+	}
 
 	// Parse bag allowances from entry[4][6] (carry-on + checked bags).
 	// Format: [carry_on_flag, checked_bag_flag]

@@ -7,5 +7,8 @@
  {"file": "o02-weekend-AMS.json", "kind": "weekend", "exit": 1, "want": {"c1": "fail", "c2": "n/a", "c3": "n/a", "c4": "n/a"}},
  {"file": "o03-route-AMS-PRG.json", "kind": "route", "exit": 0, "want": {"c1": "pass", "c2": "fail", "c3": "n/a", "c4": "n/a"}},
  {"file": "o04-deals.json", "kind": "deals", "exit": 0, "want": {"c1": "pass", "c2": "n/a", "c3": "fail", "c4": "n/a"}},
- {"file": "o05-explore-HEL.json", "kind": "explore", "exit": 1, "want": {"c1": "fail", "c2": "n/a", "c3": "n/a", "c4": "n/a"}}
+ {"file": "o05-explore-HEL.json", "kind": "explore", "exit": 1, "want": {"c1": "fail", "c2": "n/a", "c3": "n/a", "c4": "n/a"}},
+ {"file": "p11041-deals.json", "kind": "deals", "exit": 0, "want": {"c1": "pass", "c2": "n/a", "c3": "pass", "c4": "n/a"}},
+ {"file": "p11042-weekend-bad.json", "kind": "weekend", "exit": 1, "want": {"c1": "pass", "c2": "n/a", "c3": "n/a", "c4": "n/a"}},
+ {"file": "p11043-route-AMS-PRG.json", "kind": "route", "exit": 0, "want": {"c1": "pass", "c2": "pass", "c3": "n/a", "c4": "n/a"}}
 ]
