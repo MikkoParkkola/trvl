@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-07
+
+### Added
+
+- `trvl route` output names each provider's outcome in `provider_statuses` and lists the ones that did not answer in `completeness.missing`, as other searches do.
+- Route itineraries and flight results carry `price_provenance: "unavailable"` when no fare is known, so a missing price is never read as free.
+
+### Changed
+
+- The Claude plugin starts trvl through `npx trvl-mcp@<version>`, pinned to the release, instead of expecting a `trvl` binary on the path. A fresh plugin install now works on its own; the npm launcher downloads and checks the release binary on first run.
+
+### Fixed
+
+- `trvl route` returned no itineraries for most journeys: each flight and ground leg search was cut off after 10 seconds, while a search takes 13-21 s. Each leg search now gets 60 s, and searches still queued when the caller gives up never start. Amsterdam-Prague went from 0 itineraries to 12.
+- A route itinerary whose leg has no fare, no currency, or a different currency from the other legs added up a partial or mixed total. Its `total_price` is now 0 with an empty `currency` and `price_provenance: "unavailable"`; such trips rank after priced ones when sorted by price and are dropped by `--max-price`.
+- Flight results without a fare are labelled `price_provenance: "unavailable"` instead of showing a price of 0.
+- `trvl deals` read no price from deal titles priced in euros; it now reads "€299", "299 €" and amounts grouped with spaces, and skips a sign attached to 0.
+- A command run with `--format json` that failed printed plain text; it now prints `{"success": false, "error": "..."}`.
+- Wizz Air searches use API version 29.29.0 after 29.28.0 was retired (#934).
+- Ferryhopper port list includes PAKNAM (CHUMPHON) (#937).
+
 ## [1.31.0] - 2026-12-05
 
 > Note on versioning: `trvl forecast` changed its flags and JSON output, which strict Semantic Versioning would put in 2.0.0. A v2 tag would require renaming the Go module path to `github.com/MikkoParkkola/trvl/v2`, so this ships as a minor release with the change marked BREAKING, as 1.21.0 did. The command never returned data before this release.
@@ -1625,7 +1646,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.31.0...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.32.0...HEAD
+[1.32.0]: https://github.com/MikkoParkkola/trvl/compare/v1.31.0...v1.32.0
 [1.31.0]: https://github.com/MikkoParkkola/trvl/compare/v1.30.1...v1.31.0
 [1.30.1]: https://github.com/MikkoParkkola/trvl/compare/v1.30.0...v1.30.1
 [1.30.0]: https://github.com/MikkoParkkola/trvl/compare/v1.29.1...v1.30.0
