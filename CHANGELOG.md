@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-07
+
+### Added
+
+- `trvl route` output names each provider's outcome in `provider_statuses` and lists the ones that did not answer in `completeness.missing`, as other searches do (#941).
+- `price_provenance: "unavailable"` marks a flight result or route itinerary whose fare is not known; its price field still reads 0, so check the marker before treating 0 as a price (#941, #942).
+
+### Changed
+
+- The Claude plugin starts trvl with `npx trvl-mcp@<version>`, pinned to the release, instead of running a `trvl` binary from the path, which a fresh plugin install did not have. The plugin now needs Node.js (for `npx`); when no binary is installed yet, the npm launcher downloads the release binary from GitHub and checks its checksum before starting it. A launcher whose server is killed by a signal now exits 1 (#939).
+- `trvl route` builds flight legs from priced flights only. A leg whose flights all lack a fare offers no flight option and its provider status says why (#941).
+
+### Fixed
+
+- `trvl route` cut every flight and ground leg search off after 10 seconds, while plain searches took 13-21 s; in a 5-route measurement it found itineraries on 2 routes. Each leg search now gets 60 s (5 of 5 routes), and a search still queued when the caller gives up never starts (#942).
+- A route itinerary whose leg has no fare, no currency, or a different currency from the other legs showed a partial or mixed total. Its `total_price` is now 0 with an empty `currency` and the unavailable marker; such trips rank after priced ones when sorted by price and are dropped by `--max-price` (#942).
+- `trvl deals` read no price from deal titles priced in euros; it now reads "€299", "299 €" and amounts grouped with spaces, and skips a sign attached to 0 (#941).
+- A command run with `--format json` that failed printed its error only as text on stderr; it now also prints `{"success": false, "error": "..."}` on stdout, and still exits 1 (#941).
+- Wizz Air searches use API version 29.29.0 after 29.28.0 was retired (#934).
+- Ferryhopper port list includes PAKNAM (CHUMPHON) (#937).
+
 ## [1.31.0] - 2026-12-05
 
 > Note on versioning: `trvl forecast` changed its flags and JSON output, which strict Semantic Versioning would put in 2.0.0. A v2 tag would require renaming the Go module path to `github.com/MikkoParkkola/trvl/v2`, so this ships as a minor release with the change marked BREAKING, as 1.21.0 did. The command never returned data before this release.
@@ -1625,7 +1646,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.31.0...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.32.0...HEAD
+[1.32.0]: https://github.com/MikkoParkkola/trvl/compare/v1.31.0...v1.32.0
 [1.31.0]: https://github.com/MikkoParkkola/trvl/compare/v1.30.1...v1.31.0
 [1.30.1]: https://github.com/MikkoParkkola/trvl/compare/v1.30.0...v1.30.1
 [1.30.0]: https://github.com/MikkoParkkola/trvl/compare/v1.29.1...v1.30.0
