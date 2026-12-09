@@ -35,6 +35,9 @@ type HTTPServer struct {
 	auth   *HTTPAuth
 	audit  authAudit
 	prm    *protectedResourceMetadata
+	// publicURL is the configured externally visible URL (nil when unset);
+	// its host and origin are accepted by hostGuard in addition to loopback.
+	publicURL *url.URL
 }
 
 // HTTPServerOptions configures the HTTP MCP transport.
@@ -64,13 +67,54 @@ func NewHTTPServerWithOptions(opts HTTPServerOptions) *HTTPServer {
 	if host == "" {
 		host = defaultHTTPHost
 	}
-	return &HTTPServer{
-		server: NewServer(),
-		host:   host,
-		port:   opts.Port,
-		auth:   NewHTTPAuth(opts),
-		prm:    buildProtectedResourceMetadata(opts),
+	var publicURL *url.URL
+	if u, err := url.Parse(strings.TrimSpace(opts.PublicURL)); err == nil && u.Host != "" {
+		publicURL = u
 	}
+	return &HTTPServer{
+		server:    NewServer(),
+		host:      host,
+		port:      opts.Port,
+		auth:      NewHTTPAuth(opts),
+		prm:       buildProtectedResourceMetadata(opts),
+		publicURL: publicURL,
+	}
+}
+
+// hostGuard refuses DNS-rebinding requests before any handler or auth runs:
+// the Host must be a loopback name or the configured host on the bound port
+// (or the configured public URL), and on /mcp a present Origin must be
+// localhost or the public URL's origin.
+func (h *HTTPServer) hostGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !h.hostAllowed(r.Host) || (r.URL.Path == "/mcp" && !h.originAllowed(r.Header.Get("Origin"))) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (h *HTTPServer) hostAllowed(hostport string) bool {
+	name, port, err := net.SplitHostPort(hostport)
+	if err != nil {
+		name, port = strings.Trim(hostport, "[]"), ""
+	}
+	if h.publicURL != nil && strings.EqualFold(name, h.publicURL.Hostname()) &&
+		(port == "" || port == h.publicURL.Port()) {
+		return true
+	}
+	ip := net.ParseIP(name)
+	local := strings.EqualFold(name, "localhost") || (ip != nil && ip.IsLoopback()) || strings.EqualFold(name, h.host)
+	return local && port == strconv.Itoa(h.port)
+}
+
+func (h *HTTPServer) originAllowed(origin string) bool {
+	if origin == "" || isLocalhostOrigin(origin) {
+		return true
+	}
+	u, err := url.Parse(origin)
+	return err == nil && h.publicURL != nil && strings.EqualFold(u.Host, h.publicURL.Host)
 }
 
 // ListenAndServe starts the HTTP server. It blocks until the server exits.
@@ -84,7 +128,7 @@ func (h *HTTPServer) ListenAndServe() error {
 	log.Printf("trvl MCP server listening on http://%s/mcp", addr)
 	srv := &http.Server{
 		Addr:         addr,
-		Handler:      mux,
+		Handler:      h.hostGuard(mux),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  120 * time.Second,
