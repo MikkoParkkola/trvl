@@ -251,6 +251,53 @@ func TestServeHTTP_PersistsToFile(t *testing.T) {
 	}
 }
 
+// TestSharedContractCorpus runs workers/heartbeat/contract.json, the same file
+// the Worker tests run. Each row gives a body, the status, and for a 204 the
+// stored fields (an unsent field is the empty string).
+func TestSharedContractCorpus(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "workers", "heartbeat", "contract.json"))
+	if err != nil {
+		t.Fatalf("read corpus: %v", err)
+	}
+	var rows []struct {
+		Name   string     `json:"name"`
+		Body   string     `json:"body"`
+		Status int        `json:"status"`
+		Record *heartbeat `json:"record"`
+	}
+	if err := json.Unmarshal(data, &rows); err != nil {
+		t.Fatalf("parse corpus: %v", err)
+	}
+	if len(rows) == 0 {
+		t.Fatal("corpus is empty")
+	}
+	for _, row := range rows {
+		t.Run(row.Name, func(t *testing.T) {
+			var sink bytes.Buffer
+			req := httptest.NewRequest(http.MethodPost, "/v1/heartbeat", strings.NewReader(row.Body))
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			newCollector(&sink).ServeHTTP(rec, req)
+			if rec.Code != row.Status {
+				t.Fatalf("status = %d, want %d", rec.Code, row.Status)
+			}
+			if row.Status != http.StatusNoContent {
+				if sink.Len() != 0 {
+					t.Fatalf("rejected body must not persist, got %q", sink.String())
+				}
+				return
+			}
+			var got heartbeat
+			if err := json.Unmarshal(sink.Bytes(), &got); err != nil {
+				t.Fatalf("stored line: %v", err)
+			}
+			if row.Record == nil || got != *row.Record {
+				t.Fatalf("stored = %+v, want %+v", got, row.Record)
+			}
+		})
+	}
+}
+
 // TestReferenceReceiverMatchesWorkerContract locks the claim in this file's
 // comment: this binary is the reference receiver, and the Worker in
 // workers/heartbeat accepts the same posts. The two copies of the field list

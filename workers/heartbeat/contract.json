@@ -1,0 +1,138 @@
+[
+  {
+    "name": "minimal body keeps every optional field empty",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+  },
+  {
+    "name": "all fields stored",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"1.2.3\",\"runtime\":\"linux/amd64/go1\",\"install_id\":\"abc\",\"install_date\":\"2026-11-12\",\"machine_id\":\"0123456789abcdef0123456789abcdef\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"1.2.3","runtime":"linux/amd64/go1","install_id":"abc","install_date":"2026-11-12","machine_id":"0123456789abcdef0123456789abcdef"}
+  },
+  {
+    "name": "escaped characters decode",
+    "body": "{\"project\":\"\\u0074rvl\",\"event\":\"heartbeat\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+  },
+  {
+    "name": "trailing newline after the body is accepted",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\"}\n",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+  },
+  {
+    "name": "empty strings and nulls mean not sent",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"\",\"machine_id\":null}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+  },
+  {
+    "name": "duplicate key: the last string wins",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_id\":\"a\",\"install_id\":\"b\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"b","install_date":"","machine_id":""}
+  },
+  {
+    "name": "duplicate key: a later null erases the earlier string",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"2026-01-01\",\"install_date\":null}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+  },
+  {
+    "name": "duplicate key: a later string replaces an earlier null",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"machine_id\":null,\"machine_id\":\"0123456789abcdef0123456789abcdef\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":"0123456789abcdef0123456789abcdef"}
+  },
+  {
+    "name": "duplicate key: an earlier bad value is replaced by a good one",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"2026-02-31\",\"install_date\":\"2026-02-28\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"2026-02-28","machine_id":""}
+  },
+  {
+    "name": "duplicate key: a later bad value is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"2026-02-28\",\"install_date\":\"2026-02-31\"}",
+    "status": 400
+  },
+  {
+    "name": "duplicate required key ending in null is missing",
+    "body": "{\"project\":\"trvl\",\"project\":null,\"event\":\"heartbeat\"}",
+    "status": 400
+  },
+  {
+    "name": "empty required field is rejected",
+    "body": "{\"project\":\"\",\"event\":\"heartbeat\"}",
+    "status": 400
+  },
+  {
+    "name": "year 0050 is a real day",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"0050-01-01\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"0050-01-01","machine_id":""}
+  },
+  {
+    "name": "year 0000 leap day is accepted",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"0000-02-29\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"0000-02-29","machine_id":""}
+  },
+  {
+    "name": "year 0100 is not a leap year",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"0100-02-29\"}",
+    "status": 400
+  },
+  {
+    "name": "install day with a trailing newline is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"2026-11-20\\n\"}",
+    "status": 400
+  },
+  {
+    "name": "impossible install day is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"2026-02-30\"}",
+    "status": 400
+  },
+  {
+    "name": "uppercase machine id is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"machine_id\":\"0123456789ABCDEF0123456789ABCDEF\"}",
+    "status": 400
+  },
+  {
+    "name": "unknown field is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"ip\":\"203.0.113.7\"}",
+    "status": 400
+  },
+  {
+    "name": "unknown field with a null value is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"ip\":null}",
+    "status": 400
+  },
+  {
+    "name": "non-string field is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":1}",
+    "status": 400
+  },
+  {
+    "name": "empty body is rejected",
+    "body": "",
+    "status": 400
+  },
+  {
+    "name": "truncated json is rejected",
+    "body": "{\"project\":\"trvl\",",
+    "status": 400
+  },
+  {
+    "name": "json null is rejected",
+    "body": "null",
+    "status": 400
+  },
+  {
+    "name": "json array is rejected",
+    "body": "[]",
+    "status": 400
+  }
+]

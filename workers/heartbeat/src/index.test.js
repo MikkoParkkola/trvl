@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import worker, { decide, MAX_PAYLOAD } from "./index.js";
 
@@ -358,6 +359,16 @@ test("null install date and machine id count as not sent", () => {
   );
   assert.equal(res.status, 204);
 });
+
+// The Go receiver (cmd/trvl-telemetry) runs this same file.
+const corpus = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8"));
+for (const row of corpus) {
+  test(`shared contract: ${row.name}`, () => {
+    const got = decide("POST", "/v1/heartbeat", "application/json", row.body);
+    assert.equal(got.status, row.status);
+    assert.deepEqual(got.record, row.record);
+  });
+}
 
 test("a storage failure returns 500 and does not echo the payload", async () => {
   const env = {
