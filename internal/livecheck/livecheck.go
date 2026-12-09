@@ -8,6 +8,7 @@ package livecheck
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -186,6 +187,60 @@ func cheapestByCurrency[T any](items []T, price func(T) float64, currency func(T
 	return items[0]
 }
 
+// flightFailure turns a search that no provider answered into an error naming
+// the failed providers, so an outage is never read as "price 0, no flights".
+// It returns nil when the providers answered (even with no flights). When every
+// attempted failure is throttling or an edge block the error wraps
+// models.ErrRateLimited, which the live probe treats as transient noise.
+func flightFailure(result *models.FlightSearchResult, err error) error {
+	if result == nil {
+		return err
+	}
+	lines := models.ProviderFailureLines(result.ProviderStatuses)
+	if err != nil {
+		if lines != "" {
+			return fmt.Errorf("%w\n%s", err, lines)
+		}
+		return err
+	}
+	if result.Success {
+		return nil
+	}
+	msg := "flight search failed: no provider answered"
+	if result.Error != "" {
+		msg += ": " + result.Error
+	}
+	if lines != "" {
+		msg += "\n" + lines
+	}
+	if outageIsTransient(result.ProviderStatuses) {
+		return fmt.Errorf("%w: %s", models.ErrRateLimited, msg)
+	}
+	return errors.New(msg)
+}
+
+// outageIsTransient reports whether at least one provider failed and every
+// provider that was queried failed by throttling or an edge block.
+func outageIsTransient(statuses []models.ProviderStatus) bool {
+	failed := false
+	for _, st := range statuses {
+		switch st.Status {
+		case models.StatusSkipped, models.StatusDisabled, models.StatusNotConfigured, models.StatusNotAuthorized:
+			continue
+		}
+		if st.Error == "" {
+			continue
+		}
+		switch st.EffectiveReason() {
+		case models.ReasonRateLimited, models.ReasonBlocked:
+			failed = true
+		default:
+			return false
+		}
+	}
+	return failed
+}
+
 func checkFlight(ctx context.Context, w watch.Watch) (float64, string, string, error) {
 	// Route watch or date range: use calendar/dates search.
 	if w.IsRouteWatch() || w.IsDateRange() {
@@ -209,10 +264,10 @@ func checkFlight(ctx context.Context, w watch.Watch) (float64, string, string, e
 	// fix. Found by adversarial review, 2026-07-29 (round 9).
 	opts := flights.SearchOptions{ReturnDate: w.ReturnDate}
 	result, err := flights.SearchFlights(ctx, w.Origin, w.Destination, w.DepartDate, opts)
-	if err != nil {
+	if err := flightFailure(result, err); err != nil {
 		return 0, "", "", err
 	}
-	if !result.Success || len(result.Flights) == 0 {
+	if len(result.Flights) == 0 {
 		return 0, "", "", nil
 	}
 
@@ -236,7 +291,12 @@ func checkFlightRange(ctx context.Context, w watch.Watch) (float64, string, stri
 	if err != nil {
 		return 0, "", "", err
 	}
-	if !result.Success || len(result.Dates) == 0 {
+	if !result.Success {
+		// DateSearchResult carries no per-provider statuses; its Error is the
+		// only account of why the calendar search failed.
+		return 0, "", "", fmt.Errorf("calendar search failed: %s", result.Error)
+	}
+	if len(result.Dates) == 0 {
 		return 0, "", "", nil
 	}
 
