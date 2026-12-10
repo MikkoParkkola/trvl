@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -9,11 +10,6 @@ func TestAirportCoordsCoverNamedAirports(t *testing.T) {
 	for code := range AirportNames {
 		if _, ok := LookupAirport(code); !ok {
 			t.Errorf("AirportNames has %s but airport_coords.csv has no row for it", code)
-		}
-	}
-	for code := range airportCountries {
-		if _, ok := LookupAirport(code); !ok {
-			t.Errorf("airportCountries has %s but airport_coords.csv has no row for it", code)
 		}
 	}
 	for code := range airportSearchCities {
@@ -55,17 +51,45 @@ func TestAirportsInCity(t *testing.T) {
 	if strings.Join(codes, ",") != "BER" {
 		t.Errorf("AirportsInCity(berlin) = %v, want [BER]", codes)
 	}
-	london := AirportsInCity("London")
-	if len(london) < 4 {
-		t.Errorf("AirportsInCity(London) = %d airports, want at least 4", len(london))
-	}
-	for _, a := range london {
-		if a.Latitude == 0 && a.Longitude == 0 {
-			t.Errorf("%s has no coordinates", a.Code)
+	// Metro areas: the complete airport sets, not a lower bound.
+	for city, want := range map[string]string{
+		"London":     "LCY,LGW,LHR,LTN,SEN,STN",
+		"New York":   "EWR,JFK,LGA",
+		"Washington": "DCA,IAD",
+	} {
+		var got []string
+		for _, a := range AirportsInCity(city) {
+			got = append(got, a.Code)
+			if a.Latitude == 0 && a.Longitude == 0 {
+				t.Errorf("%s has no coordinates", a.Code)
+			}
+		}
+		if strings.Join(got, ",") != want {
+			t.Errorf("AirportsInCity(%s) = %v, want %s", city, got, want)
 		}
 	}
 	if got := AirportsInCity("Atlantis"); len(got) != 0 {
 		t.Errorf("AirportsInCity(Atlantis) = %v, want none", got)
+	}
+}
+
+// TestLookupAirports_NoMatchIsEmptyArray pins that an unmatched query reads
+// as `"airports": []` in JSON, as the output schema says, not null.
+func TestLookupAirports_NoMatchIsEmptyArray(t *testing.T) {
+	raw, err := json.Marshal(LookupAirports("Atlantis"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"airports":[]`) {
+		t.Errorf("no-match result = %s, want an empty airports array", raw)
+	}
+}
+
+func TestAirportCountry_FromSharedRecord(t *testing.T) {
+	for code, want := range map[string]string{"HEL": "FI", "ber": "DE", "LCY": "GB", "PPT": "PF", "ZZZ": ""} {
+		if got := AirportCountry(code); got != want {
+			t.Errorf("AirportCountry(%q) = %q, want %q", code, got, want)
+		}
 	}
 }
 

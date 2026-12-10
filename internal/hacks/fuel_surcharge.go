@@ -203,6 +203,12 @@ func airportRegion(code string) string {
 		return "unknown"
 	}
 
+	// French Polynesia lies east of the Oceania longitude band, so classify it
+	// by territory before the coordinate fallback below calls it the Americas.
+	if models.AirportCountry(code) == "PF" {
+		return "oceania"
+	}
+
 	// Middle East: lat 12-42, lon 25-60
 	if lat >= 12 && lat <= 42 && lon >= 25 && lon <= 60 {
 		return "middle_east"

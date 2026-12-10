@@ -18,7 +18,8 @@ func lookupAirportsTool() ToolDef {
 		Title: "Look Up Airports",
 		Description: "Find the airports that serve a city, or look one up by IATA code. " +
 			"Returns IATA code, name, city, country and latitude/longitude for each airport. " +
-			"Works offline; use it to turn a city name into airport codes for flight or ground searches.",
+			"Works offline; use it to turn a city name into airport codes for flight or ground searches. " +
+			"Through the travel tool: intent \"lookup_airports\", params {\"query\": \"Berlin\"}.",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
@@ -64,6 +65,9 @@ func handleLookupAirports(_ context.Context, args map[string]any, _ ElicitFunc, 
 		return nil, nil, fmt.Errorf("query is required")
 	}
 	result := models.LookupAirports(query)
+	// The query comes from the caller and is echoed back, so mask URL secrets
+	// the way the router does before it reaches output.
+	result.Query = redactSecretsInText(sanitizeProviderText(result.Query))
 
 	summary := fmt.Sprintf("No airports found for %q.", result.Query)
 	if result.Success {

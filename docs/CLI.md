@@ -152,11 +152,11 @@ trvl grid HEL NRT --depart-from 2027-07-01 --depart-to 2027-07-07 \
 
 ### Airport Lookup
 
-Find the airports that serve a city, or look one up by IATA code, with coordinates. Works offline. The same lookup is available to AI assistants as the `lookup_airports` capability of the `travel` tool.
+List the airports that trvl's catalog has for a city, or look one up by IATA code, with coordinates. Metro areas are covered (London, New York, Washington, Paris, Tokyo and others), but the catalog is not every airport in the world: an unknown city returns no airports. Works offline. The same lookup is available to AI assistants through the `travel` tool: intent `lookup_airports`, `params.query` the city or code.
 
 ```bash
 trvl airports Berlin                               # BER, with name, country, lat/lon
-trvl airports london --format json                 # every London airport, as JSON
+trvl airports london --format json                 # LCY, LGW, LHR, LTN, SEN, STN
 trvl airports HEL
 ```
 

@@ -134,6 +134,9 @@ func redactSecretValue(v any) any {
 			out[i] = redactSecretValue(e)
 		}
 		return out
+	case string:
+		// Free-text values may carry a URL whose path or query is the secret.
+		return redactSecretsInText(tv)
 	default:
 		return v
 	}
@@ -546,8 +549,6 @@ var smartIntentAliases = map[string]string{
 	"deals_for_me":       "travel_nudges",
 	"what_should_i_book": "travel_nudges",
 	"proactive":          "travel_nudges",
-	"airports":           "lookup_airports",
-	"airport_lookup":     "lookup_airports",
 }
 
 func inferTravelTarget(text, action string) string {

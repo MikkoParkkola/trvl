@@ -5,6 +5,17 @@ import (
 	"testing"
 )
 
+func TestAirportsCmd_NoMatchExitsNonZero(t *testing.T) {
+	old := format
+	t.Cleanup(func() { format = old })
+	for _, f := range []string{"table", "json"} {
+		format = f
+		if err := executeCommandExpectError(t, airportsCmd(), "Atlantis"); err == nil {
+			t.Errorf("format %s: no match must return an error (non-zero exit)", f)
+		}
+	}
+}
+
 func TestAirportsCmd_TableAndJSON(t *testing.T) {
 	old := format
 	t.Cleanup(func() { format = old })

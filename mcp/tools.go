@@ -117,9 +117,11 @@ func registerTools(s *Server) {
 	s.handlers["travel_nudges"] = s.wrapHandler("travel_nudges", handleTravelNudges)
 	// lookup_airports (city or code to airports with coordinates) is likewise a
 	// smart capability: callable through the router and direct tools/call, not
-	// advertised as a legacy alias.
+	// advertised as a legacy alias. It is read-only and offline, so it is
+	// registered without wrapHandler: that wrapper's trip-state recording and
+	// trip-update notifications read whatever extra arguments a caller sends.
 	s.toolDefs["lookup_airports"] = lookupAirportsTool()
-	s.handlers["lookup_airports"] = s.wrapHandler("lookup_airports", handleLookupAirports)
+	s.handlers["lookup_airports"] = handleLookupAirports
 	s.handlers["search_flights"] = s.wrapHandler("search_flights", handleSearchFlights)
 	s.handlers["plan_flight_bundle"] = s.wrapHandler("plan_flight_bundle", handlePlanFlightBundle)
 	s.handlers["find_interactive"] = s.wrapHandler("find_interactive", handleFindInteractive)

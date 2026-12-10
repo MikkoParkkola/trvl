@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Airport coordinates come from one table, built from OurAirports (public domain), instead of three partial lists in the hacks and points packages. Distance-based checks (error fares, fuel surcharge regions, advance purchase, miles earning) now know every airport trvl names, not just the old subset. Closed airports are no longer named: Siem Reap is `SAI` (was `REP`), and Berlin Tegel (`TXL`) was removed.
+- Airport coordinates come from one table, built from OurAirports (public domain), instead of three partial lists in the hacks and points packages. Distance-based checks (error fares, fuel surcharge regions, advance purchase, miles earning) now know every airport trvl names, not just the old subset. Closed airports are no longer named: Siem Reap is `SAI` (was `REP`), and Berlin Tegel (`TXL`) was removed. London City (`LCY`) is now named and counts as London; Newark (`EWR`) counts as New York, and Dulles (`IAD`) and Reagan (`DCA`) as Washington, for city searches. French Polynesia is classed as Oceania for fuel-surcharge regions.
 
 ### Fixed
 

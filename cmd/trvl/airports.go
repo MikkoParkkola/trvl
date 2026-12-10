@@ -24,10 +24,14 @@ Examples:
 		RunE: func(cmd *cobra.Command, args []string) error {
 			result := models.LookupAirports(args[0])
 			if format == "json" {
-				return models.FormatJSON(os.Stdout, result)
+				if err := models.FormatJSON(os.Stdout, result); err != nil {
+					return err
+				}
 			}
 			if !result.Success {
-				_, _ = fmt.Fprintf(os.Stderr, "No airports found for %q.\n", result.Query)
+				return fmt.Errorf("no airports found for %q", result.Query)
+			}
+			if format == "json" {
 				return nil
 			}
 			models.Banner(os.Stdout, "🛫", fmt.Sprintf("Airports · %s", result.Query), fmt.Sprintf("%d airport(s)", result.Count))
