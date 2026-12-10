@@ -128,12 +128,14 @@
   {
     "name": "json null is rejected",
     "body": "null",
-    "status": 400
+    "status": 400,
+    "body_code": "malformed json\n"
   },
   {
     "name": "json array is rejected",
     "body": "[]",
-    "status": 400
+    "status": 400,
+    "body_code": "malformed json\n"
   },
   {
     "name": "duplicate key: a valid string replaces an earlier non-string",
@@ -234,5 +236,379 @@
     "content_type": "application/json; a=b; a=c",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\"}",
     "status": 415
+  },
+  {
+    "name": "usage: a valid report is accepted",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: several entries and other are accepted",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"other:2:0:0,search_flights:3:1:1,search_hotels:5:0:5\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: usage on a heartbeat is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: usage_day on a heartbeat is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"usage_day\":\"{{today-1}}\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: usage_nonce on a heartbeat is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"usage_nonce\":\"0123456789abcdef\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: missing usage_day is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: missing usage_nonce is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: missing usage is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: empty usage is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: missing install_id is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: empty install_id is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: the largest allowed counters are accepted",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:99999:0:99999\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: zero calls is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:0:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: 100000 calls is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:100000:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a negative count is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:-1:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a fractional count is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3.5:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a count with a leading zero is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:03:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a non-numeric count is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:x:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: empty above calls is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:4:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: errors above calls is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:0:4\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: empty plus errors above calls is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:2:2\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a capability outside the approved set is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"nope:1:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a capability named like a place is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"helsinki:1:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a repeated capability is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:1:0:0,search_flights:2:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: an uppercase capability is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"Search_flights:1:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: an entry with too few fields is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: an entry with too many fields is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a trailing comma is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1,\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a day 15 days old is accepted",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-15}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: a day 16 days old is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-16}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: tomorrow is accepted",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today+1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: two days ahead is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today+2}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: an impossible day is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"2026-02-30\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: year 0000 is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"0000-02-29\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a 15-character nonce is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcde\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a 17-character nonce is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef0\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: an uppercase nonce is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789ABCDEF\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a non-hex nonce is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdeg\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: an extra field is still an unexpected field",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\",\"city\":\"Prague\"}",
+    "status": 400,
+    "body_code": "unexpected field\n"
+  },
+  {
+    "name": "usage: a non-string usage is a usage rule failure",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":5}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a day 13 days old is accepted, inside the client's retention",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-13}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: a day 14 days old is accepted, the client's last retention day",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-14}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: a duplicate usage key, the last valid value wins",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"nope:1:0:0\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: a duplicate usage key, a later invalid value is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\",\"usage\":\"nope:1:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a later null erases the earlier usage",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\",\"usage\":null}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a whole request of exactly 2048 bytes is accepted",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\",\"version\":\"{{x*1864}}\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: a whole request of 2049 bytes is too large, a size the client must never send",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\",\"version\":\"{{x*1865}}\"}",
+    "status": 413,
+    "body_code": "payload too large\n"
+  },
+  {
+    "name": "usage: an empty usage_day key on a heartbeat is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"usage_day\":\"\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a null usage key on a heartbeat is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"usage\":null}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a project other than trvl is rejected",
+    "body": "{\"project\":\"nab\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: an install_id that is not 32 lowercase hex is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abc\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: an uppercase install_id is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789ABCDEF0123456789ABCDEF\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: version and runtime on a usage report are accepted and not stored",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\",\"version\":\"9.9.9\",\"runtime\":\"linux/amd64/go1\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: what is stored is exactly the six fields, version and runtime dropped",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"fedcba9876543210\",\"usage\":\"search_flights:3:1:1\",\"version\":\"9.9.9\",\"runtime\":\"linux/amd64/go1\"}",
+    "status": 204,
+    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"fedcba9876543210","usage":"search_flights:3:1:1"}
+  },
+  {
+    "name": "usage: after a duplicate key the stored usage is the last value",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:1:0:0\",\"usage\":\"other:2:1:0,search_hotels:5:0:5\"}",
+    "status": 204,
+    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"0123456789abcdef","usage":"other:2:1:0,search_hotels:5:0:5"}
+  },
+  {
+    "name": "usage: the stored day is the day sent, not the receive day",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abcdefabcdefabcdefabcdefabcdefab\",\"usage_day\":\"{{today-7}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"get_weather:99999:0:99999\"}",
+    "status": 204,
+    "stored": {"project":"trvl","event":"usage","install_id":"abcdefabcdefabcdefabcdefabcdefab","usage_day":"{{today-7}}","usage_nonce":"0123456789abcdef","usage":"get_weather:99999:0:99999"}
+  },
+  {
+    "name": "usage: a missing project is a usage rule failure",
+    "body": "{\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: an empty project is a usage rule failure",
+    "body": "{\"project\":\"\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a null project is a usage rule failure",
+    "body": "{\"project\":null,\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a non-string project is a usage rule failure",
+    "body": "{\"project\":5,\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a non-string install_id is a usage rule failure",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":5,\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: every optional heartbeat field set, and still only six fields are stored",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"version\":\"1.33.0\",\"runtime\":\"darwin/arm64/go1.27.4\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"install_date\":\"2026-11-12\",\"machine_id\":\"fedcba9876543210fedcba9876543210\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 204,
+    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"0123456789abcdef","usage":"search_flights:3:1:1"}
+  },
+  {
+    "name": "usage: a request mostly made of capability entries is accepted and stored whole",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"add_booking:99999:0:99999,add_trip_leg:99999:0:99999,arbitrage_report:99999:0:99999,assess_trip:99999:0:99999,build_profile:99999:0:99999,calculate_points_value:99999:0:99999,calculate_trip_cost:99999:0:99999,check_visa:99999:0:99999,check_watches:99999:0:99999,coalesce_trip:99999:0:99999,configure_provider:99999:0:99999,create_trip:99999:0:99999,destination_info:99999:0:99999,detect_accommodation_hacks:99999:0:99999,detect_travel_hacks:99999:0:99999,export_ics:99999:0:99999,find_interactive:99999:0:99999,find_trip_window:99999:0:99999,get_baggage_rules:99999:0:99999,get_preferences:99999:0:99999,get_trip:99999:0:99999,get_weather:99999:0:99999,hotel_prices:99999:0:99999,hotel_reviews:99999:0:99999,hotel_rooms:99999:0:99999,interview_trip:99999:0:99999,list_opportunity_watches:99999:0:99999,list_providers:99999:0:99999,list_trips:99999:0:99999,list_watches:99999:0:99999,local_events:99999:0:99999,lookup_airports:99999:0:99999,mark_trip_booked:99999:0:99999,nearby_places:99999:0:99999,onboard_profile:99999:0:99999,optimize_booking:99999:0:99999,optimize_multi_city:99999:0:99999,optimize_nested_rt:99999:0:99999,optimize_trip_dates:99999:0:99999,other:99999:0:99999\"}",
+    "status": 204,
+    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"0123456789abcdef","usage":"add_booking:99999:0:99999,add_trip_leg:99999:0:99999,arbitrage_report:99999:0:99999,assess_trip:99999:0:99999,build_profile:99999:0:99999,calculate_points_value:99999:0:99999,calculate_trip_cost:99999:0:99999,check_visa:99999:0:99999,check_watches:99999:0:99999,coalesce_trip:99999:0:99999,configure_provider:99999:0:99999,create_trip:99999:0:99999,destination_info:99999:0:99999,detect_accommodation_hacks:99999:0:99999,detect_travel_hacks:99999:0:99999,export_ics:99999:0:99999,find_interactive:99999:0:99999,find_trip_window:99999:0:99999,get_baggage_rules:99999:0:99999,get_preferences:99999:0:99999,get_trip:99999:0:99999,get_weather:99999:0:99999,hotel_prices:99999:0:99999,hotel_reviews:99999:0:99999,hotel_rooms:99999:0:99999,interview_trip:99999:0:99999,list_opportunity_watches:99999:0:99999,list_providers:99999:0:99999,list_trips:99999:0:99999,list_watches:99999:0:99999,local_events:99999:0:99999,lookup_airports:99999:0:99999,mark_trip_booked:99999:0:99999,nearby_places:99999:0:99999,onboard_profile:99999:0:99999,optimize_booking:99999:0:99999,optimize_multi_city:99999:0:99999,optimize_nested_rt:99999:0:99999,optimize_trip_dates:99999:0:99999,other:99999:0:99999"}
+  },
+  {
+    "name": "usage: a later null erases the earlier install_id",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"install_id\":null,\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
   }
 ]

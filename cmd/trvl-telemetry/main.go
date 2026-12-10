@@ -10,6 +10,7 @@
 package main
 
 import (
+	_ "embed" // capabilities.json
 	"encoding/json"
 	"flag"
 	"io"
@@ -18,6 +19,8 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -38,10 +41,14 @@ var allowedFields = map[string]bool{
 	"install_id":   true,
 	"install_date": true,
 	"machine_id":   true,
+	"usage_day":    true,
+	"usage_nonce":  true,
+	"usage":        true,
 }
 
-// heartbeat is the only shape the collector accepts or stores. It carries no
-// IP, host, or identity field by construction.
+// heartbeat is the shape the collector accepts and, for a heartbeat, stores. It
+// carries no IP, host, or identity field by construction. A usage report is
+// decoded into this shape too but stored as the narrower usageRecord.
 type heartbeat struct {
 	Project   string `json:"project"`
 	Event     string `json:"event"`
@@ -52,6 +59,122 @@ type heartbeat struct {
 	// other value must be valid.
 	InstallDate string `json:"install_date,omitempty"`
 	MachineID   string `json:"machine_id,omitempty"`
+	// Only on event "usage": the UTC day counted, the sending process's nonce,
+	// and the per-capability counts for that day.
+	UsageDay   string `json:"usage_day,omitempty"`
+	UsageNonce string `json:"usage_nonce,omitempty"`
+	Usage      string `json:"usage,omitempty"`
+}
+
+// capabilitiesJSON is the approved capability list, the one file the Worker
+// imports as well (workers/heartbeat/src/index.js).
+//
+//go:embed capabilities.json
+var capabilitiesJSON []byte
+
+// approvedCapabilities is the set of capability names a usage report may carry.
+var approvedCapabilities = loadCapabilities(capabilitiesJSON)
+
+func loadCapabilities(data []byte) map[string]bool {
+	var names []string
+	if err := json.Unmarshal(data, &names); err != nil {
+		panic("telemetry: capabilities.json: " + err.Error())
+	}
+	set := make(map[string]bool, len(names))
+	for _, name := range names {
+		set[name] = true
+	}
+	return set
+}
+
+// usageInvalid is the exact response body, with no trailing newline, that marks
+// a usage report as permanently unacceptable.
+const usageInvalid = "usage_invalid"
+
+// usageKeys are the three fields that belong to event "usage" alone.
+var usageKeys = []string{"usage_day", "usage_nonce", "usage"}
+
+// usageRecord is what a usage report stores: six fields, never the caller's
+// version or runtime.
+type usageRecord struct {
+	Project    string `json:"project"`
+	Event      string `json:"event"`
+	InstallID  string `json:"install_id"`
+	UsageDay   string `json:"usage_day"`
+	UsageNonce string `json:"usage_nonce"`
+	Usage      string `json:"usage"`
+}
+
+// isStringOrNull reports whether a raw JSON value is a string or null.
+func isStringOrNull(value json.RawMessage) bool {
+	return string(value) == "null" || (len(value) > 0 && value[0] == '"')
+}
+
+// usageRejected answers 422 with exactly usageInvalid: the one response a
+// sender treats as final, because the report breaks a usage rule.
+func usageRejected(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusUnprocessableEntity)
+	_, _ = io.WriteString(w, usageInvalid)
+}
+
+var (
+	usageNoncePattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	usageCountPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,4})$`)
+)
+
+// maxUsageCount is the largest per-capability count a report may carry.
+const maxUsageCount = 99999
+
+// validUsageFields applies the usage rules. A usage event needs project trvl,
+// a 32-character lowercase hex install id (the id trvl itself mints), a nonce,
+// a day no more than 15 days old and no more than 1 day ahead of now (the slack
+// absorbs a receiver clock that runs behind), and a usage string of approved
+// capabilities. Any other event must carry none of the three usage keys,
+// whatever their values: present means rejected.
+func validUsageFields(hb heartbeat, keyPresent bool, now time.Time) bool {
+	if hb.Event != "usage" {
+		return !keyPresent
+	}
+	if hb.Project != "trvl" || !machineIDPattern.MatchString(hb.InstallID) ||
+		!usageNoncePattern.MatchString(hb.UsageNonce) || !validDay(hb.UsageDay) {
+		return false
+	}
+	day, _ := time.Parse("2006-01-02", hb.UsageDay)
+	today := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 0, 0, 0, 0, time.UTC)
+	if day.Before(today.AddDate(0, 0, -15)) || day.After(today.AddDate(0, 0, 1)) {
+		return false
+	}
+	return validUsageEntries(hb.Usage)
+}
+
+// validUsageEntries checks `capability:calls:empty:errors` entries separated by
+// commas: approved names, each at most once, integers 0..99999 with no sign or
+// leading zero, calls at least 1, and empty plus errors no more than calls.
+func validUsageEntries(usage string) bool {
+	if usage == "" {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, entry := range strings.Split(usage, ",") {
+		parts := strings.Split(entry, ":")
+		if len(parts) != 4 || !approvedCapabilities[parts[0]] || seen[parts[0]] {
+			return false
+		}
+		seen[parts[0]] = true
+		var n [3]int
+		for i, text := range parts[1:] {
+			if !usageCountPattern.MatchString(text) {
+				return false
+			}
+			n[i], _ = strconv.Atoi(text)
+		}
+		calls, empty, errs := n[0], n[1], n[2]
+		if calls < 1 || calls > maxUsageCount || empty > calls || errs > calls || empty+errs > calls {
+			return false
+		}
+	}
+	return true
 }
 
 var machineIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -71,10 +194,12 @@ func validDay(value string) bool {
 type collector struct {
 	mu  sync.Mutex
 	out io.Writer
+	// now is the clock the usage day is checked against; tests replace it.
+	now func() time.Time
 }
 
 func newCollector(out io.Writer) *collector {
-	return &collector{out: out}
+	return &collector{out: out, now: time.Now}
 }
 
 // ServeHTTP validates the request against the wire contract and persists it.
@@ -114,7 +239,8 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(body, &raw); err != nil {
+	if err := json.Unmarshal(body, &raw); err != nil || raw == nil {
+		// raw is nil for a top-level JSON null: not an object, so malformed.
 		http.Error(w, "malformed json", http.StatusBadRequest)
 		return
 	}
@@ -136,12 +262,39 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "malformed json", http.StatusBadRequest)
 		return
 	}
+	// A usage field of the wrong type is a usage rule failure, not malformed
+	// JSON: the body parsed, and the report will never be acceptable.
+	usageKeyPresent := false
+	for _, key := range usageKeys {
+		value, ok := raw[key]
+		if !ok {
+			continue
+		}
+		usageKeyPresent = true
+		if !isStringOrNull(value) {
+			usageRejected(w)
+			return
+		}
+	}
+	// On a usage event the project and install id are part of the usage rules,
+	// so a value of the wrong type is a usage rule failure too.
+	var event string
+	_ = json.Unmarshal(raw["event"], &event) // a non-string event stays empty and fails below
+	if event == "usage" {
+		for _, key := range []string{"project", "install_id"} {
+			if value, ok := raw[key]; ok && !isStringOrNull(value) {
+				usageRejected(w)
+				return
+			}
+		}
+	}
 	var hb heartbeat
 	if err := json.Unmarshal(deduped, &hb); err != nil {
 		http.Error(w, "malformed json", http.StatusBadRequest)
 		return
 	}
-	if hb.Project == "" || hb.Event == "" {
+	if hb.Event == "" || (hb.Project == "" && hb.Event != "usage") {
+		// A usage event with no project is a usage rule failure, answered below.
 		http.Error(w, "missing required field", http.StatusBadRequest)
 		return
 	}
@@ -149,8 +302,24 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "malformed json", http.StatusBadRequest)
 		return
 	}
+	if !validUsageFields(hb, usageKeyPresent, c.now()) {
+		usageRejected(w)
+		return
+	}
 
-	if err := c.append(hb); err != nil {
+	var record any = hb
+	if hb.Event == "usage" {
+		// A usage record is these six fields and nothing the caller adds.
+		record = usageRecord{
+			Project:    hb.Project,
+			Event:      hb.Event,
+			InstallID:  hb.InstallID,
+			UsageDay:   hb.UsageDay,
+			UsageNonce: hb.UsageNonce,
+			Usage:      hb.Usage,
+		}
+	}
+	if err := c.append(record); err != nil {
 		// Log the failure without any client identity.
 		log.Printf("telemetry: append failed: %v", err)
 		http.Error(w, "storage error", http.StatusInternalServerError)
@@ -162,8 +331,8 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // append writes one canonical NDJSON line. Re-marshaling the typed struct (not
 // the raw body) guarantees only allowed fields ever reach disk.
-func (c *collector) append(hb heartbeat) error {
-	line, err := json.Marshal(hb)
+func (c *collector) append(record any) error {
+	line, err := json.Marshal(record)
 	if err != nil {
 		return err
 	}

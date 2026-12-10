@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import worker, { decide, MAX_PAYLOAD } from "./index.js";
 
+// The clock every test fixes: decide takes it as a required argument, and the
+// fetch path reads it from Date.now, which the runners replace with this.
+const FIXED_NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
+
 const validBody =
   '{"project":"trvl","event":"heartbeat","version":"1.2.3","runtime":"linux/amd64/go1.26.4","install_id":"deadbeef"}';
 
@@ -107,7 +111,7 @@ const cases = [
 
 for (const tc of cases) {
   test(tc.name, () => {
-    const got = decide(tc.method, tc.pathname, tc.contentType, tc.body);
+    const got = decide(tc.method, tc.pathname, tc.contentType, tc.body, FIXED_NOW);
     assert.equal(got.status, tc.status);
     if (tc.status === 204) {
       assert.deepEqual(got.record, {
@@ -128,7 +132,7 @@ for (const tc of cases) {
 test("field order in the body does not change the stored record", () => {
   const body =
     '{"install_id":"deadbeef","runtime":"linux/amd64/go1.26.4","version":"1.2.3","event":"heartbeat","project":"trvl"}';
-  const got = decide("POST", "/v1/heartbeat", "application/json", body);
+  const got = decide("POST", "/v1/heartbeat", "application/json", body, FIXED_NOW);
   assert.equal(got.status, 204);
   assert.equal(got.record.project, "trvl");
   assert.equal(got.record.install_id, "deadbeef");
@@ -140,7 +144,7 @@ test("a body of exactly 2048 bytes is accepted", () => {
   const pad = "y".repeat(MAX_PAYLOAD - prefix.length - suffix.length);
   const body = prefix + pad + suffix;
   assert.equal(Buffer.byteLength(body), MAX_PAYLOAD);
-  const got = decide("POST", "/v1/heartbeat", "application/json", body);
+  const got = decide("POST", "/v1/heartbeat", "application/json", body, FIXED_NOW);
   assert.equal(got.status, 204);
   assert.equal(got.record.version, pad);
 });
@@ -341,6 +345,7 @@ test("null install date and machine id count as not sent", () => {
     "/v1/heartbeat",
     "application/json",
     '{"project":"trvl","event":"heartbeat","install_date":null,"machine_id":null}',
+    FIXED_NOW,
   );
   assert.equal(res.status, 204);
 });
@@ -349,31 +354,58 @@ test("null install date and machine id count as not sent", () => {
 // through worker.fetch, so body decoding and the Analytics Engine write are in
 // the contract too; `hex` rows carry raw body bytes.
 const corpus = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8"));
-// `{{unit*N}}` in a body or hex string stands for unit repeated N times.
-const expand = (s) => s.replace(/\{\{(.+?)\*(\d+)\}\}/g, (_, unit, n) => unit.repeat(Number(n)));
+// `{{unit*N}}` in a body or hex string stands for unit repeated N times, and
+// `{{today}}`, `{{today-3}}`, `{{today+1}}` for a UTC day relative to a fixed
+// clock that the runner also installs as Date.now.
+const expand = (s) =>
+  s
+    .replace(/\{\{([^{}]+?)\*(\d+)\}\}/g, (_, unit, n) => unit.repeat(Number(n)))
+    .replace(/\{\{today([+-]\d+)?\}\}/g, (_, off) =>
+      new Date(FIXED_NOW + Number(off ?? 0) * 86400000).toISOString().slice(0, 10),
+    );
 for (const row of corpus) {
   test(`shared contract: ${row.name}`, async () => {
     const bytes =
       row.hex !== undefined ? Buffer.from(expand(row.hex), "hex") : Buffer.from(expand(row.body), "utf8");
     const contentType = row.content_type ?? "application/json";
     const points = [];
-    const res = await worker.fetch(
-      request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body: bytes, contentType }),
-      capturingEnv(points),
-    );
+    const realNow = Date.now;
+    Date.now = () => FIXED_NOW;
+    let res;
+    try {
+      res = await worker.fetch(
+        request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body: bytes, contentType }),
+        capturingEnv(points),
+      );
+    } finally {
+      Date.now = realNow;
+    }
     assert.equal(res.status, row.status);
+    if (row.body_code !== undefined) {
+      // The whole body, byte for byte: extra text or a missing newline is a mismatch.
+      assert.equal(await res.text(), row.body_code);
+    }
     if (row.status !== 204) {
       assert.equal(points.length, 0);
       return;
     }
     assert.equal(points.length, 1);
+    if (row.stored !== undefined) {
+      // The stored point must be exactly these six fields in this layout, so a
+      // store that kept extra strings or reordered the blobs fails here.
+      const s = Object.fromEntries(Object.entries(row.stored).map(([key, value]) => [key, expand(value)]));
+      assert.deepEqual(points[0], {
+        indexes: [s.install_id],
+        blobs: [s.project, s.event, s.install_id, s.usage_day, s.usage_nonce, s.usage, "usage-layout-1"],
+      });
+    }
     const r = row.record;
     if (r === undefined) return;
     assert.deepEqual(points[0].blobs, [
       r.project, r.event, r.version, r.runtime, r.install_id, "", "", r.install_date, r.machine_id,
     ]);
     if (row.hex === undefined) {
-      assert.deepEqual(decide("POST", "/v1/heartbeat", contentType, expand(row.body)).record, r);
+      assert.deepEqual(decide("POST", "/v1/heartbeat", contentType, expand(row.body), FIXED_NOW).record, r);
     }
   });
 }
@@ -390,6 +422,82 @@ test("malformed UTF-8 under the size cap is a 400, not a 413", async () => {
   );
   assert.equal(res.status, 400);
   assert.equal(points.length, 0);
+});
+
+const USAGE_ID = "0123456789abcdef0123456789abcdef";
+
+// postUsage sends one usage report at the fixed clock and returns the response
+// and the points written.
+async function postUsage(fields, cf, configure) {
+  const body = JSON.stringify({
+    project: "trvl",
+    event: "usage",
+    install_id: USAGE_ID,
+    usage_day: "2026-12-09",
+    usage_nonce: "0123456789abcdef",
+    usage: "search_flights:3:1:1",
+    ...fields,
+  });
+  const points = [];
+  const realNow = Date.now;
+  Date.now = () => FIXED_NOW;
+  try {
+    const req = request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body, cf });
+    if (configure) configure(req);
+    const res = await worker.fetch(req, capturingEnv(points));
+    return { res, points };
+  } finally {
+    Date.now = realNow;
+  }
+}
+
+test("usage: one point holds the fixed layout, no place, and no read of request.cf at all", async () => {
+  let reads = 0;
+  const { res, points } = await postUsage({ version: "9.9.9", runtime: "linux/amd64/go1" }, undefined, (req) => {
+    // Any read of the property, not only of a field on it, counts.
+    Object.defineProperty(req, "cf", {
+      get() {
+        reads += 1;
+        return { city: "Prague", country: "CZ" };
+      },
+    });
+  });
+  assert.equal(res.status, 204);
+  assert.equal(points.length, 1);
+  assert.deepEqual(points[0], {
+    indexes: [USAGE_ID],
+    blobs: ["trvl", "usage", USAGE_ID, "2026-12-09", "0123456789abcdef", "search_flights:3:1:1", "usage-layout-1"],
+  });
+  const stored = JSON.stringify(points[0]);
+  assert.equal(stored.includes("Prague"), false);
+  assert.equal(stored.includes("9.9.9"), false);
+  assert.equal(reads, 0, "the usage path must not read request.cf at all");
+});
+
+test("usage: the index is the install id, chosen by the same rule as a heartbeat", async () => {
+  const { points } = await postUsage({});
+  assert.deepEqual(points[0].indexes, [USAGE_ID]);
+  const heartbeat = [];
+  await worker.fetch(
+    request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", {
+      body: JSON.stringify({ project: "trvl", event: "heartbeat", install_id: USAGE_ID }),
+    }),
+    capturingEnv(heartbeat),
+  );
+  assert.deepEqual(heartbeat[0].indexes, points[0].indexes);
+});
+
+test("usage: the approved set is the 73 capabilities plus other, and the Worker accepts each", async () => {
+  const names = JSON.parse(
+    readFileSync(new URL("../../../cmd/trvl-telemetry/capabilities.json", import.meta.url), "utf8"),
+  );
+  assert.equal(names.length, 74);
+  assert.equal(new Set(names).size, 74);
+  assert.ok(names.includes("other"));
+  for (const name of names) {
+    const { res } = await postUsage({ usage: `${name}:1:0:0` });
+    assert.equal(res.status, 204, name);
+  }
 });
 
 test("a storage failure returns 500 and does not echo the payload", async () => {
