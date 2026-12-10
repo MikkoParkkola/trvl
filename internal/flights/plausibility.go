@@ -26,9 +26,38 @@ const (
 	// maxZoneShift bounds the gap between a leg's wall-clock difference and its
 	// duration: local times carry no zone, and zones span UTC-12 to UTC+14.
 	maxZoneShift = 26 * time.Hour
+	// exactDurationSlack is how far a stated duration may differ from the
+	// elapsed time between two times that both carry an offset.
+	exactDurationSlack = 2 * time.Hour
+	// wallClockSlack is the gap two printed local times at one airport need
+	// before their order is trusted: a daylight-saving shift can repeat or skip
+	// an hour.
+	wallClockSlack = 90 * time.Minute
 )
 
 var timeOffsetSuffix = regexp.MustCompile(`T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})$`)
+
+// droppedOf is the drop counts of a search result, nil for no result.
+func droppedOf(r *models.FlightSearchResult) map[string]int {
+	if r == nil {
+		return nil
+	}
+	return r.ImplausibleDropped
+}
+
+// sumDrops adds drop counts together, nil when there are none.
+func sumDrops(counts ...map[string]int) map[string]int {
+	var total map[string]int
+	for _, c := range counts {
+		for reason, n := range c {
+			if total == nil {
+				total = map[string]int{}
+			}
+			total[reason] += n
+		}
+	}
+	return total
+}
 
 // dropImplausible removes merged results that cannot be real itineraries and
 // returns how many were removed per reason, nil when none were. A result is
@@ -72,16 +101,22 @@ func implausibleReason(f models.FlightResult, origin, destination, returnDate st
 			return reasonReturnDateMismatch
 		}
 	}
-	if f.Stops == 0 && journeys {
-		for _, j := range [][]models.FlightLeg{out, back} {
-			if d, ok := journeyElapsed(j); ok && d > maxNonstopElapsed {
+	if f.Stops == 0 {
+		// Nonstop: no single flight, and no whole journey, takes this long.
+		for _, l := range f.Legs {
+			if d, ok := legElapsed(l); ok && d > maxNonstopElapsed {
 				return reasonNonstopTooLong
 			}
 		}
-	}
-	if f.Stops == 0 {
+		if journeys {
+			for _, j := range [][]models.FlightLeg{out, back} {
+				if d, ok := journeyElapsed(j); ok && d > maxNonstopElapsed {
+					return reasonNonstopTooLong
+				}
+			}
+		}
 		for _, w := range f.Warnings {
-			if lw := strings.ToLower(w); strings.Contains(lw, "multi-stop") || strings.Contains(lw, "multistop") || strings.Contains(lw, "multi_stop") {
+			if isMultiStopWarning(w) {
 				return reasonStopsContradictWarning
 			}
 		}
@@ -90,6 +125,13 @@ func implausibleReason(f models.FlightResult, origin, destination, returnDate st
 		}
 	}
 	return ""
+}
+
+// isMultiStopWarning matches the provider's multi-stop warning label, not any
+// text that happens to contain the words ("not multi-stop").
+func isMultiStopWarning(w string) bool {
+	n := strings.NewReplacer("_", "-", " ", "-").Replace(strings.ToLower(strings.TrimSpace(w)))
+	return n == "multi-stop" || n == "multistop"
 }
 
 // splitJourneys separates a result's legs into the outbound and the return
@@ -158,53 +200,77 @@ func legTimesPlausible(l models.FlightLeg) bool {
 		return true
 	}
 	if depExact && arrExact {
-		return arr.After(dep)
+		d := arr.Sub(dep)
+		if d <= 0 {
+			return false
+		}
+		return l.Duration == 0 || absDuration(d-time.Duration(l.Duration)*time.Minute) <= exactDurationSlack
 	}
 	if l.Duration == 0 {
 		return true
 	}
-	diff := wallClock(arr).Sub(wallClock(dep)) - time.Duration(l.Duration)*time.Minute
-	if diff < 0 {
-		diff = -diff
-	}
-	return diff <= maxZoneShift
+	return absDuration(wallClock(arr).Sub(wallClock(dep))-time.Duration(l.Duration)*time.Minute) <= maxZoneShift
 }
 
-// journeyElapsed is the time a journey takes: the sum of its leg durations, or
-// the clock difference when both ends carry an offset.
+func absDuration(d time.Duration) time.Duration {
+	if d < 0 {
+		return -d
+	}
+	return d
+}
+
+// legElapsed is how long one flight takes: the clock difference when both ends
+// carry an offset (real elapsed time), else its stated duration.
+func legElapsed(l models.FlightLeg) (time.Duration, bool) {
+	dep, depExact, depOK := legClock(l.DepartureTime)
+	arr, arrExact, arrOK := legClock(l.ArrivalTime)
+	if depOK && arrOK && depExact && arrExact {
+		return arr.Sub(dep), true
+	}
+	if l.Duration > 0 {
+		return time.Duration(l.Duration) * time.Minute, true
+	}
+	return 0, false
+}
+
+// journeyElapsed is the time a journey takes: the clock difference when both
+// ends carry an offset, else the sum of its leg durations.
 func journeyElapsed(legs []models.FlightLeg) (time.Duration, bool) {
 	if len(legs) == 0 {
 		return 0, false
-	}
-	var sum time.Duration
-	known := true
-	for _, l := range legs {
-		if l.Duration <= 0 {
-			known = false
-			break
-		}
-		sum += time.Duration(l.Duration) * time.Minute
-	}
-	if known {
-		return sum, true
 	}
 	dep, depExact, depOK := legClock(legs[0].DepartureTime)
 	arr, arrExact, arrOK := legClock(legs[len(legs)-1].ArrivalTime)
 	if depOK && arrOK && depExact && arrExact {
 		return arr.Sub(dep), true
 	}
-	return 0, false
+	var sum time.Duration
+	for _, l := range legs {
+		if l.Duration <= 0 {
+			return 0, false
+		}
+		sum += time.Duration(l.Duration) * time.Minute
+	}
+	return sum, true
 }
 
 // returnBeforeArrival reports a return that leaves the destination before the
-// outbound has arrived there. Both times are local to that one airport, so the
-// printed clocks compare directly.
+// outbound has arrived there. With offsets on both times the instants decide.
+// Without, both are printed local times at that one airport, which settle the
+// order only when they differ by more than a daylight-saving shift; a mix of
+// the two cannot be compared.
 func returnBeforeArrival(outLast, backFirst models.FlightLeg) bool {
 	a, b := outLast.ArrivalAirport.Code, backFirst.DepartureAirport.Code
 	if a == "" || !strings.EqualFold(a, b) {
 		return false
 	}
-	arr, _, arrOK := legClock(outLast.ArrivalTime)
-	dep, _, depOK := legClock(backFirst.DepartureTime)
-	return arrOK && depOK && wallClock(dep).Before(wallClock(arr))
+	arr, arrExact, arrOK := legClock(outLast.ArrivalTime)
+	dep, depExact, depOK := legClock(backFirst.DepartureTime)
+	switch {
+	case !arrOK || !depOK || arrExact != depExact:
+		return false
+	case arrExact:
+		return dep.Before(arr)
+	}
+	return wallClock(arr).Sub(wallClock(dep)) > wallClockSlack
 }

@@ -51,8 +51,32 @@ func TestDropImplausible(t *testing.T) {
 			"2030-11-22", reasonNonstopTooLong},
 		{"stops 0 beside a multi-stop warning",
 			plausFlight(0, []string{"standard", "multi-stop"}, validOut, validBack), "2030-09-22", reasonStopsContradictWarning},
-		{"stops 1 beside a multi-stop warning is consistent",
+		{"stops 2 beside a multi-stop warning is consistent",
 			plausFlight(2, []string{"multi-stop"}, validOut, validBack), "2030-09-22", ""},
+		{"multi_stop spelling is a multi-stop warning",
+			plausFlight(0, []string{"multi_stop"}, validOut, validBack), "2030-09-22", reasonStopsContradictWarning},
+		{"a negated multi-stop text is not a multi-stop warning",
+			plausFlight(0, []string{"not multi-stop"}, validOut, validBack), "2030-09-22", ""},
+		{"stated duration disagrees with offset clocks",
+			plausFlight(0, nil, plausLeg("", "AAA", "BBB", "2030-09-15T10:00+01:00", "2030-09-15T12:00+01:00", 600)), "", reasonLegTimes},
+		{"offset clocks show a day against a two hour stated duration",
+			plausFlight(0, nil, plausLeg("", "AAA", "BBB", "2030-09-15T10:00+01:00", "2030-09-16T10:00+01:00", 120)), "", reasonLegTimes},
+		{"one nonstop segment over 20 hours in an untagged round trip",
+			plausFlight(0, nil,
+				plausLeg("", "AAA", "BBB", "2030-09-15T08:00", "2030-09-16T06:00", 1320),
+				plausLeg("", "BBB", "AAA", "2030-09-22T18:00", "2030-09-22T20:20", 140)), "2030-09-22", reasonNonstopTooLong},
+		{"return within a daylight-saving hour is not judged",
+			plausFlight(0, nil,
+				plausLeg("outbound", "AAA", "BBB", "2030-10-26T22:00", "2030-10-27T02:30", 150),
+				plausLeg("inbound", "BBB", "AAA", "2030-10-27T01:50", "2030-10-27T04:00", 130)), "2030-10-27", ""},
+		{"offset instants beat printed clocks for a return",
+			plausFlight(0, nil,
+				plausLeg("outbound", "AAA", "BBB", "2030-09-15T18:00+01:00", "2030-09-15T23:30+03:00", 0),
+				plausLeg("inbound", "BBB", "AAA", "2030-09-15T21:30+01:00", "2030-09-16T00:30+01:00", 0)), "2030-09-15", ""},
+		{"a return that mixes offset and printed times is not judged",
+			plausFlight(0, nil,
+				plausLeg("outbound", "AAA", "BBB", "2030-09-15T10:00", "2030-09-15T20:00+01:00", 0),
+				plausLeg("inbound", "BBB", "AAA", "2030-09-15T12:00", "2030-09-15T14:00", 120)), "2030-09-15", ""},
 		{"outbound flies the wrong way",
 			plausFlight(0, nil, plausLeg("outbound", "BBB", "AAA", "2030-09-15T13:45", "2030-09-15T16:05", 140)), "", reasonWrongDirection},
 		{"arrival before departure with offsets",
@@ -87,6 +111,19 @@ func TestDropImplausible(t *testing.T) {
 				t.Fatalf("want one drop for %q, got kept=%d dropped=%v", tc.want, len(kept), dropped)
 			}
 		})
+	}
+}
+
+func TestSumDrops(t *testing.T) {
+	if got := sumDrops(nil, nil); got != nil {
+		t.Fatalf("no counts must stay nil, got %v", got)
+	}
+	got := sumDrops(map[string]int{"a": 1}, nil, map[string]int{"a": 2, "b": 1})
+	if !reflect.DeepEqual(got, map[string]int{"a": 3, "b": 1}) {
+		t.Fatalf("got %v", got)
+	}
+	if droppedOf(nil) != nil {
+		t.Fatal("nil result has no drops")
 	}
 }
 

@@ -509,7 +509,6 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	normalizeFlightCurrencies(ctx, norwegianFlights, target, destinations.ConvertCurrency)
 
 	mergedFlights := mergeFlightResults(googleFlights, kiwiFlights, skiplaggedFlights, opts, ryanairFlights, wizzairFlights, transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights)
-	mergedFlights, implausible := dropImplausible(mergedFlights, origin, destination, opts.ReturnDate)
 
 	// Cross-shop re-pricing (MIK-4956 Phase C): re-price each segment of a
 	// Kiwi-discovered self-connect itinerary on Google Flights and append a
@@ -524,6 +523,10 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 			mergedFlights = append(mergedFlights, alts...)
 		}
 	}
+
+	// One plausibility pass after every merge and append, so book-direct
+	// alternatives are held to the same checks as provider fares.
+	mergedFlights, implausible := dropImplausible(mergedFlights, origin, destination, opts.ReturnDate)
 
 	if googleSucceeded || kiwiSucceeded || skiplaggedSucceeded || ryanairSucceeded || wizzairSucceeded || transaviaSucceeded || easyjetSucceeded || vuelingSucceeded || norwegianSucceeded {
 		annotateFlightConfidence(mergedFlights, time.Now())

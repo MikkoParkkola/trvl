@@ -160,6 +160,13 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		composed = merged
 	}
 
+	// The native fares never went through the one-way pass, and the composed
+	// pairs inherit their legs' checks only per direction: judge the round trips
+	// themselves (return date, return before arrival), then add the counts the
+	// two one-way leg searches already recorded.
+	composed, implausible := dropImplausible(composed, origin, destination, returnDate)
+	implausible = sumDrops(implausible, droppedOf(outbound), droppedOf(inbound))
+
 	upstreamAnswered := models.ComputeCompleteness(statuses).Succeeded > 0
 	statuses = append(statuses, roundTripComposerStatus(len(outFlights), len(inFlights), len(composed), truncated, upstreamAnswered))
 
@@ -205,6 +212,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		ProviderStatuses: statuses,
 		Completeness:     models.ComputeCompleteness(statuses),
 	}
+	result.ImplausibleDropped = implausible
 	// Round-trip-level savings pass (split / throwaway / hidden-city become
 	// applicable once ReturnDate is known). Uses the original ctx so it is not
 	// suppressed by the leg-level disable above.
