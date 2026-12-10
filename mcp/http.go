@@ -87,7 +87,7 @@ func NewHTTPServerWithOptions(opts HTTPServerOptions) *HTTPServer {
 // localhost or the public URL's origin.
 func (h *HTTPServer) hostGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !h.hostAllowed(r.Host) || (r.URL.Path == "/mcp" && !h.originAllowed(r.Header.Get("Origin"))) {
+		if !h.hostAllowed(r) || (r.URL.Path == "/mcp" && !h.originAllowed(r.Header.Values("Origin"))) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -95,26 +95,70 @@ func (h *HTTPServer) hostGuard(next http.Handler) http.Handler {
 	})
 }
 
-func (h *HTTPServer) hostAllowed(hostport string) bool {
-	name, port, err := net.SplitHostPort(hostport)
-	if err != nil {
-		name, port = strings.Trim(hostport, "[]"), ""
+// handler is the full request path ListenAndServe installs; tests use it too.
+func (h *HTTPServer) handler() http.Handler { return h.hostGuard(h.newMux()) }
+
+// portOrDefault returns port, or the scheme's default port when it is omitted.
+func portOrDefault(port, scheme string) string {
+	switch {
+	case port != "":
+		return port
+	case strings.EqualFold(scheme, "https"):
+		return "443"
+	default:
+		return "80"
 	}
-	if h.publicURL != nil && strings.EqualFold(name, h.publicURL.Hostname()) &&
-		(port == "" || port == h.publicURL.Port()) {
-		return true
-	}
-	ip := net.ParseIP(name)
-	local := strings.EqualFold(name, "localhost") || (ip != nil && ip.IsLoopback()) || strings.EqualFold(name, h.host)
-	return local && port == strconv.Itoa(h.port)
 }
 
-func (h *HTTPServer) originAllowed(origin string) bool {
-	if origin == "" || isLocalhostOrigin(origin) {
+func (h *HTTPServer) hostAllowed(r *http.Request) bool {
+	name, port, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		name, port = strings.Trim(r.Host, "[]"), ""
+	}
+	if h.publicURL != nil && strings.EqualFold(name, h.publicURL.Hostname()) &&
+		portOrDefault(port, h.publicURL.Scheme) == portOrDefault(h.publicURL.Port(), h.publicURL.Scheme) {
 		return true
 	}
-	u, err := url.Parse(origin)
-	return err == nil && h.publicURL != nil && strings.EqualFold(u.Host, h.publicURL.Host)
+	// Direct listener: an omitted port means 80.
+	if portOrDefault(port, "http") != strconv.Itoa(h.port) {
+		return false
+	}
+	ip := net.ParseIP(name)
+	if ip != nil && ip.IsUnspecified() {
+		return false // a wildcard bind address is never a valid Host
+	}
+	if isLoopbackHost(name) || strings.EqualFold(name, h.host) {
+		return true
+	}
+	// Wildcard bind: an IP literal equal to the connection's local address is
+	// the address the client really reached. DNS rebinding needs a name, so an
+	// IP literal cannot be a rebound page.
+	if ip != nil {
+		if la, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr); ok {
+			return la.IP.Equal(ip)
+		}
+	}
+	return false
+}
+
+// originAllowed takes every Origin header value: none is fine, otherwise
+// exactly one non-empty value that is localhost or the public URL's origin.
+func (h *HTTPServer) originAllowed(values []string) bool {
+	if len(values) == 0 {
+		return true
+	}
+	if len(values) > 1 || values[0] == "" {
+		return false
+	}
+	if isLocalhostOrigin(values[0]) {
+		return true
+	}
+	u, err := url.Parse(values[0])
+	if err != nil || h.publicURL == nil || !strings.EqualFold(u.Scheme, h.publicURL.Scheme) {
+		return false
+	}
+	return strings.EqualFold(u.Hostname(), h.publicURL.Hostname()) &&
+		portOrDefault(u.Port(), u.Scheme) == portOrDefault(h.publicURL.Port(), h.publicURL.Scheme)
 }
 
 // ListenAndServe starts the HTTP server. It blocks until the server exits.
@@ -122,18 +166,23 @@ func (h *HTTPServer) originAllowed(origin string) bool {
 // Coverage exclusion: blocking HTTP server entry point.
 // The handler logic (handleMCP, handleHealth) is tested via httptest in server_extra_test.go.
 func (h *HTTPServer) ListenAndServe() error {
-	mux := h.newMux()
-
 	addr := net.JoinHostPort(h.host, strconv.Itoa(h.port))
 	log.Printf("trvl MCP server listening on http://%s/mcp", addr)
-	srv := &http.Server{
-		Addr:         addr,
-		Handler:      h.hostGuard(mux),
-		ReadTimeout:  30 * time.Second,
-		WriteTimeout: 60 * time.Second,
-		IdleTimeout:  120 * time.Second,
+	return h.newServer(addr).ListenAndServe()
+}
+
+// newServer builds the http.Server ListenAndServe runs; tests reuse it so they
+// exercise the real configuration. DisableGeneralOptionsHandler routes
+// server-wide "OPTIONS *" through the guard too.
+func (h *HTTPServer) newServer(addr string) *http.Server {
+	return &http.Server{
+		Addr:                         addr,
+		Handler:                      h.handler(),
+		ReadTimeout:                  30 * time.Second,
+		WriteTimeout:                 60 * time.Second,
+		IdleTimeout:                  120 * time.Second,
+		DisableGeneralOptionsHandler: true,
 	}
-	return srv.ListenAndServe()
 }
 
 // newMux builds the route table. Split out from ListenAndServe so tests can
@@ -409,7 +458,11 @@ func isLocalhostOrigin(origin string) bool {
 	if err != nil {
 		return false
 	}
-	host := u.Hostname()
+	return isLoopbackHost(u.Hostname())
+}
+
+// isLoopbackHost reports whether host is "localhost" or a loopback IP literal.
+func isLoopbackHost(host string) bool {
 	if strings.EqualFold(host, "localhost") {
 		return true
 	}
@@ -472,6 +525,21 @@ func requireHTTPAuth(host string, authConfigured bool) error {
 	)
 }
 
+// validatePublicURL rejects a non-empty public URL that is not an absolute
+// http(s) URL with a host: the Host/Origin guard would otherwise silently
+// treat it as unset.
+func validatePublicURL(raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return fmt.Errorf("refusing to start: public URL %q must be an absolute http(s) URL with a host", raw)
+	}
+	return nil
+}
+
 // scopeSummary renders an access scope set for audit logging (never the token).
 func scopeSummary(access RequestAccess) string {
 	switch {
@@ -524,6 +592,9 @@ func RunHTTPWithOptions(opts HTTPServerOptions) error {
 		return err
 	}
 	if err := requireOAuthPRMConfig(opts); err != nil {
+		return err
+	}
+	if err := validatePublicURL(opts.PublicURL); err != nil {
 		return err
 	}
 	if strings.TrimSpace(opts.OAuthIntrospectionURL) != "" {
