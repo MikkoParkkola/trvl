@@ -14,10 +14,14 @@ import (
 // were merged. testdata/old_regions.golden holds one "IATA region" line per
 // airport. Berlin Tegel (TXL) closed, so it is the only airport allowed to be
 // missing from the shared table; any other missing airport fails.
-// correctedRegions are old-table airports whose golden value was wrong: the
-// Middle East box (lon 25-60) claimed these Greek islands. They are Europe,
-// corrected in this change, so the golden is not regenerated.
-var correctedRegions = map[string]string{"HER": "europe", "JMK": "europe", "JTR": "europe", "RHO": "europe"}
+// correctedRegions are old-table airports whose golden value was wrong, so the
+// golden is not regenerated. The Middle East box (lon 25-60) claimed the Greek
+// islands HER, JMK, JTR and RHO; the Africa box claimed the Spanish Canary
+// Islands LPA and TFS. All six are Europe.
+var correctedRegions = map[string]string{
+	"HER": "europe", "JMK": "europe", "JTR": "europe", "RHO": "europe", // Greece
+	"LPA": "europe", "TFS": "europe", // Canary Islands, Spain
+}
 
 func TestAirportRegion_UnchangedForOldTableAirports(t *testing.T) {
 	f, err := os.Open("testdata/old_regions.golden")

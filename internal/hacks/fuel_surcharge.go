@@ -195,8 +195,10 @@ func classifyRegion(origin, destination string) string {
 }
 
 // regionByCountry pins airportRegion for countries the coordinate boxes get
-// wrong.
-var regionByCountry = map[string]string{"PF": "oceania", "TN": "africa", "GR": "europe"}
+// wrong or leave ambiguous: Greek islands past 25°E are not the Middle East,
+// the Canary Islands are Spanish (Europe), Tunis is Africa, French Polynesia
+// is Oceania, and Turkey stays in the Middle East box as before.
+var regionByCountry = map[string]string{"PF": "oceania", "TN": "africa", "GR": "europe", "ES": "europe", "TR": "middle_east"}
 
 // airportRegion returns a broad geographic region for an airport based on
 // its coordinates. Regions: "europe", "asia", "americas", "africa",
