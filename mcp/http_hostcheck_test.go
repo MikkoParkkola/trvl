@@ -284,6 +284,35 @@ func TestHostGuardUsesActualListenerPort(t *testing.T) {
 	}
 }
 
+// A wildcard listener on an OS-assigned port, with no socket: the request
+// carries the connection's local address, as the server would set it.
+func TestHostGuardWildcardListenerAcceptsReachedAddress(t *testing.T) {
+	h := NewHTTPServerWithOptions(HTTPServerOptions{Host: "0.0.0.0", Port: 0, Token: "x"})
+	local := &net.TCPAddr{IP: net.ParseIP("10.0.0.5"), Port: 40123}
+	status := func(host string) int {
+		req := httptest.NewRequest(http.MethodGet, "/health", nil)
+		req.Host = host
+		req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, local))
+		rec := httptest.NewRecorder()
+		h.handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for host, want := range map[string]int{
+		"10.0.0.5:40123":     http.StatusOK,
+		"127.0.0.1:40123":    http.StatusOK,
+		"localhost:40123":    http.StatusOK,
+		"203.0.113.9:40123":  http.StatusForbidden,
+		"0.0.0.0:40123":      http.StatusForbidden,
+		"[::]:40123":         http.StatusForbidden,
+		"10.0.0.5:8787":      http.StatusForbidden,
+		"evil.example:40123": http.StatusForbidden,
+	} {
+		if got := status(host); got != want {
+			t.Errorf("Host %q = %d, want %d", host, got, want)
+		}
+	}
+}
+
 func TestHostGuardOriginOnMCP(t *testing.T) {
 	h := NewHTTPServerWithOptions(HTTPServerOptions{
 		Port:                  8787,
