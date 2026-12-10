@@ -100,6 +100,50 @@ func TestSearchSingleLCC_RoundTripComposesSplitTickets(t *testing.T) {
 	}
 }
 
+// TestSearchSingleLCC_RoundTripDropsImplausiblePairs: an explicit provider round
+// trip runs the same plausibility pass as the merged search, so a pair whose
+// return leaves on another date than requested is dropped and counted.
+func TestSearchSingleLCC_RoundTripDropsImplausiblePairs(t *testing.T) {
+	fare := func(price float64, from, to, dep, arr string) models.FlightResult {
+		return models.FlightResult{Price: price, Currency: "EUR", Provider: "FakeLCC",
+			Legs: []models.FlightLeg{plausLeg("", from, to, dep, arr, 90)}}
+	}
+	search := func(_ context.Context, origin, dest, _, _ string, _ SearchOptions) ([]models.FlightResult, error) {
+		if origin == "STN" {
+			return []models.FlightResult{fare(40, origin, dest, "2026-07-01T08:00", "2026-07-01T09:30")}, nil
+		}
+		return []models.FlightResult{
+			fare(20, origin, dest, "2026-07-09T10:00", "2026-07-09T11:30"), // a day late
+			fare(35, origin, dest, "2026-07-08T10:00", "2026-07-08T11:30"),
+		}, nil
+	}
+
+	res, err := searchSingleLCC(context.Background(), "Ryanair", search, "STN", "DUB", "2026-07-01", SearchOptions{ReturnDate: "2026-07-08"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Flights) != 1 || res.Flights[0].Price != 75 || res.ImplausibleDropped[reasonReturnDateMismatch] != 1 {
+		t.Fatalf("want the on-date pair at 75 and one dropped, got %v dropped=%v", res.Flights, res.ImplausibleDropped)
+	}
+	if res.ProviderStatuses[0].Results != 1 || res.Count != 1 {
+		t.Errorf("status and count must follow the kept pair, got %+v count=%d", res.ProviderStatuses[0], res.Count)
+	}
+}
+
+func TestSearchSingleLCC_OneWayDropsImplausibleFares(t *testing.T) {
+	search := func(_ context.Context, origin, dest, _, _ string, _ SearchOptions) ([]models.FlightResult, error) {
+		wrongWay := models.FlightResult{Price: 10, Currency: "EUR", Legs: []models.FlightLeg{plausLeg("", dest, origin, "2026-07-01T08:00", "2026-07-01T09:30", 90)}}
+		return []models.FlightResult{wrongWay, fakeLeg(origin, dest, 50)}, nil
+	}
+	res, err := searchSingleLCC(context.Background(), "Ryanair", search, "STN", "DUB", "2026-07-01", SearchOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Flights) != 1 || res.Flights[0].Price != 50 || res.ImplausibleDropped[reasonWrongDirection] != 1 {
+		t.Fatalf("want the right-way fare kept and one wrong-way drop, got %v dropped=%v", res.Flights, res.ImplausibleDropped)
+	}
+}
+
 // TestSearchSingleLCC_ErrorSurfacesProviderName verifies an explicit provider
 // request surfaces the carrier's error (with its name) rather than swallowing it
 // into an empty result — the honesty contract for explicit selection.

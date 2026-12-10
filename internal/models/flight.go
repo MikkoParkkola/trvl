@@ -144,6 +144,11 @@ type FlightSearchResult struct {
 	// ProviderStatuses. When State != "complete", callers MUST NOT claim
 	// "no flights found" — some providers timed out or failed.
 	Completeness Completeness `json:"completeness,omitempty"`
+	// ImplausibleDropped counts, per reason, the merged results removed because
+	// they contradict themselves (arrival before departure, a return before the
+	// outbound lands, a nonstop that takes a day, ...). Absent when none were.
+	// Count and Flights exclude them, so "no flights" never hides a drop.
+	ImplausibleDropped map[string]int `json:"implausible_dropped,omitempty"`
 	// HackSaving, when non-nil, is the single best money-saving option the
 	// travel-hacks savings engine auto-composed from this naive search (e.g. a
 	// hidden-city or positioning fare cheaper than the naive cheapest flight).

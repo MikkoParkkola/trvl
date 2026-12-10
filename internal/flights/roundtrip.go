@@ -93,7 +93,9 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		statuses = append(statuses, prefixLegStatuses("inbound", inbound.ProviderStatuses)...)
 	}
 
-	composed, truncated := composeRoundTrips(outFlights, inFlights, opts)
+	// Judge the pairs BEFORE the cap: implausible cheap pairs must not fill the
+	// window and push the valid ones out.
+	composed, truncated, implComposed := composePlausibleRoundTrips(outFlights, inFlights, opts, origin, destination)
 
 	// Native round-trip pass (Skiplagged, then the Google fares fetched above, then
 	// Kiwi): providers that price a return as a single fare can beat the sum of two
@@ -142,6 +144,11 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		statuses = append(statuses, enrichStatus)
 	}
 
+	// The native fares never went through the one-way pass: judge them (return
+	// date, return before arrival, direction) before they join the capped merge,
+	// for the same reason as the pairs above.
+	nativeRT, implNative := dropImplausible(nativeRT, origin, destination, returnDate)
+
 	if len(nativeRT) > 0 {
 		merged := make([]models.FlightResult, 0, len(nativeRT)+len(composed))
 		merged = append(merged, nativeRT...)
@@ -160,8 +167,15 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		composed = merged
 	}
 
+	// Counts: the pairs and native fares dropped here, plus those the two one-way
+	// leg searches already recorded.
+	stageDrops := sumDrops(implComposed, implNative)
+	implausible := sumDrops(stageDrops, droppedOf(outbound), droppedOf(inbound))
+
 	upstreamAnswered := models.ComputeCompleteness(statuses).Succeeded > 0
-	statuses = append(statuses, roundTripComposerStatus(len(outFlights), len(inFlights), len(composed), truncated, upstreamAnswered))
+	statuses = append(statuses, noteDroppedPairs(
+		roundTripComposerStatus(len(outFlights), len(inFlights), len(composed), truncated, upstreamAnswered),
+		len(composed), totalDrops(stageDrops)))
 
 	// If neither leg produced any priced option, surface the underlying errors
 	// rather than an empty "success".
@@ -181,20 +195,24 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 				FixHint: "retry in ~60s, or search each direction one-way",
 			})
 			err := fmt.Errorf("%s: %w", msg, models.ErrRateLimited)
-			return &models.FlightSearchResult{
+			failed := &models.FlightSearchResult{
 				Error:            msg,
 				TripType:         "round_trip",
 				ProviderStatuses: statuses,
 				Completeness:     models.ComputeCompleteness(statuses),
-			}, err
+			}
+			failed.ImplausibleDropped = implausible
+			return failed, err
 		}
 		err := joinLegErrors(outErr, inErr)
-		return &models.FlightSearchResult{
+		failed := &models.FlightSearchResult{
 			Error:            err.Error(),
 			TripType:         "round_trip",
 			ProviderStatuses: statuses,
 			Completeness:     models.ComputeCompleteness(statuses),
-		}, err
+		}
+		failed.ImplausibleDropped = implausible
+		return failed, err
 	}
 
 	result := &models.FlightSearchResult{
@@ -205,6 +223,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		ProviderStatuses: statuses,
 		Completeness:     models.ComputeCompleteness(statuses),
 	}
+	result.ImplausibleDropped = implausible
 	// Round-trip-level savings pass (split / throwaway / hidden-city become
 	// applicable once ReturnDate is known). Uses the original ctx so it is not
 	// suppressed by the leg-level disable above.
@@ -212,17 +231,27 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	return result, nil
 }
 
-// composeRoundTrips pairs the cheapest priced outbound options with the cheapest
-// priced inbound options into combined itineraries, summing prices and
-// concatenating legs. It is a pure function (no I/O) so the pairing logic is
-// unit-tested deterministically. The returned slice is sorted cheapest-total
-// first and bounded to roundTripMaxResults; truncated reports whether more
-// pairings existed than were returned.
-func composeRoundTrips(outbound, inbound []models.FlightResult, opts SearchOptions) (composed []models.FlightResult, truncated bool) {
+// composePlausibleRoundTrips pairs the cheapest priced outbound options with the
+// cheapest priced inbound options into combined itineraries, summing prices and
+// concatenating legs, drops the pairs that contradict themselves, and only then
+// applies the result cap, so implausible cheap pairs can never fill the window
+// and push valid ones out. The slice is sorted cheapest-total first and bounded
+// to roundTripMaxResults; truncated reports whether more pairings existed than
+// were returned; dropped counts the implausible pairs per reason. The pairing is
+// a pure function (no I/O), so it is unit-tested deterministically.
+func composePlausibleRoundTrips(outbound, inbound []models.FlightResult, opts SearchOptions, origin, destination string) (composed []models.FlightResult, truncated bool, dropped map[string]int) {
+	all, dropped := dropImplausible(composeAllRoundTrips(outbound, inbound, opts), origin, destination, opts.ReturnDate)
+	composed, truncated = capRoundTrips(all)
+	return composed, truncated, dropped
+}
+
+// composeAllRoundTrips is every pairing, cheapest total first, with no cap, so a
+// caller can judge them before the cap decides which survive.
+func composeAllRoundTrips(outbound, inbound []models.FlightResult, opts SearchOptions) []models.FlightResult {
 	out := topPricedFlights(outbound, roundTripLegCandidates)
 	in := topPricedFlights(inbound, roundTripLegCandidates)
 	if len(out) == 0 || len(in) == 0 {
-		return nil, false
+		return nil
 	}
 
 	all := make([]models.FlightResult, 0, len(out)*len(in))
@@ -238,11 +267,16 @@ func composeRoundTrips(outbound, inbound []models.FlightResult, opts SearchOptio
 		}
 	}
 	if len(all) == 0 {
-		return nil, false
+		return nil
 	}
 
 	sortFlightResults(all, opts.SortBy)
+	return all
+}
 
+// capRoundTrips bounds sorted pairings to roundTripMaxResults and reports
+// whether more existed.
+func capRoundTrips(all []models.FlightResult) (composed []models.FlightResult, truncated bool) {
 	if len(all) > roundTripMaxResults {
 		return all[:roundTripMaxResults], true
 	}
@@ -357,6 +391,17 @@ func roundTripComposerStatus(outCount, inCount, composedCount int, truncated, up
 	}
 	if truncated {
 		status.FixHint = fmt.Sprintf("showing cheapest %d composed round-trips; more pairings exist (search one-way for the full per-direction list)", roundTripMaxResults)
+	}
+	return status
+}
+
+// noteDroppedPairs corrects the composer status when the plausibility pass
+// removed every candidate: "no priced pairing" would blame the dates when the
+// fares existed and were dropped.
+func noteDroppedPairs(status models.ProviderStatus, kept, dropped int) models.ProviderStatus {
+	if kept == 0 && dropped > 0 && status.Status == models.StatusCheckedNoHit {
+		status.Error = fmt.Sprintf("all %d round-trip fares were dropped as implausible (see implausible_dropped)", dropped)
+		status.FixHint = "try different dates, or search each direction one-way"
 	}
 	return status
 }
