@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `trvl airports CITY_OR_CODE` lists the airports that serve a city, or one airport by IATA code, with name, country and coordinates, offline. AI assistants reach the same lookup as `lookup_airports` through the `travel` tool; it is read-only.
+- `trvl airports CITY_OR_CODE` lists the airports that serve a city, or one airport by IATA code, with name, country and coordinates, offline. AI assistants reach the same lookup as `lookup_airports` through the `travel` tool; it is read-only. A city that matches nothing exits 0 with `"airports": []` in JSON; the reason and, when there are similar city names, the suggestions go to stderr.
 
 ### Changed
 

@@ -29,7 +29,7 @@ func TestAirportsCmd_InheritedFormatFlag(t *testing.T) {
 		t.Errorf("match: err %v, output:\n%s", err, out)
 	}
 	out, err = run("airports", "Atlantis", "--format", "json")
-	if err == nil || !strings.Contains(out, `"success": false`) || !strings.Contains(out, `"airports": []`) {
+	if err != nil || !strings.Contains(out, `"success": false`) || !strings.Contains(out, `"airports": []`) {
 		t.Errorf("miss: err %v, output:\n%s", err, out)
 	}
 }
