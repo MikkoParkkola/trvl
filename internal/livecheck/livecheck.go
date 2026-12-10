@@ -199,27 +199,61 @@ func flightFailure(result *models.FlightSearchResult, err error) error {
 		}
 		return err
 	}
-	lines := models.ProviderFailureLines(result.ProviderStatuses)
-	if err != nil {
-		if lines != "" {
-			return fmt.Errorf("%w\n%s", err, lines)
-		}
-		return err
-	}
-	if result.Success {
+	if err == nil && result.Success {
 		return nil
 	}
-	msg := "flight search failed: no provider answered"
+	statuses := result.ProviderStatuses
+	if err != nil && len(statuses) == 0 {
+		return err // an error with no provider outcomes is its own failure
+	}
+	lines := models.ProviderFailureLines(statuses)
+	if lines != "" {
+		lines = "\n" + lines
+	}
+	transient := outageIsTransient(statuses)
+	if err != nil {
+		// Keep the search error's own chain only when it agrees with the
+		// provider outcomes: it must not hand ErrRateLimited to a mixed failure.
+		if transient || !errors.Is(err, models.ErrRateLimited) {
+			return outage(transient, "%w%s", err, lines)
+		}
+		return outage(false, "%s%s", err.Error(), lines)
+	}
+	msg := "flight search failed"
+	if !anyProviderAnswered(statuses) {
+		msg += ": no provider answered"
+	}
 	if result.Error != "" {
 		msg += ": " + result.Error
 	}
-	if lines != "" {
-		msg += "\n" + lines
+	return outage(transient, "%s%s", msg, lines)
+}
+
+// outage builds the outage error; a throttle-or-block-only outage wraps
+// models.ErrRateLimited so the live probe treats it as transient noise.
+func outage(transient bool, format string, args ...any) error {
+	if transient {
+		return fmt.Errorf("%w: "+format, append([]any{models.ErrRateLimited}, args...)...)
 	}
-	if outageIsTransient(result.ProviderStatuses) {
-		return fmt.Errorf("%w: %s", models.ErrRateLimited, msg)
+	return fmt.Errorf(format, args...)
+}
+
+// anyProviderAnswered reports whether a queried provider returned without error.
+func anyProviderAnswered(statuses []models.ProviderStatus) bool {
+	for _, st := range statuses {
+		if queried(st) && st.Error == "" {
+			return true
+		}
 	}
-	return errors.New(msg)
+	return false
+}
+
+func queried(st models.ProviderStatus) bool {
+	switch st.Status {
+	case models.StatusSkipped, models.StatusDisabled, models.StatusNotConfigured, models.StatusNotAuthorized:
+		return false
+	}
+	return true
 }
 
 // outageIsTransient reports whether at least one provider failed and every
@@ -227,8 +261,7 @@ func flightFailure(result *models.FlightSearchResult, err error) error {
 func outageIsTransient(statuses []models.ProviderStatus) bool {
 	failed := false
 	for _, st := range statuses {
-		switch st.Status {
-		case models.StatusSkipped, models.StatusDisabled, models.StatusNotConfigured, models.StatusNotAuthorized:
+		if !queried(st) {
 			continue
 		}
 		if st.Error == "" {
@@ -247,7 +280,8 @@ func outageIsTransient(statuses []models.ProviderStatus) bool {
 
 // calendarFailure is flightFailure for the calendar search. DateSearchResult
 // carries no per-provider statuses, so its Error is the only account of why a
-// failed search failed. A successful search with no dates is not a failure.
+// failed search failed, and the transient call is made from that text. A
+// successful search with no dates is not a failure.
 func calendarFailure(result *models.DateSearchResult, err error) error {
 	switch {
 	case err != nil:
@@ -255,7 +289,11 @@ func calendarFailure(result *models.DateSearchResult, err error) error {
 	case result == nil:
 		return errors.New("calendar search returned no result")
 	case !result.Success:
-		return fmt.Errorf("calendar search failed: %s", result.Error)
+		switch models.ClassifyProviderReason(result.Error) {
+		case models.ReasonRateLimited, models.ReasonBlocked:
+			return outage(true, "calendar search failed: %s", result.Error)
+		}
+		return outage(false, "calendar search failed: %s", result.Error)
 	}
 	return nil
 }
