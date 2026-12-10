@@ -3,6 +3,7 @@ package livecheck
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
@@ -73,6 +74,51 @@ func TestCheckPrice_CalendarOutageAndEmpty(t *testing.T) {
 	stubSearches(t, nil, nil, &models.DateSearchResult{Success: true}, nil)
 	if price, _, _, err := (Checker{}).CheckPrice(context.Background(), w); err != nil || price != 0 {
 		t.Errorf("calendar answered with no dates: want 0 and no error, got %v %v", price, err)
+	}
+}
+
+func TestCheckPrice_TimeoutOnlyOutageIsTransientOnBothPaths(t *testing.T) {
+	stubSearches(t, &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{
+		status("Google", "error", "context deadline exceeded"),
+		status("Kiwi", "error", "request timed out"),
+	}}, nil, nil, nil)
+	if _, _, _, err := (Checker{}).CheckPrice(context.Background(), dated); !transientOutage(err) {
+		t.Errorf("dated path: timeout-only outage must be transient, got %v", err)
+	}
+
+	w := watch.Watch{Type: "flight", Origin: "HEL", Destination: "LHR", DepartFrom: "2027-01-10", DepartTo: "2027-01-20", Currency: "EUR"}
+	stubSearches(t, nil, nil, &models.DateSearchResult{Error: "calendar request timed out"}, nil)
+	if _, _, _, err := (Checker{}).CheckPrice(context.Background(), w); !transientOutage(err) {
+		t.Errorf("calendar path: timeout must be transient, got %v", err)
+	}
+}
+
+func TestCheckPrice_CalendarQuote(t *testing.T) {
+	// The calendar path persists its grid under the home directory.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	w := watch.Watch{Type: "flight", Origin: "HEL", Destination: "LHR", DepartFrom: "2027-01-10", DepartTo: "2027-01-20", Currency: "EUR"}
+	stubSearches(t, nil, nil, &models.DateSearchResult{Success: true, Dates: []models.DatePriceResult{
+		{Date: "2027-01-12", Price: 90, Currency: "EUR"},
+		{Date: "2027-01-15", Price: 70, Currency: "EUR"},
+	}}, nil)
+	price, cur, date, err := Checker{}.CheckPrice(context.Background(), w)
+	if err != nil || price != 70 || cur != "EUR" || date != "2027-01-15" {
+		t.Fatalf("want the cheapest date, got %v %q %q %v", price, cur, date, err)
+	}
+}
+
+// A search error that wraps a client refusal must not make a mixed outage
+// look like cooldown noise to the probe.
+func TestFlightFailure_MixedOutageDropsTheRefusalSentinel(t *testing.T) {
+	cause := fmt.Errorf("google: %w", batchexec.ErrRefused)
+	mixed := &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{
+		status("Google", "error", "client refused during cooldown"),
+		status("Kiwi", "error", "unexpected flight data format"),
+	}}
+	if err := flightFailure(mixed, cause); err == nil || transientOutage(err) {
+		t.Fatalf("a real failure beside a refusal must not be skipped, got %v", err)
 	}
 }
 
