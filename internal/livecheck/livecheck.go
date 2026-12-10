@@ -187,6 +187,12 @@ func cheapestByCurrency[T any](items []T, price func(T) float64, currency func(T
 	return items[0]
 }
 
+// Search entry points, replaceable so tests can drive CheckPrice offline.
+var (
+	searchFlights  = flights.SearchFlights
+	searchCalendar = flights.SearchCalendar
+)
+
 // flightFailure turns a search that no provider answered into an error naming
 // the failed providers, so an outage is never read as "price 0, no flights".
 // It returns nil when the providers answered (even with no flights). When every
@@ -269,7 +275,7 @@ func outageIsTransient(statuses []models.ProviderStatus) bool {
 			return false
 		}
 		switch st.EffectiveReason() {
-		case models.ReasonRateLimited, models.ReasonBlocked:
+		case models.ReasonRateLimited, models.ReasonBlocked, models.ReasonTimeout:
 			failed = true
 		default:
 			return false
@@ -290,7 +296,7 @@ func calendarFailure(result *models.DateSearchResult, err error) error {
 		return errors.New("calendar search returned no result")
 	case !result.Success:
 		switch models.ClassifyProviderReason(result.Error) {
-		case models.ReasonRateLimited, models.ReasonBlocked:
+		case models.ReasonRateLimited, models.ReasonBlocked, models.ReasonTimeout:
 			return outage(true, "calendar search failed: %s", result.Error)
 		}
 		return outage(false, "calendar search failed: %s", result.Error)
@@ -320,7 +326,7 @@ func checkFlight(ctx context.Context, w watch.Watch) (float64, string, string, e
 	// separate follow-up, out of scope for this PR's currency-change-reset
 	// fix. Found by adversarial review, 2026-07-29 (round 9).
 	opts := flights.SearchOptions{ReturnDate: w.ReturnDate}
-	result, err := flights.SearchFlights(ctx, w.Origin, w.Destination, w.DepartDate, opts)
+	result, err := searchFlights(ctx, w.Origin, w.Destination, w.DepartDate, opts)
 	if err := flightFailure(result, err); err != nil {
 		return 0, "", "", err
 	}
@@ -341,7 +347,7 @@ func checkFlightRange(ctx context.Context, w watch.Watch) (float64, string, stri
 		to = time.Now().AddDate(0, 0, 60).Format("2006-01-02")
 	}
 
-	result, err := flights.SearchCalendar(ctx, w.Origin, w.Destination, flights.CalendarOptions{
+	result, err := searchCalendar(ctx, w.Origin, w.Destination, flights.CalendarOptions{
 		FromDate: from,
 		ToDate:   to,
 	})
