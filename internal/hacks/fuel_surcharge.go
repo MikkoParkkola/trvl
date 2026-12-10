@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // surchargeLevel describes an airline's carrier-imposed surcharge (YQ/YR)
@@ -196,11 +198,10 @@ func classifyRegion(origin, destination string) string {
 // its coordinates. Regions: "europe", "asia", "americas", "africa",
 // "middle_east", "oceania".
 func airportRegion(code string) string {
-	coords, ok := airportCoords[code]
+	lat, lon, ok := models.AirportCoords(code)
 	if !ok {
 		return "unknown"
 	}
-	lat, lon := coords[0], coords[1]
 
 	// Middle East: lat 12-42, lon 25-60
 	if lat >= 12 && lat <= 42 && lon >= 25 && lon <= 60 {

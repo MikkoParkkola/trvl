@@ -192,13 +192,3 @@ func detectPositioning(ctx context.Context, in DetectorInput) []Hack {
 
 	return hacks
 }
-
-// airportCoords stores approximate lat/lon for airports referenced by positioning.
-// Exported for testing.
-var AirportCoords = map[string]models.Location{
-	"HEL": {Name: "Helsinki", Latitude: 60.317, Longitude: 24.963},
-	"TLL": {Name: "Tallinn", Latitude: 59.413, Longitude: 24.833},
-	"RIX": {Name: "Riga", Latitude: 56.924, Longitude: 23.971},
-	"AMS": {Name: "Amsterdam", Latitude: 52.308, Longitude: 4.764},
-	"EIN": {Name: "Eindhoven", Latitude: 51.450, Longitude: 5.374},
-}

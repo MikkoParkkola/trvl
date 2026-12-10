@@ -1,0 +1,212 @@
+iata_code,name,municipality,iso_country,latitude_deg,longitude_deg,type
+ACC,Kotoka International Airport,Accra,GH,5.605189800262451,-0.16678600013256073,large_airport
+ACE,César Manrique-Lanzarote Airport,San Bartolomé,ES,28.945499,-13.6052,large_airport
+ADD,Addis Ababa Bole International Airport,Addis Ababa,ET,8.97789,38.799301,large_airport
+AGP,Málaga-Costa del Sol Airport,Málaga,ES,36.678234,-4.500208,large_airport
+AKL,Auckland International Airport,Auckland,NZ,-37.01199,174.786331,large_airport
+ALC,Alicante-Elche Miguel Hernández Airport,Alicante,ES,38.2822,-0.558156,large_airport
+AMM,Queen Alia International Airport,Amman,JO,31.7226009369,35.9931983948,large_airport
+AMS,Amsterdam Airport Schiphol,Amsterdam,NL,52.308601,4.76389,large_airport
+ARN,Stockholm-Arlanda Airport,Stockholm,SE,59.64849,17.928829,large_airport
+ATH,Athens Eleftherios Venizelos International Airport,Spata-Artemida,GR,37.936401,23.9445,large_airport
+ATL,Hartsfield Jackson Atlanta International Airport,Atlanta,US,33.6367,-84.428101,large_airport
+AUH,Zayed International Airport,Abu Dhabi,AE,24.440966,54.649237,large_airport
+AUS,Austin Bergstrom International Airport,Austin,US,30.197535,-97.662015,large_airport
+AYT,Antalya International Airport,Antalya,TR,36.898701,30.800501,large_airport
+BAH,Bahrain International Airport,Manama,BH,26.267295,50.63764,large_airport
+BCN,Josep Tarradellas Barcelona-El Prat Airport,Barcelona,ES,41.2971,2.07846,large_airport
+BEG,Belgrade Nikola Tesla Airport,Belgrade,RS,44.818401,20.309099,large_airport
+BER,Berlin Brandenburg Airport,Berlin,DE,52.361738,13.502341,large_airport
+BFS,Belfast International Airport,Belfast,GB,54.6575012207,-6.2158298492399995,large_airport
+BGY,Il Caravaggio International Airport,Orio al Serio (BG),IT,45.669362,9.708851,large_airport
+BHX,Birmingham Airport,"Birmingham, West Midlands",GB,52.453899,-1.74803,large_airport
+BKK,Suvarnabhumi Airport,Bangkok,TH,13.6811,100.747002,large_airport
+BLQ,Bologna Guglielmo Marconi Airport,Bologna,IT,44.5354,11.2887,large_airport
+BLR,Kempegowda International Airport Bengaluru,Bengaluru,IN,13.1979,77.706299,large_airport
+BNA,Nashville International Airport,Nashville,US,36.1245,-86.6782,large_airport
+BNE,Brisbane International Airport,Brisbane,AU,-27.384199142456055,153.11700439453125,large_airport
+BOG,El Dorado International Airport,Bogota,CO,4.70159,-74.1469,large_airport
+BOM,Chhatrapati Shivaji Maharaj International Airport,Mumbai,IN,19.088699,72.867897,large_airport
+BOS,Boston Logan International Airport,Boston,US,42.36197,-71.0079,large_airport
+BRS,Bristol Airport,Bristol,GB,51.382326,-2.716453,large_airport
+BRU,Brussels Airport,Zaventem,BE,50.901402,4.48444,large_airport
+BUD,Budapest Liszt Ferenc International Airport,Budapest,HU,47.43018,19.262393,large_airport
+CAI,Cairo International Airport,Cairo,EG,30.111534,31.396694,large_airport
+CCS,Maiquetía Simón Bolívar International Airport,Maiquetía,VE,10.602214,-66.991174,large_airport
+CCU,Netaji Subhash Chandra Bose International Airport,Kolkata,IN,22.654012,88.44765,large_airport
+CDG,Charles de Gaulle International Airport,"Paris (Roissy-en-France, Val-d'Oise)",FR,49.00896,2.554117,large_airport
+CFU,Corfu Ioannis Kapodistrias International Airport,Kerkyra (Corfu),GR,39.60145,19.912179,large_airport
+CGK,Soekarno-Hatta International Airport,Jakarta,ID,-6.12557,106.655998,large_airport
+CHC,Christchurch International Airport,Christchurch,NZ,-43.489029,172.532065,large_airport
+CHQ,Chania International Airport,Souda,GR,35.531207,24.150673,large_airport
+CIA,Ciampino–G. B. Pastine International Airport,Rome,IT,41.798769,12.595331,large_airport
+CLT,Charlotte Douglas International Airport,Charlotte,US,35.2140007019043,-80.94309997558594,large_airport
+CMB,Bandaranaike International Colombo Airport,Colombo,LK,7.180759906768799,79.88410186767578,large_airport
+CMN,Mohammed V International Airport,Casablanca,MA,33.3675,-7.58997,large_airport
+CPH,Copenhagen Kastrup Airport,Copenhagen,DK,55.617900848389,12.656000137329,large_airport
+CPT,Cape Town International Airport,Cape Town,ZA,-33.97403,18.604333,large_airport
+CTA,Catania-Fontanarossa Airport,Catania,IT,37.466801,15.0664,large_airport
+CUN,Cancún International Airport,Cancún,MX,21.040817,-86.87347,large_airport
+DBV,Dubrovnik Ruđer Bošković Airport,Dubrovnik,HR,42.562247,18.265543,large_airport
+DCA,Ronald Reagan Washington National Airport,Washington,US,38.8521,-77.037697,large_airport
+DEL,Indira Gandhi International Airport,New Delhi,IN,28.55563,77.09519,large_airport
+DEN,Denver International Airport,Denver,US,39.860027,-104.673792,large_airport
+DFW,Dallas Fort Worth International Airport,Dallas-Fort Worth,US,32.896801,-97.038002,large_airport
+DMK,Don Mueang International Airport,Bangkok,TH,13.9126,100.607002,large_airport
+DOH,Hamad International Airport,Doha,QA,25.273056,51.608056,large_airport
+DPS,Denpasar I Gusti Ngurah Rai International Airport,"Kuta, Badung",ID,-8.748409,115.167123,large_airport
+DSS,Blaise Diagne International Airport,Dakar,SN,14.670878,-17.072829,large_airport
+DTW,Detroit Metropolitan Wayne County Airport,Detroit,US,42.21377,-83.353786,large_airport
+DUB,Dublin Airport,Dublin,IE,53.428713,-6.262121,large_airport
+DUS,Düsseldorf Airport,Düsseldorf,DE,51.289501,6.76678,large_airport
+DXB,Dubai International Airport,Dubai,AE,25.24979,55.370992,large_airport
+EDI,Edinburgh Airport,"Ingliston, Edinburgh",GB,55.950145,-3.372288,large_airport
+EIN,Eindhoven Airport,Eindhoven,NL,51.4500999451,5.37452983856,large_airport
+EMA,East Midlands Airport,"Nottingham, Leicestershire",GB,52.8311,-1.32806,large_airport
+EWR,Newark Liberty International Airport,Newark,US,40.6894,-74.170545,large_airport
+EZE,Ezeiza International Airport - Ministro Pistarini,Buenos Aires (Ezeiza),AR,-34.8222,-58.5358,large_airport
+FAO,Faro - Gago Coutinho International Airport,Faro,PT,37.015909,-7.970939,large_airport
+FCO,Rome–Fiumicino Leonardo da Vinci International Airport,Rome,IT,41.804532,12.251998,large_airport
+FLL,Fort Lauderdale Hollywood International Airport,Fort Lauderdale,US,26.072599,-80.152702,large_airport
+FRA,Frankfurt Main Airport,Frankfurt am Main,DE,50.026706,8.55835,large_airport
+FUE,Fuerteventura Airport,El Matorral,ES,28.4527,-13.8638,large_airport
+GDL,Guadalajara International Airport,Guadalajara,MX,20.523342,-103.310108,large_airport
+GDN,Gdańsk Lech Wałęsa Airport,Gdańsk,PL,54.377602,18.4662,large_airport
+GIG,Rio de Janeiro Galeão – Tom Jobim International Airport,Rio De Janeiro,BR,-22.809999,-43.250557,large_airport
+GLA,Glasgow Airport,Glasgow,GB,55.871899,-4.43306,large_airport
+GOT,Göteborg Landvetter Airport,Göteborg,SE,57.6628,12.2798,large_airport
+GRU,São Paulo/Guarulhos–Governor André Franco Montoro International Airport,São Paulo,BR,-23.431274,-46.469954,large_airport
+GVA,Geneva International Airport,Geneva,CH,46.238098,6.10895,large_airport
+HAM,Hamburg Helmut Schmidt Airport,Hamburg,DE,53.630402,9.98823,large_airport
+HAN,Noi Bai International Airport,Hanoi (Soc Son),VN,21.221201,105.806999,large_airport
+HAV,José Martí International Airport,Havana,CU,22.989200592041016,-82.40910339355469,large_airport
+HEL,Helsinki Vantaa Airport,Helsinki (Vantaa),FI,60.318363,24.963341,large_airport
+HER,Heraklion International Nikos Kazantzakis Airport,Heraklion,GR,35.339699,25.1803,large_airport
+HKG,Hong Kong International Airport,Hong Kong,HK,22.31184,113.914862,large_airport
+HND,Tokyo Haneda International Airport,Tokyo,JP,35.549678,139.786958,large_airport
+HNL,Daniel K. Inouye International Airport,"Honolulu, Oahu",US,21.318387,-157.92567,large_airport
+IAD,Washington Dulles International Airport,Dulles,US,38.9445,-77.455803,large_airport
+IAH,George Bush Intercontinental Airport,Houston,US,29.9844,-95.3414,large_airport
+IBZ,Ibiza Airport,Ibiza (Eivissa),ES,38.872898,1.37312,large_airport
+ICN,Incheon International Airport,Seoul,KR,37.469101,126.450996,large_airport
+INN,Innsbruck Airport,Innsbruck,AT,47.260278,11.343889,large_airport
+IST,İstanbul Airport,Istanbul,TR,41.274874,28.732136,large_airport
+JED,King Abdulaziz International Airport,Jeddah,SA,21.680241,39.157436,large_airport
+JFK,John F. Kennedy International Airport,New York,US,40.639447,-73.779317,large_airport
+JMK,Mykonos Island National Airport,Mykonos,GR,37.435101,25.348101,medium_airport
+JNB,O.R. Tambo International Airport,Johannesburg,ZA,-26.140081,28.246801,large_airport
+JTR,Santorini International Airport,Santorini Island,GR,36.400045,25.478638,large_airport
+KEF,Keflavik International Airport,Reykjavík,IS,63.985001,-22.6056,large_airport
+KIX,Kansai International Airport,Osaka,JP,34.427299,135.244003,large_airport
+KRK,Kraków John Paul II International Airport,Balice,PL,50.077702,19.7848,large_airport
+KTM,Tribhuvan International Airport,Kathmandu,NP,27.6966,85.3591,large_airport
+KTW,Katowice Wojciech Korfanty International Airport,Katowice,PL,50.476015,19.080705,large_airport
+KUL,Kuala Lumpur International Airport,Sepang,MY,2.74558,101.709999,large_airport
+KWI,Kuwait International Airport,Kuwait City,KW,29.224487,47.969813,large_airport
+LAX,Los Angeles International Airport,Los Angeles,US,33.942501,-118.407997,large_airport
+LGA,LaGuardia Airport,New York,US,40.777199,-73.872597,large_airport
+LGW,London Gatwick Airport,London,GB,51.148744,-0.185739,large_airport
+LHR,London Heathrow Airport,London,GB,51.470748,-0.459909,large_airport
+LIM,Jorge Chávez International Airport,Lima,PE,-12.0219,-77.114305,large_airport
+LIN,Milano Linate Airport,Segrate (MI),IT,45.445099,9.27674,large_airport
+LIS,Lisbon Humberto Delgado Airport,Lisbon,PT,38.7813,-9.13592,large_airport
+LOS,Murtala Muhammed International Airport,Lagos,NG,6.57737,3.32116,large_airport
+LPA,Gran Canaria Airport,Gran Canaria Island,ES,27.9319,-15.3866,large_airport
+LPL,Liverpool John Lennon Airport,Liverpool,GB,53.334863,-2.849637,large_airport
+LTN,London Luton Airport,"Luton, Luton",GB,51.874699,-0.368333,large_airport
+LYS,Lyon Saint-Exupéry Airport,"Colombier-Saugnieu, Rhône",FR,45.725996,5.090139,large_airport
+MAA,Chennai International Airport,Chennai,IN,12.990005,80.169296,large_airport
+MAD,Adolfo Suárez Madrid–Barajas Airport,Madrid,ES,40.493407,-3.572249,large_airport
+MAH,Menorca Airport,Mahón (Maó),ES,39.862598,4.21865,large_airport
+MAN,Manchester Airport,"Manchester, Greater Manchester",GB,53.349375,-2.279521,large_airport
+MBJ,Sangster International Airport,Montego Bay,JM,18.50342,-77.91323,large_airport
+MCO,Orlando International Airport,Orlando,US,28.429399490356445,-81.30899810791016,large_airport
+MCT,Muscat International Airport,Muscat/Seeb,OM,23.600218,58.285268,large_airport
+MDE,Jose Maria Córdova International Airport,Medellín,CO,6.16454,-75.4231,large_airport
+MDW,Chicago Midway International Airport,Chicago,US,41.785999,-87.752403,large_airport
+MEL,Melbourne Airport,Melbourne,AU,-37.670732,144.837898,large_airport
+MEX,Mexico City Benito Juárez International Airport,Mexico City,MX,19.435822,-99.07033,large_airport
+MIA,Miami International Airport,Miami,US,25.796011,-80.289751,large_airport
+MNL,Ninoy Aquino International Airport,Manila (Pasay),PH,14.5086,121.019997,large_airport
+MRS,Marseille Provence Airport,"Marignane, Bouches-du-Rhône",FR,43.438088,5.2125,large_airport
+MSP,Minneapolis–Saint Paul International Airport / Wold–Chamberlain Field,Minneapolis,US,44.880081,-93.221741,large_airport
+MUC,Munich Airport,Munich,DE,48.353802,11.7861,large_airport
+MVD,Carrasco General Cesáreo L. Berisso International Airport,Ciudad de la Costa,UY,-34.835647,-56.026497,large_airport
+MXP,Milan Malpensa International Airport,Ferno (VA),IT,45.6306,8.72811,large_airport
+NAN,Nadi International Airport,Nadi,FJ,-17.761822,177.437843,large_airport
+NAP,Naples International Airport,Napoli,IT,40.886002,14.2908,large_airport
+NBO,Jomo Kenyatta International Airport,Nairobi,KE,-1.318886,36.928233,large_airport
+NCE,Nice-Côte d'Azur Airport,"Nice, Alpes-Maritimes",FR,43.658401,7.21587,large_airport
+NCL,Newcastle International Airport,"Newcastle upon Tyne, Tyne and Wear",GB,55.037958,-1.689577,large_airport
+NRT,Narita International Airport,Narita,JP,35.76858,140.388714,large_airport
+OGG,Kahului International Airport,Kahului,US,20.896263,-156.431837,large_airport
+OLB,Olbia Costa Smeralda Airport,Olbia (SS),IT,40.898953,9.518457,large_airport
+OPO,Francisco de Sá Carneiro Airport,Porto,PT,41.2481002808,-8.68138980865,large_airport
+ORD,Chicago O'Hare International Airport,Chicago,US,41.9786,-87.9048,large_airport
+ORY,Paris-Orly Airport,"Paris (Orly, Val-de-Marne)",FR,48.729499,2.358963,large_airport
+OSL,Oslo Airport,Oslo (Gardermoen),NO,60.193901,11.1004,large_airport
+OTP,Bucharest Henri Coandă International Airport,Otopeni,RO,44.571792,26.103285,large_airport
+PDX,Portland International Airport,Portland,US,45.588699,-122.598,large_airport
+PEK,Beijing Capital International Airport,Beijing,CN,40.077349,116.596702,large_airport
+PER,Perth International Airport,Perth,AU,-31.94029998779297,115.96700286865234,large_airport
+PHL,Philadelphia International Airport,Philadelphia,US,39.871899,-75.241096,large_airport
+PHX,Phoenix Sky Harbor International Airport,Phoenix,US,33.435302,-112.005905,large_airport
+PKX,Beijing Daxing International Airport,Beijing,CN,39.501289,116.413967,large_airport
+PMI,Palma de Mallorca Airport,Palma de Mallorca,ES,39.551701,2.73881,large_airport
+PNH,Phnom Penh International Airport,Phnom Penh (Pou Senchey),KH,11.547155,104.844699,large_airport
+PPT,Fa'a'ā International Airport,Papeete,PF,-17.553472,-149.606936,large_airport
+PRG,Václav Havel Airport Prague,Prague,CZ,50.100874,14.259911,large_airport
+PSA,Pisa International Airport,Pisa (PI),IT,43.683899,10.3927,large_airport
+PTY,Tocumen International Airport,Tocumen,PA,9.07136,-79.383499,large_airport
+PVG,Shanghai Pudong International Airport,Shanghai (Pudong),CN,31.1434,121.805,large_airport
+RAK,Marrakesh Menara Airport,Marrakesh,MA,31.604807,-8.035788,large_airport
+RDU,Raleigh-Durham International Airport,Raleigh/Durham,US,35.878659,-78.7873,large_airport
+RGN,Yangon International Airport,Yangon,MM,16.907300949099998,96.1332015991,large_airport
+RHO,"Rhodes International Airport ""Diagoras""",Rhodes,GR,36.405399,28.086201,large_airport
+RIX,Riga International Airport,Riga,LV,56.920752,23.970711,large_airport
+RUH,King Khalid International Airport,Riyadh,SA,24.9576,46.698799,large_airport
+SAI,Siem Reap-Angkor International Airport,Siem Reap,KH,13.36974,104.223831,large_airport
+SAN,San Diego International Airport,San Diego,US,32.733601,-117.190002,large_airport
+SAW,Istanbul Sabiha Gökçen International Airport,"Pendik, Istanbul",TR,40.898602,29.3092,large_airport
+SCL,Comodoro Arturo Merino Benítez International Airport,Santiago,CL,-33.390252,-70.794697,large_airport
+SDQ,Las Américas International Airport,Santo Domingo,DO,18.42970085144,-69.668899536133,large_airport
+SEA,Seattle–Tacoma International Airport,Seattle,US,47.447943,-122.310276,large_airport
+SEN,London Southend Airport,"Southend-on-Sea, Essex",GB,51.570562,0.693627,medium_airport
+SFO,San Francisco International Airport,San Francisco,US,37.619806,-122.374821,large_airport
+SGN,Tan Son Nhat International Airport,Ho Chi Minh City,VN,10.8188,106.652,large_airport
+SIN,Singapore Changi Airport,Singapore,SG,1.35019,103.994003,large_airport
+SJD,Los Cabos International Airport,San José del Cabo,MX,23.151919,-109.720731,large_airport
+SJO,Juan Santamaría International Airport,San José (Alajuela),CR,9.99386,-84.208801,large_airport
+SKG,Thessaloniki Macedonia International Airport,Thessaloniki,GR,40.51928,22.970009,large_airport
+SLC,Salt Lake City International Airport,Salt Lake City,US,40.78886,-111.979866,large_airport
+SOF,Sofia Airport,Sofia,BG,42.696357,23.417671,large_airport
+SPU,Split Saint Jerome Airport,Split,HR,43.538898,16.298,large_airport
+STN,London Stansted Airport,"London, Essex",GB,51.884998,0.235,large_airport
+STR,Stuttgart Airport,Stuttgart,DE,48.689899,9.22196,large_airport
+SVO,Sheremetyevo International Airport,Moscow,RU,55.977486,37.386677,large_airport
+SVQ,Seville Airport,Seville,ES,37.417999,-5.89311,large_airport
+SYD,Sydney Kingsford Smith International Airport,Sydney (Mascot),AU,-33.946098,151.177002,large_airport
+SZG,Salzburg Airport,Salzburg,AT,47.793301,13.0043,large_airport
+TFS,Tenerife Sur Airport,Tenerife,ES,28.0445,-16.5725,large_airport
+TIV,Tivat Airport,Tivat,ME,42.404701,18.723301,medium_airport
+TLL,Lennart Meri Tallinn Airport,Tallinn,EE,59.413246,24.83264,large_airport
+TLS,Toulouse-Blagnac Airport,Toulouse/Blagnac,FR,43.629101,1.36382,large_airport
+TLV,Ben Gurion International Airport,Tel Aviv,IL,32.011398,34.8867,large_airport
+TPA,Tampa International Airport,Tampa,US,27.9755,-82.533203,large_airport
+TPE,Taiwan Taoyuan International Airport,Taoyuan,TW,25.0777,121.233002,large_airport
+TUN,Tunis Carthage International Airport,Tunis,TN,36.851002,10.2272,large_airport
+UIO,Mariscal Sucre International Airport,Quito,EC,-0.125399,-78.354306,large_airport
+VCE,Venice Marco Polo Airport,Venezia (VE),IT,45.505299,12.3519,large_airport
+VIE,Vienna International Airport,Vienna,AT,48.110298,16.5697,large_airport
+VLC,Valencia Airport,Valencia,ES,39.489162,-0.480961,large_airport
+VNO,Vilnius International Airport,Vilnius,LT,54.634102,25.285801,large_airport
+WAW,Warsaw Chopin Airport,Warsaw,PL,52.165699,20.9671,large_airport
+WLG,Wellington International Airport,Wellington,NZ,-41.326839,174.806862,large_airport
+WRO,Copernicus Wrocław Airport,Wrocław,PL,51.103719,16.882096,large_airport
+YOW,Ottawa Macdonald-Cartier International Airport,Ottawa,CA,45.322498,-75.669197,large_airport
+YUL,Montreal / Pierre Elliott Trudeau International Airport,Montréal,CA,45.467837,-73.742294,large_airport
+YVR,Vancouver International Airport,Vancouver,CA,49.193901,-123.183998,large_airport
+YYC,Calgary International Airport,Calgary,CA,51.118822,-114.009933,large_airport
+YYZ,Toronto Pearson International Airport,Toronto,CA,43.675935,-79.629421,large_airport
+ZAG,Zagreb Franjo Tuđman International Airport,Velika Gorica,HR,45.742901,16.0688,large_airport
+ZRH,Zürich Airport,Zurich,CH,47.458056,8.548056,large_airport

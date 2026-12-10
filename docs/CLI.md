@@ -150,6 +150,16 @@ trvl grid HEL NRT --depart-from 2027-07-01 --depart-to 2027-07-07 \
                    --return-from 2027-07-08 --return-to 2027-07-14
 ```
 
+### Airport Lookup
+
+Find the airports that serve a city, or look one up by IATA code, with coordinates. Works offline. The same lookup is available to AI assistants as the `lookup_airports` capability of the `travel` tool.
+
+```bash
+trvl airports Berlin                               # BER, with name, country, lat/lon
+trvl airports london --format json                 # every London airport, as JSON
+trvl airports HEL
+```
+
 ### Destination Info
 
 ```bash

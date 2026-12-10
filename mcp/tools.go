@@ -115,6 +115,11 @@ func registerTools(s *Server) {
 	// the compatibility-alias count is unchanged.
 	s.toolDefs["travel_nudges"] = travelNudgesTool()
 	s.handlers["travel_nudges"] = s.wrapHandler("travel_nudges", handleTravelNudges)
+	// lookup_airports (city or code to airports with coordinates) is likewise a
+	// smart capability: callable through the router and direct tools/call, not
+	// advertised as a legacy alias.
+	s.toolDefs["lookup_airports"] = lookupAirportsTool()
+	s.handlers["lookup_airports"] = s.wrapHandler("lookup_airports", handleLookupAirports)
 	s.handlers["search_flights"] = s.wrapHandler("search_flights", handleSearchFlights)
 	s.handlers["plan_flight_bundle"] = s.wrapHandler("plan_flight_bundle", handlePlanFlightBundle)
 	s.handlers["find_interactive"] = s.wrapHandler("find_interactive", handleFindInteractive)

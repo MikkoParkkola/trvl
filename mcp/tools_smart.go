@@ -546,6 +546,8 @@ var smartIntentAliases = map[string]string{
 	"deals_for_me":       "travel_nudges",
 	"what_should_i_book": "travel_nudges",
 	"proactive":          "travel_nudges",
+	"airports":           "lookup_airports",
+	"airport_lookup":     "lookup_airports",
 }
 
 func inferTravelTarget(text, action string) string {

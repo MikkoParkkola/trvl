@@ -169,7 +169,7 @@ var AirportNames = map[string]string{
 	"CMB": "Colombo",
 	"KTM": "Kathmandu",
 	"DPS": "Bali Denpasar",
-	"REP": "Siem Reap",
+	"SAI": "Siem Reap",
 	"RGN": "Yangon",
 	"PNH": "Phnom Penh",
 

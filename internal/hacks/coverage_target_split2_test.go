@@ -274,27 +274,6 @@ func TestParseDatetime_emptyReturnsError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// AirportCoords (positioning.go) — exported map validity
-// ---------------------------------------------------------------------------
-
-func TestAirportCoords_nonEmpty(t *testing.T) {
-	if len(AirportCoords) == 0 {
-		t.Fatal("AirportCoords must not be empty")
-	}
-}
-
-func TestAirportCoords_allHaveNames(t *testing.T) {
-	for code, loc := range AirportCoords {
-		if code == "" {
-			t.Error("airport code must not be empty")
-		}
-		if loc.Name == "" {
-			t.Errorf("[%s] Location Name must not be empty", code)
-		}
-	}
-}
-
-// ---------------------------------------------------------------------------
 // nearbyAirports (positioning.go) — entry-level validation
 // ---------------------------------------------------------------------------
 

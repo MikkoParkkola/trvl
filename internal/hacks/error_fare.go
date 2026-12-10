@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // expectedPriceRange defines the typical EUR price range for a route class.
@@ -56,13 +58,13 @@ func CheckErrorFare(origin, dest string, price float64, isRoundTrip bool) (hackT
 	origin = strings.ToUpper(origin)
 	dest = strings.ToUpper(dest)
 
-	origCoord, ok1 := airportCoords[origin]
-	destCoord, ok2 := airportCoords[dest]
+	lat1, lon1, ok1 := models.AirportCoords(origin)
+	lat2, lon2, ok2 := models.AirportCoords(dest)
 	if !ok1 || !ok2 {
 		return "", false
 	}
 
-	dist := haversineKm(origCoord[0], origCoord[1], destCoord[0], destCoord[1])
+	dist := haversineKm(lat1, lon1, lat2, lon2)
 
 	var expected expectedPriceRange
 	for _, r := range routePriceRanges {
@@ -105,13 +107,13 @@ func detectErrorFare(ctx context.Context, in DetectorInput) []Hack {
 	dest := strings.ToUpper(in.Destination)
 
 	// Calculate great-circle distance.
-	origCoord, ok1 := airportCoords[origin]
-	destCoord, ok2 := airportCoords[dest]
+	lat1, lon1, ok1 := models.AirportCoords(origin)
+	lat2, lon2, ok2 := models.AirportCoords(dest)
 	if !ok1 || !ok2 {
 		return nil // unknown airports — can't classify route
 	}
 
-	dist := haversineKm(origCoord[0], origCoord[1], destCoord[0], destCoord[1])
+	dist := haversineKm(lat1, lon1, lat2, lon2)
 
 	isRoundTrip := in.ReturnDate != ""
 

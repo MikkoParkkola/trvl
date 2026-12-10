@@ -44,7 +44,7 @@ var airportCountries = map[string]string{
 	"BKK": "TH", "DMK": "TH", "KUL": "MY", "CGK": "ID", "MNL": "PH",
 	"SGN": "VN", "HAN": "VN", "DEL": "IN", "BOM": "IN", "BLR": "IN",
 	"MAA": "IN", "CCU": "IN", "CMB": "LK", "KTM": "NP", "DPS": "ID",
-	"REP": "KH", "RGN": "MM", "PNH": "KH",
+	"SAI": "KH", "RGN": "MM", "PNH": "KH",
 	// Middle East
 	"DXB": "AE", "AUH": "AE", "DOH": "QA", "RUH": "SA", "JED": "SA",
 	"TLV": "IL", "AMM": "JO", "BAH": "BH", "MCT": "OM", "KWI": "KW",

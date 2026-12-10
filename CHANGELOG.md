@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `trvl airports CITY_OR_CODE` lists the airports that serve a city, or one airport by IATA code, with name, country and coordinates, offline. AI assistants reach the same lookup as `lookup_airports` through the `travel` tool; it is read-only.
+
+### Changed
+
+- Airport coordinates come from one table, built from OurAirports (public domain), instead of three partial lists in the hacks and points packages. Distance-based checks (error fares, fuel surcharge regions, advance purchase, miles earning) now know every airport trvl names, not just the old subset. Closed airports are no longer named: Siem Reap is `SAI` (was `REP`), and Berlin Tegel (`TXL`) was removed.
+
 ### Fixed
 
 - A price watch check whose flight providers all failed (a Google refusal, a Skiplagged 403) recorded "no price" with no error. It now returns an error naming each failed provider and its reason, and a calendar search that failed reports an error too; a search where providers answered with no flights still reads as no price. The nightly live flight probe skips when every failure is throttling or an edge block (#944).
