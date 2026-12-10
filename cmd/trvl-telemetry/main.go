@@ -18,6 +18,8 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -38,6 +40,9 @@ var allowedFields = map[string]bool{
 	"install_id":   true,
 	"install_date": true,
 	"machine_id":   true,
+	"usage_day":    true,
+	"usage_nonce":  true,
+	"usage":        true,
 }
 
 // heartbeat is the only shape the collector accepts or stores. It carries no
@@ -61,7 +66,96 @@ type heartbeat struct {
 
 // approvedCapabilities is the set of capability names a usage report may carry,
 // a copy of workers/heartbeat/capabilities.json that a test keeps in step.
-var approvedCapabilities = map[string]bool{}
+var approvedCapabilities = capabilitySet(
+	"add_booking", "add_trip_leg", "arbitrage_report", "assess_trip", "build_profile",
+	"calculate_points_value", "calculate_trip_cost", "check_visa", "check_watches",
+	"coalesce_trip", "configure_provider", "create_trip", "destination_info",
+	"detect_accommodation_hacks", "detect_travel_hacks", "export_ics", "find_interactive",
+	"find_trip_window", "get_baggage_rules", "get_preferences", "get_trip", "get_weather",
+	"hotel_prices", "hotel_reviews", "hotel_rooms", "interview_trip",
+	"list_opportunity_watches", "list_providers", "list_trips", "list_watches",
+	"local_events", "lookup_airports", "mark_trip_booked", "nearby_places",
+	"onboard_profile", "optimize_booking", "optimize_multi_city", "optimize_nested_rt",
+	"optimize_trip_dates", "other", "plan_flight_bundle", "plan_journey",
+	"plan_multimodal", "plan_natural", "plan_trip", "provider_health", "remove_provider",
+	"search_accommodations", "search_airport_transfers", "search_awards", "search_cars",
+	"search_dates", "search_deals", "search_flights", "search_ground",
+	"search_hidden_city", "search_hotel_by_name", "search_hotels",
+	"search_hotels_with_details", "search_lounges", "search_natural",
+	"search_restaurants", "search_route", "suggest_dates", "suggest_providers",
+	"test_provider", "travel_guide", "travel_nudges", "trip_workspace",
+	"update_preferences", "watch_opportunities", "watch_price",
+	"watch_room_availability", "weekend_getaway",
+)
+
+func capabilitySet(names ...string) map[string]bool {
+	set := make(map[string]bool, len(names))
+	for _, name := range names {
+		set[name] = true
+	}
+	return set
+}
+
+// usageInvalid is the exact response body that marks a usage report as
+// permanently unacceptable.
+const usageInvalid = "usage_invalid"
+
+var (
+	usageNoncePattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	usageCountPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,4})$`)
+)
+
+// maxUsageCount is the largest per-capability count a report may carry.
+const maxUsageCount = 99999
+
+// validUsageFields applies the usage rules. A usage event needs a non-empty
+// install id, a nonce, a day no more than 15 days old and no more than 1 day
+// ahead of now (the slack absorbs a receiver clock that runs behind), and a
+// usage string of approved capabilities. Any other event must carry none of the
+// three usage fields.
+func validUsageFields(hb heartbeat, now time.Time) bool {
+	if hb.Event != "usage" {
+		return hb.UsageDay == "" && hb.UsageNonce == "" && hb.Usage == ""
+	}
+	if hb.InstallID == "" || !usageNoncePattern.MatchString(hb.UsageNonce) || !validDay(hb.UsageDay) {
+		return false
+	}
+	day, _ := time.Parse("2006-01-02", hb.UsageDay)
+	today := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 0, 0, 0, 0, time.UTC)
+	if day.Before(today.AddDate(0, 0, -15)) || day.After(today.AddDate(0, 0, 1)) {
+		return false
+	}
+	return validUsageEntries(hb.Usage)
+}
+
+// validUsageEntries checks `capability:calls:empty:errors` entries separated by
+// commas: approved names, each at most once, integers 0..99999 with no sign or
+// leading zero, calls at least 1, and empty plus errors no more than calls.
+func validUsageEntries(usage string) bool {
+	if usage == "" {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, entry := range strings.Split(usage, ",") {
+		parts := strings.Split(entry, ":")
+		if len(parts) != 4 || !approvedCapabilities[parts[0]] || seen[parts[0]] {
+			return false
+		}
+		seen[parts[0]] = true
+		var n [3]int
+		for i, text := range parts[1:] {
+			if !usageCountPattern.MatchString(text) {
+				return false
+			}
+			n[i], _ = strconv.Atoi(text)
+		}
+		calls, empty, errs := n[0], n[1], n[2]
+		if calls < 1 || calls > maxUsageCount || empty > calls || errs > calls || empty+errs > calls {
+			return false
+		}
+	}
+	return true
+}
 
 var machineIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
@@ -158,6 +252,12 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if (hb.InstallDate != "" && !validDay(hb.InstallDate)) || (hb.MachineID != "" && !machineIDPattern.MatchString(hb.MachineID)) {
 		http.Error(w, "malformed json", http.StatusBadRequest)
+		return
+	}
+	if !validUsageFields(hb, c.now()) {
+		// 422 with this exact body is the one answer the client treats as final:
+		// the report breaks a usage rule and will never be accepted.
+		http.Error(w, usageInvalid, http.StatusUnprocessableEntity)
 		return
 	}
 

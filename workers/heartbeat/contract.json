@@ -469,5 +469,38 @@
     "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abc\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":5}",
     "status": 400,
     "body_code": "malformed json"
+  },
+  {
+    "name": "usage: a day 13 days old is accepted, inside the client's retention",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abc\",\"usage_day\":\"{{today-13}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: a day 14 days old is accepted, the client's last retention day",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abc\",\"usage_day\":\"{{today-14}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: a duplicate usage key, the last valid value wins",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abc\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"nope:1:0:0\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: a duplicate usage key, a later invalid value is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abc\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\",\"usage\":\"nope:1:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a later null erases the earlier usage",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abc\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\",\"usage\":null}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a later null erases the earlier install_id",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abc\",\"install_id\":null,\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
   }
 ]

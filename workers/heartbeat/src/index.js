@@ -6,6 +6,8 @@
 // and those two strings are stored with the point. Coordinates and the
 // rest of request.cf are not.
 
+import capabilities from "../capabilities.json" with { type: "json" };
+
 export const MAX_PAYLOAD = 2048;
 
 const ALLOWED = [
@@ -16,8 +18,19 @@ const ALLOWED = [
   "install_id",
   "install_date",
   "machine_id",
+  "usage_day",
+  "usage_nonce",
+  "usage",
 ];
 const ALLOWED_SET = new Set(ALLOWED);
+// The three usage fields belong to event "usage" only; the others are the
+// heartbeat record.
+const USAGE_KEYS = ["usage_day", "usage_nonce", "usage"];
+const USAGE_INVALID = "usage_invalid\n";
+const CAPABILITIES = new Set(capabilities);
+const NONCE_RE = /^[0-9a-f]{16}$/;
+const COUNT_RE = /^(0|[1-9][0-9]{0,4})$/;
+const DAY_MS = 86400000;
 // Analytics Engine drops a point whose index is longer than 96 bytes.
 const MAX_INDEX_BYTES = 96;
 
@@ -79,6 +92,44 @@ function validMachine(value) {
   return /^[0-9a-f]{32}$/.test(value);
 }
 
+// validUsageFields applies the usage rules, mirrored in cmd/trvl-telemetry. A
+// usage event needs a non-empty install id, a nonce, a day no more than 15 days
+// old and no more than 1 day ahead of now (the slack absorbs a receiver clock
+// that runs behind), and a usage string of approved capabilities. Any other
+// event must carry none of the three usage fields.
+function validUsageFields(record, usage, nowMs) {
+  if (record.event !== "usage") {
+    return usage.usage_day === "" && usage.usage_nonce === "" && usage.usage === "";
+  }
+  if (record.install_id === "" || !NONCE_RE.test(usage.usage_nonce) || !validDay(usage.usage_day)) {
+    return false;
+  }
+  const [year, month, day] = usage.usage_day.split("-").map(Number);
+  const when = new Date(0);
+  when.setUTCFullYear(year, month - 1, day);
+  const now = new Date(nowMs);
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  if (when.getTime() < today - 15 * DAY_MS || when.getTime() > today + DAY_MS) return false;
+  return validUsageEntries(usage.usage);
+}
+
+// validUsageEntries checks `capability:calls:empty:errors` entries separated by
+// commas: approved names, each at most once, integers 0..99999 with no sign or
+// leading zero, calls at least 1, and empty plus errors no more than calls.
+function validUsageEntries(usage) {
+  if (usage === "") return false;
+  const seen = new Set();
+  for (const entry of usage.split(",")) {
+    const parts = entry.split(":");
+    if (parts.length !== 4 || !CAPABILITIES.has(parts[0]) || seen.has(parts[0])) return false;
+    seen.add(parts[0]);
+    if (!parts.slice(1).every((text) => COUNT_RE.test(text))) return false;
+    const [calls, empty, errors] = parts.slice(1).map(Number);
+    if (calls < 1 || empty > calls || errors > calls || empty + errors > calls) return false;
+  }
+  return true;
+}
+
 // decide is the pure contract check. body is the raw request bytes (a string
 // is encoded first). The size cap applies to those bytes, then they must be
 // well-formed UTF-8 with any byte order mark kept, so JSON.parse rejects it, as
@@ -128,6 +179,17 @@ export function decide(method, pathname, contentType, body) {
   if (record.machine_id !== "" && !validMachine(record.machine_id)) {
     return { status: 400, body: "malformed json\n" };
   }
+  // The usage fields leave the record unless this is a usage event, so a
+  // heartbeat record keeps exactly its seven fields.
+  const usage = {};
+  for (const key of USAGE_KEYS) {
+    usage[key] = record[key];
+    delete record[key];
+  }
+  if (!validUsageFields(record, usage, Date.now())) {
+    return { status: 422, body: USAGE_INVALID };
+  }
+  if (record.event === "usage") Object.assign(record, usage);
   return { status: 204, record };
 }
 
@@ -193,6 +255,27 @@ function connectionPlace(request) {
   return { city: cfString(cf, "city"), country: cfString(cf, "country") };
 }
 
+// writeUsagePoint stores one usage report. It never reads the connection's
+// geolocation, so no city or country is stored with it, and the id is the index
+// under the same 96-byte rule as the heartbeat point; the full id stays in the
+// blob. The last blob marks the layout, so a reader never mistakes another
+// point for this one.
+function writeUsagePoint(env, record) {
+  const index = byteLength(record.install_id) <= MAX_INDEX_BYTES ? record.install_id : "trvl";
+  env.HEARTBEAT.writeDataPoint({
+    indexes: [index],
+    blobs: [
+      record.project,
+      "usage",
+      record.install_id,
+      record.usage_day,
+      record.usage_nonce,
+      record.usage,
+      "usage-layout-1",
+    ],
+  });
+}
+
 function writePoint(env, record, place) {
   const idBytes = byteLength(record.install_id);
   const index = idBytes > 0 && idBytes <= MAX_INDEX_BYTES ? record.install_id : "trvl";
@@ -230,7 +313,11 @@ export default {
     const decision = decide(request.method, url.pathname, contentType, read.bytes);
     if (decision.record) {
       try {
-        writePoint(env, decision.record, connectionPlace(request));
+        if (decision.record.event === "usage") {
+          writeUsagePoint(env, decision.record);
+        } else {
+          writePoint(env, decision.record, connectionPlace(request));
+        }
       } catch {
         return text({ status: 500, body: "storage error\n" });
       }
