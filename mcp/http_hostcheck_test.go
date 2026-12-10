@@ -6,8 +6,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // hostGuardStatus sends one request through the handler ListenAndServe installs.
@@ -130,16 +132,198 @@ func TestHostGuardPublicURLWithCustomPort(t *testing.T) {
 	}
 }
 
-func TestValidatePublicURL(t *testing.T) {
-	for _, ok := range []string{"", "  ", "https://trvl.example.com", "http://localhost:8787/mcp"} {
-		if err := validatePublicURL(ok); err != nil {
-			t.Errorf("validatePublicURL(%q) = %v, want nil", ok, err)
+func TestParsePublicURL(t *testing.T) {
+	for _, ok := range []string{"", "  ", "https://trvl.example.com", "http://localhost:8787/mcp", "https://[2001:db8::1]:8443"} {
+		if _, err := parsePublicURL(ok); err != nil {
+			t.Errorf("parsePublicURL(%q) = %v, want nil", ok, err)
 		}
 	}
-	for _, bad := range []string{"trvl.example.com", "https://", "ftp://x.example", "://bad", "/mcp"} {
-		if err := validatePublicURL(bad); err == nil {
-			t.Errorf("validatePublicURL(%q) = nil, want error", bad)
+	for _, bad := range []string{"trvl.example.com", "https://", "ftp://x.example", "://bad", "/mcp", "https://0.0.0.0", "http://[::]:8787", "https://:8443", "https://.", "http://."} {
+		if _, err := parsePublicURL(bad); err == nil {
+			t.Errorf("parsePublicURL(%q) = nil, want error", bad)
 		}
+	}
+}
+
+// Both the exported constructor path and ListenAndServe share the one parser:
+// a bad public URL stops startup before any listener opens.
+func TestListenAndServeRefusesBadPublicURL(t *testing.T) {
+	h := NewHTTPServerWithOptions(HTTPServerOptions{Port: 0, Token: "x", PublicURL: "https://0.0.0.0"})
+	errc := make(chan error, 1)
+	go func() { errc <- h.ListenAndServe() }()
+	select {
+	case err := <-errc:
+		if err == nil || !strings.Contains(err.Error(), "public URL") {
+			t.Errorf("ListenAndServe with a wildcard public URL = %v, want a public URL error", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("ListenAndServe started serving with a wildcard public URL")
+	}
+}
+
+func TestHostGuardCanonicalForms(t *testing.T) {
+	h := NewHTTPServerWithOptions(HTTPServerOptions{Port: 8787, Token: "x", PublicURL: "https://Trvl.Example.com."})
+	allowed := []string{
+		"localhost.:8787", "[0:0:0:0:0:0:0:1]:8787", "localhost:08787", "[::ffff:127.0.0.1]:8787",
+		"trvl.example.com", "TRVL.example.com.:0443", "trvl.example.com:443",
+	}
+	for _, host := range allowed {
+		if got := hostGuardStatus(t, h, "/health", host); got != http.StatusOK {
+			t.Errorf("Host %q = %d, want 200", host, got)
+		}
+	}
+	for _, host := range []string{"localhost:8787x", "localhost:+8787", "localhost:98787", "trvl.example.com:44a", "trvl.example.com:65536"} {
+		if got := hostGuardStatus(t, h, "/health", host); got != http.StatusForbidden {
+			t.Errorf("Host %q = %d, want 403", host, got)
+		}
+	}
+}
+
+func TestHostGuardOriginMustBeSerializedOrigin(t *testing.T) {
+	h := NewHTTPServerWithOptions(HTTPServerOptions{Port: 8787, Token: "x", PublicURL: "https://trvl.example.com"})
+	for _, o := range []string{"http://user@localhost:3000", "http://localhost:3000/", "http://localhost:3000/x", "http://localhost:3000?q=1", "http://localhost:3000#f", "https://trvl.example.com/path", "chrome-extension://abc"} {
+		if got := hostGuardStatus(t, h, "/mcp", "localhost:8787", o); got != http.StatusForbidden {
+			t.Errorf("Origin %q = %d, want 403", o, got)
+		}
+	}
+	for _, o := range []string{"http://localhost.:3000", "http://[::1]:3000", "https://TRVL.example.com.:443"} {
+		if got := hostGuardStatus(t, h, "/mcp", "localhost:8787", o); got != http.StatusUnauthorized {
+			t.Errorf("Origin %q = %d, want 401 (reached auth)", o, got)
+		}
+	}
+}
+
+func TestHostGuardOriginRuleAppliesToCleanedPath(t *testing.T) {
+	h := NewHTTPServerWithOptions(HTTPServerOptions{Port: 8787, Token: "x"})
+	for _, p := range []string{"/mcp", "//mcp", "/mcp/", "/mcp/../mcp", "/./mcp"} {
+		if got := hostGuardStatus(t, h, p, "localhost:8787", "https://evil.example"); got != http.StatusForbidden {
+			t.Errorf("path %q with foreign Origin = %d, want 403", p, got)
+		}
+	}
+}
+
+func TestHostGuardInternationalisedNames(t *testing.T) {
+	h := NewHTTPServerWithOptions(HTTPServerOptions{Port: 8787, Token: "x", PublicURL: "https://Bücher.example"})
+	if got := hostGuardStatus(t, h, "/health", "xn--bcher-kva.example"); got != http.StatusOK {
+		t.Errorf("punycode Host for a Unicode public URL = %d, want 200", got)
+	}
+	if got := hostGuardStatus(t, h, "/mcp", "localhost:8787", "https://xn--bcher-kva.example"); got != http.StatusUnauthorized {
+		t.Errorf("punycode Origin = %d, want 401 (reached auth)", got)
+	}
+	if got := hostGuardStatus(t, h, "/health", "xn--other-kva.example"); got != http.StatusForbidden {
+		t.Errorf("other punycode Host = %d, want 403", got)
+	}
+}
+
+func TestHostGuardOriginHostIsCanonicalisedBeforeLoopbackCheck(t *testing.T) {
+	h := NewHTTPServerWithOptions(HTTPServerOptions{Port: 8787, Token: "x"})
+	for _, o := range []string{"http://LOCALHOST.:3000", "http://[::ffff:127.0.0.1]:3000", "http://[0:0:0:0:0:0:0:1]:3000"} {
+		if got := hostGuardStatus(t, h, "/mcp", "localhost:8787", o); got != http.StatusUnauthorized {
+			t.Errorf("Origin %q = %d, want 401 (reached auth)", o, got)
+		}
+	}
+}
+
+func TestIsRemoteBindHostSharesLoopbackRule(t *testing.T) {
+	for host, want := range map[string]bool{
+		"": false, "localhost": false, "localhost.": false, "127.0.0.1": false, "::1": false,
+		"0.0.0.0": true, "::": true, "192.168.1.5": true, "trvl.example.com": true,
+	} {
+		if got := isRemoteBindHost(host); got != want {
+			t.Errorf("isRemoteBindHost(%q) = %v, want %v", host, got, want)
+		}
+	}
+}
+
+// startGuardServer runs the real server configuration (newServer) on ln.
+func startGuardServer(t *testing.T, h *HTTPServer, ln net.Listener) string {
+	t.Helper()
+	ts := httptest.NewUnstartedServer(nil)
+	_ = ts.Listener.Close()
+	ts.Listener = ln
+	ts.Config = h.newServer("")
+	ts.Start()
+	t.Cleanup(ts.Close)
+	return ln.Addr().String()
+}
+
+func getStatus(t *testing.T, dialAddr, host string) int {
+	t.Helper()
+	code, err := tryGetStatus(dialAddr, host, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return code
+}
+
+func tryGetStatus(dialAddr, host string, timeout time.Duration) (int, error) {
+	req, err := http.NewRequest(http.MethodGet, "http://"+dialAddr+"/health", nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Host = host
+	resp, err := (&http.Client{Timeout: timeout}).Do(req)
+	if err != nil {
+		return 0, err
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode, nil
+}
+
+func TestHostGuardUsesActualListenerPort(t *testing.T) {
+	h := NewHTTPServerWithOptions(HTTPServerOptions{Port: 0, Token: "x"})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip("no loopback listener:", err)
+	}
+	addr := startGuardServer(t, h, ln)
+	if got := getStatus(t, addr, addr); got != http.StatusOK {
+		t.Errorf("Host with the OS-assigned port = %d, want 200", got)
+	}
+	if got := getStatus(t, addr, "localhost:1"); got != http.StatusForbidden {
+		t.Errorf("Host with another port = %d, want 403", got)
+	}
+}
+
+func TestHostGuardWildcardListenerAcceptsReachedAddress(t *testing.T) {
+	var ip net.IP
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
+			ip = n.IP
+			break
+		}
+	}
+	if ip == nil {
+		t.Skip("no non-loopback IPv4 address on this machine")
+	}
+	ln, err := net.Listen("tcp", "0.0.0.0:0")
+	if err != nil {
+		t.Skip("no wildcard listener:", err)
+	}
+	h := NewHTTPServerWithOptions(HTTPServerOptions{Host: "0.0.0.0", Port: 0, Token: "x"})
+	startGuardServer(t, h, ln)
+	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	reached := net.JoinHostPort(ip.String(), port)
+	// The wildcard listener must answer on loopback; if it does not, the guard
+	// or the server is broken, not the environment.
+	loop := net.JoinHostPort("127.0.0.1", port)
+	if got := getStatus(t, loop, loop); got != http.StatusOK {
+		t.Fatalf("wildcard listener on loopback = %d, want 200", got)
+	}
+	// The LAN address may not answer on some hosts (firewalls); probe it with a
+	// real request and skip when it does not.
+	if _, err := tryGetStatus(reached, reached, 2*time.Second); err != nil {
+		t.Skip("local interface address does not answer HTTP on this host:", err)
+	}
+	if got := getStatus(t, reached, reached); got != http.StatusOK {
+		t.Errorf("direct IP actually reached = %d, want 200", got)
+	}
+	if got := getStatus(t, reached, net.JoinHostPort("203.0.113.9", port)); got != http.StatusForbidden {
+		t.Errorf("another IP literal = %d, want 403", got)
+	}
+	if got := getStatus(t, reached, net.JoinHostPort("0.0.0.0", port)); got != http.StatusForbidden {
+		t.Errorf("0.0.0.0 Host = %d, want 403", got)
 	}
 }
 
@@ -177,28 +361,35 @@ func TestHostGuardOriginOnMCP(t *testing.T) {
 }
 
 // Go answers a server-wide "OPTIONS *" itself unless the server config turns
-// that off; the real server config must send it through the guard.
+// that off; the real server config must send it through the guard, and an
+// allowed authority must still get 200.
 func TestHostGuardCoversServerWideOptions(t *testing.T) {
-	h := NewHTTPServerWithOptions(HTTPServerOptions{Port: 8787, Token: "secret"})
+	h := NewHTTPServerWithOptions(HTTPServerOptions{Port: 0, Token: "secret"})
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Config = h.newServer("")
 	ts.Start()
 	defer ts.Close()
 
-	conn, err := net.Dial("tcp", ts.Listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
+	optionsStar := func(host string) int {
+		conn, err := net.Dial("tcp", ts.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = conn.Close() }()
+		if _, err := conn.Write([]byte("OPTIONS * HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n")); err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
 	}
-	defer func() { _ = conn.Close() }()
-	if _, err := conn.Write([]byte("OPTIONS * HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n")); err != nil {
-		t.Fatal(err)
+	if got := optionsStar("evil.example"); got != http.StatusForbidden {
+		t.Errorf("OPTIONS * with foreign Host = %d, want 403", got)
 	}
-	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		t.Errorf("OPTIONS * with foreign Host = %d, want 403", resp.StatusCode)
+	if got := optionsStar(ts.Listener.Addr().String()); got != http.StatusOK {
+		t.Errorf("OPTIONS * with allowed Host = %d, want 200", got)
 	}
 }

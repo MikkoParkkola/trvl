@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- The HTTP MCP server refuses, with 403 and before auth, any request whose `Host` is not a loopback name or the configured `--host` on the bound port, or the host of the configured public URL, so a web page using DNS rebinding cannot reach `/mcp`, `/dashboard` or `/health`. On `/mcp` a present `Origin` must be localhost or the public URL. On a wildcard bind (`0.0.0.0`, `::`), reach the server by IP address, or set the public URL to use a DNS name. A reverse proxy must pass the original `Host` header through, or enforce its own host allowlist.
+- The HTTP MCP server refuses, with 403 and before auth, any request whose `Host` is not on its allowlist, so a web page using DNS rebinding cannot reach `/mcp`, `/dashboard` or `/health`. The allowlist is: `localhost` or a loopback address on the port the server is listening on (an omitted port means 80); the `--host` value on that port; on a wildcard bind (`0.0.0.0`, `::`), the IP address the client connected to, on that port (a wildcard address itself is never accepted); and the host and port of the public URL (`TRVL_MCP_PUBLIC_URL`, default port by scheme). To reach the server by a DNS name on a wildcard bind, set the public URL. A reverse proxy must pass the original `Host` header through, or rewrite it to a value on this list, or enforce its own host allowlist. On `/mcp` a present `Origin` must be exactly one origin (scheme, host, optional port; no path, query or userinfo) that is localhost or the public URL's origin. A public URL that is not an absolute http(s) URL with a host name or address now stops startup.
 
 ## [1.32.0] - 2026-12-07
 
