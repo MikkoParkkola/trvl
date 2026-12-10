@@ -15,6 +15,7 @@ const (
 	reasonWrongDirection         = "wrong_direction"
 	reasonReturnBeforeArrival    = "return_before_outbound_arrival"
 	reasonReturnDateMismatch     = "return_date_mismatch"
+	reasonLegBeforePrevious      = "leg_departs_before_previous_arrival"
 	reasonNonstopTooLong         = "nonstop_too_long"
 	reasonStopsContradictWarning = "stops_contradict_warning"
 	reasonStopsContradictLegs    = "stops_contradict_legs"
@@ -97,13 +98,23 @@ func implausibleReason(f models.FlightResult, origin, destination, returnDate st
 		}
 	}
 	out, back, journeys := splitJourneys(f.Legs, returnDate == "")
+	if journeys {
+		// Within one journey each flight leaves after the previous one landed.
+		for _, j := range [][]models.FlightLeg{out, back} {
+			for i := 1; i < len(j); i++ {
+				if departsBeforeArrival(j[i-1], j[i]) {
+					return reasonLegBeforePrevious
+				}
+			}
+		}
+	}
 	if journeys && len(out) > 0 && !strings.EqualFold(origin, destination) &&
 		strings.EqualFold(out[0].DepartureAirport.Code, destination) &&
 		strings.EqualFold(out[len(out)-1].ArrivalAirport.Code, origin) {
 		return reasonWrongDirection
 	}
 	if len(back) > 0 && len(out) > 0 {
-		if returnBeforeArrival(out[len(out)-1], back[0]) {
+		if departsBeforeArrival(out[len(out)-1], back[0]) {
 			return reasonReturnBeforeArrival
 		}
 		if returnDate != "" && legLocalDate(back[0].DepartureTime) != "" && legLocalDate(back[0].DepartureTime) != returnDate {
@@ -282,14 +293,15 @@ func journeyElapsed(legs []models.FlightLeg) (time.Duration, bool) {
 	return sum, true
 }
 
-// returnBeforeArrival reports a return that leaves the destination before the
-// outbound has arrived there. With offsets on both times the instants decide.
-// Without, both are printed local times at that one airport, which settle the
-// order only when they differ by more than a daylight-saving shift; a mix of
-// the two cannot be compared.
-func returnBeforeArrival(outLast, backFirst models.FlightLeg) bool {
-	arr, arrExact, arrOK := legClock(outLast.ArrivalTime)
-	dep, depExact, depOK := legClock(backFirst.DepartureTime)
+// departsBeforeArrival reports a flight that leaves before the previous one has
+// arrived: the return leaving before the outbound landed, or a connection's
+// next leg leaving before the one before it. With offsets on both times the
+// instants decide. Without, both are printed local times at that one airport,
+// which settle the order only when they differ by more than a daylight-saving
+// shift; a mix of the two cannot be compared.
+func departsBeforeArrival(prev, next models.FlightLeg) bool {
+	arr, arrExact, arrOK := legClock(prev.ArrivalTime)
+	dep, depExact, depOK := legClock(next.DepartureTime)
 	switch {
 	case !arrOK || !depOK || arrExact != depExact:
 		return false
@@ -297,7 +309,7 @@ func returnBeforeArrival(outLast, backFirst models.FlightLeg) bool {
 		// Real instants: nobody leaves anywhere before they have arrived.
 		return dep.Before(arr)
 	}
-	a, b := outLast.ArrivalAirport.Code, backFirst.DepartureAirport.Code
+	a, b := prev.ArrivalAirport.Code, next.DepartureAirport.Code
 	if a == "" || !strings.EqualFold(a, b) {
 		return false
 	}
