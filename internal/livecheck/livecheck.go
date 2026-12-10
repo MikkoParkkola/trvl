@@ -222,7 +222,7 @@ func flightFailure(result *models.FlightSearchResult, err error) error {
 		// Keep the search error's own chain only when it agrees with the
 		// provider outcomes: it must not hand a skip sentinel (ErrRateLimited or
 		// a client refusal) to a mixed failure.
-		if transient || !(errors.Is(err, models.ErrRateLimited) || errors.Is(err, batchexec.ErrRefused)) {
+		if transient || (!errors.Is(err, models.ErrRateLimited) && !errors.Is(err, batchexec.ErrRefused)) {
 			return outage(transient, "%w%s", err, lines)
 		}
 		return outage(false, "%s%s", err.Error(), lines)
