@@ -46,7 +46,7 @@ func TestUsageRecordFoldsUnknownCapabilitiesIntoOtherOnce(t *testing.T) {
 	r.Record("not_a_capability", OutcomeOK)
 	r.Record("another_unknown", OutcomeError)
 	r.Record("Helsinki", OutcomeOK) // a name that looks like a place never reaches the file
-	path := filepath.Join(dir, snapshotFiles(t, dir)[0])
+	path := firstSnapshotPath(t, dir)
 	snap := readSnapshot(t, path)
 	if len(snap.Counts) != 1 {
 		t.Fatalf("counts = %+v, want a single other entry", snap.Counts)
@@ -89,8 +89,9 @@ func TestUsageRecordWritesNothingWhenDisabledOrWithoutAnInstallID(t *testing.T) 
 func TestUsageRecordStartsANewFileEachUTCDay(t *testing.T) {
 	r, clock, dir := testUsageRecorder(t)
 	r.Record("search_flights", OutcomeOK)
-	first := snapshotFiles(t, dir)[0]
-	before := readSnapshot(t, filepath.Join(dir, first))
+	firstPath := firstSnapshotPath(t, dir)
+	first := filepath.Base(firstPath)
+	before := readSnapshot(t, firstPath)
 
 	clock.now = clock.now.Add(24 * time.Hour)
 	r.Record("search_flights", OutcomeOK)
@@ -161,7 +162,7 @@ func TestUsageRecordFailedWriteIsRepairedByTheNextCall(t *testing.T) {
 func TestUsageRecordReplacesTheFileAtomicallyWhileAReaderRuns(t *testing.T) {
 	r, _, dir := testUsageRecorder(t)
 	r.Record("search_flights", OutcomeOK) // the file exists before the reader starts
-	path := filepath.Join(dir, snapshotFiles(t, dir)[0])
+	path := firstSnapshotPath(t, dir)
 
 	stop := make(chan struct{})
 	done := make(chan struct{})
@@ -189,7 +190,7 @@ func TestUsageRecordReplacesTheFileAtomicallyWhileAReaderRuns(t *testing.T) {
 func TestUsageRecordConcurrentCallsPublishNeverDecreasingSnapshots(t *testing.T) {
 	r, _, dir := testUsageRecorder(t)
 	r.Record("search_flights", OutcomeOK) // so the file exists
-	path := filepath.Join(dir, snapshotFiles(t, dir)[0])
+	path := firstSnapshotPath(t, dir)
 
 	stop := make(chan struct{})
 	watched := make(chan []usageSnapshot, 1)
@@ -240,7 +241,14 @@ func TestUsageRecordConcurrentCallsPublishNeverDecreasingSnapshots(t *testing.T)
 func TestUsageEnabledFollowsTheHeartbeatSuppressor(t *testing.T) {
 	unsetSwitches := func(t *testing.T) {
 		t.Helper()
-		for _, k := range []string{"CI", "TRVL_NO_TELEMETRY", "NO_TELEMETRY", "DO_NOT_TRACK"} {
+		// Every variable the heartbeat's CI and opt-out checks read, so the test
+		// is the same on a developer machine and on a CI runner.
+		for _, k := range []string{
+			"CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "TRAVIS",
+			"BUILDKITE", "DRONE", "JENKINS_URL", "TEAMCITY_VERSION", "BITBUCKET_BUILD_NUMBER",
+			"APPVEYOR", "CODEBUILD_BUILD_ID", "TRVL_DISABLE_UPDATE_CHECK",
+			"TRVL_NO_TELEMETRY", "NO_TELEMETRY", "DO_NOT_TRACK",
+		} {
 			t.Setenv(k, "")
 		}
 	}

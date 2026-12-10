@@ -73,6 +73,17 @@ func snapshotFiles(t *testing.T, dir string) []string {
 	return out
 }
 
+// firstSnapshotPath returns the path of the first snapshot in dir, failing the
+// test with what the directory does hold when there is none.
+func firstSnapshotPath(t *testing.T, dir string) string {
+	t.Helper()
+	files := snapshotFiles(t, dir)
+	if len(files) == 0 {
+		t.Fatalf("no snapshot file in %s; it holds %v", dir, usageFiles(t, dir))
+	}
+	return filepath.Join(dir, files[0])
+}
+
 func readSnapshot(t *testing.T, path string) usageSnapshot {
 	t.Helper()
 	data, err := os.ReadFile(path)

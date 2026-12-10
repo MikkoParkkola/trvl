@@ -54,7 +54,11 @@ func TestUsageSendIsOldestFirstWithAtMostEightPostsAndKeepsTheRemainder(t *testi
 		t.Fatalf("second send: %v", err)
 	}
 	seen := map[string]bool{}
-	for _, rep := range c.got()[usageMaxPosts:] {
+	all := c.got()
+	if len(all) < usageMaxPosts {
+		t.Fatalf("only %d posts in total after the second send, want more than %d", len(all), usageMaxPosts)
+	}
+	for _, rep := range all[usageMaxPosts:] {
 		if rep.UsageNonce != "cccccccccccccccc" {
 			t.Fatalf("second send posted nonce %s, want the cut file's", rep.UsageNonce)
 		}

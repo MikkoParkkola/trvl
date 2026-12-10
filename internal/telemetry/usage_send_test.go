@@ -57,7 +57,7 @@ func TestUsageSendClampsCountsBeforeEncoding(t *testing.T) {
 	if err := r.Send(context.Background(), c.srv.URL, c.srv.Client()); err != nil {
 		t.Fatalf("send: %v", err)
 	}
-	entries := usageEntries(t, c.got()[0].Usage)
+	entries := usageEntries(t, c.first(t).Usage)
 	if got := entries["search_flights"]; got != (usageCount{Calls: 99999, Empty: 99999}) {
 		t.Fatalf("clamped flights = %+v, want 99999 calls, 99999 empty, 0 errors", got)
 	}

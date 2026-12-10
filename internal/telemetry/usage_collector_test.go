@@ -72,6 +72,16 @@ func (c *usageCollector) got() []usageReport {
 	return append([]usageReport(nil), c.reports...)
 }
 
+// first returns the first report, failing the test when none arrived.
+func (c *usageCollector) first(t *testing.T) usageReport {
+	t.Helper()
+	reports := c.got()
+	if len(reports) == 0 {
+		t.Fatal("the collector received no report")
+	}
+	return reports[0]
+}
+
 // approvedNames reads the one capability list the receivers share.
 func approvedNames(t *testing.T) []string {
 	t.Helper()
