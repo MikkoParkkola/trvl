@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- FlixBus city lookup picks the city whose name matches the one asked for (and, for "City, CC", the one in that country) instead of the first autocomplete hit; with no match it still takes the first hit.
 - A price watch check whose flight providers all failed (a Google refusal, a Skiplagged 403) recorded "no price" with no error. It now returns an error naming each failed provider and its reason, and a calendar search that failed reports an error too; a search where providers answered with no flights still reads as no price. The nightly live flight probe skips when every failure is throttling or an edge block (#944).
 
 ## [1.32.0] - 2026-12-07

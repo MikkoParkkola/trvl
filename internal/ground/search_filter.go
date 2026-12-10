@@ -202,10 +202,42 @@ func resolveAndSearch[T any](
 	return search(fromCities[0], toCities[0])
 }
 
+// pickCity returns the index of the autocomplete hit that best answers query:
+// an exact (case-insensitive) name match, else a name match in the requested
+// country ("Berlin, DE" names one; a bare name names none), else the first
+// hit. It never fails, so an ambiguous name still searches like before.
+func pickCity(cities []FlixBusCity, query string) int {
+	name, country, _ := strings.Cut(query, ",")
+	name, country = strings.TrimSpace(name), strings.TrimSpace(country)
+	exact := -1
+	for i, c := range cities {
+		if !strings.EqualFold(c.Name, name) {
+			continue
+		}
+		if country != "" && strings.EqualFold(c.Country, country) {
+			return i
+		}
+		if exact < 0 {
+			exact = i
+		}
+	}
+	return max(exact, 0)
+}
+
+// flixBusPickedCities is FlixBusAutoComplete with pickCity's choice moved to
+// the front, where resolveAndSearch looks.
+func flixBusPickedCities(ctx context.Context, query string) ([]FlixBusCity, error) {
+	cities, err := FlixBusAutoComplete(ctx, query)
+	if i := pickCity(cities, query); err == nil && i > 0 {
+		cities[0], cities[i] = cities[i], cities[0]
+	}
+	return cities, err
+}
+
 // searchFlixBusByName resolves city names and searches FlixBus.
 func searchFlixBusByName(ctx context.Context, from, to, date string, opts SearchOptions) ([]models.GroundRoute, error) {
 	routes, err := resolveAndSearch(ctx, from, to, "FlixBus",
-		FlixBusAutoComplete,
+		flixBusPickedCities,
 		func(fromCity, toCity FlixBusCity) ([]models.GroundRoute, error) {
 			results, err := SearchFlixBus(ctx, fromCity.ID, toCity.ID, date, opts)
 			if err != nil {
