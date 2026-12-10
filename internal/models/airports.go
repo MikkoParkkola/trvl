@@ -365,9 +365,7 @@ func buildCityAirports() {
 		if key == "" {
 			continue
 		}
-		if _, exists := m[key]; !exists {
-			m[key] = append(m[key], iata)
-		}
+		m[key] = append(m[key], iata)
 	}
 
 	// Sort each list for deterministic output.
@@ -400,7 +398,7 @@ func ResolveCityToAirports(name string) []string {
 // not in the airport table (e.g. a misspelling); it cannot help with a city
 // the table simply lacks.
 func SimilarCities(name string, limit int) []string {
-	name = strings.ToLower(strings.TrimSpace(name))
+	name = foldAirportText(name)
 	if name == "" || limit <= 0 {
 		return nil
 	}

@@ -14,6 +14,11 @@ import (
 // were merged. testdata/old_regions.golden holds one "IATA region" line per
 // airport. Berlin Tegel (TXL) closed, so it is the only airport allowed to be
 // missing from the shared table; any other missing airport fails.
+// correctedRegions are old-table airports whose golden value was wrong: the
+// Middle East box (lon 25-60) claimed these Greek islands. They are Europe,
+// corrected in this change, so the golden is not regenerated.
+var correctedRegions = map[string]string{"HER": "europe", "JMK": "europe", "JTR": "europe", "RHO": "europe"}
+
 func TestAirportRegion_UnchangedForOldTableAirports(t *testing.T) {
 	f, err := os.Open("testdata/old_regions.golden")
 	if err != nil {
@@ -32,6 +37,12 @@ func TestAirportRegion_UnchangedForOldTableAirports(t *testing.T) {
 		if _, known := models.LookupAirport(code); !known {
 			t.Errorf("%s was in the old table but has no airport record", code)
 			continue
+		}
+		if fixed, ok := correctedRegions[code]; ok {
+			if want == fixed {
+				t.Errorf("%s is listed as corrected but the golden already says %s", code, want)
+			}
+			want = fixed
 		}
 		if got := airportRegion(code); got != want {
 			t.Errorf("airportRegion(%s) = %q, want %q (as before the table merge)", code, got, want)

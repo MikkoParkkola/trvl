@@ -29,6 +29,9 @@ Examples:
 				}
 			}
 			if !result.Success {
+				if len(result.Suggestions) > 0 {
+					return fmt.Errorf("no airports found for %q (did you mean: %s?)", result.Query, strings.Join(result.Suggestions, ", "))
+				}
 				return fmt.Errorf("no airports found for %q", result.Query)
 			}
 			if format == "json" {

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -15,6 +16,13 @@ func TestLookupAirportsTool_ReadOnlyAndNotAdvertisedAsAlias(t *testing.T) {
 	}
 	if !nonAliasCapabilities["lookup_airports"] {
 		t.Error("lookup_airports must not count as a legacy alias")
+	}
+}
+
+func TestHandleLookupAirports_MissSuggests(t *testing.T) {
+	content, _, err := handleLookupAirports(context.Background(), map[string]any{"query": "Berlim"}, nil, nil, nil)
+	if err != nil || len(content) == 0 || !strings.Contains(content[0].Text, "Did you mean: berlin") {
+		t.Errorf("content %+v, err %v; want a berlin suggestion in the summary", content, err)
 	}
 }
 

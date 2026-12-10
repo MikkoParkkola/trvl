@@ -33,9 +33,10 @@ func lookupAirportsTool() ToolDef {
 		OutputSchema: map[string]interface{}{
 			"type": "object",
 			"properties": map[string]interface{}{
-				"success": schemaBool(),
-				"query":   schemaString(),
-				"count":   schemaInt(),
+				"success":     schemaBool(),
+				"query":       schemaString(),
+				"count":       schemaInt(),
+				"suggestions": schemaStringArrayDesc("Similar known city names, present only when nothing matched"),
 				"airports": schemaArray(map[string]interface{}{
 					"type": "object",
 					"properties": map[string]interface{}{
@@ -70,6 +71,9 @@ func handleLookupAirports(_ context.Context, args map[string]any, _ ElicitFunc, 
 	result.Query = redactSecretsInText(sanitizeProviderText(result.Query))
 
 	summary := fmt.Sprintf("No airports found for %q.", result.Query)
+	if len(result.Suggestions) > 0 {
+		summary += " Did you mean: " + strings.Join(result.Suggestions, ", ") + "?"
+	}
 	if result.Success {
 		parts := make([]string, 0, result.Count)
 		for _, a := range result.Airports {

@@ -16,6 +16,16 @@ func TestAirportsCmd_NoMatchExitsNonZero(t *testing.T) {
 	}
 }
 
+func TestAirportsCmd_MissSuggestsSimilarCities(t *testing.T) {
+	old := format
+	t.Cleanup(func() { format = old })
+	format = "table"
+	err := executeCommandExpectError(t, airportsCmd(), "Berlim")
+	if err == nil || !strings.Contains(err.Error(), "did you mean: berlin") {
+		t.Errorf("error = %v, want a berlin suggestion", err)
+	}
+}
+
 func TestAirportsCmd_TableAndJSON(t *testing.T) {
 	old := format
 	t.Cleanup(func() { format = old })

@@ -29,7 +29,7 @@ func travelTool() ToolDef {
 			"legacy-compatible capabilities. Params for the two main searches: search_flights needs " +
 			"destination and departure_date (YYYY-MM-DD), origin optional (IATA code or known city); " +
 			"search_ground needs from, to and date (YYYY-MM-DD). lookup_airports takes params.query. " +
-				"For any other tool's exact params, " +
+			"For any other tool's exact params, " +
 			"call with that intent and action describe. " + untrustedTextGuidance,
 		InputSchema: InputSchema{
 			Type: "object",

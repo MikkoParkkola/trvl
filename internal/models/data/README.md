@@ -1,7 +1,8 @@
 # airport_coords.csv
 
-Coordinates for every airport trvl names (`AirportNames`, `airportCountries`,
-`airportSearchCities`), one row per IATA code.
+Coordinates and countries for every airport trvl names (`AirportNames`,
+`airportSearchCities`, and the airports of the old coordinate and country tables),
+one row per IATA code.
 
 - Source: OurAirports `airports.csv` (https://ourairports.com/data/), downloaded 2026-12-10.
   Filter: rows whose `iata_code` is in trvl's code set (`AirportNames`,

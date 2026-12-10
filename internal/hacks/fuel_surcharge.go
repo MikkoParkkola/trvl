@@ -196,7 +196,7 @@ func classifyRegion(origin, destination string) string {
 
 // regionByCountry pins airportRegion for countries the coordinate boxes get
 // wrong.
-var regionByCountry = map[string]string{"PF": "oceania", "TN": "africa"}
+var regionByCountry = map[string]string{"PF": "oceania", "TN": "africa", "GR": "europe"}
 
 // airportRegion returns a broad geographic region for an airport based on
 // its coordinates. Regions: "europe", "asia", "americas", "africa",

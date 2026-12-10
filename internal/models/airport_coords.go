@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/csv"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,17 +33,23 @@ type Airport struct {
 
 // AirportLookupResult is the reply of an airport lookup by city or code.
 type AirportLookupResult struct {
-	Success  bool      `json:"success"`
-	Query    string    `json:"query"`
-	Count    int       `json:"count"`
-	Airports []Airport `json:"airports"`
+	Success     bool      `json:"success"`
+	Query       string    `json:"query"`
+	Count       int       `json:"count"`
+	Airports    []Airport `json:"airports"`
+	Suggestions []string  `json:"suggestions,omitempty"`
 }
 
 // LookupAirports answers "which airports serve this city (or code)?", with
-// coordinates. Success is false when nothing matches.
+// coordinates. Success is false when nothing matches, and Suggestions then
+// lists similar known city names.
 func LookupAirports(query string) AirportLookupResult {
 	found := AirportsInCity(query)
-	return AirportLookupResult{Success: len(found) > 0, Query: strings.TrimSpace(query), Count: len(found), Airports: found}
+	res := AirportLookupResult{Success: len(found) > 0, Query: strings.TrimSpace(query), Count: len(found), Airports: found}
+	if !res.Success {
+		res.Suggestions = SimilarCities(query, 3)
+	}
+	return res
 }
 
 var (
@@ -124,6 +131,37 @@ var airportMetros = map[string][]string{
 	"washington": {"DCA", "IAD"},
 }
 
+// airportNamesCity reports whether the folded query names the airport's city:
+// as a whole municipality part ("Luton, Luton", "Venezia (VE)" give Luton and
+// Venezia), as the catalog's search-city label, or as the leading or trailing
+// words of the catalog's display name ("London Luton", "Milan Bergamo", "Bali
+// Denpasar").
+func airportNamesCity(a Airport, want string) bool {
+	if want == "" {
+		return false
+	}
+	for _, part := range strings.Split(a.City, ",") {
+		if i := strings.Index(part, "("); i >= 0 {
+			part = part[:i]
+		}
+		if foldAirportText(part) == want {
+			return true
+		}
+	}
+	if foldAirportText(airportSearchCities[a.Code]) == want {
+		return true
+	}
+	display := strings.Fields(foldAirportText(AirportNames[a.Code]))
+	if n := len(display); n > 1 && IsIATACode(strings.ToUpper(display[n-1])) {
+		display = display[:n-1] // "new york jfk" -> "new york"
+	}
+	q := strings.Fields(want)
+	if len(q) == 0 || len(q) > len(display) {
+		return false
+	}
+	return slices.Equal(display[:len(q)], q) || slices.Equal(display[len(display)-len(q):], q)
+}
+
 // AirportsInCity returns the airports with coordinates that serve a city, by
 // city name ("Berlin", accents and case ignored) or by IATA code, sorted by
 // country then code. A trailing ISO country code ("Valencia, ES") keeps only
@@ -148,7 +186,7 @@ func AirportsInCity(query string) []Airport {
 		codes[c] = true
 	}
 	for c, a := range airportsByCode {
-		if foldAirportText(a.City) == want || strings.EqualFold(c, query) {
+		if strings.EqualFold(c, query) || airportNamesCity(a, want) {
 			codes[c] = true
 		}
 	}
