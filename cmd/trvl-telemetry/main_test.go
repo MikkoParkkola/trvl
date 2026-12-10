@@ -336,7 +336,7 @@ func TestSharedContractCorpus(t *testing.T) {
 // dayToken its `{{today}}`, `{{today-3}}`, `{{today+1}}` spelling of a UTC day
 // relative to fixedNow, the clock the collector is given in these tests.
 var (
-	repeatToken = regexp.MustCompile(`\{\{(.+?)\*(\d+)\}\}`)
+	repeatToken = regexp.MustCompile(`\{\{([^{}]+?)\*(\d+)\}\}`)
 	dayToken    = regexp.MustCompile(`\{\{today([+-]\d+)?\}\}`)
 	fixedNow    = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 )

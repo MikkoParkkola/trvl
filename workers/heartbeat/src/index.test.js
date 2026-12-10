@@ -355,7 +355,7 @@ const corpus = JSON.parse(readFileSync(new URL("../contract.json", import.meta.u
 const FIXED_NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
 const expand = (s) =>
   s
-    .replace(/\{\{(.+?)\*(\d+)\}\}/g, (_, unit, n) => unit.repeat(Number(n)))
+    .replace(/\{\{([^{}]+?)\*(\d+)\}\}/g, (_, unit, n) => unit.repeat(Number(n)))
     .replace(/\{\{today([+-]\d+)?\}\}/g, (_, off) =>
       new Date(FIXED_NOW + Number(off ?? 0) * 86400000).toISOString().slice(0, 10),
     );
