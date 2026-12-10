@@ -194,6 +194,10 @@ func classifyRegion(origin, destination string) string {
 	return a + "-" + b
 }
 
+// regionByCountry pins airportRegion for countries the coordinate boxes get
+// wrong.
+var regionByCountry = map[string]string{"PF": "oceania", "TN": "africa"}
+
 // airportRegion returns a broad geographic region for an airport based on
 // its coordinates. Regions: "europe", "asia", "americas", "africa",
 // "middle_east", "oceania".
@@ -203,10 +207,11 @@ func airportRegion(code string) string {
 		return "unknown"
 	}
 
-	// French Polynesia lies east of the Oceania longitude band, so classify it
-	// by territory before the coordinate fallback below calls it the Americas.
-	if models.AirportCountry(code) == "PF" {
-		return "oceania"
+	// Some countries fall outside their region's coordinate box (French
+	// Polynesia lies east of the Oceania band; Tunis sits inside the Europe
+	// box), so classify those by territory before the coordinate fallback.
+	if region, ok := regionByCountry[models.AirportCountry(code)]; ok {
+		return region
 	}
 
 	// Middle East: lat 12-42, lon 25-60

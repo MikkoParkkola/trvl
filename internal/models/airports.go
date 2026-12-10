@@ -246,9 +246,6 @@ var airportSearchCities = map[string]string{
 	"SAW": "Istanbul",
 	"JFK": "New York",
 	"LGA": "New York",
-	"EWR": "New York",
-	"IAD": "Washington",
-	"DCA": "Washington",
 	"NRT": "Tokyo",
 	"HND": "Tokyo",
 	"KIX": "Osaka",
@@ -347,7 +344,7 @@ func buildCityAirports() {
 	m := make(map[string][]string)
 
 	for iata, city := range airportSearchCities {
-		key := strings.ToLower(city)
+		key := foldAirportText(city)
 		m[key] = append(m[key], iata)
 	}
 
@@ -364,7 +361,7 @@ func buildCityAirports() {
 				city = display[:idx]
 			}
 		}
-		key := strings.ToLower(strings.TrimSpace(city))
+		key := foldAirportText(city)
 		if key == "" {
 			continue
 		}
@@ -389,7 +386,7 @@ func ResolveCityToAirports(name string) []string {
 		return nil
 	}
 	cityAirportsOnce.Do(buildCityAirports)
-	codes := cityAirports[strings.ToLower(name)]
+	codes := cityAirports[foldAirportText(name)]
 	if len(codes) == 0 {
 		return nil
 	}

@@ -115,6 +115,15 @@ func foldAirportText(s string) string {
 	return b.String()
 }
 
+// airportMetros lists airports that belong to a metro area but are named after
+// their own town in the provider-facing city maps (Newark, Dulles). Only the
+// airport lookup reads it; hotel and ground city resolution keep their own
+// mappings.
+var airportMetros = map[string][]string{
+	"new york":   {"EWR"},
+	"washington": {"DCA", "IAD"},
+}
+
 // AirportsInCity returns the airports with coordinates that serve a city, by
 // city name ("Berlin", accents and case ignored) or by IATA code, sorted by
 // country then code. A trailing ISO country code ("Valencia, ES") keeps only
@@ -133,6 +142,9 @@ func AirportsInCity(query string) []Airport {
 	want := foldAirportText(query)
 	codes := map[string]bool{}
 	for _, c := range ResolveCityToAirports(query) {
+		codes[c] = true
+	}
+	for _, c := range airportMetros[want] {
 		codes[c] = true
 	}
 	for c, a := range airportsByCode {

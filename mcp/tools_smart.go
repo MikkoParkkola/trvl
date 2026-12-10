@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -27,7 +28,8 @@ func travelTool() ToolDef {
 			"update_preferences, or configure_provider are accepted as intent values and remain " +
 			"legacy-compatible capabilities. Params for the two main searches: search_flights needs " +
 			"destination and departure_date (YYYY-MM-DD), origin optional (IATA code or known city); " +
-			"search_ground needs from, to and date (YYYY-MM-DD). For any other tool's exact params, " +
+			"search_ground needs from, to and date (YYYY-MM-DD). lookup_airports takes params.query. " +
+				"For any other tool's exact params, " +
 			"call with that intent and action describe. " + untrustedTextGuidance,
 		InputSchema: InputSchema{
 			Type: "object",
@@ -157,19 +159,13 @@ func redactSecretsInText(s string) string {
 	const mask = "/[redacted]"
 	var b strings.Builder
 	for pos := 0; ; {
-		rel, scheme := -1, ""
-		for _, cand := range []string{"https://", "http://"} {
-			if i := strings.Index(s[pos:], cand); i >= 0 && (rel < 0 || i < rel) {
-				rel, scheme = i, cand
-			}
-		}
-		if rel < 0 {
+		loc := urlSchemeRE.FindStringIndex(s[pos:])
+		if loc == nil {
 			b.WriteString(s[pos:])
 			return b.String()
 		}
-		urlStart := pos + rel + len(scheme)
-		b.WriteString(s[pos : pos+rel])
-		b.WriteString(scheme)
+		urlStart := pos + loc[1]
+		b.WriteString(s[pos:urlStart])
 
 		rest := s[urlStart:]
 		end := strings.IndexAny(rest, " \t\n\r\"'")
@@ -177,16 +173,25 @@ func redactSecretsInText(s string) string {
 			end = len(rest)
 		}
 		raw := rest[:end]
-		if slash := strings.Index(raw, "/"); slash >= 0 {
-			b.WriteString(raw[:slash])
+		// Keep only the host: userinfo (user:password@), path, query and
+		// fragment can all carry the secret.
+		host, tail := raw, ""
+		if i := strings.IndexAny(raw, "/?#"); i >= 0 {
+			host, tail = raw[:i], raw[i:]
+		}
+		if at := strings.LastIndex(host, "@"); at >= 0 {
+			host = host[at+1:]
+		}
+		b.WriteString(host)
+		if tail != "" {
 			b.WriteString(mask)
-		} else {
-			// Bare host, no path or query: nothing secret to strip.
-			b.WriteString(raw)
 		}
 		pos = urlStart + end
 	}
 }
+
+// urlSchemeRE finds an http or https scheme in any letter case.
+var urlSchemeRE = regexp.MustCompile(`(?i)https?://`)
 
 type travelSmartResult struct {
 	Query              string         `json:"query,omitempty"`

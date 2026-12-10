@@ -29,7 +29,8 @@ import (
 // Bumped 51 -> 55 with air, sun, bikes, pricetrends (functional travel commands).
 // Bumped 55 -> 56 with cars (rental car search; functional travel command).
 // Bumped 56 -> 57 with open-jaw (one flight plus one ground leg).
-const cliCommandCountMarketed = 57
+// 57 -> 58 with airports (city or code to airports with coordinates).
+const cliCommandCountMarketed = 58
 
 var readmeToolMarkers = []string{
 	"travel",
