@@ -77,17 +77,18 @@ func searchSingleLCC(ctx context.Context, name string, search lccSearcher, origi
 
 	flights := outbound
 	tripType := "one_way"
+	var dropped map[string]int
 	if opts.ReturnDate != "" {
 		tripType = "round_trip"
 		inbound, inErr := search(ctx, destination, origin, opts.ReturnDate, currency, legOpts)
 		if inErr != nil {
 			return nil, fmt.Errorf("%s inbound %s->%s: %w", name, destination, origin, inErr)
 		}
-		composed, _ := composeRoundTrips(outbound, inbound, opts)
-		flights = composed
+		flights, _, dropped = composePlausibleRoundTrips(outbound, inbound, opts, origin, destination)
 	} else {
 		// One-way: honour the caller's requested sort over the provider's order.
 		sortFlightResults(flights, opts.SortBy)
+		flights, dropped = dropImplausible(flights, origin, destination, "")
 	}
 
 	status := models.ProviderStatus{
@@ -97,11 +98,13 @@ func searchSingleLCC(ctx context.Context, name string, search lccSearcher, origi
 		Results: len(flights),
 	}
 
-	return &models.FlightSearchResult{
+	result := &models.FlightSearchResult{
 		Success:          true,
 		Count:            len(flights),
 		TripType:         tripType,
 		Flights:          flights,
 		ProviderStatuses: []models.ProviderStatus{status},
-	}, nil
+	}
+	result.ImplausibleDropped = dropped
+	return result, nil
 }

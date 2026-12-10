@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -523,6 +524,10 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		}
 	}
 
+	// One plausibility pass after every merge and append, so book-direct
+	// alternatives are held to the same checks as provider fares.
+	mergedFlights, implausible := dropImplausible(mergedFlights, origin, destination, opts.ReturnDate)
+
 	if googleSucceeded || kiwiSucceeded || skiplaggedSucceeded || ryanairSucceeded || wizzairSucceeded || transaviaSucceeded || easyjetSucceeded || vuelingSucceeded || norwegianSucceeded {
 		annotateFlightConfidence(mergedFlights, time.Now())
 		result := &models.FlightSearchResult{
@@ -533,6 +538,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 			ProviderStatuses: statuses,
 			Completeness:     models.ComputeCompleteness(statuses),
 		}
+		result.ImplausibleDropped = implausible
 		// Auto-compose the savings engine: surface the single best cheaper
 		// synthesized option (hidden-city, positioning, split, …) alongside the
 		// naive flights, unless opted out or this is a nested detector search.
@@ -640,6 +646,7 @@ func cloneFlightSearchResult(shared *models.FlightSearchResult) *models.FlightSe
 	}
 	cp.ProviderStatuses = slices.Clone(shared.ProviderStatuses)
 	cp.Completeness = shared.Completeness.Clone()
+	cp.ImplausibleDropped = maps.Clone(shared.ImplausibleDropped)
 	cp.HackSaving = shared.HackSaving.Clone()
 	cp.Destination = shared.Destination.Clone()
 	return &cp

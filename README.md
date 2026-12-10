@@ -169,7 +169,7 @@ Google Flights and Hotels, Eurostar, Trainline and Eckerö Line go through a cli
 
 ### If you run trvl on a cloud server
 
-trvl calls travel sites directly, and many of them treat cloud and datacenter IP addresses as bots. From a server, the same search can return fewer options than from home. trvl reports this instead of hiding it. Each provider in `provider_statuses` carries a `reason` when it did not answer: `blocked` (refused, usually HTTP 403 or a bot check), `rate_limited`, `unavailable` (the provider's own 5xx error), `dns`, `network` or `timeout`. A search where some providers failed is marked partial, never "nothing found".
+trvl calls travel sites directly, and many of them treat cloud and datacenter IP addresses as bots. From a server, the same search can return fewer options than from home. trvl reports this instead of hiding it. Each provider in `provider_statuses` carries a `reason` when it did not answer: `blocked` (refused, usually HTTP 403 or a bot check), `rate_limited`, `unavailable` (the provider's own 5xx error), `dns`, `network` or `timeout`. A search where some providers failed is marked partial, never "nothing found". A fare that contradicts itself (a return before the outbound lands, a nonstop that takes a day) is dropped and counted in `implausible_dropped`, never shown.
 
 One user measured this from a Kubernetes cluster in October 2026: SNCF, Trainline and Rome2Rio answered 403, Wizz Air answered 503, and Italo's host did not resolve on some DNS resolvers. Only the 403s point to IP blocking; a 503 or a DNS failure can have other causes. A home or office connection, or the proxy support above, usually improves coverage but cannot guarantee it.
 

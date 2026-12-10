@@ -18,6 +18,12 @@ import (
 	"golang.org/x/time/rate"
 )
 
+// composeRoundTrips is the pairing without the plausibility pass: every
+// pairing, capped, for the tests that pin pairing and cap behaviour alone.
+func composeRoundTrips(outbound, inbound []models.FlightResult, opts SearchOptions) ([]models.FlightResult, bool) {
+	return capRoundTrips(composeAllRoundTrips(outbound, inbound, opts))
+}
+
 func owFlight(provider, currency string, price float64, dep, arr string) models.FlightResult {
 	return models.FlightResult{
 		Price:    price,
