@@ -199,7 +199,7 @@ func flightFailure(result *models.FlightSearchResult, err error) error {
 		}
 		return err
 	}
-	lines :=models.ProviderFailureLines(result.ProviderStatuses)
+	lines := models.ProviderFailureLines(result.ProviderStatuses)
 	if err != nil {
 		if lines != "" {
 			return fmt.Errorf("%w\n%s", err, lines)
