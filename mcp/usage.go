@@ -5,6 +5,9 @@ package mcp
 // package keeps the counts; this file decides which outcome a call had.
 
 import (
+	"context"
+	"sort"
+
 	"github.com/MikkoParkkola/trvl/internal/telemetry"
 )
 
@@ -16,11 +19,75 @@ var recordUsage = telemetry.RecordUsage
 // ground result, is OutcomeError; one of those searches with no results is
 // OutcomeEmpty; anything else is OutcomeOK.
 func usageOutcome(structured interface{}, err error) telemetry.Outcome {
+	if err != nil {
+		return telemetry.OutcomeError
+	}
+	switch v := structured.(type) {
+	case enrichedFlightSearchResult:
+		return searchOutcome(v.Success, v.Count, v.Error)
+	case *enrichedFlightSearchResult:
+		if v != nil {
+			return searchOutcome(v.Success, v.Count, v.Error)
+		}
+	case hotelSearchResponse:
+		if v.HotelSearchResult != nil {
+			return searchOutcome(v.Success, v.Count, v.Error)
+		}
+	case *hotelSearchResponse:
+		if v != nil && v.HotelSearchResult != nil {
+			return searchOutcome(v.Success, v.Count, v.Error)
+		}
+	case groundSearchResponse:
+		if v.GroundSearchResult != nil {
+			return searchOutcome(v.Success, v.Count, v.Error)
+		}
+	case *groundSearchResponse:
+		if v != nil && v.GroundSearchResult != nil {
+			return searchOutcome(v.Success, v.Count, v.Error)
+		}
+	}
 	return telemetry.OutcomeOK
+}
+
+// searchOutcome is the rule for the three search results that can say empty.
+func searchOutcome(success bool, count int, errText string) telemetry.Outcome {
+	switch {
+	case !success || errText != "":
+		return telemetry.OutcomeError
+	case count == 0:
+		return telemetry.OutcomeEmpty
+	default:
+		return telemetry.OutcomeOK
+	}
 }
 
 // countOnly wraps a handler that must not get wrapHandler's trip-state code:
 // it counts the call and changes nothing else about it.
 func (s *Server) countOnly(name string, inner ToolHandler) ToolHandler {
-	return inner
+	return func(ctx context.Context, args map[string]any, elicit ElicitFunc, sampling SamplingFunc, progress ProgressFunc) ([]ContentBlock, interface{}, error) {
+		content, structured, err := inner(ctx, args, elicit, sampling, progress)
+		recordUsage(name, usageOutcome(structured, err))
+		return content, structured, err
+	}
+}
+
+// startUsage tells the telemetry package which names this server counts and
+// starts the daily upload, for a server that stays up for days. Both do
+// nothing in a build or process where usage is off.
+func startUsage(s *Server) {
+	telemetry.SetUsageCapabilities(s.CountedCapabilities())
+	telemetry.StartUsageTick(context.Background())
+}
+
+// CountedCapabilities returns the names this server counts: every registered
+// handler except the travel router, which only routes to them.
+func (s *Server) CountedCapabilities() []string {
+	names := make([]string, 0, len(s.handlers))
+	for name := range s.handlers {
+		if name != "travel" {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
 }

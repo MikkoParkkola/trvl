@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -66,10 +67,16 @@ func TestUsageSendClampsCountsBeforeEncoding(t *testing.T) {
 	}
 }
 
-// wantFullDayChunks is the number of reports a day with every capability at
-// the largest counts needs when each whole request must fit in 2048 bytes. It
-// is an exact figure, fixed by the fixture, not an upper bound.
-const wantFullDayChunks = 4
+// wantFullDayChunks is the number of requests a day with every capability at
+// the largest counts needs when each whole request must fit in 2048 bytes. The
+// arithmetic, so the number is derived and not guessed: a request with an empty
+// usage string is 203 bytes (project, event, version 1.33.0, runtime, a 32-hex
+// install id, the day, a 16-hex nonce and the JSON punctuation), which leaves
+// 1845 bytes of usage per request; the 74 names total 1100 characters and each
+// entry adds ":99999:0:99999" (14), so the usage string is 1100 + 74*14 + 73
+// commas = 2209 bytes; one request cannot hold it and two can. The test below
+// recomputes the bound from the fixture instead of trusting this constant.
+const wantFullDayChunks = 2
 
 func TestUsageSendChunksAFullDayWithinTheWholeRequestLimit(t *testing.T) {
 	r, _, dir := testUsageRecorder(t)
@@ -80,9 +87,31 @@ func TestUsageSendChunksAFullDayWithinTheWholeRequestLimit(t *testing.T) {
 		t.Fatalf("send: %v", err)
 	}
 	got := c.got()
-	if len(got) != wantFullDayChunks {
-		t.Fatalf("a full day took %d reports, want exactly %d", len(got), wantFullDayChunks)
+
+	// The fewest requests that can carry the day: the usage bytes divided by
+	// what one request has room for. Entries are whole and in order, so packing
+	// them front to back reaches this bound.
+	overhead, err := json.Marshal(usageReport{
+		Project: "trvl", Event: "usage", Version: "1.33.0", Runtime: "linux/amd64/go1.27.4",
+		InstallID: testInstallID, UsageDay: "2026-12-09", UsageNonce: "aaaaaaaaaaaaaaaa",
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
+	room := usageMaxRequest - len(overhead)
+	total := len(counts) - 1 // commas between entries
+	for name := range counts {
+		total += len(usageEntry(name, usageCount{Calls: 99999, Errors: 99999}))
+	}
+	lowerBound := (total + room - 1) / room
+	if lowerBound != wantFullDayChunks {
+		t.Fatalf("the fixture needs %d requests (%d usage bytes, %d per request), the constant says %d",
+			lowerBound, total, room, wantFullDayChunks)
+	}
+	if len(got) != lowerBound {
+		t.Fatalf("a full day took %d requests, the fewest possible is %d", len(got), lowerBound)
+	}
+
 	union := map[string]usageCount{}
 	for _, rep := range got {
 		if rep.size > usageMaxRequest {
@@ -90,13 +119,13 @@ func TestUsageSendChunksAFullDayWithinTheWholeRequestLimit(t *testing.T) {
 		}
 		for name, entry := range usageEntries(t, rep.Usage) {
 			if _, dup := union[name]; dup {
-				t.Fatalf("capability %s appears in two reports", name)
+				t.Fatalf("capability %s appears in two requests", name)
 			}
 			union[name] = entry
 		}
 	}
 	if len(union) != len(counts) {
-		t.Fatalf("the reports carry %d capabilities, the day had %d", len(union), len(counts))
+		t.Fatalf("the requests carry %d capabilities, the day had %d", len(union), len(counts))
 	}
 	for name, want := range counts {
 		if union[name] != want {

@@ -617,6 +617,7 @@ func RunHTTP(host string, port int, token string) error {
 }
 
 func RunHTTPWithOptions(opts HTTPServerOptions) error {
+	startUsage(NewServer())
 	if strings.TrimSpace(opts.Token) == "" {
 		opts.Token = strings.TrimSpace(os.Getenv("TRVL_MCP_TOKEN"))
 	}

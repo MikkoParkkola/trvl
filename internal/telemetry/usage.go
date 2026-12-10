@@ -12,10 +12,15 @@ package telemetry
 
 import (
 	"context"
-	"net/http"
+	"crypto/rand"
+	"encoding/hex"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"sync"
 	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/atomicjson"
 )
 
 // Outcome is how one counted call ended.
@@ -100,7 +105,8 @@ const usageLastSendFile = "last-send"
 type usageRecorder struct {
 	cfg usageConfig
 
-	mu sync.Mutex
+	mu      sync.Mutex
+	buckets map[usageKey]*usageBucket
 
 	// Test hooks, nil in production: before a sender renames a snapshot to
 	// claim it, and after the claim succeeds (with the claim's path).
@@ -115,43 +121,186 @@ func newUsageRecorder(cfg usageConfig) *usageRecorder {
 	return &usageRecorder{cfg: cfg}
 }
 
-// Record counts one call of capability with its outcome and replaces the
-// snapshot file for the current day.
-func (r *usageRecorder) Record(capability string, outcome Outcome) {}
+// usageDayLayout is how a UTC day is written in a file name and a report.
+const usageDayLayout = "2006-01-02"
 
-// Send uploads completed days to url and returns when done or on the first
-// failure. A nil client means a default one with the heartbeat's timeout.
-func (r *usageRecorder) Send(ctx context.Context, url string, client *http.Client) error {
-	return nil
+// usageBucket is one process's counts for one install id on one day.
+type usageBucket struct {
+	nonce  string
+	seq    int
+	counts map[string]usageCount
+}
+
+// usageKey names a bucket: counts under one install id never mix with another's.
+type usageKey struct {
+	installID string
+	day       string
+}
+
+// Record counts one call of capability with its outcome and replaces the
+// snapshot file for the current day. It does nothing when usage is off or there
+// is no install id; a failed write is repaired by the next call, which writes
+// the whole aggregate again.
+func (r *usageRecorder) Record(capability string, outcome Outcome) {
+	if r.cfg.Enabled == nil || !r.cfg.Enabled() {
+		return
+	}
+	id := r.cfg.InstallID()
+	if id == "" {
+		return
+	}
+	key := usageKey{installID: id, day: r.cfg.Now().UTC().Format(usageDayLayout)}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	name := capability
+	if !r.cfg.Capabilities[name] {
+		name = "other"
+	}
+	if r.buckets == nil {
+		r.buckets = map[usageKey]*usageBucket{}
+	}
+	b := r.buckets[key]
+	if b == nil {
+		nonce, err := randomHex(8)
+		if err != nil {
+			return
+		}
+		b = &usageBucket{nonce: nonce, counts: map[string]usageCount{}}
+		r.buckets[key] = b
+	}
+	c := b.counts[name]
+	c.Calls++
+	switch outcome {
+	case OutcomeEmpty:
+		c.Empty++
+	case OutcomeError:
+		c.Errors++
+	}
+	b.counts[name] = c
+	b.seq++
+	_ = atomicjson.Write(
+		filepath.Join(r.cfg.Dir, key.day+"-"+b.nonce+".json"),
+		usageSnapshot{InstallID: id, Day: key.day, Nonce: b.nonce, Seq: b.seq, Counts: b.counts},
+	)
+}
+
+// randomHex returns n random bytes as hex.
+func randomHex(n int) (string, error) {
+	buf := make([]byte, n)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
 }
 
 // usageEnabled reports whether a build of this version may record and send
 // usage: the heartbeat's own rule, so every opt-out that stops the heartbeat
 // stops usage too.
 func usageEnabled(version string) bool {
-	return true
+	return !suppressedExceptTest(version)
 }
 
 // usageURL is where usage reports go: the heartbeat's endpoint, override
-// included.
+// included, because usage is part of the same daily report.
 func usageURL() string {
-	return ""
+	return endpoint()
 }
 
 // runUsageTick calls send once at start and then on every tick, until ctx is
 // done. It sends usage only, never a heartbeat.
-func runUsageTick(ctx context.Context, ticks <-chan time.Time, send func()) {}
+func runUsageTick(ctx context.Context, ticks <-chan time.Time, send func()) {
+	send()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticks:
+			send()
+		}
+	}
+}
+
+// The process-wide recorder, set by ConfigureUsage. Until then, and in any
+// process that never configures it, recording and sending do nothing.
+var (
+	usageDefaultMu sync.Mutex
+	usageDefault   *usageRecorder
+)
+
+func defaultUsageRecorder() *usageRecorder {
+	usageDefaultMu.Lock()
+	defer usageDefaultMu.Unlock()
+	return usageDefault
+}
 
 // ConfigureUsage sets the build version that decides whether usage is recorded
-// and sent, and the capability names it may record. Call it once at start.
-func ConfigureUsage(version string, capabilities []string) {}
+// and sent, and the capability names it may record (any other name is counted
+// as "other"). Call it at start; a later call replaces the earlier one.
+func ConfigureUsage(version string, capabilities []string) {
+	dir, err := cacheDir()
+	if err != nil {
+		return
+	}
+	known := map[string]bool{"other": true}
+	for _, name := range capabilities {
+		known[name] = true
+	}
+	r := newUsageRecorder(usageConfig{
+		Dir: filepath.Join(dir, "usage"),
+		Now: time.Now,
+		InstallID: func() string {
+			id, _ := installIdentity(dir, time.Now())
+			return id
+		},
+		// suppressed adds the test-binary rule, so a test run never writes.
+		Enabled:      func() bool { return !suppressed(version) },
+		Capabilities: known,
+		Version:      version,
+		Runtime:      runtime.GOOS + "/" + runtime.GOARCH + "/" + runtime.Version(),
+	})
+	usageDefaultMu.Lock()
+	usageDefault = r
+	usageDefaultMu.Unlock()
+}
+
+// SetUsageCapabilities sets the capability names usage may record; any other
+// name is counted as "other". The MCP server calls it once it knows its tools.
+func SetUsageCapabilities(capabilities []string) {
+	r := defaultUsageRecorder()
+	if r == nil {
+		return
+	}
+	known := map[string]bool{"other": true}
+	for _, name := range capabilities {
+		known[name] = true
+	}
+	r.mu.Lock()
+	r.cfg.Capabilities = known
+	r.mu.Unlock()
+}
 
 // RecordUsage counts one call of a capability.
-func RecordUsage(capability string, outcome Outcome) {}
+func RecordUsage(capability string, outcome Outcome) {
+	if r := defaultUsageRecorder(); r != nil {
+		r.Record(capability, outcome)
+	}
+}
 
 // SendUsage uploads completed days of usage, at most once in usageMinInterval.
-func SendUsage(ctx context.Context) {}
+// A failure is swallowed: usage never reaches the product path.
+func SendUsage(ctx context.Context) {
+	if r := defaultUsageRecorder(); r != nil {
+		_ = r.Send(ctx, usageURL(), nil)
+	}
+}
 
 // StartUsageTick sends usage now and then once a day until ctx is done, for a
 // process that stays up for days.
-func StartUsageTick(ctx context.Context) {}
+func StartUsageTick(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		runUsageTick(ctx, ticker.C, func() { SendUsage(ctx) })
+	}()
+}

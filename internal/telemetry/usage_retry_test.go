@@ -22,8 +22,12 @@ func claimNames(t *testing.T, dir string) []string {
 func TestUsageSendIsOldestFirstWithAtMostEightPostsAndKeepsTheRemainder(t *testing.T) {
 	r, clock, dir := testUsageRecorder(t)
 	seedSnapshot(t, dir, "2026-12-05", "aaaaaaaaaaaaaaaa", testInstallID, map[string]usageCount{"search_flights": {Calls: 1}})
+	// Four full days of wantFullDayChunks requests each: 1 + 4*2 = 9 requests in
+	// all, one more than the budget, so the last file is cut after its first.
 	seedSnapshot(t, dir, "2026-12-06", "bbbbbbbbbbbbbbbb", testInstallID, fullDay(t))
 	seedSnapshot(t, dir, "2026-12-07", "cccccccccccccccc", testInstallID, fullDay(t))
+	seedSnapshot(t, dir, "2026-12-08", "dddddddddddddddd", testInstallID, fullDay(t))
+	seedSnapshot(t, dir, "2026-12-09", "eeeeeeeeeeeeeeee", testInstallID, fullDay(t))
 	c := newUsageCollector(t)
 
 	if err := r.Send(context.Background(), c.srv.URL, c.srv.Client()); err != nil {
@@ -38,10 +42,10 @@ func TestUsageSendIsOldestFirstWithAtMostEightPostsAndKeepsTheRemainder(t *testi
 			t.Fatalf("post %d is day %s after day %s: not oldest first", i, got[i].UsageDay, got[i-1].UsageDay)
 		}
 	}
-	if got[0].UsageDay != "2026-12-05" || got[len(got)-1].UsageDay != "2026-12-07" {
+	if got[0].UsageDay != "2026-12-05" || got[len(got)-1].UsageDay != "2026-12-09" {
 		t.Fatalf("first and last days = %s, %s", got[0].UsageDay, got[len(got)-1].UsageDay)
 	}
-	// The third file was cut in the middle: its claim stays intact, nothing lost.
+	// The last file was cut after its first request: its claim stays intact.
 	if claims := claimNames(t, dir); len(claims) != 1 {
 		t.Fatalf("claims left = %v, want the one cut file", claims)
 	}
@@ -59,7 +63,7 @@ func TestUsageSendIsOldestFirstWithAtMostEightPostsAndKeepsTheRemainder(t *testi
 		t.Fatalf("only %d posts in total after the second send, want more than %d", len(all), usageMaxPosts)
 	}
 	for _, rep := range all[usageMaxPosts:] {
-		if rep.UsageNonce != "cccccccccccccccc" {
+		if rep.UsageNonce != "eeeeeeeeeeeeeeee" {
 			t.Fatalf("second send posted nonce %s, want the cut file's", rep.UsageNonce)
 		}
 		for name := range usageEntries(t, rep.Usage) {

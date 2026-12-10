@@ -12,7 +12,9 @@ package telemetry
 // does not copy that address into the stored record. It does store the city
 // name and country code from Cloudflare's geolocation of the connection.
 // Coordinates and request headers are not stored. The design mirrors the
-// fire-and-forget daily update check (internal/selfupdate).
+// fire-and-forget daily update check (internal/selfupdate). An MCP server also
+// reports per-tool usage counts after the heartbeat (usage.go): tool names and
+// counts only, under the same opt-outs.
 //
 // It is failure-open: any collector timeout, 4xx, or 5xx is swallowed and never
 // reaches the product path. It is also opt-out via DO_NOT_TRACK, NO_TELEMETRY,
@@ -114,7 +116,12 @@ func dialHeartbeat(ctx context.Context, version, url string) {
 	if home, err := os.UserHomeDir(); err == nil {
 		machine = machineID(home)
 	}
-	go func() { _ = send(ctx, url, buildPayload(version, id, installed, machine)) }()
+	go func() {
+		_ = send(ctx, url, buildPayload(version, id, installed, machine))
+		// The same daily run uploads completed days of usage, to the same
+		// endpoint; SendUsage keeps its own 20-hour gap.
+		SendUsage(ctx)
+	}()
 }
 
 // suppressed reports whether the heartbeat must not fire. Under `go test` it is
