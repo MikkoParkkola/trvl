@@ -109,6 +109,11 @@ func collectGroundResults(results <-chan providerResult) ([]models.GroundRoute, 
 		case isProviderNotApplicable(r.err):
 			slog.Debug("ground provider not applicable", "provider", r.name, "reason", logredact.Err(r.err))
 			row.Status, row.Reason = models.StatusSkipped, models.ReasonRouteNotServed
+			if errors.Is(r.err, errCityNotServed) {
+				// Not proof the pair is unserved: allNotServed, and so the
+				// negative cache, only read route_not_served.
+				row.Reason = models.ReasonCityNotServed
+			}
 			statuses = append(statuses, row)
 		case isProviderTimeout(r.err):
 			row.Status, row.Reason, row.Error = models.StatusTimeout, models.ReasonTimeout, r.err.Error()

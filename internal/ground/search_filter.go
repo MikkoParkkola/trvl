@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -203,10 +204,43 @@ func resolveAndSearch[T any](
 }
 
 // splitCityQuery splits "Berlin, DE" into the bare city name and a requested
-// country. A country is a trailing token after the LAST comma that is a known
+// country, and drops a rail or bus terminal label from the name ("Leipzig Hbf"
+// becomes "Leipzig"). FlixBus autocomplete lists such a label as a non-city
+// stop, so the plain hits that remain after filtering start with an unrelated
+// city (live, "Leipzig Hbf" and "Hamburg Hbf" both led with Berlin).
+//
+// A country is a trailing token after the LAST comma that is a known
 // ISO 3166-1 alpha-2 code (models.CountryNames, with UK read as GB); any other
-// comma stays part of the name, so "Washington, DC" is a city name.
+// comma stays part of the name, so "Washington, DC" is a city name. The last
+// comma decides: a trailing known code is always a country, so "Cambridge, CA"
+// asks for Canada, not California; write "Washington, GA, US" to name the
+// Georgia town in the US.
 func splitCityQuery(query string) (name, country string) {
+	name, country = splitCountry(query)
+	return stripTerminalLabel(name), country
+}
+
+// terminalLabelRE and terminalParenRE are the one list of terminal labels
+// removed from a place name: a trailing Hbf, Hauptbahnhof, Central (Train)
+// Station, ZOB or Busbahnhof (with an optional bracketed note before it), and
+// a trailing (FlixTrain), (bus station) or (Busbahnhof) note.
+var (
+	terminalLabelRE = regexp.MustCompile(`(?i)(?:\s*\([^)]*\))?\s+(?:hbf|hauptbahnhof|central\s+(?:train\s+)?station|zob|busbahnhof)\s*$`)
+	terminalParenRE = regexp.MustCompile(`(?i)\s*\((?:flixtrain|bus\s+station|busbahnhof)\)\s*$`)
+)
+
+// stripTerminalLabel returns name without a trailing terminal label, or name
+// itself when nothing would be left.
+func stripTerminalLabel(name string) string {
+	s := terminalParenRE.ReplaceAllString(strings.TrimSpace(name), "")
+	s = strings.Trim(terminalLabelRE.ReplaceAllString(s, ""), " ,-")
+	if s == "" {
+		return strings.TrimSpace(name)
+	}
+	return s
+}
+
+func splitCountry(query string) (name, country string) {
 	name = strings.TrimSpace(query)
 	i := strings.LastIndex(query, ",")
 	if i < 0 {
@@ -222,40 +256,84 @@ func splitCityQuery(query string) (name, country string) {
 	return strings.TrimSpace(query[:i]), cc
 }
 
-// pickCity returns the index of the autocomplete hit that best answers query.
-// Order: an exact (case-insensitive) name match in the requested country, else
-// the first exact name match (in any country), else the first hit (index 0).
-// A country is requested only as in splitCityQuery. An exact name in another
-// country still beats an arbitrary first hit ("Paris, US" with no US Paris
-// picks the first Paris). It never fails, so an ambiguous name still searches
-// like before.
-func pickCity(cities []FlixBusCity, query string) int {
+// pickCity returns the index of the autocomplete hit that best answers query,
+// and false when there is none.
+//
+// With no country in the query it trusts FlixBus's ranking: the first exact
+// (case-insensitive) name match, else the first hit. With a country ("Berlin,
+// DE", see splitCityQuery) only that country's hits are candidates, and a
+// candidate must carry the asked-for name (exactly, or followed by a comma or
+// space, as in "Cambridge,ON" or "Paris Beauvais"); an exact name wins. No
+// candidate in the country means the pair is not served, never another
+// country's city: autocomplete pads weak queries with unrelated towns.
+func pickCity(cities []FlixBusCity, query string) (int, bool) {
 	name, country := splitCityQuery(query)
-	exact := -1
+	if country == "" {
+		for i, c := range cities {
+			if strings.EqualFold(c.Name, name) {
+				return i, true
+			}
+		}
+		return 0, len(cities) > 0
+	}
+	first := -1
 	for i, c := range cities {
-		if !strings.EqualFold(c.Name, name) {
+		if !strings.EqualFold(c.Country, country) {
 			continue
 		}
-		if country != "" && strings.EqualFold(c.Country, country) {
-			return i
+		if strings.EqualFold(c.Name, name) {
+			return i, true
 		}
-		if exact < 0 {
-			exact = i
+		if first < 0 && hasNamePrefix(c.Name, name) {
+			first = i
 		}
 	}
-	return max(exact, 0)
+	return max(first, 0), first >= 0
 }
 
-// flixBusPickedCities is FlixBusAutoComplete (asked for the bare city name,
-// never the country suffix) with pickCity's choice moved to the front, where
-// resolveAndSearch looks.
-func flixBusPickedCities(ctx context.Context, query string) ([]FlixBusCity, error) {
-	name, _ := splitCityQuery(query)
-	cities, err := FlixBusAutoComplete(ctx, name)
-	if i := pickCity(cities, query); err == nil && i > 0 {
-		cities[0], cities[i] = cities[i], cities[0]
+// hasNamePrefix reports whether name starts with prefix and the prefix ends a
+// word (before a comma or space): "Cambridge,ON" and "Paris Beauvais" qualify
+// for "Cambridge" and "Paris"; "Parisot" does not. The compare is
+// strings.EqualFold, the same as an exact name match, so both accept the same
+// Unicode case variants.
+func hasNamePrefix(name, prefix string) bool {
+	if prefix == "" {
+		return false
 	}
-	return cities, err
+	for j := 0; j < len(name); j++ {
+		if (name[j] == ',' || name[j] == ' ') && strings.EqualFold(name[:j], prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// errCityNotServed marks a requested "City, CC" whose country has no such city
+// in FlixBus's answer. It is not-applicable for this search (nothing is sent),
+// but it is not proof the pair is unserved, because the autocomplete page is
+// short and padded, so the status reads city_not_served and the negative cache
+// does not record it.
+var errCityNotServed = fmt.Errorf("city not found in the requested country: %w", models.ErrNotApplicable)
+
+// flixBusPickedCities is FlixBusAutoComplete (asked for the bare city name,
+// never the country suffix) reduced to pickCity's choice, which is all
+// resolveAndSearch reads. With no hits at all it returns an empty list, which
+// resolveAndSearch reports as ErrNotApplicable; a requested country with no
+// such city returns errCityNotServed.
+func flixBusPickedCities(ctx context.Context, query string) ([]FlixBusCity, error) {
+	name, country := splitCityQuery(query)
+	cities, err := FlixBusAutoComplete(ctx, name)
+	if err != nil {
+		return cities, err
+	}
+	i, ok := pickCity(cities, query)
+	if !ok {
+		if country != "" && len(cities) > 0 {
+			return nil, fmt.Errorf("no FlixBus city %q in %s: %w", name, country, errCityNotServed)
+		}
+		return nil, nil
+	}
+	return []FlixBusCity{cities[i]}, nil
 }
 
 // searchFlixBusByName resolves city names and searches FlixBus.

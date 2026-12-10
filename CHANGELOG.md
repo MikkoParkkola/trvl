@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- FlixBus city lookup picks the city whose name matches the one asked for (and, for "City, CC", the one in that country) instead of the first autocomplete hit; with no match it still takes the first hit.
+- FlixBus city lookup ignores a rail or bus terminal label ("Leipzig Hbf", "Hamburg Hauptbahnhof", "Praha ZOB", "Berlin (FlixTrain)") and looks up the city. FlixBus lists such a label as a non-city stop, so the first plain hit was an unrelated city: live, "Leipzig Hbf" and "Hamburg Hbf" both returned Berlin. Callers no longer need to strip these labels first.
+- FlixBus city lookup picks the city whose name matches the one asked for (and, for "City, CC", the one in that country) instead of the first autocomplete hit; with no match and no country in the query it still takes the first hit. A "City, CC" query whose country has no such city now reports that FlixBus does not serve it, instead of searching a same-named city in another country.
 - A price watch check whose flight providers all failed (a Google refusal, a Skiplagged 403) recorded "no price" with no error. It now returns an error naming each failed provider and its reason, and a calendar search that failed reports an error too; a search where providers answered with no flights still reads as no price. The nightly live flight probe skips when every failure is throttling or an edge block (#944).
 
 ## [1.32.0] - 2026-12-07
