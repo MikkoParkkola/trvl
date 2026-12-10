@@ -3,8 +3,6 @@ package ground
 import (
 	"context"
 	"testing"
-
-	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 func TestPickCity(t *testing.T) {
@@ -21,7 +19,11 @@ func TestPickCity(t *testing.T) {
 		{"exact name beats first hit", "Paris", hits, "b"},
 		{"requested country beats first exact", "Paris, fr", hits, "c"},
 		{"no exact name falls back to first hit", "Pari", hits, "a"},
-		{"unknown country falls back to first exact", "Paris, XX", hits, "b"},
+		{"unknown country code stays in the name, first hit wins", "Paris, XX", hits, "a"},
+		{"Washington, DC is a city name, not country DC", "Washington, DC", []FlixBusCity{
+			{ID: "x", Name: "Washington", Country: "US"},
+			{ID: "y", Name: "Washington, DC", Country: "US"},
+		}, "y"},
 		{"comma that is not a country stays in the name", "Washington, D.C.", []FlixBusCity{
 			{ID: "x", Name: "Washington", Country: "US"},
 			{ID: "y", Name: "Washington, D.C.", Country: "US"},
@@ -40,29 +42,46 @@ func TestPickCity(t *testing.T) {
 	}
 }
 
-// TestResolveAndSearch_CountryQualifiedPick drives a "City, CC" query through
-// the shared stub and resolveAndSearch: the autocomplete is served, and the
-// city IDs that reach the route search are the country's exact match.
-func TestResolveAndSearch_CountryQualifiedPick(t *testing.T) {
+func TestSplitCityQuery(t *testing.T) {
+	for _, c := range []struct{ query, name, country string }{
+		{"Berlin", "Berlin", ""},
+		{"Berlin, DE", "Berlin", "DE"},
+		{"Berlin,de", "Berlin", "DE"},
+		{"London, UK", "London", "GB"},
+		{"Washington, D.C.", "Washington, D.C.", ""},
+		{"Washington, DC", "Washington, DC", ""},
+		{"Paris, XX", "Paris, XX", ""},
+		{"Paris, 12", "Paris, 12", ""},
+		{"Paris, é", "Paris, é", ""},
+		{"Paris, éé", "Paris, éé", ""},
+		{"Paris, DEU", "Paris, DEU", ""},
+	} {
+		if name, country := splitCityQuery(c.query); name != c.name || country != c.country {
+			t.Errorf("splitCityQuery(%q) = %q, %q; want %q, %q", c.query, name, country, c.name, c.country)
+		}
+	}
+}
+
+// TestSearchFlixBusByName_CountryQualifiedPick drives a "City, CC" query
+// through the shared stub end to end: autocomplete is asked for the bare city
+// name, and the route search receives the country's exact match for the
+// origin and the first exact name for the bare destination.
+func TestSearchFlixBusByName_CountryQualifiedPick(t *testing.T) {
 	mk := func(id, name, country string) flixbusAutocompleteItem {
 		return flixbusAutocompleteItem{ID: id, Name: name, Country: country, IsFlixbusCity: true}
 	}
-	withFlixBusAutocomplete(t, []flixbusAutocompleteItem{
+	stub := withFlixBusAutocomplete(t, []flixbusAutocompleteItem{
 		mk("1", "Paris Beauvais", "FR"), mk("2", "Paris", "US"), mk("3", "Paris", "FR"),
 	})
-	var from, to string
-	_, err := resolveAndSearch(context.Background(), "Paris, FR", "Paris", "FlixBus", flixBusPickedCities,
-		func(f, t FlixBusCity) ([]models.GroundRoute, error) {
-			from, to = f.ID, t.ID
-			return nil, nil
-		})
-	if err != nil {
-		t.Fatalf("resolveAndSearch: %v", err)
+	if _, err := searchFlixBusByName(context.Background(), "Paris, FR", "Paris", "2026-07-15", SearchOptions{}); err != nil {
+		t.Fatalf("searchFlixBusByName: %v", err)
 	}
-	// The stub answers every query alike: "Paris, FR" picks the French Paris,
-	// the bare "Paris" the first exact name.
-	if from != "3" || to != "2" {
-		t.Errorf("route search got cities %q -> %q, want 3 -> 2", from, to)
+	queries, searches := stub.snapshot()
+	if len(queries) < 2 || queries[0] != "Paris" || queries[1] != "Paris" {
+		t.Errorf("autocomplete queries = %q, want the bare city name twice", queries)
+	}
+	if len(searches) != 1 || searches[0] != [2]string{"3", "2"} {
+		t.Errorf("route searches = %v, want one search 3 -> 2", searches)
 	}
 }
 
