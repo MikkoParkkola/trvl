@@ -1,6 +1,5 @@
 // Receiver for the daily heartbeat. Same accept/reject rules as
-// cmd/trvl-telemetry: POST /v1/heartbeat, application/json, at most 2048 bytes. The original five fields stay required in shape.
-// install_date and machine_id are optional, so an older client still
+// cmd/trvl-telemetry: POST /v1/heartbeat, application/json, at most 2048 bytes. Only project and event are required; the other fields are optional strings, and null or empty means not sent. install_date and machine_id are optional, so an older client still
 // gets a 204. Any other field is rejected. Accepted points go to Analytics
 // Engine. The connection IP is not copied into the point. Cloudflare's
 // geolocation of that connection supplies a city name and a country code,
@@ -22,15 +21,29 @@ const ALLOWED_SET = new Set(ALLOWED);
 // Analytics Engine drops a point whose index is longer than 96 bytes.
 const MAX_INDEX_BYTES = 96;
 
+// mediaType follows the rules of Go's mime.ParseMediaType, which the reference
+// receiver uses: a token/token type, then `;`-separated token=value parameters
+// whose value is a token or a quoted string, a repeated name is invalid, and one
+// trailing `;` is ignored. It returns "" for an invalid header.
+const TOKEN = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+const TYPE_RE = new RegExp(`^${TOKEN}/${TOKEN}$`);
+const PARAM_RE = new RegExp(`^\\s*(${TOKEN})=(?:(${TOKEN})|"((?:[^"\\\\]|\\\\.)*)")\\s*(;|$)`);
+
 function mediaType(header) {
   if (!header) return "";
-  const parts = String(header).split(";");
-  const type = parts[0].trim().toLowerCase();
-  if (!type.includes("/")) return "";
-  for (let i = 1; i < parts.length; i++) {
-    const param = parts[i].trim();
-    if (param === "") continue;
-    if (!param.includes("=")) return "";
+  const text = String(header);
+  const semi = text.indexOf(";");
+  const type = (semi < 0 ? text : text.slice(0, semi)).trim().toLowerCase();
+  if (!TYPE_RE.test(type)) return "";
+  const seen = new Set();
+  let rest = semi < 0 ? "" : text.slice(semi + 1);
+  while (rest.trim() !== "") {
+    const m = PARAM_RE.exec(rest);
+    if (m === null) return "";
+    const name = m[1].toLowerCase();
+    if (seen.has(name)) return "";
+    seen.add(name);
+    rest = rest.slice(m[0].length);
   }
   return type;
 }
