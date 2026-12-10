@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // maxPayloadSize mirrors the client cap (internal/telemetry/heartbeat.go). A
@@ -105,7 +106,13 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Identity-leak guard: decode generically first and reject any field outside
-	// the allowed set. This also catches malformed JSON.
+	// the allowed set. This also catches malformed JSON. Malformed UTF-8 is
+	// refused here: encoding/json would silently turn it into U+FFFD, while the
+	// Worker's decoder refuses it, and both must agree.
+	if !utf8.Valid(body) {
+		http.Error(w, "malformed json", http.StatusBadRequest)
+		return
+	}
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(body, &raw); err != nil {
 		http.Error(w, "malformed json", http.StatusBadRequest)
@@ -120,25 +127,19 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Read each field from the same last-value-wins map the Worker uses
 	// (JSON.parse): a duplicate key keeps its last value, and a null or absent
-	// key means not sent. A typed-struct decode would keep an earlier string
-	// when a later duplicate is null. workers/heartbeat/contract.json pins this.
+	// key means not sent. Decoding the body straight into the struct would keep
+	// an earlier string when a later duplicate is null. Re-encoding the map
+	// drops the duplicates, so the struct decode below sees one value per key.
+	// workers/heartbeat/contract.json pins this.
+	deduped, err := json.Marshal(raw)
+	if err != nil {
+		http.Error(w, "malformed json", http.StatusBadRequest)
+		return
+	}
 	var hb heartbeat
-	for _, f := range []struct {
-		key string
-		dst *string
-	}{
-		{"project", &hb.Project},
-		{"event", &hb.Event},
-		{"version", &hb.Version},
-		{"runtime", &hb.Runtime},
-		{"install_id", &hb.InstallID},
-		{"install_date", &hb.InstallDate},
-		{"machine_id", &hb.MachineID},
-	} {
-		if err := json.Unmarshal(raw[f.key], f.dst); err != nil && raw[f.key] != nil {
-			http.Error(w, "malformed json", http.StatusBadRequest)
-			return
-		}
+	if err := json.Unmarshal(deduped, &hb); err != nil {
+		http.Error(w, "malformed json", http.StatusBadRequest)
+		return
 	}
 	if hb.Project == "" || hb.Event == "" {
 		http.Error(w, "missing required field", http.StatusBadRequest)

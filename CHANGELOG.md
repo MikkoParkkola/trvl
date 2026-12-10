@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The reference heartbeat receiver (`cmd/trvl-telemetry`) now treats a duplicate JSON key like the production Worker: the last value wins, and a later `null` erases an earlier string. A shared corpus, `workers/heartbeat/contract.json`, is run by both receivers' tests.
+- The reference heartbeat receiver (`cmd/trvl-telemetry`) now treats a duplicate JSON key like the production Worker: the last value wins, and a later `null` erases an earlier string. Both receivers now refuse malformed UTF-8 and a leading byte order mark, and store an escaped lone surrogate as U+FFFD; the Worker applies its 2048-byte cap to the raw bytes. A shared corpus, `workers/heartbeat/contract.json`, is run by both receivers' tests.
 
 ## [1.32.0] - 2026-12-07
 

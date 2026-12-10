@@ -369,8 +369,10 @@ func machineID(home string) string {
 	// Two repairs at the same moment both rename; the last one wins, so report
 	// what is on disk afterwards rather than this process's own candidate.
 	// Decision: keep this rename fallback rather than omit machine_id when the
-	// link fails. Dropping it would remove the field for every user on a
-	// filesystem without hard links, every day, to avoid a rare one-shot race.
+	// link fails. The fallback only runs when no valid id is cached yet and the
+	// hard link cannot place the new one (a corrupt file, or a filesystem without
+	// hard links). Without it, such a machine would never get an id, and the
+	// field would stay absent on every send, to avoid a rare one-shot race.
 	// ponytail: a repair that reads before the other's rename still reports its
 	// own id once; the next run reads the survivor. A lock file would close it,
 	// and is not worth it for a once-per-machine repair.

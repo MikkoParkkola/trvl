@@ -66,19 +66,25 @@ function validMachine(value) {
   return /^[0-9a-f]{32}$/.test(value);
 }
 
-// decide is the pure contract check. A 204 result carries the allowed
+// decide is the pure contract check. body is the raw request bytes (a string
+// is encoded first). The size cap applies to those bytes, then they must be
+// well-formed UTF-8 with any byte order mark kept, so JSON.parse rejects it, as
+// encoding/json does in the Go receiver. A 204 result carries the allowed
 // fields and nothing else. Every other status carries no record, so the
 // caller must not write.
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
 export function decide(method, pathname, contentType, body) {
   const early = screen(method, pathname, contentType);
   if (early) return early;
-  const text = typeof body === "string" ? body : "";
-  if (byteLength(text) > MAX_PAYLOAD) {
+  const bytes =
+    body instanceof Uint8Array ? body : new TextEncoder().encode(typeof body === "string" ? body : "");
+  if (bytes.byteLength > MAX_PAYLOAD) {
     return { status: 413, body: "payload too large\n" };
   }
   let raw;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(STRICT_UTF8.decode(bytes));
   } catch {
     return { status: 400, body: "malformed json\n" };
   }
@@ -97,7 +103,8 @@ export function decide(method, pathname, contentType, body) {
     if (typeof raw[key] !== "string") {
       return { status: 400, body: "malformed json\n" };
     }
-    record[key] = raw[key];
+    // An escaped lone surrogate becomes U+FFFD, as encoding/json does.
+    record[key] = raw[key].toWellFormed();
   }
   if (record.project === "" || record.event === "") {
     return { status: 400, body: "missing required field\n" };
@@ -119,7 +126,7 @@ function text(decision) {
 }
 
 async function readCapped(request, max) {
-  if (request.body == null) return { oversize: false, text: "" };
+  if (request.body == null) return { oversize: false, bytes: new Uint8Array(0) };
   const reader = request.body.getReader();
   const chunks = [];
   let kept = 0;
@@ -150,14 +157,14 @@ async function readCapped(request, max) {
       // The body is already finished.
     }
   }
-  if (oversize) return { oversize: true, text: "" };
+  if (oversize) return { oversize: true, bytes: null };
   const merged = new Uint8Array(kept);
   let offset = 0;
   for (const chunk of chunks) {
     merged.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { oversize: false, text: new TextDecoder().decode(merged) };
+  return { oversize: false, bytes: merged };
 }
 
 function cfString(cf, key) {
@@ -207,7 +214,7 @@ export default {
     }
     if (read.oversize) return text({ status: 413, body: "payload too large\n" });
 
-    const decision = decide(request.method, url.pathname, contentType, read.text);
+    const decision = decide(request.method, url.pathname, contentType, read.bytes);
     if (decision.record) {
       try {
         writePoint(env, decision.record, connectionPlace(request));
