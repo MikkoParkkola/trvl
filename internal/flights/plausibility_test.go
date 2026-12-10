@@ -138,6 +138,23 @@ func TestDropImplausible(t *testing.T) {
 				plausLeg("outbound", "AAA", "CCC", "2030-09-15T08:00", "2030-09-15T10:00", 120),
 				plausLeg("outbound", "CCC", "BBB", "2030-09-15T08:15", "2030-09-15T10:15", 120),
 				plausLeg("inbound", "BBB", "AAA", "2030-09-22T18:00", "2030-09-22T20:20", 140)), "2030-09-22", reasonLegBeforePrevious},
+		{"a broken connection on the return half of a tagged round trip",
+			plausFlight(1, nil,
+				plausLeg("outbound", "AAA", "BBB", "2030-09-15T13:45", "2030-09-15T16:05", 140),
+				plausLeg("inbound", "BBB", "CCC", "2030-09-22T08:00", "2030-09-22T10:00", 120),
+				plausLeg("inbound", "CCC", "AAA", "2030-09-22T08:15", "2030-09-22T10:15", 120)), "2030-09-22", reasonLegBeforePrevious},
+		{"an untagged round trip is not judged across its halves, even if the printed clocks overlap",
+			plausFlight(1, nil,
+				plausLeg("", "AAA", "BBB", "2030-09-22T08:00", "2030-09-22T10:00", 120),
+				plausLeg("", "BBB", "AAA", "2030-09-22T08:15", "2030-09-22T10:15", 120)), "2030-09-22", ""},
+		{"a connection leaving exactly 90 minutes before the previous lands is kept",
+			plausFlight(1, nil,
+				plausLeg("", "AAA", "CCC", "2030-09-15T08:00", "2030-09-15T10:00", 120),
+				plausLeg("", "CCC", "BBB", "2030-09-15T08:30", "2030-09-15T10:30", 120)), "", ""},
+		{"a connection leaving 91 minutes before the previous lands is dropped",
+			plausFlight(1, nil,
+				plausLeg("", "AAA", "CCC", "2030-09-15T08:00", "2030-09-15T10:00", 120),
+				plausLeg("", "CCC", "BBB", "2030-09-15T08:29", "2030-09-15T10:29", 120)), "", reasonLegBeforePrevious},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
