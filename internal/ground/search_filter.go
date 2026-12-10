@@ -202,13 +202,21 @@ func resolveAndSearch[T any](
 	return search(fromCities[0], toCities[0])
 }
 
-// pickCity returns the index of the autocomplete hit that best answers query:
-// an exact (case-insensitive) name match, else a name match in the requested
-// country ("Berlin, DE" names one; a bare name names none), else the first
-// hit. It never fails, so an ambiguous name still searches like before.
+// pickCity returns the index of the autocomplete hit that best answers query.
+// Order: an exact (case-insensitive) name match in the requested country, else
+// the first exact name match (in any country), else the first hit (index 0).
+// A country is requested only by a trailing two-letter code after the last
+// comma ("Berlin, DE"); any other comma stays part of the name. An exact name
+// in another country still beats an arbitrary first hit ("Paris, US" with no
+// US Paris picks the first Paris). It never fails, so an ambiguous name still
+// searches like before.
 func pickCity(cities []FlixBusCity, query string) int {
-	name, country, _ := strings.Cut(query, ",")
-	name, country = strings.TrimSpace(name), strings.TrimSpace(country)
+	name, country := strings.TrimSpace(query), ""
+	if i := strings.LastIndex(query, ","); i >= 0 {
+		if cc := strings.TrimSpace(query[i+1:]); len(cc) == 2 {
+			name, country = strings.TrimSpace(query[:i]), cc
+		}
+	}
 	exact := -1
 	for i, c := range cities {
 		if !strings.EqualFold(c.Name, name) {
