@@ -262,12 +262,17 @@ func TestSharedContractCorpus(t *testing.T) {
 		t.Fatalf("read corpus: %v", err)
 	}
 	var rows []struct {
-		Name   string     `json:"name"`
-		Body   string     `json:"body"`
-		Hex    string     `json:"hex"` // raw body bytes; replaces Body when set
+		Name string `json:"name"`
+		Body string `json:"body"`
+
+		// Hex is raw body bytes; it replaces Body when set.
+		Hex string `json:"hex"`
+
 		// ContentType defaults to application/json.
 		ContentType string `json:"content_type"`
-		Status      int    `json:"status"`
+
+		Status int `json:"status"`
+
 		// Record is optional on a 204: a row that only pins the status omits it.
 		Record *heartbeat `json:"record"`
 	}
