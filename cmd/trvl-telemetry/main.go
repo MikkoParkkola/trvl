@@ -52,7 +52,16 @@ type heartbeat struct {
 	// other value must be valid.
 	InstallDate string `json:"install_date,omitempty"`
 	MachineID   string `json:"machine_id,omitempty"`
+	// Only on event "usage": the UTC day counted, the sending process's nonce,
+	// and the per-capability counts for that day.
+	UsageDay   string `json:"usage_day,omitempty"`
+	UsageNonce string `json:"usage_nonce,omitempty"`
+	Usage      string `json:"usage,omitempty"`
 }
+
+// approvedCapabilities is the set of capability names a usage report may carry,
+// a copy of workers/heartbeat/capabilities.json that a test keeps in step.
+var approvedCapabilities = map[string]bool{}
 
 var machineIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
@@ -71,10 +80,12 @@ func validDay(value string) bool {
 type collector struct {
 	mu  sync.Mutex
 	out io.Writer
+	// now is the clock the usage day is checked against; tests replace it.
+	now func() time.Time
 }
 
 func newCollector(out io.Writer) *collector {
-	return &collector{out: out}
+	return &collector{out: out, now: time.Now}
 }
 
 // ServeHTTP validates the request against the wire contract and persists it.
