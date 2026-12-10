@@ -96,6 +96,7 @@ func init() {
 	rootCmd.AddCommand(discoverCmd())
 	rootCmd.AddCommand(shareCmd())
 	rootCmd.AddCommand(loungesCmd())
+	rootCmd.AddCommand(airportsCmd())
 	rootCmd.AddCommand(visaCmd())
 	rootCmd.AddCommand(searchCmd())
 	rootCmd.AddCommand(calendarCmd())

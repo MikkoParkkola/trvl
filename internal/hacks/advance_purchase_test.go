@@ -414,23 +414,6 @@ func TestIsUpperIATA(t *testing.T) {
 
 // --- Static data tests ---
 
-func TestAirportCoords_populated(t *testing.T) {
-	if len(airportCoords) < 50 {
-		t.Errorf("expected at least 50 airports, got %d", len(airportCoords))
-	}
-}
-
-func TestAirportCoords_validRanges(t *testing.T) {
-	for code, coord := range airportCoords {
-		if coord[0] < -90 || coord[0] > 90 {
-			t.Errorf("airport %s has invalid latitude: %f", code, coord[0])
-		}
-		if coord[1] < -180 || coord[1] > 180 {
-			t.Errorf("airport %s has invalid longitude: %f", code, coord[1])
-		}
-	}
-}
-
 func TestHolidayDestinations_populated(t *testing.T) {
 	if len(holidayDestinations) == 0 {
 		t.Fatal("holidayDestinations is empty")

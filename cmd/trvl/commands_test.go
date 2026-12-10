@@ -28,7 +28,8 @@ func TestRootCmd_SubcommandCount(t *testing.T) {
 	// 73 -> 74 with `tempfiles` (#513: report orphaned temp files left by
 	// interrupted atomic writes, and delete only provably dead owners).
 	// 74 -> 75 with `open-jaw` (one flight plus one ground leg).
-	const want = 75
+	// 75 -> 76 with `airports` (city or code to airports with coordinates).
+	const want = 76
 	got := len(rootCmd.Commands())
 	if got != want {
 		names := make([]string, 0, got)

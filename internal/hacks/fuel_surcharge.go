@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // surchargeLevel describes an airline's carrier-imposed surcharge (YQ/YR)
@@ -192,15 +194,27 @@ func classifyRegion(origin, destination string) string {
 	return a + "-" + b
 }
 
+// regionByCountry pins airportRegion for countries the coordinate boxes get
+// wrong or leave ambiguous: Greek islands past 25°E are not the Middle East,
+// the Canary Islands are Spanish (Europe), Tunis is Africa, French Polynesia
+// is Oceania, and Turkey stays in the Middle East box as before.
+var regionByCountry = map[string]string{"PF": "oceania", "TN": "africa", "GR": "europe", "ES": "europe", "TR": "middle_east"}
+
 // airportRegion returns a broad geographic region for an airport based on
 // its coordinates. Regions: "europe", "asia", "americas", "africa",
 // "middle_east", "oceania".
 func airportRegion(code string) string {
-	coords, ok := airportCoords[code]
+	lat, lon, ok := models.AirportCoords(code)
 	if !ok {
 		return "unknown"
 	}
-	lat, lon := coords[0], coords[1]
+
+	// Some countries fall outside their region's coordinate box (French
+	// Polynesia lies east of the Oceania band; Tunis sits inside the Europe
+	// box), so classify those by territory before the coordinate fallback.
+	if region, ok := regionByCountry[models.AirportCountry(code)]; ok {
+		return region
+	}
 
 	// Middle East: lat 12-42, lon 25-60
 	if lat >= 12 && lat <= 42 && lon >= 25 && lon <= 60 {
