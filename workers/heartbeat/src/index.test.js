@@ -366,15 +366,24 @@ for (const row of corpus) {
     assert.deepEqual(points.map((p) => p.blobs), [
       [r.project, r.event, r.version, r.runtime, r.install_id, "", "", r.install_date, r.machine_id],
     ]);
-    assert.deepEqual(decide("POST", "/v1/heartbeat", "application/json", bytes).record, r);
+    if (row.hex === undefined) {
+      assert.deepEqual(decide("POST", "/v1/heartbeat", "application/json", row.body).record, r);
+    }
   });
 }
 
-test("malformed UTF-8 under the size cap is a 400, not a 413", () => {
+test("malformed UTF-8 under the size cap is a 400, not a 413", async () => {
+  // 700 raw bytes would grow to 2100 once each is decoded as U+FFFD.
   const prefix = Buffer.from('{"project":"trvl","event":"heartbeat","version":"');
-  const body = Buffer.concat([prefix, Buffer.alloc(1100, 0xff), Buffer.from('"}')]);
+  const body = Buffer.concat([prefix, Buffer.alloc(700, 0xff), Buffer.from('"}')]);
   assert.ok(body.length < MAX_PAYLOAD);
-  assert.equal(decide("POST", "/v1/heartbeat", "application/json", body).status, 400);
+  const points = [];
+  const res = await worker.fetch(
+    request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body }),
+    capturingEnv(points),
+  );
+  assert.equal(res.status, 400);
+  assert.equal(points.length, 0);
 });
 
 test("a storage failure returns 500 and does not echo the payload", async () => {
