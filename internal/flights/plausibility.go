@@ -37,6 +37,15 @@ const (
 
 var timeOffsetSuffix = regexp.MustCompile(`T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})$`)
 
+// totalDrops is the number of results dropped across all reasons.
+func totalDrops(counts map[string]int) int {
+	total := 0
+	for _, n := range counts {
+		total += n
+	}
+	return total
+}
+
 // droppedOf is the drop counts of a search result, nil for no result.
 func droppedOf(r *models.FlightSearchResult) map[string]int {
 	if r == nil {
@@ -103,16 +112,33 @@ func implausibleReason(f models.FlightResult, origin, destination, returnDate st
 	}
 	if f.Stops == 0 {
 		// Nonstop: no single flight, and no whole journey, takes this long.
+		known := false
 		for _, l := range f.Legs {
-			if d, ok := legElapsed(l); ok && d > maxNonstopElapsed {
-				return reasonNonstopTooLong
+			if d, ok := legElapsed(l); ok {
+				known = true
+				if d > maxNonstopElapsed {
+					return reasonNonstopTooLong
+				}
 			}
 		}
 		if journeys {
 			for _, j := range [][]models.FlightLeg{out, back} {
-				if d, ok := journeyElapsed(j); ok && d > maxNonstopElapsed {
-					return reasonNonstopTooLong
+				if d, ok := journeyElapsed(j); ok {
+					known = true
+					if d > maxNonstopElapsed {
+						return reasonNonstopTooLong
+					}
 				}
+			}
+		}
+		if !known && f.Duration > 0 {
+			// Last resort: the itinerary's own total, over every journey in it.
+			limit := maxNonstopElapsed
+			if len(back) > 0 || returnDate != "" {
+				limit *= 2
+			}
+			if time.Duration(f.Duration)*time.Minute > limit {
+				return reasonNonstopTooLong
 			}
 		}
 		for _, w := range f.Warnings {
@@ -139,10 +165,12 @@ func isMultiStopWarning(w string) bool {
 func splitJourneys(legs []models.FlightLeg, oneWay bool) (out, back []models.FlightLeg, ok bool) {
 	tagged := false
 	for _, l := range legs {
-		tagged = tagged || l.Direction == "inbound"
+		tagged = tagged || l.Direction == "inbound" || l.Direction == "outbound"
 	}
 	if !tagged {
-		return legs, nil, oneWay
+		// A lone untagged leg is the outbound; several untagged legs of a round
+		// trip cannot be told apart.
+		return legs, nil, oneWay || len(legs) == 1
 	}
 	for _, l := range legs {
 		if l.Direction == "inbound" {
@@ -260,17 +288,18 @@ func journeyElapsed(legs []models.FlightLeg) (time.Duration, bool) {
 // order only when they differ by more than a daylight-saving shift; a mix of
 // the two cannot be compared.
 func returnBeforeArrival(outLast, backFirst models.FlightLeg) bool {
-	a, b := outLast.ArrivalAirport.Code, backFirst.DepartureAirport.Code
-	if a == "" || !strings.EqualFold(a, b) {
-		return false
-	}
 	arr, arrExact, arrOK := legClock(outLast.ArrivalTime)
 	dep, depExact, depOK := legClock(backFirst.DepartureTime)
 	switch {
 	case !arrOK || !depOK || arrExact != depExact:
 		return false
 	case arrExact:
+		// Real instants: nobody leaves anywhere before they have arrived.
 		return dep.Before(arr)
+	}
+	a, b := outLast.ArrivalAirport.Code, backFirst.DepartureAirport.Code
+	if a == "" || !strings.EqualFold(a, b) {
+		return false
 	}
 	return wallClock(arr).Sub(wallClock(dep)) > wallClockSlack
 }

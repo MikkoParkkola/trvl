@@ -77,6 +77,22 @@ func TestDropImplausible(t *testing.T) {
 			plausFlight(0, nil,
 				plausLeg("outbound", "AAA", "BBB", "2030-09-15T10:00", "2030-09-15T20:00+01:00", 0),
 				plausLeg("inbound", "BBB", "AAA", "2030-09-15T12:00", "2030-09-15T14:00", 120)), "2030-09-15", ""},
+		{"a native outbound-only fare flying the wrong way",
+			plausFlight(0, nil, plausLeg("outbound", "BBB", "AAA", "2030-09-15T13:45", "2030-09-15T16:05", 140)), "2030-09-22", reasonWrongDirection},
+		{"a lone untagged leg of a round trip flying the wrong way",
+			plausFlight(0, nil, plausLeg("", "BBB", "AAA", "2030-09-15T13:45", "2030-09-15T16:05", 140)), "2030-09-22", reasonWrongDirection},
+		{"a native outbound-only fare with two segments and stops 0",
+			plausFlight(0, nil,
+				plausLeg("outbound", "AAA", "CCC", "2030-09-15T08:00", "2030-09-15T10:00", 120),
+				plausLeg("outbound", "CCC", "BBB", "2030-09-15T11:00", "2030-09-15T13:00", 120)), "2030-09-22", reasonStopsContradictLegs},
+		{"nonstop over 20 hours known only from the itinerary duration",
+			withDuration(plausFlight(0, nil, plausLeg("", "AAA", "BBB", "", "", 0)), 1500), "", reasonNonstopTooLong},
+		{"a round trip of two ordinary nonstops is not an over-long nonstop",
+			withDuration(plausFlight(0, nil, plausLeg("", "AAA", "BBB", "", "", 0)), 1500), "2030-09-22", ""},
+		{"return before arrival by instants, whatever the airport codes",
+			plausFlight(0, nil,
+				plausLeg("outbound", "AAA", "BBB", "2030-09-15T17:00+01:00", "2030-09-15T20:00+01:00", 0),
+				plausLeg("inbound", "CCC", "AAA", "2030-09-15T18:00+01:00", "2030-09-15T20:00+01:00", 0)), "2030-09-15", reasonReturnBeforeArrival},
 		{"outbound flies the wrong way",
 			plausFlight(0, nil, plausLeg("outbound", "BBB", "AAA", "2030-09-15T13:45", "2030-09-15T16:05", 140)), "", reasonWrongDirection},
 		{"arrival before departure with offsets",
@@ -111,6 +127,46 @@ func TestDropImplausible(t *testing.T) {
 				t.Fatalf("want one drop for %q, got kept=%d dropped=%v", tc.want, len(kept), dropped)
 			}
 		})
+	}
+}
+
+func withDuration(f models.FlightResult, minutes int) models.FlightResult {
+	f.Duration = minutes
+	return f
+}
+
+// Implausible cheap pairs must not fill the result cap and push valid ones out.
+func TestComposePlausibleRoundTrips_ValidFareSurvivesTheCap(t *testing.T) {
+	flight := func(price float64, from, to, dep, arr string) models.FlightResult {
+		return models.FlightResult{Price: price, Currency: "EUR", Legs: []models.FlightLeg{plausLeg("", from, to, dep, arr, 140)}}
+	}
+	outbound := []models.FlightResult{
+		flight(50, "AAA", "BBB", "2030-09-15T13:45", "2030-09-15T16:05"),
+		flight(60, "AAA", "BBB", "2030-09-15T09:00", "2030-09-15T11:20"),
+	}
+	var inbound []models.FlightResult
+	for p := 10.0; p <= 70; p += 10 { // seven cheaper returns on the wrong date
+		inbound = append(inbound, flight(p, "BBB", "AAA", "2030-09-23T18:00", "2030-09-23T20:20"))
+	}
+	inbound = append(inbound, flight(200, "BBB", "AAA", "2030-09-22T18:00", "2030-09-22T20:20"))
+
+	composed, truncated, dropped := composePlausibleRoundTrips(outbound, inbound, SearchOptions{ReturnDate: "2030-09-22"}, "AAA", "BBB")
+	if truncated || len(composed) != 2 || composed[0].Price != 250 || dropped[reasonReturnDateMismatch] != 14 {
+		t.Fatalf("want the 2 valid pairs kept and 14 date mismatches dropped, got n=%d truncated=%v dropped=%v", len(composed), truncated, dropped)
+	}
+}
+
+func TestNoteDroppedPairs(t *testing.T) {
+	none := models.ProviderStatus{Status: models.StatusCheckedNoHit, Error: "no priced pairing"}
+	if got := noteDroppedPairs(none, 0, 3); got.Error == none.Error {
+		t.Errorf("all fares dropped must not read as no priced pairing: %q", got.Error)
+	}
+	if got := noteDroppedPairs(none, 0, 0); got.Error != none.Error {
+		t.Errorf("nothing dropped keeps the status: %q", got.Error)
+	}
+	ok := models.ProviderStatus{Status: models.StatusOK}
+	if got := noteDroppedPairs(ok, 2, 3); got != ok {
+		t.Errorf("some fares kept keeps the status: %+v", got)
 	}
 }
 
