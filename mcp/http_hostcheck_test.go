@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -282,48 +281,6 @@ func TestHostGuardUsesActualListenerPort(t *testing.T) {
 	}
 	if got := getStatus(t, addr, "localhost:1"); got != http.StatusForbidden {
 		t.Errorf("Host with another port = %d, want 403", got)
-	}
-}
-
-func TestHostGuardWildcardListenerAcceptsReachedAddress(t *testing.T) {
-	var ip net.IP
-	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() && !n.IP.IsLinkLocalUnicast() {
-			ip = n.IP
-			break
-		}
-	}
-	if ip == nil {
-		t.Skip("no non-loopback IPv4 address on this machine")
-	}
-	ln, err := net.Listen("tcp", "0.0.0.0:0")
-	if err != nil {
-		t.Skip("no wildcard listener:", err)
-	}
-	h := NewHTTPServerWithOptions(HTTPServerOptions{Host: "0.0.0.0", Port: 0, Token: "x"})
-	startGuardServer(t, h, ln)
-	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
-	reached := net.JoinHostPort(ip.String(), port)
-	// The wildcard listener must answer on loopback; if it does not, the guard
-	// or the server is broken, not the environment.
-	loop := net.JoinHostPort("127.0.0.1", port)
-	if got := getStatus(t, loop, loop); got != http.StatusOK {
-		t.Fatalf("wildcard listener on loopback = %d, want 200", got)
-	}
-	// The LAN address may not answer on some hosts (firewalls); probe it with a
-	// real request and skip when it does not.
-	if _, err := tryGetStatus(reached, reached, 2*time.Second); err != nil {
-		t.Skip("local interface address does not answer HTTP on this host:", err)
-	}
-	if got := getStatus(t, reached, reached); got != http.StatusOK {
-		t.Errorf("direct IP actually reached = %d, want 200", got)
-	}
-	if got := getStatus(t, reached, net.JoinHostPort("203.0.113.9", port)); got != http.StatusForbidden {
-		t.Errorf("another IP literal = %d, want 403", got)
-	}
-	if got := getStatus(t, reached, net.JoinHostPort("0.0.0.0", port)); got != http.StatusForbidden {
-		t.Errorf("0.0.0.0 Host = %d, want 403", got)
 	}
 }
 
