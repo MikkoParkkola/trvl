@@ -132,7 +132,7 @@ func TestDropImplausible(t *testing.T) {
 		{"a connection across different airport codes is not judged by printed clocks",
 			plausFlight(1, nil,
 				plausLeg("", "AAA", "CCC", "2030-09-15T08:00", "2030-09-15T10:00", 120),
-				plausLeg("", "DDD", "BBB", "2030-09-15T09:00", "2030-09-15T11:00", 120)), "", ""},
+				plausLeg("", "DDD", "BBB", "2030-09-15T08:15", "2030-09-15T10:15", 120)), "", ""},
 		{"a broken connection on the outbound of a tagged round trip",
 			plausFlight(1, nil,
 				plausLeg("outbound", "AAA", "CCC", "2030-09-15T08:00", "2030-09-15T10:00", 120),
