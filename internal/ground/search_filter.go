@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -203,13 +204,43 @@ func resolveAndSearch[T any](
 }
 
 // splitCityQuery splits "Berlin, DE" into the bare city name and a requested
-// country. A country is a trailing token after the LAST comma that is a known
+// country, and drops a rail or bus terminal label from the name ("Leipzig Hbf"
+// becomes "Leipzig"). FlixBus autocomplete lists such a label as a non-city
+// stop, so the plain hits that remain after filtering start with an unrelated
+// city (live, "Leipzig Hbf" and "Hamburg Hbf" both led with Berlin).
+//
+// A country is a trailing token after the LAST comma that is a known
 // ISO 3166-1 alpha-2 code (models.CountryNames, with UK read as GB); any other
 // comma stays part of the name, so "Washington, DC" is a city name. The last
 // comma decides: a trailing known code is always a country, so "Cambridge, CA"
 // asks for Canada, not California; write "Washington, GA, US" to name the
 // Georgia town in the US.
 func splitCityQuery(query string) (name, country string) {
+	name, country = splitCountry(query)
+	return stripTerminalLabel(name), country
+}
+
+// terminalLabelRE and terminalParenRE are the one list of terminal labels
+// removed from a place name: a trailing Hbf, Hauptbahnhof, Central (Train)
+// Station, ZOB or Busbahnhof (with an optional bracketed note before it), and
+// a trailing (FlixTrain), (bus station) or (Busbahnhof) note.
+var (
+	terminalLabelRE = regexp.MustCompile(`(?i)(?:\s*\([^)]*\))?\s+(?:hbf|hauptbahnhof|central\s+(?:train\s+)?station|zob|busbahnhof)\s*$`)
+	terminalParenRE = regexp.MustCompile(`(?i)\s*\((?:flixtrain|bus\s+station|busbahnhof)\)\s*$`)
+)
+
+// stripTerminalLabel returns name without a trailing terminal label, or name
+// itself when nothing would be left.
+func stripTerminalLabel(name string) string {
+	s := terminalParenRE.ReplaceAllString(strings.TrimSpace(name), "")
+	s = strings.Trim(terminalLabelRE.ReplaceAllString(s, ""), " ,-")
+	if s == "" {
+		return strings.TrimSpace(name)
+	}
+	return s
+}
+
+func splitCountry(query string) (name, country string) {
 	name = strings.TrimSpace(query)
 	i := strings.LastIndex(query, ",")
 	if i < 0 {
