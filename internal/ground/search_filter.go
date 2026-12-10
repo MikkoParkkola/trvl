@@ -202,10 +202,66 @@ func resolveAndSearch[T any](
 	return search(fromCities[0], toCities[0])
 }
 
+// splitCityQuery splits "Berlin, DE" into the bare city name and a requested
+// country. A country is a trailing token after the LAST comma that is a known
+// ISO 3166-1 alpha-2 code (models.CountryNames, with UK read as GB); any other
+// comma stays part of the name, so "Washington, DC" is a city name.
+func splitCityQuery(query string) (name, country string) {
+	name = strings.TrimSpace(query)
+	i := strings.LastIndex(query, ",")
+	if i < 0 {
+		return name, ""
+	}
+	cc := strings.ToUpper(strings.TrimSpace(query[i+1:]))
+	if cc == "UK" {
+		cc = "GB"
+	}
+	if _, ok := models.CountryNames[cc]; !ok {
+		return name, ""
+	}
+	return strings.TrimSpace(query[:i]), cc
+}
+
+// pickCity returns the index of the autocomplete hit that best answers query.
+// Order: an exact (case-insensitive) name match in the requested country, else
+// the first exact name match (in any country), else the first hit (index 0).
+// A country is requested only as in splitCityQuery. An exact name in another
+// country still beats an arbitrary first hit ("Paris, US" with no US Paris
+// picks the first Paris). It never fails, so an ambiguous name still searches
+// like before.
+func pickCity(cities []FlixBusCity, query string) int {
+	name, country := splitCityQuery(query)
+	exact := -1
+	for i, c := range cities {
+		if !strings.EqualFold(c.Name, name) {
+			continue
+		}
+		if country != "" && strings.EqualFold(c.Country, country) {
+			return i
+		}
+		if exact < 0 {
+			exact = i
+		}
+	}
+	return max(exact, 0)
+}
+
+// flixBusPickedCities is FlixBusAutoComplete (asked for the bare city name,
+// never the country suffix) with pickCity's choice moved to the front, where
+// resolveAndSearch looks.
+func flixBusPickedCities(ctx context.Context, query string) ([]FlixBusCity, error) {
+	name, _ := splitCityQuery(query)
+	cities, err := FlixBusAutoComplete(ctx, name)
+	if i := pickCity(cities, query); err == nil && i > 0 {
+		cities[0], cities[i] = cities[i], cities[0]
+	}
+	return cities, err
+}
+
 // searchFlixBusByName resolves city names and searches FlixBus.
 func searchFlixBusByName(ctx context.Context, from, to, date string, opts SearchOptions) ([]models.GroundRoute, error) {
 	routes, err := resolveAndSearch(ctx, from, to, "FlixBus",
-		FlixBusAutoComplete,
+		flixBusPickedCities,
 		func(fromCity, toCity FlixBusCity) ([]models.GroundRoute, error) {
 			results, err := SearchFlixBus(ctx, fromCity.ID, toCity.ID, date, opts)
 			if err != nil {
