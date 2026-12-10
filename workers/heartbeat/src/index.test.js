@@ -3,6 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import worker, { decide, MAX_PAYLOAD } from "./index.js";
 
+// The clock every test fixes: decide takes it as a required argument, and the
+// fetch path reads it from Date.now, which the runners replace with this.
+const FIXED_NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
+
 const validBody =
   '{"project":"trvl","event":"heartbeat","version":"1.2.3","runtime":"linux/amd64/go1.26.4","install_id":"deadbeef"}';
 
@@ -107,7 +111,7 @@ const cases = [
 
 for (const tc of cases) {
   test(tc.name, () => {
-    const got = decide(tc.method, tc.pathname, tc.contentType, tc.body);
+    const got = decide(tc.method, tc.pathname, tc.contentType, tc.body, FIXED_NOW);
     assert.equal(got.status, tc.status);
     if (tc.status === 204) {
       assert.deepEqual(got.record, {
@@ -128,7 +132,7 @@ for (const tc of cases) {
 test("field order in the body does not change the stored record", () => {
   const body =
     '{"install_id":"deadbeef","runtime":"linux/amd64/go1.26.4","version":"1.2.3","event":"heartbeat","project":"trvl"}';
-  const got = decide("POST", "/v1/heartbeat", "application/json", body);
+  const got = decide("POST", "/v1/heartbeat", "application/json", body, FIXED_NOW);
   assert.equal(got.status, 204);
   assert.equal(got.record.project, "trvl");
   assert.equal(got.record.install_id, "deadbeef");
@@ -140,7 +144,7 @@ test("a body of exactly 2048 bytes is accepted", () => {
   const pad = "y".repeat(MAX_PAYLOAD - prefix.length - suffix.length);
   const body = prefix + pad + suffix;
   assert.equal(Buffer.byteLength(body), MAX_PAYLOAD);
-  const got = decide("POST", "/v1/heartbeat", "application/json", body);
+  const got = decide("POST", "/v1/heartbeat", "application/json", body, FIXED_NOW);
   assert.equal(got.status, 204);
   assert.equal(got.record.version, pad);
 });
@@ -341,6 +345,7 @@ test("null install date and machine id count as not sent", () => {
     "/v1/heartbeat",
     "application/json",
     '{"project":"trvl","event":"heartbeat","install_date":null,"machine_id":null}',
+    FIXED_NOW,
   );
   assert.equal(res.status, 204);
 });
@@ -352,7 +357,6 @@ const corpus = JSON.parse(readFileSync(new URL("../contract.json", import.meta.u
 // `{{unit*N}}` in a body or hex string stands for unit repeated N times, and
 // `{{today}}`, `{{today-3}}`, `{{today+1}}` for a UTC day relative to a fixed
 // clock that the runner also installs as Date.now.
-const FIXED_NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
 const expand = (s) =>
   s
     .replace(/\{\{([^{}]+?)\*(\d+)\}\}/g, (_, unit, n) => unit.repeat(Number(n)))
@@ -401,7 +405,7 @@ for (const row of corpus) {
       r.project, r.event, r.version, r.runtime, r.install_id, "", "", r.install_date, r.machine_id,
     ]);
     if (row.hex === undefined) {
-      assert.deepEqual(decide("POST", "/v1/heartbeat", contentType, expand(row.body)).record, r);
+      assert.deepEqual(decide("POST", "/v1/heartbeat", contentType, expand(row.body), FIXED_NOW).record, r);
     }
   });
 }
@@ -424,7 +428,7 @@ const USAGE_ID = "0123456789abcdef0123456789abcdef";
 
 // postUsage sends one usage report at the fixed clock and returns the response
 // and the points written.
-async function postUsage(fields, cf) {
+async function postUsage(fields, cf, configure) {
   const body = JSON.stringify({
     project: "trvl",
     event: "usage",
@@ -438,28 +442,26 @@ async function postUsage(fields, cf) {
   const realNow = Date.now;
   Date.now = () => FIXED_NOW;
   try {
-    const res = await worker.fetch(
-      request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body, cf }),
-      capturingEnv(points),
-    );
+    const req = request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body, cf });
+    if (configure) configure(req);
+    const res = await worker.fetch(req, capturingEnv(points));
     return { res, points };
   } finally {
     Date.now = realNow;
   }
 }
 
-test("usage: one point holds the fixed layout, no place, and no read of the connection's geolocation", async () => {
+test("usage: one point holds the fixed layout, no place, and no read of request.cf at all", async () => {
   let reads = 0;
-  const cf = new Proxy(
-    { city: "Prague", country: "CZ" },
-    {
-      get(target, key) {
+  const { res, points } = await postUsage({ version: "9.9.9", runtime: "linux/amd64/go1" }, undefined, (req) => {
+    // Any read of the property, not only of a field on it, counts.
+    Object.defineProperty(req, "cf", {
+      get() {
         reads += 1;
-        return target[key];
+        return { city: "Prague", country: "CZ" };
       },
-    },
-  );
-  const { res, points } = await postUsage({ version: "9.9.9", runtime: "linux/amd64/go1" }, cf);
+    });
+  });
   assert.equal(res.status, 204);
   assert.equal(points.length, 1);
   assert.deepEqual(points[0], {

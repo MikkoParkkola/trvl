@@ -128,12 +128,14 @@
   {
     "name": "json null is rejected",
     "body": "null",
-    "status": 400
+    "status": 400,
+    "body_code": "malformed json\n"
   },
   {
     "name": "json array is rejected",
     "body": "[]",
-    "status": 400
+    "status": 400,
+    "body_code": "malformed json\n"
   },
   {
     "name": "duplicate key: a valid string replaces an earlier non-string",
@@ -560,6 +562,48 @@
     "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abcdefabcdefabcdefabcdefabcdefab\",\"usage_day\":\"{{today-7}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"get_weather:99999:0:99999\"}",
     "status": 204,
     "stored": {"project":"trvl","event":"usage","install_id":"abcdefabcdefabcdefabcdefabcdefab","usage_day":"{{today-7}}","usage_nonce":"0123456789abcdef","usage":"get_weather:99999:0:99999"}
+  },
+  {
+    "name": "usage: a missing project is a usage rule failure",
+    "body": "{\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: an empty project is a usage rule failure",
+    "body": "{\"project\":\"\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a null project is a usage rule failure",
+    "body": "{\"project\":null,\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a non-string project is a usage rule failure",
+    "body": "{\"project\":5,\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a non-string install_id is a usage rule failure",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":5,\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: every optional heartbeat field set, and still only six fields are stored",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"version\":\"1.33.0\",\"runtime\":\"darwin/arm64/go1.27.4\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"install_date\":\"2026-11-12\",\"machine_id\":\"fedcba9876543210fedcba9876543210\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
+    "status": 204,
+    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"0123456789abcdef","usage":"search_flights:3:1:1"}
+  },
+  {
+    "name": "usage: a request mostly made of capability entries is accepted and stored whole",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"add_booking:99999:0:99999,add_trip_leg:99999:0:99999,arbitrage_report:99999:0:99999,assess_trip:99999:0:99999,build_profile:99999:0:99999,calculate_points_value:99999:0:99999,calculate_trip_cost:99999:0:99999,check_visa:99999:0:99999,check_watches:99999:0:99999,coalesce_trip:99999:0:99999,configure_provider:99999:0:99999,create_trip:99999:0:99999,destination_info:99999:0:99999,detect_accommodation_hacks:99999:0:99999,detect_travel_hacks:99999:0:99999,export_ics:99999:0:99999,find_interactive:99999:0:99999,find_trip_window:99999:0:99999,get_baggage_rules:99999:0:99999,get_preferences:99999:0:99999,get_trip:99999:0:99999,get_weather:99999:0:99999,hotel_prices:99999:0:99999,hotel_reviews:99999:0:99999,hotel_rooms:99999:0:99999,interview_trip:99999:0:99999,list_opportunity_watches:99999:0:99999,list_providers:99999:0:99999,list_trips:99999:0:99999,list_watches:99999:0:99999,local_events:99999:0:99999,lookup_airports:99999:0:99999,mark_trip_booked:99999:0:99999,nearby_places:99999:0:99999,onboard_profile:99999:0:99999,optimize_booking:99999:0:99999,optimize_multi_city:99999:0:99999,optimize_nested_rt:99999:0:99999,optimize_trip_dates:99999:0:99999,other:99999:0:99999\"}",
+    "status": 204,
+    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"0123456789abcdef","usage":"add_booking:99999:0:99999,add_trip_leg:99999:0:99999,arbitrage_report:99999:0:99999,assess_trip:99999:0:99999,build_profile:99999:0:99999,calculate_points_value:99999:0:99999,calculate_trip_cost:99999:0:99999,check_visa:99999:0:99999,check_watches:99999:0:99999,coalesce_trip:99999:0:99999,configure_provider:99999:0:99999,create_trip:99999:0:99999,destination_info:99999:0:99999,detect_accommodation_hacks:99999:0:99999,detect_travel_hacks:99999:0:99999,export_ics:99999:0:99999,find_interactive:99999:0:99999,find_trip_window:99999:0:99999,get_baggage_rules:99999:0:99999,get_preferences:99999:0:99999,get_trip:99999:0:99999,get_weather:99999:0:99999,hotel_prices:99999:0:99999,hotel_reviews:99999:0:99999,hotel_rooms:99999:0:99999,interview_trip:99999:0:99999,list_opportunity_watches:99999:0:99999,list_providers:99999:0:99999,list_trips:99999:0:99999,list_watches:99999:0:99999,local_events:99999:0:99999,lookup_airports:99999:0:99999,mark_trip_booked:99999:0:99999,nearby_places:99999:0:99999,onboard_profile:99999:0:99999,optimize_booking:99999:0:99999,optimize_multi_city:99999:0:99999,optimize_nested_rt:99999:0:99999,optimize_trip_dates:99999:0:99999,other:99999:0:99999"}
   },
   {
     "name": "usage: a later null erases the earlier install_id",
