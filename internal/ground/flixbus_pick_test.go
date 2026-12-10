@@ -43,6 +43,10 @@ func TestPickCity(t *testing.T) {
 		{"a name that only starts the same letters is not a candidate", "Paris, US", []FlixBusCity{
 			{ID: "a", Name: "Parisot", Country: "US"},
 		}, ""},
+		{"a same-country prefix listed before the exact name does not win", "Paris, FR", []FlixBusCity{
+			{ID: "a", Name: "Paris Beauvais", Country: "FR"},
+			{ID: "b", Name: "Paris", Country: "FR"},
+		}, "b"},
 		{"no hits is no match", "Paris", nil, ""},
 	}
 	for _, c := range cases {
@@ -103,17 +107,17 @@ func TestSearchFlixBusByName_CountryQualifiedPick(t *testing.T) {
 }
 
 // TestFlixBusPickedCities_ExactNameFirst pins the production path: with the
-// partial-name hit listed first, the exact city still leads the list.
+// partial-name hit listed first, only the exact city comes back.
 func TestFlixBusPickedCities_ExactNameFirst(t *testing.T) {
 	mk := func(id, name string) flixbusAutocompleteItem {
 		return flixbusAutocompleteItem{ID: id, Name: name, Country: "DE", IsFlixbusCity: true}
 	}
 	withFlixBusAutocomplete(t, []flixbusAutocompleteItem{mk("1", "Berlin Schönefeld"), mk("2", "Berlin")})
 	cities, err := flixBusPickedCities(context.Background(), "Berlin")
-	if err != nil || len(cities) != 2 {
-		t.Fatalf("flixBusPickedCities: %d cities, err %v", len(cities), err)
+	if err != nil || len(cities) != 1 {
+		t.Fatalf("flixBusPickedCities: %d cities, err %v; want exactly the picked city", len(cities), err)
 	}
 	if cities[0].ID != "2" {
-		t.Errorf("first city = %q (%s), want the exact match 2", cities[0].ID, cities[0].Name)
+		t.Errorf("city = %q (%s), want the exact match 2", cities[0].ID, cities[0].Name)
 	}
 }

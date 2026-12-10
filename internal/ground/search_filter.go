@@ -308,22 +308,32 @@ func hasNamePrefix(name, prefix string) bool {
 	return false
 }
 
+// errCityNotServed marks a requested "City, CC" whose country has no such city
+// in FlixBus's answer. It is not-applicable for this search (nothing is sent),
+// but it is not proof the pair is unserved, because the autocomplete page is
+// short and padded, so the status reads city_not_served and the negative cache
+// does not record it.
+var errCityNotServed = fmt.Errorf("city not found in the requested country: %w", models.ErrNotApplicable)
+
 // flixBusPickedCities is FlixBusAutoComplete (asked for the bare city name,
-// never the country suffix) with pickCity's choice moved to the front, where
-// resolveAndSearch looks. No acceptable city yields an empty list, which
-// resolveAndSearch reports as ErrNotApplicable.
+// never the country suffix) reduced to pickCity's choice, which is all
+// resolveAndSearch reads. With no hits at all it returns an empty list, which
+// resolveAndSearch reports as ErrNotApplicable; a requested country with no
+// such city returns errCityNotServed.
 func flixBusPickedCities(ctx context.Context, query string) ([]FlixBusCity, error) {
-	name, _ := splitCityQuery(query)
+	name, country := splitCityQuery(query)
 	cities, err := FlixBusAutoComplete(ctx, name)
 	if err != nil {
 		return cities, err
 	}
 	i, ok := pickCity(cities, query)
 	if !ok {
+		if country != "" && len(cities) > 0 {
+			return nil, fmt.Errorf("no FlixBus city %q in %s: %w", name, country, errCityNotServed)
+		}
 		return nil, nil
 	}
-	cities[0], cities[i] = cities[i], cities[0]
-	return cities, nil
+	return []FlixBusCity{cities[i]}, nil
 }
 
 // searchFlixBusByName resolves city names and searches FlixBus.

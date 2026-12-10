@@ -112,18 +112,23 @@ func TestSearchFlixBusByName_CountryWithoutThatCityIsNotApplicable(t *testing.T)
 	}
 }
 
-// TestNegCache_CountryMissMarkedGuessedPairNot pins the negative-cache rule:
-// a requested pair whose country has no such city is cached as not served,
-// but a pair that resolved to a (picked) city and found no trips is only a
-// date-specific empty answer and is never cached.
-func TestNegCache_CountryMissMarkedGuessedPairNot(t *testing.T) {
+// TestNegCache_NeitherCountryMissNorPickedPairIsCached pins the negative-cache
+// rule: a "City, CC" query whose country has no such city is not-applicable
+// for this search but proves nothing about the pair (FlixBus autocomplete
+// returns a short, padded page), so it is not cached; neither is a picked pair
+// that simply had no trips on the date. The status reads city_not_served.
+func TestNegCache_NeitherCountryMissNorPickedPairIsCached(t *testing.T) {
 	freshNegCache(t)
 	isolateGroundBreaker(t)
 	withFlixBusAutocomplete(t, flixItems(t, "1", "Paris Beauvais", "fr", "2", "Paris", "fr"))
 
-	_, missKey := runCoreCached(t, "Paris, US", "Berlin", "flixbus")
-	if !groundNegCache.Seen(missKey) {
-		t.Error("a country with no such city is not served; want the requested pair cached")
+	res, missKey := runCoreCached(t, "Paris, US", "Berlin", "flixbus")
+	if groundNegCache.Seen(missKey) {
+		t.Error("a country miss must not be written to the negative cache")
+	}
+	st := statusByID(res.ProviderStatuses)["flixbus"]
+	if st.Status != models.StatusSkipped || st.Reason != models.ReasonCityNotServed {
+		t.Errorf("country-miss row = %+v, want skipped with reason %q", st, models.ReasonCityNotServed)
 	}
 	_, pickedKey := runCoreCached(t, "Paris", "Berlin", "flixbus")
 	if groundNegCache.Seen(pickedKey) {
@@ -208,14 +213,16 @@ func TestFlixBusPickedCities_LiveFixtures(t *testing.T) {
 		}
 		withFlixBusAutocomplete(t, items)
 		cities, err := flixBusPickedCities(context.Background(), c.query)
-		if err != nil {
-			t.Fatalf("%s: %v", c.query, err)
+		if c.wantID == "" {
+			if !errors.Is(err, models.ErrNotApplicable) || len(cities) != 0 {
+				t.Errorf("%s over the %s fixture: %d cities, err %v; want no city and a not-applicable error", c.query, c.file, len(cities), err)
+			}
+			continue
 		}
-		got := ""
-		if len(cities) > 0 {
-			got = cities[0].ID
+		if err != nil || len(cities) != 1 {
+			t.Fatalf("%s: %d cities, err %v; want exactly the picked city", c.query, len(cities), err)
 		}
-		if got != c.wantID {
+		if got := cities[0].ID; got != c.wantID {
 			t.Errorf("%s over the %s fixture picked %q, want %q", c.query, c.file, got, c.wantID)
 		}
 	}
