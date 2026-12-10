@@ -378,8 +378,8 @@ for (const row of corpus) {
     }
     assert.equal(res.status, row.status);
     if (row.body_code !== undefined) {
-      // The whole body must equal the code: extra text is not the code.
-      assert.equal((await res.text()).trim(), row.body_code);
+      // The whole body, byte for byte: extra text or a missing newline is a mismatch.
+      assert.equal(await res.text(), row.body_code);
     }
     if (row.status !== 204) {
       assert.equal(points.length, 0);
@@ -411,13 +411,15 @@ test("malformed UTF-8 under the size cap is a 400, not a 413", async () => {
   assert.equal(points.length, 0);
 });
 
+const USAGE_ID = "0123456789abcdef0123456789abcdef";
+
 // postUsage sends one usage report at the fixed clock and returns the response
 // and the points written.
 async function postUsage(fields, cf) {
   const body = JSON.stringify({
     project: "trvl",
     event: "usage",
-    install_id: "abc",
+    install_id: USAGE_ID,
     usage_day: "2026-12-09",
     usage_nonce: "0123456789abcdef",
     usage: "search_flights:3:1:1",
@@ -437,28 +439,41 @@ async function postUsage(fields, cf) {
   }
 }
 
-test("usage: one point holds the fixed layout and no place", async () => {
-  const { res, points } = await postUsage({}, { city: "Prague", country: "CZ" });
+test("usage: one point holds the fixed layout, no place, and no read of the connection's geolocation", async () => {
+  let reads = 0;
+  const cf = new Proxy(
+    { city: "Prague", country: "CZ" },
+    {
+      get(target, key) {
+        reads += 1;
+        return target[key];
+      },
+    },
+  );
+  const { res, points } = await postUsage({ version: "9.9.9", runtime: "linux/amd64/go1" }, cf);
   assert.equal(res.status, 204);
   assert.equal(points.length, 1);
   assert.deepEqual(points[0], {
-    indexes: ["abc"],
-    blobs: ["trvl", "usage", "abc", "2026-12-09", "0123456789abcdef", "search_flights:3:1:1", "usage-layout-1"],
+    indexes: [USAGE_ID],
+    blobs: ["trvl", "usage", USAGE_ID, "2026-12-09", "0123456789abcdef", "search_flights:3:1:1", "usage-layout-1"],
   });
   const stored = JSON.stringify(points[0]);
   assert.equal(stored.includes("Prague"), false);
-  assert.equal(stored.includes("CZ"), false);
+  assert.equal(stored.includes("9.9.9"), false);
+  assert.equal(reads, 0, "the usage path must not read request.cf at all");
 });
 
-test("usage: an install id over the index limit is indexed as trvl and kept in the blob", async () => {
-  const long = "p".repeat(97);
-  const over = await postUsage({ install_id: long });
-  assert.equal(over.res.status, 204);
-  assert.deepEqual(over.points[0].indexes, ["trvl"]);
-  assert.equal(over.points[0].blobs[2], long);
-  const exact = "q".repeat(96);
-  const at = await postUsage({ install_id: exact });
-  assert.deepEqual(at.points[0].indexes, [exact]);
+test("usage: the index is the install id, chosen by the same rule as a heartbeat", async () => {
+  const { points } = await postUsage({});
+  assert.deepEqual(points[0].indexes, [USAGE_ID]);
+  const heartbeat = [];
+  await worker.fetch(
+    request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", {
+      body: JSON.stringify({ project: "trvl", event: "heartbeat", install_id: USAGE_ID }),
+    }),
+    capturingEnv(heartbeat),
+  );
+  assert.deepEqual(heartbeat[0].indexes, points[0].indexes);
 });
 
 test("usage: the approved set is the 73 capabilities plus other, and the Worker accepts each", async () => {

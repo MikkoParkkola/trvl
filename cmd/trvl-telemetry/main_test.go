@@ -274,8 +274,8 @@ func TestSharedContractCorpus(t *testing.T) {
 
 		Status int `json:"status"`
 
-		// BodyCode, when set, is the whole response body (trailing newline
-		// aside): a longer body that merely starts with it does not match.
+		// BodyCode, when set, is the whole response body byte for byte, newline
+		// included: a longer body that merely starts with it does not match.
 		BodyCode string `json:"body_code"`
 
 		// Record is optional on a 204: a row that only pins the status omits it.
@@ -311,7 +311,7 @@ func TestSharedContractCorpus(t *testing.T) {
 				t.Fatalf("status = %d, want %d", rec.Code, row.Status)
 			}
 			if row.BodyCode != "" {
-				if got := strings.TrimSuffix(rec.Body.String(), "\n"); got != row.BodyCode {
+				if got := rec.Body.String(); got != row.BodyCode {
 					t.Fatalf("body = %q, want exactly %q", got, row.BodyCode)
 				}
 			}
@@ -365,7 +365,7 @@ func TestUsageReportIsStored(t *testing.T) {
 	var sink bytes.Buffer
 	c := newCollector(&sink)
 	c.now = func() time.Time { return fixedNow }
-	body := `{"project":"trvl","event":"usage","install_id":"abc","usage_day":"2026-12-09","usage_nonce":"0123456789abcdef","usage":"search_flights:3:1:1"}`
+	body := `{"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"2026-12-09","usage_nonce":"0123456789abcdef","usage":"search_flights:3:1:1","version":"9.9.9","runtime":"linux/amd64/go1"}`
 	req := httptest.NewRequest(http.MethodPost, "/v1/heartbeat", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
@@ -380,13 +380,18 @@ func TestUsageReportIsStored(t *testing.T) {
 	want := heartbeat{
 		Project:    "trvl",
 		Event:      "usage",
-		InstallID:  "abc",
+		InstallID:  "0123456789abcdef0123456789abcdef",
 		UsageDay:   "2026-12-09",
 		UsageNonce: "0123456789abcdef",
 		Usage:      "search_flights:3:1:1",
 	}
 	if got != want {
 		t.Fatalf("stored = %+v, want %+v", got, want)
+	}
+	// A usage record is the six fields only: the caller's version and runtime
+	// are not stored.
+	if line := sink.String(); strings.Contains(line, "9.9.9") || strings.Contains(line, "linux") {
+		t.Fatalf("usage record stored the caller's version or runtime: %q", line)
 	}
 }
 
