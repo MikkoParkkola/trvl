@@ -118,10 +118,27 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Read each field from the same last-value-wins map the Worker uses
+	// (JSON.parse): a duplicate key keeps its last value, and a null or absent
+	// key means not sent. A typed-struct decode would keep an earlier string
+	// when a later duplicate is null. workers/heartbeat/contract.json pins this.
 	var hb heartbeat
-	if err := json.Unmarshal(body, &hb); err != nil {
-		http.Error(w, "malformed json", http.StatusBadRequest)
-		return
+	for _, f := range []struct {
+		key string
+		dst *string
+	}{
+		{"project", &hb.Project},
+		{"event", &hb.Event},
+		{"version", &hb.Version},
+		{"runtime", &hb.Runtime},
+		{"install_id", &hb.InstallID},
+		{"install_date", &hb.InstallDate},
+		{"machine_id", &hb.MachineID},
+	} {
+		if err := json.Unmarshal(raw[f.key], f.dst); err != nil && raw[f.key] != nil {
+			http.Error(w, "malformed json", http.StatusBadRequest)
+			return
+		}
 	}
 	if hb.Project == "" || hb.Event == "" {
 		http.Error(w, "missing required field", http.StatusBadRequest)
