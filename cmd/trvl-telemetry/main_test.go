@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // validBody is a well-formed heartbeat matching the wire contract exactly.
@@ -273,6 +274,10 @@ func TestSharedContractCorpus(t *testing.T) {
 
 		Status int `json:"status"`
 
+		// BodyCode, when set, is the whole response body (trailing newline
+		// aside): a longer body that merely starts with it does not match.
+		BodyCode string `json:"body_code"`
+
 		// Record is optional on a 204: a row that only pins the status omits it.
 		Record *heartbeat `json:"record"`
 	}
@@ -299,9 +304,16 @@ func TestSharedContractCorpus(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/v1/heartbeat", bytes.NewReader(raw))
 			req.Header.Set("Content-Type", contentType)
 			rec := httptest.NewRecorder()
-			newCollector(&sink).ServeHTTP(rec, req)
+			c := newCollector(&sink)
+			c.now = func() time.Time { return fixedNow }
+			c.ServeHTTP(rec, req)
 			if rec.Code != row.Status {
 				t.Fatalf("status = %d, want %d", rec.Code, row.Status)
+			}
+			if row.BodyCode != "" {
+				if got := strings.TrimSuffix(rec.Body.String(), "\n"); got != row.BodyCode {
+					t.Fatalf("body = %q, want exactly %q", got, row.BodyCode)
+				}
 			}
 			if row.Status != http.StatusNoContent {
 				if sink.Len() != 0 {
@@ -320,17 +332,92 @@ func TestSharedContractCorpus(t *testing.T) {
 	}
 }
 
-// repeatToken is the corpus's `{{unit*N}}` spelling of a long run.
-var repeatToken = regexp.MustCompile(`\{\{(.+?)\*(\d+)\}\}`)
+// repeatToken is the corpus's `{{unit*N}}` spelling of a long run, and
+// dayToken its `{{today}}`, `{{today-3}}`, `{{today+1}}` spelling of a UTC day
+// relative to fixedNow, the clock the collector is given in these tests.
+var (
+	repeatToken = regexp.MustCompile(`\{\{(.+?)\*(\d+)\}\}`)
+	dayToken    = regexp.MustCompile(`\{\{today([+-]\d+)?\}\}`)
+	fixedNow    = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+)
 
 // expandRepeats writes out each `{{unit*N}}` as unit repeated N times, so a
-// row can sit exactly on a size limit without carrying thousands of characters.
+// row can sit exactly on a size limit without carrying thousands of characters,
+// and each day token as a calendar day.
 func expandRepeats(s string) string {
-	return repeatToken.ReplaceAllStringFunc(s, func(m string) string {
+	s = repeatToken.ReplaceAllStringFunc(s, func(m string) string {
 		parts := repeatToken.FindStringSubmatch(m)
 		n, _ := strconv.Atoi(parts[2])
 		return strings.Repeat(parts[1], n)
 	})
+	return dayToken.ReplaceAllStringFunc(s, func(m string) string {
+		offset := 0
+		if parts := dayToken.FindStringSubmatch(m); parts[1] != "" {
+			offset, _ = strconv.Atoi(parts[1])
+		}
+		return fixedNow.AddDate(0, 0, offset).Format("2006-01-02")
+	})
+}
+
+// TestUsageReportIsStored proves an accepted usage report reaches the output
+// with its three usage fields, and carries no place.
+func TestUsageReportIsStored(t *testing.T) {
+	var sink bytes.Buffer
+	c := newCollector(&sink)
+	c.now = func() time.Time { return fixedNow }
+	body := `{"project":"trvl","event":"usage","install_id":"abc","usage_day":"2026-12-09","usage_nonce":"0123456789abcdef","usage":"search_flights:3:1:1"}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/heartbeat", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	c.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	var got heartbeat
+	if err := json.Unmarshal(sink.Bytes(), &got); err != nil {
+		t.Fatalf("stored line: %v", err)
+	}
+	want := heartbeat{
+		Project:    "trvl",
+		Event:      "usage",
+		InstallID:  "abc",
+		UsageDay:   "2026-12-09",
+		UsageNonce: "0123456789abcdef",
+		Usage:      "search_flights:3:1:1",
+	}
+	if got != want {
+		t.Fatalf("stored = %+v, want %+v", got, want)
+	}
+}
+
+// TestApprovedCapabilitiesMatchTheSharedFile pins this receiver's copy of the
+// approved capability set to workers/heartbeat/capabilities.json, the file the
+// Worker loads: 73 capabilities plus other.
+func TestApprovedCapabilitiesMatchTheSharedFile(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "workers", "heartbeat", "capabilities.json"))
+	if err != nil {
+		t.Fatalf("read capabilities: %v", err)
+	}
+	var names []string
+	if err := json.Unmarshal(data, &names); err != nil {
+		t.Fatalf("parse capabilities: %v", err)
+	}
+	if len(names) != 74 {
+		t.Fatalf("capabilities.json has %d names, want 73 plus other", len(names))
+	}
+	seen := map[string]bool{}
+	for _, name := range names {
+		if seen[name] {
+			t.Fatalf("capabilities.json repeats %q", name)
+		}
+		seen[name] = true
+		if !approvedCapabilities[name] {
+			t.Fatalf("receiver does not approve %q, which the file lists", name)
+		}
+	}
+	if len(approvedCapabilities) != len(names) {
+		t.Fatalf("receiver approves %d names, the file lists %d", len(approvedCapabilities), len(names))
+	}
 }
 
 // TestReferenceReceiverMatchesWorkerContract locks the claim in this file's

@@ -349,19 +349,38 @@ test("null install date and machine id count as not sent", () => {
 // through worker.fetch, so body decoding and the Analytics Engine write are in
 // the contract too; `hex` rows carry raw body bytes.
 const corpus = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8"));
-// `{{unit*N}}` in a body or hex string stands for unit repeated N times.
-const expand = (s) => s.replace(/\{\{(.+?)\*(\d+)\}\}/g, (_, unit, n) => unit.repeat(Number(n)));
+// `{{unit*N}}` in a body or hex string stands for unit repeated N times, and
+// `{{today}}`, `{{today-3}}`, `{{today+1}}` for a UTC day relative to a fixed
+// clock that the runner also installs as Date.now.
+const FIXED_NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
+const expand = (s) =>
+  s
+    .replace(/\{\{(.+?)\*(\d+)\}\}/g, (_, unit, n) => unit.repeat(Number(n)))
+    .replace(/\{\{today([+-]\d+)?\}\}/g, (_, off) =>
+      new Date(FIXED_NOW + Number(off ?? 0) * 86400000).toISOString().slice(0, 10),
+    );
 for (const row of corpus) {
   test(`shared contract: ${row.name}`, async () => {
     const bytes =
       row.hex !== undefined ? Buffer.from(expand(row.hex), "hex") : Buffer.from(expand(row.body), "utf8");
     const contentType = row.content_type ?? "application/json";
     const points = [];
-    const res = await worker.fetch(
-      request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body: bytes, contentType }),
-      capturingEnv(points),
-    );
+    const realNow = Date.now;
+    Date.now = () => FIXED_NOW;
+    let res;
+    try {
+      res = await worker.fetch(
+        request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body: bytes, contentType }),
+        capturingEnv(points),
+      );
+    } finally {
+      Date.now = realNow;
+    }
     assert.equal(res.status, row.status);
+    if (row.body_code !== undefined) {
+      // The whole body must equal the code: extra text is not the code.
+      assert.equal((await res.text()).trim(), row.body_code);
+    }
     if (row.status !== 204) {
       assert.equal(points.length, 0);
       return;
@@ -390,6 +409,67 @@ test("malformed UTF-8 under the size cap is a 400, not a 413", async () => {
   );
   assert.equal(res.status, 400);
   assert.equal(points.length, 0);
+});
+
+// postUsage sends one usage report at the fixed clock and returns the response
+// and the points written.
+async function postUsage(fields, cf) {
+  const body = JSON.stringify({
+    project: "trvl",
+    event: "usage",
+    install_id: "abc",
+    usage_day: "2026-12-09",
+    usage_nonce: "0123456789abcdef",
+    usage: "search_flights:3:1:1",
+    ...fields,
+  });
+  const points = [];
+  const realNow = Date.now;
+  Date.now = () => FIXED_NOW;
+  try {
+    const res = await worker.fetch(
+      request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body, cf }),
+      capturingEnv(points),
+    );
+    return { res, points };
+  } finally {
+    Date.now = realNow;
+  }
+}
+
+test("usage: one point holds the fixed layout and no place", async () => {
+  const { res, points } = await postUsage({}, { city: "Prague", country: "CZ" });
+  assert.equal(res.status, 204);
+  assert.equal(points.length, 1);
+  assert.deepEqual(points[0], {
+    indexes: ["abc"],
+    blobs: ["trvl", "usage", "abc", "2026-12-09", "0123456789abcdef", "search_flights:3:1:1", "usage-layout-1"],
+  });
+  const stored = JSON.stringify(points[0]);
+  assert.equal(stored.includes("Prague"), false);
+  assert.equal(stored.includes("CZ"), false);
+});
+
+test("usage: an install id over the index limit is indexed as trvl and kept in the blob", async () => {
+  const long = "p".repeat(97);
+  const over = await postUsage({ install_id: long });
+  assert.equal(over.res.status, 204);
+  assert.deepEqual(over.points[0].indexes, ["trvl"]);
+  assert.equal(over.points[0].blobs[2], long);
+  const exact = "q".repeat(96);
+  const at = await postUsage({ install_id: exact });
+  assert.deepEqual(at.points[0].indexes, [exact]);
+});
+
+test("usage: the approved set is the 73 capabilities plus other, and the Worker accepts each", async () => {
+  const names = JSON.parse(readFileSync(new URL("../capabilities.json", import.meta.url), "utf8"));
+  assert.equal(names.length, 74);
+  assert.equal(new Set(names).size, 74);
+  assert.ok(names.includes("other"));
+  for (const name of names) {
+    const { res } = await postUsage({ usage: `${name}:1:0:0` });
+    assert.equal(res.status, 204, name);
+  }
 });
 
 test("a storage failure returns 500 and does not echo the payload", async () => {
