@@ -134,5 +134,48 @@
     "name": "json array is rejected",
     "body": "[]",
     "status": 400
+  },
+  {
+    "name": "duplicate key: a valid string replaces an earlier non-string",
+    "body": "{\"project\":\"trvl\",\"event\":1,\"event\":\"heartbeat\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+  },
+  {
+    "name": "leap day 2024-02-29 is accepted",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"2024-02-29\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"2024-02-29","machine_id":""}
+  },
+  {
+    "name": "install day with a leading space is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\" 2026-11-20\"}",
+    "status": 400
+  },
+  {
+    "name": "november 31 is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"2026-11-31\"}",
+    "status": 400
+  },
+  {
+    "name": "install day without zero padding is rejected",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"2026-1-20\"}",
+    "status": 400
+  },
+  {
+    "name": "an escaped lone surrogate is stored as U+FFFD",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"\\ud800\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"\ufffd","runtime":"","install_id":"","install_date":"","machine_id":""}
+  },
+  {
+    "name": "raw bytes: malformed UTF-8 is rejected",
+    "hex": "7b2270726f6a656374223a227472766c222c226576656e74223a22686561727462656174222c2276657273696f6e223a22ff227d",
+    "status": 400
+  },
+  {
+    "name": "raw bytes: a leading byte order mark is rejected",
+    "hex": "efbbbf7b2270726f6a656374223a227472766c222c226576656e74223a22686561727462656174227d",
+    "status": 400
   }
 ]

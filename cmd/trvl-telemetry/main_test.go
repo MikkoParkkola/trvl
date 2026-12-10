@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -262,6 +263,7 @@ func TestSharedContractCorpus(t *testing.T) {
 	var rows []struct {
 		Name   string     `json:"name"`
 		Body   string     `json:"body"`
+		Hex    string     `json:"hex"` // raw body bytes; replaces Body when set
 		Status int        `json:"status"`
 		Record *heartbeat `json:"record"`
 	}
@@ -273,8 +275,15 @@ func TestSharedContractCorpus(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.Name, func(t *testing.T) {
+			raw := []byte(row.Body)
+			if row.Hex != "" {
+				var err error
+				if raw, err = hex.DecodeString(row.Hex); err != nil {
+					t.Fatalf("bad hex: %v", err)
+				}
+			}
 			var sink bytes.Buffer
-			req := httptest.NewRequest(http.MethodPost, "/v1/heartbeat", strings.NewReader(row.Body))
+			req := httptest.NewRequest(http.MethodPost, "/v1/heartbeat", bytes.NewReader(raw))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			newCollector(&sink).ServeHTTP(rec, req)

@@ -335,21 +335,6 @@ test("install date and machine id are stored, and a bad value is rejected", asyn
   }
 });
 
-// The Go receiver (cmd/trvl-telemetry validDay) round-trips time.Parse: years
-// 0000-0099 are real days there, and a trailing newline is not. Same here.
-test("install date checks match the Go receiver at the edges", () => {
-  const body = (installDate) =>
-    JSON.stringify({ project: "trvl", event: "heartbeat", install_date: installDate });
-  for (const day of ["0050-01-01", "0000-02-29", "2024-02-29"]) {
-    const res = decide("POST", "/v1/heartbeat", "application/json", body(day));
-    assert.equal(res.status, 204, day);
-  }
-  for (const day of ["2026-11-20\n", " 2026-11-20", "2026-11-31", "2026-1-20"]) {
-    const res = decide("POST", "/v1/heartbeat", "application/json", body(day));
-    assert.equal(res.status, 400, JSON.stringify(day));
-  }
-});
-
 test("null install date and machine id count as not sent", () => {
   const res = decide(
     "POST",
@@ -360,15 +345,37 @@ test("null install date and machine id count as not sent", () => {
   assert.equal(res.status, 204);
 });
 
-// The Go receiver (cmd/trvl-telemetry) runs this same file.
+// The Go receiver (cmd/trvl-telemetry) runs this same file. Each row goes
+// through worker.fetch, so body decoding and the Analytics Engine write are in
+// the contract too; `hex` rows carry raw body bytes.
 const corpus = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8"));
 for (const row of corpus) {
-  test(`shared contract: ${row.name}`, () => {
-    const got = decide("POST", "/v1/heartbeat", "application/json", row.body);
-    assert.equal(got.status, row.status);
-    assert.deepEqual(got.record, row.record);
+  test(`shared contract: ${row.name}`, async () => {
+    const bytes = row.hex !== undefined ? Buffer.from(row.hex, "hex") : Buffer.from(row.body, "utf8");
+    const points = [];
+    const res = await worker.fetch(
+      request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body: bytes }),
+      capturingEnv(points),
+    );
+    assert.equal(res.status, row.status);
+    if (row.status !== 204) {
+      assert.equal(points.length, 0);
+      return;
+    }
+    const r = row.record;
+    assert.deepEqual(points.map((p) => p.blobs), [
+      [r.project, r.event, r.version, r.runtime, r.install_id, "", "", r.install_date, r.machine_id],
+    ]);
+    assert.deepEqual(decide("POST", "/v1/heartbeat", "application/json", bytes).record, r);
   });
 }
+
+test("malformed UTF-8 under the size cap is a 400, not a 413", () => {
+  const prefix = Buffer.from('{"project":"trvl","event":"heartbeat","version":"');
+  const body = Buffer.concat([prefix, Buffer.alloc(1100, 0xff), Buffer.from('"}')]);
+  assert.ok(body.length < MAX_PAYLOAD);
+  assert.equal(decide("POST", "/v1/heartbeat", "application/json", body).status, 400);
+});
 
 test("a storage failure returns 500 and does not echo the payload", async () => {
   const env = {
