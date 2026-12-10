@@ -194,9 +194,12 @@ func cheapestByCurrency[T any](items []T, price func(T) float64, currency func(T
 // models.ErrRateLimited, which the live probe treats as transient noise.
 func flightFailure(result *models.FlightSearchResult, err error) error {
 	if result == nil {
+		if err == nil {
+			return errors.New("flight search returned no result")
+		}
 		return err
 	}
-	lines := models.ProviderFailureLines(result.ProviderStatuses)
+	lines :=models.ProviderFailureLines(result.ProviderStatuses)
 	if err != nil {
 		if lines != "" {
 			return fmt.Errorf("%w\n%s", err, lines)
@@ -229,7 +232,8 @@ func outageIsTransient(statuses []models.ProviderStatus) bool {
 			continue
 		}
 		if st.Error == "" {
-			continue
+			// A queried provider answered, so this is not an outage of everyone.
+			return false
 		}
 		switch st.EffectiveReason() {
 		case models.ReasonRateLimited, models.ReasonBlocked:
@@ -239,6 +243,21 @@ func outageIsTransient(statuses []models.ProviderStatus) bool {
 		}
 	}
 	return failed
+}
+
+// calendarFailure is flightFailure for the calendar search. DateSearchResult
+// carries no per-provider statuses, so its Error is the only account of why a
+// failed search failed. A successful search with no dates is not a failure.
+func calendarFailure(result *models.DateSearchResult, err error) error {
+	switch {
+	case err != nil:
+		return err
+	case result == nil:
+		return errors.New("calendar search returned no result")
+	case !result.Success:
+		return fmt.Errorf("calendar search failed: %s", result.Error)
+	}
+	return nil
 }
 
 func checkFlight(ctx context.Context, w watch.Watch) (float64, string, string, error) {
@@ -288,13 +307,8 @@ func checkFlightRange(ctx context.Context, w watch.Watch) (float64, string, stri
 		FromDate: from,
 		ToDate:   to,
 	})
-	if err != nil {
+	if err := calendarFailure(result, err); err != nil {
 		return 0, "", "", err
-	}
-	if !result.Success {
-		// DateSearchResult carries no per-provider statuses; its Error is the
-		// only account of why the calendar search failed.
-		return 0, "", "", fmt.Errorf("calendar search failed: %s", result.Error)
 	}
 	if len(result.Dates) == 0 {
 		return 0, "", "", nil

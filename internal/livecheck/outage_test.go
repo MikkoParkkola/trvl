@@ -61,3 +61,36 @@ func TestFlightFailure_SearchErrorKeepsCauseAndNamesProviders(t *testing.T) {
 		t.Fatalf("nil result: want the bare cause, got %v", got)
 	}
 }
+
+func TestFlightFailure_NilResultNilErrorIsAnError(t *testing.T) {
+	if flightFailure(nil, nil) == nil {
+		t.Fatal("no result and no error must not read as an empty search")
+	}
+}
+
+func TestFlightFailure_ThrottleBesideAnAnsweringProviderIsNotTransient(t *testing.T) {
+	res := &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{
+		status("Google", "error", "429 too many requests"),
+		status("Kiwi", "ok", ""),
+	}}
+	err := flightFailure(res, nil)
+	if err == nil || errors.Is(err, models.ErrRateLimited) {
+		t.Fatalf("one provider answered, so this is not a throttled night, got %v", err)
+	}
+}
+
+func TestCalendarFailure(t *testing.T) {
+	if err := calendarFailure(&models.DateSearchResult{Success: true}, nil); err != nil {
+		t.Errorf("successful search with no dates is no price, not an error: %v", err)
+	}
+	if err := calendarFailure(&models.DateSearchResult{Error: "HTTP 403"}, nil); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Errorf("failed search must be an error carrying its reason, got %v", err)
+	}
+	if calendarFailure(nil, nil) == nil {
+		t.Error("nil result with nil error must be an error")
+	}
+	cause := errors.New("boom")
+	if got := calendarFailure(nil, cause); got != cause {
+		t.Errorf("search error passes through, got %v", got)
+	}
+}
