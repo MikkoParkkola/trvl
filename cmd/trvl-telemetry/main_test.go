@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -264,7 +265,10 @@ func TestSharedContractCorpus(t *testing.T) {
 		Name   string     `json:"name"`
 		Body   string     `json:"body"`
 		Hex    string     `json:"hex"` // raw body bytes; replaces Body when set
-		Status int        `json:"status"`
+		// ContentType defaults to application/json.
+		ContentType string `json:"content_type"`
+		Status      int    `json:"status"`
+		// Record is optional on a 204: a row that only pins the status omits it.
 		Record *heartbeat `json:"record"`
 	}
 	if err := json.Unmarshal(data, &rows); err != nil {
@@ -275,16 +279,20 @@ func TestSharedContractCorpus(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.Name, func(t *testing.T) {
-			raw := []byte(row.Body)
+			raw := []byte(expandRepeats(row.Body))
 			if row.Hex != "" {
 				var err error
-				if raw, err = hex.DecodeString(row.Hex); err != nil {
+				if raw, err = hex.DecodeString(expandRepeats(row.Hex)); err != nil {
 					t.Fatalf("bad hex: %v", err)
 				}
 			}
+			contentType := row.ContentType
+			if contentType == "" {
+				contentType = "application/json"
+			}
 			var sink bytes.Buffer
 			req := httptest.NewRequest(http.MethodPost, "/v1/heartbeat", bytes.NewReader(raw))
-			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Content-Type", contentType)
 			rec := httptest.NewRecorder()
 			newCollector(&sink).ServeHTTP(rec, req)
 			if rec.Code != row.Status {
@@ -300,11 +308,24 @@ func TestSharedContractCorpus(t *testing.T) {
 			if err := json.Unmarshal(sink.Bytes(), &got); err != nil {
 				t.Fatalf("stored line: %v", err)
 			}
-			if row.Record == nil || got != *row.Record {
+			if row.Record != nil && got != *row.Record {
 				t.Fatalf("stored = %+v, want %+v", got, row.Record)
 			}
 		})
 	}
+}
+
+// repeatToken is the corpus's `{{unit*N}}` spelling of a long run.
+var repeatToken = regexp.MustCompile(`\{\{(.+?)\*(\d+)\}\}`)
+
+// expandRepeats writes out each `{{unit*N}}` as unit repeated N times, so a
+// row can sit exactly on a size limit without carrying thousands of characters.
+func expandRepeats(s string) string {
+	return repeatToken.ReplaceAllStringFunc(s, func(m string) string {
+		parts := repeatToken.FindStringSubmatch(m)
+		n, _ := strconv.Atoi(parts[2])
+		return strings.Repeat(parts[1], n)
+	})
 }
 
 // TestReferenceReceiverMatchesWorkerContract locks the claim in this file's

@@ -177,5 +177,62 @@
     "name": "raw bytes: a leading byte order mark is rejected",
     "hex": "efbbbf7b2270726f6a656374223a227472766c222c226576656e74223a22686561727462656174227d",
     "status": 400
+  },
+  {
+    "name": "raw bytes: malformed UTF-8 under the size cap is 400, not 413",
+    "hex": "7b2270726f6a656374223a227472766c222c226576656e74223a22686561727462656174222c2276657273696f6e223a22{{ff*700}}227d",
+    "status": 400
+  },
+  {
+    "name": "multibyte body of exactly 2048 bytes is accepted",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"{{é*998}}x\"}",
+    "status": 204
+  },
+  {
+    "name": "multibyte body of 2049 bytes is too large",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"{{é*998}}xx\"}",
+    "status": 413
+  },
+  {
+    "name": "an escaped surrogate pair is stored as one character",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"\\ud83d\\ude00\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"\ud83d\ude00","runtime":"","install_id":"","install_date":"","machine_id":""}
+  },
+  {
+    "name": "an unpaired high surrogate before a letter is stored as U+FFFD",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"\\ud800a\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"\ufffda","runtime":"","install_id":"","install_date":"","machine_id":""}
+  },
+  {
+    "name": "a reversed surrogate pair is stored as two U+FFFD",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"\\udc00\\ud800\"}",
+    "status": 204,
+    "record": {"project":"trvl","event":"heartbeat","version":"\ufffd\ufffd","runtime":"","install_id":"","install_date":"","machine_id":""}
+  },
+  {
+    "name": "content type: a quoted semicolon in a parameter is accepted",
+    "content_type": "application/json; charset=\"utf-8;x\"",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\"}",
+    "status": 204
+  },
+  {
+    "name": "content type: media type case is ignored",
+    "content_type": "Application/JSON",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\"}",
+    "status": 204
+  },
+  {
+    "name": "content type: a parameter without a value is rejected",
+    "content_type": "application/json; charset",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\"}",
+    "status": 415
+  },
+  {
+    "name": "content type: a repeated parameter is rejected",
+    "content_type": "application/json; a=b; a=c",
+    "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\"}",
+    "status": 415
   }
 ]

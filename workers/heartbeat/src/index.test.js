@@ -349,12 +349,16 @@ test("null install date and machine id count as not sent", () => {
 // through worker.fetch, so body decoding and the Analytics Engine write are in
 // the contract too; `hex` rows carry raw body bytes.
 const corpus = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8"));
+// `{{unit*N}}` in a body or hex string stands for unit repeated N times.
+const expand = (s) => s.replace(/\{\{(.+?)\*(\d+)\}\}/g, (_, unit, n) => unit.repeat(Number(n)));
 for (const row of corpus) {
   test(`shared contract: ${row.name}`, async () => {
-    const bytes = row.hex !== undefined ? Buffer.from(row.hex, "hex") : Buffer.from(row.body, "utf8");
+    const bytes =
+      row.hex !== undefined ? Buffer.from(expand(row.hex), "hex") : Buffer.from(expand(row.body), "utf8");
+    const contentType = row.content_type ?? "application/json";
     const points = [];
     const res = await worker.fetch(
-      request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body: bytes }),
+      request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body: bytes, contentType }),
       capturingEnv(points),
     );
     assert.equal(res.status, row.status);
@@ -362,12 +366,14 @@ for (const row of corpus) {
       assert.equal(points.length, 0);
       return;
     }
+    assert.equal(points.length, 1);
     const r = row.record;
-    assert.deepEqual(points.map((p) => p.blobs), [
-      [r.project, r.event, r.version, r.runtime, r.install_id, "", "", r.install_date, r.machine_id],
+    if (r === undefined) return;
+    assert.deepEqual(points[0].blobs, [
+      r.project, r.event, r.version, r.runtime, r.install_id, "", "", r.install_date, r.machine_id,
     ]);
     if (row.hex === undefined) {
-      assert.deepEqual(decide("POST", "/v1/heartbeat", "application/json", row.body).record, r);
+      assert.deepEqual(decide("POST", "/v1/heartbeat", contentType, expand(row.body)).record, r);
     }
   });
 }
