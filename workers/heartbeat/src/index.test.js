@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import worker, { decide, MAX_PAYLOAD } from "./index.js";
 
@@ -334,21 +335,6 @@ test("install date and machine id are stored, and a bad value is rejected", asyn
   }
 });
 
-// The Go receiver (cmd/trvl-telemetry validDay) round-trips time.Parse: years
-// 0000-0099 are real days there, and a trailing newline is not. Same here.
-test("install date checks match the Go receiver at the edges", () => {
-  const body = (installDate) =>
-    JSON.stringify({ project: "trvl", event: "heartbeat", install_date: installDate });
-  for (const day of ["0050-01-01", "0000-02-29", "2024-02-29"]) {
-    const res = decide("POST", "/v1/heartbeat", "application/json", body(day));
-    assert.equal(res.status, 204, day);
-  }
-  for (const day of ["2026-11-20\n", " 2026-11-20", "2026-11-31", "2026-1-20"]) {
-    const res = decide("POST", "/v1/heartbeat", "application/json", body(day));
-    assert.equal(res.status, 400, JSON.stringify(day));
-  }
-});
-
 test("null install date and machine id count as not sent", () => {
   const res = decide(
     "POST",
@@ -357,6 +343,53 @@ test("null install date and machine id count as not sent", () => {
     '{"project":"trvl","event":"heartbeat","install_date":null,"machine_id":null}',
   );
   assert.equal(res.status, 204);
+});
+
+// The Go receiver (cmd/trvl-telemetry) runs this same file. Each row goes
+// through worker.fetch, so body decoding and the Analytics Engine write are in
+// the contract too; `hex` rows carry raw body bytes.
+const corpus = JSON.parse(readFileSync(new URL("../contract.json", import.meta.url), "utf8"));
+// `{{unit*N}}` in a body or hex string stands for unit repeated N times.
+const expand = (s) => s.replace(/\{\{(.+?)\*(\d+)\}\}/g, (_, unit, n) => unit.repeat(Number(n)));
+for (const row of corpus) {
+  test(`shared contract: ${row.name}`, async () => {
+    const bytes =
+      row.hex !== undefined ? Buffer.from(expand(row.hex), "hex") : Buffer.from(expand(row.body), "utf8");
+    const contentType = row.content_type ?? "application/json";
+    const points = [];
+    const res = await worker.fetch(
+      request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body: bytes, contentType }),
+      capturingEnv(points),
+    );
+    assert.equal(res.status, row.status);
+    if (row.status !== 204) {
+      assert.equal(points.length, 0);
+      return;
+    }
+    assert.equal(points.length, 1);
+    const r = row.record;
+    if (r === undefined) return;
+    assert.deepEqual(points[0].blobs, [
+      r.project, r.event, r.version, r.runtime, r.install_id, "", "", r.install_date, r.machine_id,
+    ]);
+    if (row.hex === undefined) {
+      assert.deepEqual(decide("POST", "/v1/heartbeat", contentType, expand(row.body)).record, r);
+    }
+  });
+}
+
+test("malformed UTF-8 under the size cap is a 400, not a 413", async () => {
+  // 700 raw bytes would grow to 2100 once each is decoded as U+FFFD.
+  const prefix = Buffer.from('{"project":"trvl","event":"heartbeat","version":"');
+  const body = Buffer.concat([prefix, Buffer.alloc(700, 0xff), Buffer.from('"}')]);
+  assert.ok(body.length < MAX_PAYLOAD);
+  const points = [];
+  const res = await worker.fetch(
+    request("POST", "https://telemetry.revaluator.ai/v1/heartbeat", { body }),
+    capturingEnv(points),
+  );
+  assert.equal(res.status, 400);
+  assert.equal(points.length, 0);
 });
 
 test("a storage failure returns 500 and does not echo the payload", async () => {

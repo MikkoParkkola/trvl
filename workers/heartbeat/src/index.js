@@ -1,6 +1,5 @@
 // Receiver for the daily heartbeat. Same accept/reject rules as
-// cmd/trvl-telemetry: POST /v1/heartbeat, application/json, at most 2048 bytes. The original five fields stay required in shape.
-// install_date and machine_id are optional, so an older client still
+// cmd/trvl-telemetry: POST /v1/heartbeat, application/json, at most 2048 bytes. Only project and event are required; the other fields are optional strings, and null or empty means not sent. install_date and machine_id are optional, so an older client still
 // gets a 204. Any other field is rejected. Accepted points go to Analytics
 // Engine. The connection IP is not copied into the point. Cloudflare's
 // geolocation of that connection supplies a city name and a country code,
@@ -22,15 +21,29 @@ const ALLOWED_SET = new Set(ALLOWED);
 // Analytics Engine drops a point whose index is longer than 96 bytes.
 const MAX_INDEX_BYTES = 96;
 
+// mediaType follows the rules of Go's mime.ParseMediaType, which the reference
+// receiver uses: a token/token type, then `;`-separated token=value parameters
+// whose value is a token or a quoted string, a repeated name is invalid, and one
+// trailing `;` is ignored. It returns "" for an invalid header.
+const TOKEN = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+const TYPE_RE = new RegExp(`^${TOKEN}/${TOKEN}$`);
+const PARAM_RE = new RegExp(`^\\s*(${TOKEN})=(?:(${TOKEN})|"((?:[^"\\\\]|\\\\.)*)")\\s*(;|$)`);
+
 function mediaType(header) {
   if (!header) return "";
-  const parts = String(header).split(";");
-  const type = parts[0].trim().toLowerCase();
-  if (!type.includes("/")) return "";
-  for (let i = 1; i < parts.length; i++) {
-    const param = parts[i].trim();
-    if (param === "") continue;
-    if (!param.includes("=")) return "";
+  const text = String(header);
+  const semi = text.indexOf(";");
+  const type = (semi < 0 ? text : text.slice(0, semi)).trim().toLowerCase();
+  if (!TYPE_RE.test(type)) return "";
+  const seen = new Set();
+  let rest = semi < 0 ? "" : text.slice(semi + 1);
+  while (rest.trim() !== "") {
+    const m = PARAM_RE.exec(rest);
+    if (m === null) return "";
+    const name = m[1].toLowerCase();
+    if (seen.has(name)) return "";
+    seen.add(name);
+    rest = rest.slice(m[0].length);
   }
   return type;
 }
@@ -66,19 +79,25 @@ function validMachine(value) {
   return /^[0-9a-f]{32}$/.test(value);
 }
 
-// decide is the pure contract check. A 204 result carries the allowed
+// decide is the pure contract check. body is the raw request bytes (a string
+// is encoded first). The size cap applies to those bytes, then they must be
+// well-formed UTF-8 with any byte order mark kept, so JSON.parse rejects it, as
+// encoding/json does in the Go receiver. A 204 result carries the allowed
 // fields and nothing else. Every other status carries no record, so the
 // caller must not write.
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
 export function decide(method, pathname, contentType, body) {
   const early = screen(method, pathname, contentType);
   if (early) return early;
-  const text = typeof body === "string" ? body : "";
-  if (byteLength(text) > MAX_PAYLOAD) {
+  const bytes =
+    body instanceof Uint8Array ? body : new TextEncoder().encode(typeof body === "string" ? body : "");
+  if (bytes.byteLength > MAX_PAYLOAD) {
     return { status: 413, body: "payload too large\n" };
   }
   let raw;
   try {
-    raw = JSON.parse(text);
+    raw = JSON.parse(STRICT_UTF8.decode(bytes));
   } catch {
     return { status: 400, body: "malformed json\n" };
   }
@@ -97,7 +116,8 @@ export function decide(method, pathname, contentType, body) {
     if (typeof raw[key] !== "string") {
       return { status: 400, body: "malformed json\n" };
     }
-    record[key] = raw[key];
+    // An escaped lone surrogate becomes U+FFFD, as encoding/json does.
+    record[key] = raw[key].toWellFormed();
   }
   if (record.project === "" || record.event === "") {
     return { status: 400, body: "missing required field\n" };
@@ -119,7 +139,7 @@ function text(decision) {
 }
 
 async function readCapped(request, max) {
-  if (request.body == null) return { oversize: false, text: "" };
+  if (request.body == null) return { oversize: false, bytes: new Uint8Array(0) };
   const reader = request.body.getReader();
   const chunks = [];
   let kept = 0;
@@ -150,14 +170,14 @@ async function readCapped(request, max) {
       // The body is already finished.
     }
   }
-  if (oversize) return { oversize: true, text: "" };
+  if (oversize) return { oversize: true, bytes: null };
   const merged = new Uint8Array(kept);
   let offset = 0;
   for (const chunk of chunks) {
     merged.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { oversize: false, text: new TextDecoder().decode(merged) };
+  return { oversize: false, bytes: merged };
 }
 
 function cfString(cf, key) {
@@ -207,7 +227,7 @@ export default {
     }
     if (read.oversize) return text({ status: 413, body: "payload too large\n" });
 
-    const decision = decide(request.method, url.pathname, contentType, read.text);
+    const decision = decide(request.method, url.pathname, contentType, read.bytes);
     if (decision.record) {
       try {
         writePoint(env, decision.record, connectionPlace(request));
