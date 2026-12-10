@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MikkoParkkola/trvl/internal/testutil"
 	"github.com/MikkoParkkola/trvl/internal/watch"
 )
 
@@ -31,9 +30,12 @@ func TestChecker_LiveFlightProbe(t *testing.T) {
 	})
 	// A throttled night (Google 429 from the CI datacenter IP) is transient
 	// noise, not the re-stubbed-checker regression this guard exists for: skip
-	// rather than red the nightly. A stubbed checker returns price 0 with no
-	// error and still fails the assertion below.
-	testutil.SkipIfTransient(t, err)
+	// rather than red the nightly. The rule is typed (see transientOutage), so a
+	// message that merely contains a number like 429 does not skip. A stubbed
+	// checker returns price 0 with no error and still fails the assertion below.
+	if transientOutage(err) {
+		t.Skipf("skipping: transient provider noise (not a regression): %v", err)
+	}
 	if err != nil {
 		t.Fatalf("live flight check failed: %v", err)
 	}
