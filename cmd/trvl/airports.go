@@ -29,10 +29,14 @@ Examples:
 				}
 			}
 			if !result.Success {
+				// A miss is an answer, not a failure: exit 0, with the reason on
+				// stderr so a script reading stdout JSON sees an empty list.
+				msg := fmt.Sprintf("No airports found for %q.", result.Query)
 				if len(result.Suggestions) > 0 {
-					return fmt.Errorf("no airports found for %q (did you mean: %s?)", result.Query, strings.Join(result.Suggestions, ", "))
+					msg += " Did you mean: " + strings.Join(result.Suggestions, ", ") + "?"
 				}
-				return fmt.Errorf("no airports found for %q", result.Query)
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), msg)
+				return nil
 			}
 			if format == "json" {
 				return nil

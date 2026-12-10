@@ -160,6 +160,8 @@ trvl airports london --format json                 # LCY, LGW, LHR, LTN, SEN, ST
 trvl airports HEL
 ```
 
+A city with no match exits 0: the JSON shows `"success": false` and `"airports": []`, and stderr says why and suggests similar city names.
+
 ### Destination Info
 
 ```bash
