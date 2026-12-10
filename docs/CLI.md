@@ -1,12 +1,12 @@
 # trvl — CLI Reference
 
-> Moved out of the README. The standalone CLI (57 commands), output formats, booking-link shape, and the full capability table.
+> Moved out of the README. The standalone CLI (58 commands), output formats, booking-link shape, and the full capability table.
 
 The examples below use future dates so they can be copied into a live search.
 
 ## CLI Usage
 
-trvl also works as a standalone CLI tool with 57 commands:
+trvl also works as a standalone CLI tool with 58 commands:
 
 All search commands accept `--currency <CODE>` (e.g. `--currency EUR`) to convert displayed prices. trvl detects the actual API currency and converts at the display layer — no hardcoded currencies.
 
@@ -149,6 +149,18 @@ trvl explore AMS --currency EUR                         # Display prices in EUR
 trvl grid HEL NRT --depart-from 2027-07-01 --depart-to 2027-07-07 \
                    --return-from 2027-07-08 --return-to 2027-07-14
 ```
+
+### Airport Lookup
+
+List the airports that trvl's catalog has for a city, or look one up by IATA code, with coordinates. Metro areas are covered (London, New York, Washington, Paris, Tokyo and others), but the catalog is not every airport in the world: an unknown city returns no airports. Works offline. The same lookup is available to AI assistants through the `travel` tool: intent `lookup_airports`, `params.query` the city or code.
+
+```bash
+trvl airports Berlin                               # BER, with name, country, lat/lon
+trvl airports london --format json                 # LCY, LGW, LHR, LTN, SEN, STN
+trvl airports HEL
+```
+
+A city with no match exits 0: the JSON shows `"success": false` and `"airports": []`, and stderr says why and, when there are similar city names, suggests them.
 
 ### Destination Info
 
@@ -372,7 +384,7 @@ The AI uses these to give you actionable handoff links. For accommodation decisi
 | **Data** | Default flight search merges Google Flights, Kiwi, and Skiplagged; AFKLM and six low-cost-carrier integrations (Ryanair, Wizz Air, Transavia, easyJet, Vueling, Norwegian) are solo or opt-in paths. Hotel search uses 13 keyless sources (Google Hotels, Trivago, Booking.com, Agoda, HomeToGo and eight mid-term rental sites), and Airbnb once enabled with `trvl providers enable airbnb`. Ground search covers 22 providers (FlixBus, RegioJet, Eurostar, DB, ÖBB, Swiss transport, NS, VR, Trainline, Transitous, Renfe, Trenitalia, Italo, European Sleeper, Snälltåget, Tallink, Viking Line, Eckerö Line, Finnlines, Stena Line, DFDS, Ferryhopper), plus free destination/enrichment APIs for weather, air quality, sun times, bike-share, holidays, and currency. |
 | **Auth** | No personal API keys required. Two providers (NS, Digitransit/VR) use public keys embedded in the binary. Optional browser/cookie fallbacks are available for protected providers when explicitly enabled. |
 | **MCP** | 2026-07-28 and 2025-11-25 — 1 smart MCP tool, 66 legacy-compatible capabilities (incl. 4 profile, 3 price-watch, provider-health, award sweet-spot capabilities), 7 prompts, resources, structured content, progress notifications, `subscriptions/listen` (2025-11-25 clients still use resource subscriptions), tool description orchestration |
-| **CLI** | 57 commands (+ 9 watch subcommands) with table/JSON output, color, shell completion |
+| **CLI** | 58 commands (+ 9 watch subcommands) with table/JSON output, color, shell completion |
 | **Booking links** | Flight and hotel results include manual handoff links; hotel search prices must be verified before treating them as final |
 | **Travel hacks** | 36 detectors (throwaway, hidden-city, positioning, ferry, multi-modal, stopover, date-flex, error fare, back-to-back, rail competition, and more) |
 | **Personal profile** | Learns from your booking history (email parsing + LLM). Remembers FF status, luggage needs, favourite properties, departure preferences, travel hacks used, accommodation preferences, family composition. Pre-search interviews skip questions the profile already answers. |

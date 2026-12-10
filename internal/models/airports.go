@@ -17,6 +17,7 @@ var AirportNames = map[string]string{
 	"STN": "London Stansted",
 	"LTN": "London Luton",
 	"SEN": "London Southend",
+	"LCY": "London City",
 	"BRS": "Bristol",
 	"CDG": "Paris CDG",
 	"ORY": "Paris Orly",
@@ -169,7 +170,7 @@ var AirportNames = map[string]string{
 	"CMB": "Colombo",
 	"KTM": "Kathmandu",
 	"DPS": "Bali Denpasar",
-	"REP": "Siem Reap",
+	"SAI": "Siem Reap",
 	"RGN": "Yangon",
 	"PNH": "Phnom Penh",
 
@@ -237,6 +238,7 @@ var airportSearchCities = map[string]string{
 	"STN": "London",
 	"LTN": "London",
 	"SEN": "London",
+	"LCY": "London",
 	"FCO": "Rome",
 	"MXP": "Milan",
 	"LIN": "Milan",
@@ -342,7 +344,7 @@ func buildCityAirports() {
 	m := make(map[string][]string)
 
 	for iata, city := range airportSearchCities {
-		key := strings.ToLower(city)
+		key := foldAirportText(city)
 		m[key] = append(m[key], iata)
 	}
 
@@ -359,13 +361,11 @@ func buildCityAirports() {
 				city = display[:idx]
 			}
 		}
-		key := strings.ToLower(strings.TrimSpace(city))
+		key := foldAirportText(city)
 		if key == "" {
 			continue
 		}
-		if _, exists := m[key]; !exists {
-			m[key] = append(m[key], iata)
-		}
+		m[key] = append(m[key], iata)
 	}
 
 	// Sort each list for deterministic output.
@@ -384,7 +384,7 @@ func ResolveCityToAirports(name string) []string {
 		return nil
 	}
 	cityAirportsOnce.Do(buildCityAirports)
-	codes := cityAirports[strings.ToLower(name)]
+	codes := cityAirports[foldAirportText(name)]
 	if len(codes) == 0 {
 		return nil
 	}
@@ -398,7 +398,7 @@ func ResolveCityToAirports(name string) []string {
 // not in the airport table (e.g. a misspelling); it cannot help with a city
 // the table simply lacks.
 func SimilarCities(name string, limit int) []string {
-	name = strings.ToLower(strings.TrimSpace(name))
+	name = foldAirportText(name)
 	if name == "" || limit <= 0 {
 		return nil
 	}

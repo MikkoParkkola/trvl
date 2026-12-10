@@ -3,6 +3,8 @@ package hacks
 import (
 	"context"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 func TestDetectFareBreakpoint_emptyInput(t *testing.T) {
@@ -275,8 +277,8 @@ func TestDetectFareBreakpoint_staticData(t *testing.T) {
 
 func TestDetectFareBreakpoint_allHubsHaveCoords(t *testing.T) {
 	for _, hub := range fareBreakpointHubs {
-		if _, ok := airportCoords[hub.IATA]; !ok {
-			t.Errorf("hub %s (%s) missing from airportCoords", hub.IATA, hub.City)
+		if _, ok := models.LookupAirport(hub.IATA); !ok {
+			t.Errorf("hub %s (%s) has no airport coordinates", hub.IATA, hub.City)
 		}
 	}
 }

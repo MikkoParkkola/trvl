@@ -17,6 +17,7 @@ var nonAliasCapabilities = map[string]bool{
 	"plan_multimodal":  true, // Multimodal composer capability (innovation #2)
 	"coalesce_trip":    true, // unified trip coalescer (innovation #5)
 	"travel_nudges":    true, // personal travel-graph nudges — new capability via the router intent, not a legacy alias
+	"lookup_airports":  true, // city or code to airports with coordinates — new capability via the router intent, not a legacy alias
 }
 
 // AdvertisedToolCount returns the number of tools advertised in tools/list by

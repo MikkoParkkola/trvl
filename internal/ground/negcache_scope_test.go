@@ -94,33 +94,12 @@ func TestNegCache_CheckedNoHitNotCached(t *testing.T) {
 	}
 }
 
-// withEmptyFlixBusAutocomplete serves an empty FlixBus city list, so FlixBus
-// answers "never served" for any pair.
-func withEmptyFlixBusAutocomplete(t *testing.T) {
-	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if strings.Contains(r.URL.Path, "autocomplete") {
-			_ = json.NewEncoder(w).Encode([]flixbusAutocompleteItem{})
-			return
-		}
-		http.NotFound(w, r)
-	}))
-	origClient, origLimiter := httpClient, flixbusLimiter
-	httpClient = &http.Client{Transport: &urlRewriter{base: srv.URL}, Timeout: 5 * time.Second}
-	flixbusLimiter = rate.NewLimiter(rate.Limit(1000), 1)
-	t.Cleanup(func() {
-		srv.Close()
-		httpClient, flixbusLimiter = origClient, origLimiter
-	})
-}
-
 // TestNegCache_MarkedWhenEveryQueriedProviderNeverServes guards the positive
 // case: a provider was queried and answered "never served", so it is cached.
 func TestNegCache_MarkedWhenEveryQueriedProviderNeverServes(t *testing.T) {
 	freshNegCache(t)
 	isolateGroundBreaker(t)
-	withEmptyFlixBusAutocomplete(t)
+	withFlixBusAutocomplete(t, nil)
 	_, key := runCoreCached(t, "Atlantis", "El Dorado", "flixbus")
 	if !groundNegCache.Seen(key) {
 		t.Error("negative cache not marked although every queried provider never serves the pair")
@@ -238,7 +217,7 @@ func TestNegCache_NotMarkedOnMixedOutcomes(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			freshNegCache(t)
 			isolateGroundBreaker(t)
-			withEmptyFlixBusAutocomplete(t)
+			withFlixBusAutocomplete(t, nil)
 			withFerryhopperServer(t, ferryhopperFrame(ferryhopperEmptyFrame))
 			if c.timeout {
 				withHangingFinnlines(t)

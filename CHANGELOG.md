@@ -7,9 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `trvl airports CITY_OR_CODE` lists the airports that serve a city, or one airport by IATA code, with name, country and coordinates, offline. AI assistants reach the same lookup as `lookup_airports` through the `travel` tool; it is read-only. A city that matches nothing exits 0 with `"airports": []` in JSON; the reason and, when there are similar city names, the suggestions go to stderr.
+
+### Changed
+
+- Airport coordinates come from one table, built from OurAirports (public domain), instead of three partial lists in the hacks and points packages. Distance-based checks (error fares, fuel surcharge regions, advance purchase, miles earning) now know every airport trvl names, not just the old subset. Closed airports are no longer named: Siem Reap is `SAI` (was `REP`), and Berlin Tegel (`TXL`) was removed. London City (`LCY`) is now named and counts as London; Newark (`EWR`) counts as New York, and Dulles (`IAD`) and Reagan (`DCA`) as Washington, for city searches. French Polynesia is classed as Oceania for fuel-surcharge regions.
+
 ### Fixed
 
-- The reference heartbeat receiver (`cmd/trvl-telemetry`) now treats a duplicate JSON key like the production Worker: the last value wins, and a later `null` erases an earlier string. Both receivers now refuse malformed UTF-8 and a leading byte order mark, and store an escaped lone surrogate as U+FFFD; the Worker applies its 2048-byte cap to the raw bytes. A shared corpus, `workers/heartbeat/contract.json`, is run by both receivers' tests.
+- FlixBus city lookup picks the city whose name matches the one asked for (and, for "City, CC", the one in that country) instead of the first autocomplete hit; with no match it still takes the first hit.
+- A price watch check whose flight providers all failed (a Google refusal, a Skiplagged 403) recorded "no price" with no error. It now returns an error naming each failed provider and its reason, and a calendar search that failed reports an error too; a search where providers answered with no flights still reads as no price. The nightly live flight probe skips when every failure is throttling or an edge block (#944).
+- The reference heartbeat receiver (`cmd/trvl-telemetry`) now treats a duplicate JSON key like the production Worker: the last value wins, and a later `null` erases an earlier string. Both receivers now refuse malformed UTF-8 and a leading byte order mark, and store an escaped lone surrogate as U+FFFD; the Worker applies its 2048-byte cap to the raw bytes and reads a Content-Type header as Go does. A shared corpus, `workers/heartbeat/contract.json`, is run by both receivers' tests.
 
 ## [1.32.0] - 2026-12-07
 

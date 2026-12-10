@@ -1,0 +1,1 @@
+old_regions.golden: one "IATA region" line per airport in the old hacks coordinate table, generated from origin/main ea18077fb1612e6a1fec2f76f02446d5ae778312 by running TestTmpGenOldRegions (kept in the PR description, not in the tree) with TRVL_OLD_REGIONS_OUT set; do not hand-edit.

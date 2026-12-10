@@ -53,7 +53,7 @@ Full head-to-head against Google Flights, KAYAK, Skyscanner, Kiwi, and other tra
 | **Ground** | 23 train/bus/ferry providers across Europe, including Swiss timetables with ÖBB fares, API-first | [PROVIDERS.md](docs/PROVIDERS.md) |
 | **Hotels** | 13 keyless sources plus opt-in Airbnb, discovery → verification trust model | [PROVIDERS.md](docs/PROVIDERS.md#hotel-sources) |
 | **Travel hacks** | 36 parallel detectors (hidden-city, positioning, stopover, multimodal, error-fare…) | [PROVIDERS.md](docs/PROVIDERS.md) |
-| **CLI** | Standalone tool, 57 commands, table/JSON output | [CLI.md](docs/CLI.md) |
+| **CLI** | Standalone tool, 58 commands, table/JSON output | [CLI.md](docs/CLI.md) |
 | **Profile** | Learns home airports, FF status, luggage, preferences from your booking history | [traveller-workspace.md](docs/traveller-workspace.md) |
 
 ## Is this for you?
