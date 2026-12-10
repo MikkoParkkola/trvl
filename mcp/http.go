@@ -7,12 +7,16 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"golang.org/x/net/idna"
 )
 
 const defaultHTTPHost = "127.0.0.1"
@@ -35,6 +39,11 @@ type HTTPServer struct {
 	auth   *HTTPAuth
 	audit  authAudit
 	prm    *protectedResourceMetadata
+	// publicURL is the configured externally visible URL (nil when unset);
+	// its host and origin are accepted by hostGuard in addition to loopback.
+	publicURL *url.URL
+	// publicURLErr is a bad PublicURL; ListenAndServe refuses to start on it.
+	publicURLErr error
 }
 
 // HTTPServerOptions configures the HTTP MCP transport.
@@ -64,13 +73,162 @@ func NewHTTPServerWithOptions(opts HTTPServerOptions) *HTTPServer {
 	if host == "" {
 		host = defaultHTTPHost
 	}
+	publicURL, publicURLErr := parsePublicURL(opts.PublicURL)
 	return &HTTPServer{
-		server: NewServer(),
-		host:   host,
-		port:   opts.Port,
-		auth:   NewHTTPAuth(opts),
-		prm:    buildProtectedResourceMetadata(opts),
+		server:       NewServer(),
+		host:         host,
+		port:         opts.Port,
+		auth:         NewHTTPAuth(opts),
+		prm:          buildProtectedResourceMetadata(opts),
+		publicURL:    publicURL,
+		publicURLErr: publicURLErr,
 	}
+}
+
+// hostGuard refuses DNS-rebinding requests before any handler or auth runs:
+// the Host must be a loopback name or the configured host on the bound port
+// (or the configured public URL), and on /mcp a present Origin must be
+// localhost or the public URL's origin.
+func (h *HTTPServer) hostGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !h.hostAllowed(r) || (path.Clean(r.URL.Path) == "/mcp" && !h.originAllowed(r.Header.Values("Origin"))) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		// Go's own server-wide OPTIONS handler is off (it would answer before
+		// this guard), so answer an allowed "OPTIONS *" here.
+		if r.Method == http.MethodOptions && r.RequestURI == "*" {
+			w.Header().Set("Content-Length", "0")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// handler is the full request path ListenAndServe installs; tests use it too.
+func (h *HTTPServer) handler() http.Handler { return h.hostGuard(h.newMux()) }
+
+// parsePublicURL parses the configured public URL: empty means unset (nil);
+// otherwise it must be an absolute http(s) URL with a named, non-wildcard host.
+func parsePublicURL(raw string) (*url.URL, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(raw)
+	if err == nil && (u.Scheme == "http" || u.Scheme == "https") && canonHost(u.Hostname()) != "" {
+		if a, perr := netip.ParseAddr(u.Hostname()); perr != nil || !a.IsUnspecified() {
+			return u, nil
+		}
+	}
+	return nil, fmt.Errorf("refusing to start: public URL %q must be an absolute http(s) URL with a host name or address that is not a wildcard", raw)
+}
+
+// canonHost returns a comparable form of a host name or IP literal: no
+// trailing dot, IP literals in canonical text form, DNS names lower-cased and
+// punycode-encoded (IDNA lookup profile).
+func canonHost(host string) string {
+	host = strings.TrimSuffix(host, ".")
+	if a, err := netip.ParseAddr(host); err == nil {
+		return a.Unmap().String()
+	}
+	if ascii, err := idna.Lookup.ToASCII(host); err == nil {
+		return ascii
+	}
+	return strings.ToLower(host)
+}
+
+// canonPort parses a port, or returns the scheme's default when it is empty.
+// Padded forms such as "0443" give the same number as "443".
+func canonPort(port, scheme string) (uint16, bool) {
+	if port == "" {
+		if strings.EqualFold(scheme, "https") {
+			return 443, true
+		}
+		return 80, true
+	}
+	n, err := strconv.ParseUint(port, 10, 16)
+	return uint16(n), err == nil
+}
+
+// samePort reports whether two port strings name the same port under their schemes.
+func samePort(a, aScheme, b, bScheme string) bool {
+	pa, okA := canonPort(a, aScheme)
+	pb, okB := canonPort(b, bScheme)
+	return okA && okB && pa == pb
+}
+
+func (h *HTTPServer) hostAllowed(r *http.Request) bool {
+	name, port, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		name, port = strings.Trim(r.Host, "[]"), ""
+	}
+	name = canonHost(name)
+	if h.publicURL != nil && name == canonHost(h.publicURL.Hostname()) &&
+		samePort(port, h.publicURL.Scheme, h.publicURL.Port(), h.publicURL.Scheme) {
+		return true
+	}
+	// Direct listener: compare with the port actually bound (it differs from
+	// the configured one for port 0); an omitted port means 80.
+	local, haveLocal := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	listenPort := strconv.Itoa(h.port)
+	if haveLocal {
+		listenPort = strconv.Itoa(local.Port)
+	}
+	if !samePort(port, "http", listenPort, "http") {
+		return false
+	}
+	addr, ipErr := netip.ParseAddr(name)
+	if ipErr == nil && addr.IsUnspecified() {
+		return false // a wildcard bind address is never a valid Host
+	}
+	if isLoopbackHost(name) || name == canonHost(h.host) {
+		return true
+	}
+	// Wildcard bind: an IP literal equal to the connection's local address is
+	// the address the client really reached. DNS rebinding needs a name, so an
+	// IP literal cannot be a rebound page.
+	if ipErr == nil && haveLocal {
+		if la, ok := netip.AddrFromSlice(local.IP); ok {
+			return la.Unmap() == addr.Unmap()
+		}
+	}
+	return false
+}
+
+// parseOrigin accepts only a serialized origin: scheme://host[:port] with no
+// userinfo, path, query or fragment.
+func parseOrigin(origin string) (*url.URL, bool) {
+	u, err := url.Parse(origin)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		u.User != nil || u.Path != "" || u.RawPath != "" || u.RawQuery != "" || u.ForceQuery ||
+		u.Fragment != "" || u.Opaque != "" {
+		return nil, false
+	}
+	return u, true
+}
+
+// originAllowed takes every Origin header value: none is fine, otherwise
+// exactly one non-empty, well-formed value that is localhost or the public
+// URL's origin (scheme, host and port).
+func (h *HTTPServer) originAllowed(values []string) bool {
+	if len(values) == 0 {
+		return true
+	}
+	if len(values) > 1 {
+		return false
+	}
+	u, ok := parseOrigin(values[0])
+	if !ok {
+		return false
+	}
+	if isLoopbackHost(canonHost(u.Hostname())) {
+		return true
+	}
+	return h.publicURL != nil && strings.EqualFold(u.Scheme, h.publicURL.Scheme) &&
+		canonHost(u.Hostname()) == canonHost(h.publicURL.Hostname()) &&
+		samePort(u.Port(), u.Scheme, h.publicURL.Port(), h.publicURL.Scheme)
 }
 
 // ListenAndServe starts the HTTP server. It blocks until the server exits.
@@ -78,18 +236,26 @@ func NewHTTPServerWithOptions(opts HTTPServerOptions) *HTTPServer {
 // Coverage exclusion: blocking HTTP server entry point.
 // The handler logic (handleMCP, handleHealth) is tested via httptest in server_extra_test.go.
 func (h *HTTPServer) ListenAndServe() error {
-	mux := h.newMux()
-
+	if h.publicURLErr != nil {
+		return h.publicURLErr
+	}
 	addr := net.JoinHostPort(h.host, strconv.Itoa(h.port))
 	log.Printf("trvl MCP server listening on http://%s/mcp", addr)
-	srv := &http.Server{
-		Addr:         addr,
-		Handler:      mux,
-		ReadTimeout:  30 * time.Second,
-		WriteTimeout: 60 * time.Second,
-		IdleTimeout:  120 * time.Second,
+	return h.newServer(addr).ListenAndServe()
+}
+
+// newServer builds the http.Server ListenAndServe runs; tests reuse it so they
+// exercise the real configuration. DisableGeneralOptionsHandler routes
+// server-wide "OPTIONS *" through the guard too.
+func (h *HTTPServer) newServer(addr string) *http.Server {
+	return &http.Server{
+		Addr:                         addr,
+		Handler:                      h.handler(),
+		ReadTimeout:                  30 * time.Second,
+		WriteTimeout:                 60 * time.Second,
+		IdleTimeout:                  120 * time.Second,
+		DisableGeneralOptionsHandler: true,
 	}
-	return srv.ListenAndServe()
 }
 
 // newMux builds the route table. Split out from ListenAndServe so tests can
@@ -365,8 +531,13 @@ func isLocalhostOrigin(origin string) bool {
 	if err != nil {
 		return false
 	}
-	host := u.Hostname()
-	if strings.EqualFold(host, "localhost") {
+	return isLoopbackHost(u.Hostname())
+}
+
+// isLoopbackHost reports whether host is "localhost" (a trailing dot is the
+// same name) or a loopback IP literal.
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(strings.TrimSuffix(host, "."), "localhost") {
 		return true
 	}
 	ip := net.ParseIP(host)
@@ -382,14 +553,11 @@ func isRemoteBindHost(host string) bool {
 		// Empty defaults to the loopback host (see NewHTTPServerWithOptions).
 		return false
 	}
-	if strings.EqualFold(h, "localhost") {
+	if isLoopbackHost(h) {
 		return false
 	}
-	if ip := net.ParseIP(h); ip != nil {
-		// Unspecified (0.0.0.0, ::) binds all interfaces — that is remote.
-		return !ip.IsLoopback()
-	}
-	// A non-loopback hostname (e.g. a public DNS name) is remote.
+	// Unspecified (0.0.0.0, ::) binds all interfaces, and any other IP or
+	// hostname is not loopback: all remote.
 	return true
 }
 

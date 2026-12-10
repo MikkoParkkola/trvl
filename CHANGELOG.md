@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The HTTP MCP server refuses, with 403 and before auth, any request whose `Host` is not on its allowlist, so a web page using DNS rebinding cannot reach `/mcp`, `/dashboard` or `/health`. The allowlist is: `localhost` or a loopback address on the port the server is listening on (an omitted port means 80); the `--host` value on that port; on a wildcard bind (`0.0.0.0`, `::`), the IP address the client connected to, on that port (a wildcard address itself is never accepted); and the host and port of the public URL (`TRVL_MCP_PUBLIC_URL`, default port by scheme). To reach the server by a DNS name on a wildcard bind, set the public URL. A reverse proxy must pass the original `Host` header through, or rewrite it to a value on this list, or enforce its own host allowlist. On `/mcp` a present `Origin` must be exactly one origin (scheme, host, optional port; no path, query or userinfo) that is localhost or the public URL's origin. A public URL that is not an absolute http(s) URL with a host name or address now stops startup.
+
 ### Added
 
 - `trvl airports CITY_OR_CODE` lists the airports that serve a city, or one airport by IATA code, with name, country and coordinates, offline. AI assistants reach the same lookup as `lookup_airports` through the `travel` tool; it is read-only. A city that matches nothing exits 0 with `"airports": []` in JSON; the reason and, when there are similar city names, the suggestions go to stderr.
