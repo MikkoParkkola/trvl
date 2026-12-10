@@ -231,19 +231,14 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	return result, nil
 }
 
-// composeRoundTrips pairs the cheapest priced outbound options with the cheapest
-// priced inbound options into combined itineraries, summing prices and
-// concatenating legs. It is a pure function (no I/O) so the pairing logic is
-// unit-tested deterministically. The returned slice is sorted cheapest-total
-// first and bounded to roundTripMaxResults; truncated reports whether more
-// pairings existed than were returned.
-func composeRoundTrips(outbound, inbound []models.FlightResult, opts SearchOptions) (composed []models.FlightResult, truncated bool) {
-	return capRoundTrips(composeAllRoundTrips(outbound, inbound, opts))
-}
-
-// composePlausibleRoundTrips pairs the legs, drops the pairs that contradict
-// themselves, and only then applies the result cap, so implausible cheap pairs
-// can never fill the window and push valid ones out. dropped counts them.
+// composePlausibleRoundTrips pairs the cheapest priced outbound options with the
+// cheapest priced inbound options into combined itineraries, summing prices and
+// concatenating legs, drops the pairs that contradict themselves, and only then
+// applies the result cap, so implausible cheap pairs can never fill the window
+// and push valid ones out. The slice is sorted cheapest-total first and bounded
+// to roundTripMaxResults; truncated reports whether more pairings existed than
+// were returned; dropped counts the implausible pairs per reason. The pairing is
+// a pure function (no I/O), so it is unit-tested deterministically.
 func composePlausibleRoundTrips(outbound, inbound []models.FlightResult, opts SearchOptions, origin, destination string) (composed []models.FlightResult, truncated bool, dropped map[string]int) {
 	all, dropped := dropImplausible(composeAllRoundTrips(outbound, inbound, opts), origin, destination, opts.ReturnDate)
 	composed, truncated = capRoundTrips(all)
