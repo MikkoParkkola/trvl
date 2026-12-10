@@ -205,7 +205,10 @@ func resolveAndSearch[T any](
 // splitCityQuery splits "Berlin, DE" into the bare city name and a requested
 // country. A country is a trailing token after the LAST comma that is a known
 // ISO 3166-1 alpha-2 code (models.CountryNames, with UK read as GB); any other
-// comma stays part of the name, so "Washington, DC" is a city name.
+// comma stays part of the name, so "Washington, DC" is a city name. The last
+// comma decides: a trailing known code is always a country, so "Cambridge, CA"
+// asks for Canada, not California; write "Washington, GA, US" to name the
+// Georgia town in the US.
 func splitCityQuery(query string) (name, country string) {
 	name = strings.TrimSpace(query)
 	i := strings.LastIndex(query, ",")
@@ -257,12 +260,21 @@ func pickCity(cities []FlixBusCity, query string) (int, bool) {
 	return max(first, 0), first >= 0
 }
 
-// hasNamePrefix reports whether name starts with prefix (case-insensitive) and
-// the prefix ends a word: "Cambridge,ON" and "Paris Beauvais" qualify for
-// "Cambridge" and "Paris"; "Parisot" does not.
+// hasNamePrefix reports whether name starts with prefix and the prefix ends a
+// word (before a comma or space): "Cambridge,ON" and "Paris Beauvais" qualify
+// for "Cambridge" and "Paris"; "Parisot" does not. The compare is
+// strings.EqualFold, the same as an exact name match, so both accept the same
+// Unicode case variants.
 func hasNamePrefix(name, prefix string) bool {
-	n, p := strings.ToLower(name), strings.ToLower(prefix)
-	return p != "" && len(n) > len(p) && strings.HasPrefix(n, p) && (n[len(p)] == ',' || n[len(p)] == ' ')
+	if prefix == "" {
+		return false
+	}
+	for j := 0; j < len(name); j++ {
+		if (name[j] == ',' || name[j] == ' ') && strings.EqualFold(name[:j], prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // flixBusPickedCities is FlixBusAutoComplete (asked for the bare city name,

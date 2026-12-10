@@ -25,6 +25,40 @@ func flixItems(t *testing.T, kv ...string) []flixbusAutocompleteItem {
 	return out
 }
 
+// TestSearchFlixBusByName_DestinationCountryMissIsNotApplicable is the same
+// rule on the destination side: the origin resolves, the destination country
+// has no such city, and no route search is sent.
+func TestSearchFlixBusByName_DestinationCountryMissIsNotApplicable(t *testing.T) {
+	stub := withFlixBusAutocomplete(t, flixItems(t, "1", "Berlin", "de", "2", "Paris", "fr"))
+	_, err := searchFlixBusByName(context.Background(), "Berlin", "Paris, US", "2026-07-15", SearchOptions{})
+	if !errors.Is(err, models.ErrNotApplicable) {
+		t.Fatalf("err = %v, want ErrNotApplicable", err)
+	}
+	if _, searches := stub.snapshot(); len(searches) != 0 {
+		t.Errorf("route searches sent for an unserved pair: %v", searches)
+	}
+}
+
+// TestHasNamePrefix_UnicodeCaseAndWordEnd pins that the prefix compare folds
+// case the way exact matching does (Greek final sigma), and ends at a word.
+func TestHasNamePrefix_UnicodeCaseAndWordEnd(t *testing.T) {
+	for _, c := range []struct {
+		name, prefix string
+		want         bool
+	}{
+		{"Λαρισσας Terminal", "ΛΑΡΙΣΣΑΣ", true},
+		{"Cambridge,ON", "cambridge", true},
+		{"Paris Beauvais", "PARIS", true},
+		{"Parisot", "Paris", false},
+		{"Paris", "Paris", false}, // no word end: an exact name, matched elsewhere
+		{"Paris Beauvais", "", false},
+	} {
+		if got := hasNamePrefix(c.name, c.prefix); got != c.want {
+			t.Errorf("hasNamePrefix(%q, %q) = %v, want %v", c.name, c.prefix, got, c.want)
+		}
+	}
+}
+
 // TestSearchFlixBusByName_CountryWithoutThatCityIsNotApplicable pins that a
 // requested country with no such city is a healthy no-match: no route search
 // is sent, and the error is ErrNotApplicable, not a guess in another country.
@@ -115,6 +149,7 @@ func TestFlixBusPickedCities_LiveFixtures(t *testing.T) {
 		{"cambridge", "Cambridge", "3665c7fe-fc24-4b50-9b52-2187944b362c"},
 		{"cambridge", "Cambridge, CA", "19d976e8-ec59-4916-a271-14e6d8208fd6"},
 		{"washington", "Washington", "adcc1f7d-3bfe-471d-9946-28253814a09b"},
+		{"washington", "Washington, GA, US", "82f13b02-956b-4981-8fe1-d3e070f506c1"},
 		{"paris", "Paris, US", ""},
 	} {
 		raw, err := os.ReadFile("testdata/flixbus_autocomplete_2026-12-10_" + c.file + ".json")
