@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 func TestAirportsCmd_MissExitsZeroWithReasonOnStderr(t *testing.T) {
@@ -24,8 +27,14 @@ func TestAirportsCmd_MissExitsZeroWithReasonOnStderr(t *testing.T) {
 		if !strings.Contains(errOut.String(), "Did you mean: berlin") {
 			t.Errorf("format %s: stderr = %q, want a berlin suggestion", f, errOut.String())
 		}
-		if f == "json" && (!strings.Contains(out, `"success": false`) || !strings.Contains(out, `"airports": []`)) {
-			t.Errorf("json miss stdout = %s, want success false and an empty list", out)
+		if f == "json" {
+			var got models.AirportLookupResult
+			if err := json.Unmarshal([]byte(out), &got); err != nil {
+				t.Fatalf("json miss stdout is not one JSON document: %v\n%s", err, out)
+			}
+			if got.Success || got.Count != 0 || got.Airports == nil || len(got.Airports) != 0 || got.Query != "Berlim" {
+				t.Errorf("json miss = %+v, want success false, count 0, an empty (non-null) list, query Berlim", got)
+			}
 		}
 		if f == "table" && out != "" {
 			t.Errorf("table miss wrote to stdout: %q", out)
