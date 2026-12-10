@@ -1,0 +1,109 @@
+package flights
+
+// Cases derived from the flight chronology fixtures of Traviorel
+// (https://github.com/lesecuritae/Traviorel, tests/test_flight_chronology.py),
+// MIT License, Copyright (c) 2026 Traviorel contributors.
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
+
+func plausLeg(dir, from, to, dep, arr string, minutes int) models.FlightLeg {
+	return models.FlightLeg{
+		Direction:        dir,
+		DepartureAirport: models.AirportInfo{Code: from},
+		ArrivalAirport:   models.AirportInfo{Code: to},
+		DepartureTime:    dep,
+		ArrivalTime:      arr,
+		Duration:         minutes,
+	}
+}
+
+func plausFlight(stops int, warnings []string, legs ...models.FlightLeg) models.FlightResult {
+	return models.FlightResult{Price: 100, Currency: "EUR", Stops: stops, Warnings: warnings, Legs: legs}
+}
+
+func TestDropImplausible(t *testing.T) {
+	validOut := plausLeg("outbound", "AAA", "BBB", "2030-09-15T13:45", "2030-09-15T16:05", 140)
+	validBack := plausLeg("inbound", "BBB", "AAA", "2030-09-22T18:00", "2030-09-22T20:20", 140)
+
+	cases := []struct {
+		name       string
+		flight     models.FlightResult
+		returnDate string
+		want       string // "" = kept
+	}{
+		{"valid round trip", plausFlight(0, nil, validOut, validBack), "2030-09-22", ""},
+		{"return departs before outbound arrives",
+			plausFlight(0, nil,
+				plausLeg("outbound", "AAA", "BBB", "2030-09-15T13:45", "2030-09-16T01:05", 440),
+				plausLeg("inbound", "BBB", "AAA", "2030-09-15T22:45", "2030-09-16T00:15", 90)),
+			"2030-09-15", reasonReturnBeforeArrival},
+		{"return date is not the requested one",
+			plausFlight(0, nil, validOut, validBack), "2030-09-23", reasonReturnDateMismatch},
+		{"nonstop return that takes a day",
+			plausFlight(0, nil,
+				plausLeg("outbound", "AAA", "BBB", "2030-11-17T17:35+01:00", "2030-11-17T18:50+01:00", 0),
+				plausLeg("inbound", "BBB", "AAA", "2030-11-22T07:45+01:00", "2030-11-23T12:40+01:00", 0)),
+			"2030-11-22", reasonNonstopTooLong},
+		{"stops 0 beside a multi-stop warning",
+			plausFlight(0, []string{"standard", "multi-stop"}, validOut, validBack), "2030-09-22", reasonStopsContradictWarning},
+		{"stops 1 beside a multi-stop warning is consistent",
+			plausFlight(2, []string{"multi-stop"}, validOut, validBack), "2030-09-22", ""},
+		{"outbound flies the wrong way",
+			plausFlight(0, nil, plausLeg("outbound", "BBB", "AAA", "2030-09-15T13:45", "2030-09-15T16:05", 140)), "", reasonWrongDirection},
+		{"arrival before departure with offsets",
+			plausFlight(0, nil, plausLeg("", "AAA", "BBB", "2030-09-15T10:00+01:00", "2030-09-15T09:00+01:00", 0)), "", reasonLegTimes},
+		{"duration disagrees with the clock by days",
+			plausFlight(0, nil, plausLeg("", "AAA", "BBB", "2030-09-15T13:45", "2030-09-17T16:05", 140)), "", reasonLegTimes},
+		{"westbound long haul with a time zone shift is fine",
+			plausFlight(0, nil, plausLeg("", "AAA", "BBB", "2030-09-15T13:45", "2030-09-15T16:05", 500)), "", ""},
+		{"two segments but stops 0 on a one way",
+			plausFlight(0, nil,
+				plausLeg("", "AAA", "CCC", "2030-09-15T08:00", "2030-09-15T10:00", 120),
+				plausLeg("", "CCC", "BBB", "2030-09-15T11:00", "2030-09-15T13:00", 120)), "", reasonStopsContradictLegs},
+		{"two segments and one stop on a one way is consistent",
+			plausFlight(1, nil,
+				plausLeg("", "AAA", "CCC", "2030-09-15T08:00", "2030-09-15T10:00", 120),
+				plausLeg("", "CCC", "BBB", "2030-09-15T11:00", "2030-09-15T13:00", 120)), "", ""},
+		{"untagged round trip is not judged by leg count",
+			plausFlight(0, nil,
+				plausLeg("", "AAA", "BBB", "2030-09-15T13:45", "2030-09-15T16:05", 140),
+				plausLeg("", "BBB", "AAA", "2030-09-22T18:00", "2030-09-22T20:20", 140)), "2030-09-22", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			kept, dropped := dropImplausible([]models.FlightResult{tc.flight}, "AAA", "BBB", tc.returnDate)
+			if tc.want == "" {
+				if len(kept) != 1 || dropped != nil {
+					t.Fatalf("want kept, got kept=%d dropped=%v", len(kept), dropped)
+				}
+				return
+			}
+			if len(kept) != 0 || !reflect.DeepEqual(dropped, map[string]int{tc.want: 1}) {
+				t.Fatalf("want one drop for %q, got kept=%d dropped=%v", tc.want, len(kept), dropped)
+			}
+		})
+	}
+}
+
+func TestCloneFlightSearchResult_CopiesImplausibleDropped(t *testing.T) {
+	shared := &models.FlightSearchResult{ImplausibleDropped: map[string]int{reasonWrongDirection: 1}}
+	cp := cloneFlightSearchResult(shared)
+	cp.ImplausibleDropped[reasonWrongDirection] = 9
+	if shared.ImplausibleDropped[reasonWrongDirection] != 1 {
+		t.Fatal("clone shares the drop counts with the cached result")
+	}
+}
+
+func TestDropImplausible_CountsEachReasonAndKeepsTheRest(t *testing.T) {
+	good := plausFlight(0, nil, plausLeg("", "AAA", "BBB", "2030-09-15T13:45", "2030-09-15T16:05", 140))
+	wrong := plausFlight(0, nil, plausLeg("outbound", "BBB", "AAA", "2030-09-15T13:45", "2030-09-15T16:05", 140))
+	kept, dropped := dropImplausible([]models.FlightResult{wrong, good, wrong}, "AAA", "BBB", "")
+	if len(kept) != 1 || dropped[reasonWrongDirection] != 2 {
+		t.Fatalf("want 1 kept and 2 wrong-direction drops, got kept=%d dropped=%v", len(kept), dropped)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -508,6 +509,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	normalizeFlightCurrencies(ctx, norwegianFlights, target, destinations.ConvertCurrency)
 
 	mergedFlights := mergeFlightResults(googleFlights, kiwiFlights, skiplaggedFlights, opts, ryanairFlights, wizzairFlights, transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights)
+	mergedFlights, implausible := dropImplausible(mergedFlights, origin, destination, opts.ReturnDate)
 
 	// Cross-shop re-pricing (MIK-4956 Phase C): re-price each segment of a
 	// Kiwi-discovered self-connect itinerary on Google Flights and append a
@@ -533,6 +535,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 			ProviderStatuses: statuses,
 			Completeness:     models.ComputeCompleteness(statuses),
 		}
+		result.ImplausibleDropped = implausible
 		// Auto-compose the savings engine: surface the single best cheaper
 		// synthesized option (hidden-city, positioning, split, …) alongside the
 		// naive flights, unless opted out or this is a nested detector search.
@@ -640,6 +643,7 @@ func cloneFlightSearchResult(shared *models.FlightSearchResult) *models.FlightSe
 	}
 	cp.ProviderStatuses = slices.Clone(shared.ProviderStatuses)
 	cp.Completeness = shared.Completeness.Clone()
+	cp.ImplausibleDropped = maps.Clone(shared.ImplausibleDropped)
 	cp.HackSaving = shared.HackSaving.Clone()
 	cp.Destination = shared.Destination.Clone()
 	return &cp
