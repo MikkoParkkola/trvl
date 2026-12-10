@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -280,6 +281,9 @@ func TestSharedContractCorpus(t *testing.T) {
 
 		// Record is optional on a 204: a row that only pins the status omits it.
 		Record *heartbeat `json:"record"`
+
+		// Stored, when set, is exactly the fields a usage report must store.
+		Stored map[string]string `json:"stored"`
 	}
 	if err := json.Unmarshal(data, &rows); err != nil {
 		t.Fatalf("parse corpus: %v", err)
@@ -320,6 +324,19 @@ func TestSharedContractCorpus(t *testing.T) {
 					t.Fatalf("rejected body must not persist, got %q", sink.String())
 				}
 				return
+			}
+			if row.Stored != nil {
+				var line map[string]string
+				if err := json.Unmarshal(sink.Bytes(), &line); err != nil {
+					t.Fatalf("stored line is not a flat string object: %v", err)
+				}
+				want := make(map[string]string, len(row.Stored))
+				for key, value := range row.Stored {
+					want[key] = expandRepeats(value)
+				}
+				if !reflect.DeepEqual(line, want) {
+					t.Fatalf("stored = %v, want exactly %v", line, want)
+				}
 			}
 			var got heartbeat
 			if err := json.Unmarshal(sink.Bytes(), &got); err != nil {
@@ -395,16 +412,12 @@ func TestUsageReportIsStored(t *testing.T) {
 	}
 }
 
-// TestApprovedCapabilitiesMatchTheSharedFile pins this receiver's copy of the
-// approved capability set to workers/heartbeat/capabilities.json, the file the
-// Worker loads: 73 capabilities plus other.
-func TestApprovedCapabilitiesMatchTheSharedFile(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "workers", "heartbeat", "capabilities.json"))
-	if err != nil {
-		t.Fatalf("read capabilities: %v", err)
-	}
+// TestApprovedCapabilitiesAreTheSharedFile checks the one capabilities.json
+// that this receiver embeds and the Worker imports: 73 capabilities plus other,
+// no repeats, and the receiver approves exactly those names.
+func TestApprovedCapabilitiesAreTheSharedFile(t *testing.T) {
 	var names []string
-	if err := json.Unmarshal(data, &names); err != nil {
+	if err := json.Unmarshal(capabilitiesJSON, &names); err != nil {
 		t.Fatalf("parse capabilities: %v", err)
 	}
 	if len(names) != 74 {
@@ -419,6 +432,9 @@ func TestApprovedCapabilitiesMatchTheSharedFile(t *testing.T) {
 		if !approvedCapabilities[name] {
 			t.Fatalf("receiver does not approve %q, which the file lists", name)
 		}
+	}
+	if !seen["other"] {
+		t.Fatal("capabilities.json must list other")
 	}
 	if len(approvedCapabilities) != len(names) {
 		t.Fatalf("receiver approves %d names, the file lists %d", len(approvedCapabilities), len(names))

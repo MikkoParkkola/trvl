@@ -386,6 +386,15 @@ for (const row of corpus) {
       return;
     }
     assert.equal(points.length, 1);
+    if (row.stored !== undefined) {
+      // The stored point must be exactly these six fields in this layout, so a
+      // store that kept extra strings or reordered the blobs fails here.
+      const s = row.stored;
+      assert.deepEqual(points[0], {
+        indexes: [s.install_id],
+        blobs: [s.project, s.event, s.install_id, expand(s.usage_day), s.usage_nonce, s.usage, "usage-layout-1"],
+      });
+    }
     const r = row.record;
     if (r === undefined) return;
     assert.deepEqual(points[0].blobs, [
@@ -477,7 +486,9 @@ test("usage: the index is the install id, chosen by the same rule as a heartbeat
 });
 
 test("usage: the approved set is the 73 capabilities plus other, and the Worker accepts each", async () => {
-  const names = JSON.parse(readFileSync(new URL("../capabilities.json", import.meta.url), "utf8"));
+  const names = JSON.parse(
+    readFileSync(new URL("../../../cmd/trvl-telemetry/capabilities.json", import.meta.url), "utf8"),
+  );
   assert.equal(names.length, 74);
   assert.equal(new Set(names).size, 74);
   assert.ok(names.includes("other"));

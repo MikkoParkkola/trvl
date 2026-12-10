@@ -544,6 +544,24 @@
     "status": 204
   },
   {
+    "name": "usage: what is stored is exactly the six fields, version and runtime dropped",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"fedcba9876543210\",\"usage\":\"search_flights:3:1:1\",\"version\":\"9.9.9\",\"runtime\":\"linux/amd64/go1\"}",
+    "status": 204,
+    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"fedcba9876543210","usage":"search_flights:3:1:1"}
+  },
+  {
+    "name": "usage: after a duplicate key the stored usage is the last value",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:1:0:0\",\"usage\":\"other:2:1:0,search_hotels:5:0:5\"}",
+    "status": 204,
+    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"0123456789abcdef","usage":"other:2:1:0,search_hotels:5:0:5"}
+  },
+  {
+    "name": "usage: the stored day is the day sent, not the receive day",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abcdefabcdefabcdefabcdefabcdefab\",\"usage_day\":\"{{today-7}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"get_weather:99999:0:99999\"}",
+    "status": 204,
+    "stored": {"project":"trvl","event":"usage","install_id":"abcdefabcdefabcdefabcdefabcdefab","usage_day":"{{today-7}}","usage_nonce":"0123456789abcdef","usage":"get_weather:99999:0:99999"}
+  },
+  {
     "name": "usage: a later null erases the earlier install_id",
     "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"install_id\":null,\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
     "status": 422,

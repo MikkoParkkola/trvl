@@ -10,6 +10,7 @@
 package main
 
 import (
+	_ "embed" // capabilities.json
 	"encoding/json"
 	"flag"
 	"io"
@@ -64,31 +65,20 @@ type heartbeat struct {
 	Usage      string `json:"usage,omitempty"`
 }
 
-// approvedCapabilities is the set of capability names a usage report may carry,
-// a copy of workers/heartbeat/capabilities.json that a test keeps in step.
-var approvedCapabilities = capabilitySet(
-	"add_booking", "add_trip_leg", "arbitrage_report", "assess_trip", "build_profile",
-	"calculate_points_value", "calculate_trip_cost", "check_visa", "check_watches",
-	"coalesce_trip", "configure_provider", "create_trip", "destination_info",
-	"detect_accommodation_hacks", "detect_travel_hacks", "export_ics", "find_interactive",
-	"find_trip_window", "get_baggage_rules", "get_preferences", "get_trip", "get_weather",
-	"hotel_prices", "hotel_reviews", "hotel_rooms", "interview_trip",
-	"list_opportunity_watches", "list_providers", "list_trips", "list_watches",
-	"local_events", "lookup_airports", "mark_trip_booked", "nearby_places",
-	"onboard_profile", "optimize_booking", "optimize_multi_city", "optimize_nested_rt",
-	"optimize_trip_dates", "other", "plan_flight_bundle", "plan_journey",
-	"plan_multimodal", "plan_natural", "plan_trip", "provider_health", "remove_provider",
-	"search_accommodations", "search_airport_transfers", "search_awards", "search_cars",
-	"search_dates", "search_deals", "search_flights", "search_ground",
-	"search_hidden_city", "search_hotel_by_name", "search_hotels",
-	"search_hotels_with_details", "search_lounges", "search_natural",
-	"search_restaurants", "search_route", "suggest_dates", "suggest_providers",
-	"test_provider", "travel_guide", "travel_nudges", "trip_workspace",
-	"update_preferences", "watch_opportunities", "watch_price",
-	"watch_room_availability", "weekend_getaway",
-)
+// capabilitiesJSON is the approved capability list, the one file the Worker
+// imports as well (workers/heartbeat/src/index.js).
+//
+//go:embed capabilities.json
+var capabilitiesJSON []byte
 
-func capabilitySet(names ...string) map[string]bool {
+// approvedCapabilities is the set of capability names a usage report may carry.
+var approvedCapabilities = loadCapabilities(capabilitiesJSON)
+
+func loadCapabilities(data []byte) map[string]bool {
+	var names []string
+	if err := json.Unmarshal(data, &names); err != nil {
+		panic("telemetry: capabilities.json: " + err.Error())
+	}
 	set := make(map[string]bool, len(names))
 	for _, name := range names {
 		set[name] = true
