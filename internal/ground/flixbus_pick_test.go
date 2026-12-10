@@ -28,15 +28,32 @@ func TestPickCity(t *testing.T) {
 			{ID: "x", Name: "Washington", Country: "US"},
 			{ID: "y", Name: "Washington, D.C.", Country: "US"},
 		}, "y"},
-		{"country with no exact name there takes the first exact name", "Paris, US", []FlixBusCity{
+		{"country takes its own city even when not exact", "Paris, US", []FlixBusCity{
 			{ID: "a", Name: "Paris Beauvais", Country: "US"},
 			{ID: "b", Name: "Paris", Country: "FR"},
+		}, "a"},
+		{"state-suffixed name qualifies in its country", "Cambridge, CA", []FlixBusCity{
+			{ID: "a", Name: "Cambridge", Country: "GB"},
+			{ID: "b", Name: "Cambridge,ON", Country: "CA"},
 		}, "b"},
+		{"country with no such city is no match, not another country's city", "Paris, US", []FlixBusCity{
+			{ID: "a", Name: "Baton Rouge, LA", Country: "US"},
+			{ID: "b", Name: "Paris", Country: "FR"},
+		}, ""},
+		{"a name that only starts the same letters is not a candidate", "Paris, US", []FlixBusCity{
+			{ID: "a", Name: "Parisot", Country: "US"},
+		}, ""},
+		{"no hits is no match", "Paris", nil, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := c.cities[pickCity(c.cities, c.query)].ID; got != c.want {
-				t.Errorf("pickCity(%q) = %q, want %q", c.query, got, c.want)
+			i, ok := pickCity(c.cities, c.query)
+			got := ""
+			if ok {
+				got = c.cities[i].ID
+			}
+			if got != c.want {
+				t.Errorf("pickCity(%q) = %q (ok %v), want %q", c.query, got, ok, c.want)
 			}
 		})
 	}

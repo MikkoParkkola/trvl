@@ -222,40 +222,65 @@ func splitCityQuery(query string) (name, country string) {
 	return strings.TrimSpace(query[:i]), cc
 }
 
-// pickCity returns the index of the autocomplete hit that best answers query.
-// Order: an exact (case-insensitive) name match in the requested country, else
-// the first exact name match (in any country), else the first hit (index 0).
-// A country is requested only as in splitCityQuery. An exact name in another
-// country still beats an arbitrary first hit ("Paris, US" with no US Paris
-// picks the first Paris). It never fails, so an ambiguous name still searches
-// like before.
-func pickCity(cities []FlixBusCity, query string) int {
+// pickCity returns the index of the autocomplete hit that best answers query,
+// and false when there is none.
+//
+// With no country in the query it trusts FlixBus's ranking: the first exact
+// (case-insensitive) name match, else the first hit. With a country ("Berlin,
+// DE", see splitCityQuery) only that country's hits are candidates, and a
+// candidate must carry the asked-for name (exactly, or followed by a comma or
+// space, as in "Cambridge,ON" or "Paris Beauvais"); an exact name wins. No
+// candidate in the country means the pair is not served, never another
+// country's city: autocomplete pads weak queries with unrelated towns.
+func pickCity(cities []FlixBusCity, query string) (int, bool) {
 	name, country := splitCityQuery(query)
-	exact := -1
+	if country == "" {
+		for i, c := range cities {
+			if strings.EqualFold(c.Name, name) {
+				return i, true
+			}
+		}
+		return 0, len(cities) > 0
+	}
+	first := -1
 	for i, c := range cities {
-		if !strings.EqualFold(c.Name, name) {
+		if !strings.EqualFold(c.Country, country) {
 			continue
 		}
-		if country != "" && strings.EqualFold(c.Country, country) {
-			return i
+		if strings.EqualFold(c.Name, name) {
+			return i, true
 		}
-		if exact < 0 {
-			exact = i
+		if first < 0 && hasNamePrefix(c.Name, name) {
+			first = i
 		}
 	}
-	return max(exact, 0)
+	return max(first, 0), first >= 0
+}
+
+// hasNamePrefix reports whether name starts with prefix (case-insensitive) and
+// the prefix ends a word: "Cambridge,ON" and "Paris Beauvais" qualify for
+// "Cambridge" and "Paris"; "Parisot" does not.
+func hasNamePrefix(name, prefix string) bool {
+	n, p := strings.ToLower(name), strings.ToLower(prefix)
+	return p != "" && len(n) > len(p) && strings.HasPrefix(n, p) && (n[len(p)] == ',' || n[len(p)] == ' ')
 }
 
 // flixBusPickedCities is FlixBusAutoComplete (asked for the bare city name,
 // never the country suffix) with pickCity's choice moved to the front, where
-// resolveAndSearch looks.
+// resolveAndSearch looks. No acceptable city yields an empty list, which
+// resolveAndSearch reports as ErrNotApplicable.
 func flixBusPickedCities(ctx context.Context, query string) ([]FlixBusCity, error) {
 	name, _ := splitCityQuery(query)
 	cities, err := FlixBusAutoComplete(ctx, name)
-	if i := pickCity(cities, query); err == nil && i > 0 {
-		cities[0], cities[i] = cities[i], cities[0]
+	if err != nil {
+		return cities, err
 	}
-	return cities, err
+	i, ok := pickCity(cities, query)
+	if !ok {
+		return nil, nil
+	}
+	cities[0], cities[i] = cities[i], cities[0]
+	return cities, nil
 }
 
 // searchFlixBusByName resolves city names and searches FlixBus.

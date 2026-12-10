@@ -1,0 +1,141 @@
+package ground
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
+	"golang.org/x/time/rate"
+)
+
+func flixItems(t *testing.T, kv ...string) []flixbusAutocompleteItem {
+	t.Helper()
+	var out []flixbusAutocompleteItem
+	for i := 0; i+2 < len(kv); i += 3 {
+		out = append(out, flixbusAutocompleteItem{ID: kv[i], Name: kv[i+1], Country: kv[i+2], IsFlixbusCity: true})
+	}
+	return out
+}
+
+// TestSearchFlixBusByName_CountryWithoutThatCityIsNotApplicable pins that a
+// requested country with no such city is a healthy no-match: no route search
+// is sent, and the error is ErrNotApplicable, not a guess in another country.
+func TestSearchFlixBusByName_CountryWithoutThatCityIsNotApplicable(t *testing.T) {
+	stub := withFlixBusAutocomplete(t, flixItems(t, "1", "Baton Rouge, LA", "us", "2", "Paris", "fr"))
+	_, err := searchFlixBusByName(context.Background(), "Paris, US", "Berlin", "2026-07-15", SearchOptions{})
+	if !errors.Is(err, models.ErrNotApplicable) {
+		t.Fatalf("err = %v, want ErrNotApplicable", err)
+	}
+	if _, searches := stub.snapshot(); len(searches) != 0 {
+		t.Errorf("route searches sent for an unserved pair: %v", searches)
+	}
+}
+
+// TestNegCache_CountryMissMarkedGuessedPairNot pins the negative-cache rule:
+// a requested pair whose country has no such city is cached as not served,
+// but a pair that resolved to a (picked) city and found no trips is only a
+// date-specific empty answer and is never cached.
+func TestNegCache_CountryMissMarkedGuessedPairNot(t *testing.T) {
+	freshNegCache(t)
+	isolateGroundBreaker(t)
+	withFlixBusAutocomplete(t, flixItems(t, "1", "Paris Beauvais", "fr", "2", "Paris", "fr"))
+
+	_, missKey := runCoreCached(t, "Paris, US", "Berlin", "flixbus")
+	if !groundNegCache.Seen(missKey) {
+		t.Error("a country with no such city is not served; want the requested pair cached")
+	}
+	_, pickedKey := runCoreCached(t, "Paris", "Berlin", "flixbus")
+	if groundNegCache.Seen(pickedKey) {
+		t.Error("a picked pair with no trips is an empty answer, must not be cached as not served")
+	}
+}
+
+// TestSearchRegioJetByName_StaysOnFirstHit pins that the FlixBus pick does not
+// touch RegioJet: with a partial-name hit listed before the exact name,
+// RegioJet still searches the first hit, with no error.
+func TestSearchRegioJetByName_StaysOnFirstHit(t *testing.T) {
+	var mu sync.Mutex
+	var fromIDs []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(r.URL.Path, "/consts/locations"):
+			_ = json.NewEncoder(w).Encode([]regiojetCountry{{Country: "Czechia", Code: "CZ", Cities: []regiojetCityRaw{
+				{ID: 1, Name: "Praha Letiste"}, {ID: 2, Name: "Praha"},
+			}}})
+		case strings.Contains(r.URL.Path, "/routes/search/"):
+			mu.Lock()
+			fromIDs = append(fromIDs, r.URL.Query().Get("fromLocationId"))
+			mu.Unlock()
+			_, _ = w.Write([]byte(`{"routes":[]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	origClient, origLimiter := httpClient, regiojetLimiter
+	httpClient = &http.Client{Transport: &urlRewriter{base: srv.URL}, Timeout: 5 * time.Second}
+	regiojetLimiter = rate.NewLimiter(rate.Limit(1000), 1)
+	regiojetLocationCacheMu.Lock()
+	origCache := regiojetLocationCache
+	regiojetLocationCache = nil
+	regiojetLocationCacheMu.Unlock()
+	t.Cleanup(func() {
+		srv.Close()
+		httpClient, regiojetLimiter = origClient, origLimiter
+		regiojetLocationCacheMu.Lock()
+		regiojetLocationCache = origCache
+		regiojetLocationCacheMu.Unlock()
+	})
+
+	if _, err := searchRegioJetByName(context.Background(), "Praha", "Praha", "2026-07-15", SearchOptions{}); err != nil {
+		t.Fatalf("searchRegioJetByName: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(fromIDs) != 1 || fromIDs[0] != "1" {
+		t.Errorf("RegioJet searched from %v, want the first hit [1]", fromIDs)
+	}
+}
+
+// TestFlixBusPickedCities_LiveFixtures runs the picker over real FlixBus
+// autocomplete answers saved on 2026-12-10 (order, ids and countries as served).
+func TestFlixBusPickedCities_LiveFixtures(t *testing.T) {
+	for _, c := range []struct{ file, query, wantID string }{
+		{"paris", "Paris", "40de8964-8646-11e6-9066-549f350fcb0c"},
+		{"paris", "Paris, FR", "40de8964-8646-11e6-9066-549f350fcb0c"},
+		{"valencia", "Valencia", "fe6bf6e1-6198-4eec-8843-ab6001133840"},
+		{"cambridge", "Cambridge", "3665c7fe-fc24-4b50-9b52-2187944b362c"},
+		{"cambridge", "Cambridge, CA", "19d976e8-ec59-4916-a271-14e6d8208fd6"},
+		{"washington", "Washington", "adcc1f7d-3bfe-471d-9946-28253814a09b"},
+		{"paris", "Paris, US", ""},
+	} {
+		raw, err := os.ReadFile("testdata/flixbus_autocomplete_2026-12-10_" + c.file + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var items []flixbusAutocompleteItem
+		if err := json.Unmarshal(raw, &items); err != nil {
+			t.Fatal(err)
+		}
+		withFlixBusAutocomplete(t, items)
+		cities, err := flixBusPickedCities(context.Background(), c.query)
+		if err != nil {
+			t.Fatalf("%s: %v", c.query, err)
+		}
+		got := ""
+		if len(cities) > 0 {
+			got = cities[0].ID
+		}
+		if got != c.wantID {
+			t.Errorf("%s over the %s fixture picked %q, want %q", c.query, c.file, got, c.wantID)
+		}
+	}
+}
