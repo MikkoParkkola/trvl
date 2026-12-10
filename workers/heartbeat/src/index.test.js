@@ -393,10 +393,10 @@ for (const row of corpus) {
     if (row.stored !== undefined) {
       // The stored point must be exactly these six fields in this layout, so a
       // store that kept extra strings or reordered the blobs fails here.
-      const s = row.stored;
+      const s = Object.fromEntries(Object.entries(row.stored).map(([key, value]) => [key, expand(value)]));
       assert.deepEqual(points[0], {
         indexes: [s.install_id],
-        blobs: [s.project, s.event, s.install_id, expand(s.usage_day), s.usage_nonce, s.usage, "usage-layout-1"],
+        blobs: [s.project, s.event, s.install_id, s.usage_day, s.usage_nonce, s.usage, "usage-layout-1"],
       });
     }
     const r = row.record;

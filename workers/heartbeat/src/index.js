@@ -143,7 +143,7 @@ function validUsageEntries(usage) {
 // caller must not write.
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-export function decide(method, pathname, contentType, body, nowMs = Date.now()) {
+export function decide(method, pathname, contentType, body, nowMs) {
   const early = screen(method, pathname, contentType);
   if (early) return early;
   const bytes =
@@ -174,6 +174,15 @@ export function decide(method, pathname, contentType, body, nowMs = Date.now()) 
       return { status: 422, body: USAGE_INVALID };
     }
   }
+  // On a usage event the project and install id are part of the usage rules, so
+  // a value of the wrong type is a usage rule failure too.
+  if (raw.event === "usage") {
+    for (const key of ["project", "install_id"]) {
+      if (Object.hasOwn(raw, key) && raw[key] !== null && typeof raw[key] !== "string") {
+        return { status: 422, body: USAGE_INVALID };
+      }
+    }
+  }
   const record = {};
   for (const key of ALLOWED) {
     if (!Object.hasOwn(raw, key) || raw[key] === null) {
@@ -186,7 +195,8 @@ export function decide(method, pathname, contentType, body, nowMs = Date.now()) 
     // An escaped lone surrogate becomes U+FFFD, as encoding/json does.
     record[key] = raw[key].toWellFormed();
   }
-  if (record.project === "" || record.event === "") {
+  if (record.event === "" || (record.project === "" && record.event !== "usage")) {
+    // A usage event with no project is a usage rule failure, answered below.
     return { status: 400, body: "missing required field\n" };
   }
   if (record.install_date !== "" && !validDay(record.install_date)) {

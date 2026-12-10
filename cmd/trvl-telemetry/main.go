@@ -46,8 +46,9 @@ var allowedFields = map[string]bool{
 	"usage":        true,
 }
 
-// heartbeat is the only shape the collector accepts or stores. It carries no
-// IP, host, or identity field by construction.
+// heartbeat is the shape the collector accepts and, for a heartbeat, stores. It
+// carries no IP, host, or identity field by construction. A usage report is
+// decoded into this shape too but stored as the narrower usageRecord.
 type heartbeat struct {
 	Project   string `json:"project"`
 	Event     string `json:"event"`
@@ -238,7 +239,8 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(body, &raw); err != nil {
+	if err := json.Unmarshal(body, &raw); err != nil || raw == nil {
+		// raw is nil for a top-level JSON null: not an object, so malformed.
 		http.Error(w, "malformed json", http.StatusBadRequest)
 		return
 	}
@@ -274,12 +276,25 @@ func (c *collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// On a usage event the project and install id are part of the usage rules,
+	// so a value of the wrong type is a usage rule failure too.
+	var event string
+	_ = json.Unmarshal(raw["event"], &event) // a non-string event stays empty and fails below
+	if event == "usage" {
+		for _, key := range []string{"project", "install_id"} {
+			if value, ok := raw[key]; ok && !isStringOrNull(value) {
+				usageRejected(w)
+				return
+			}
+		}
+	}
 	var hb heartbeat
 	if err := json.Unmarshal(deduped, &hb); err != nil {
 		http.Error(w, "malformed json", http.StatusBadRequest)
 		return
 	}
-	if hb.Project == "" || hb.Event == "" {
+	if hb.Event == "" || (hb.Project == "" && hb.Event != "usage") {
+		// A usage event with no project is a usage rule failure, answered below.
 		http.Error(w, "missing required field", http.StatusBadRequest)
 		return
 	}
