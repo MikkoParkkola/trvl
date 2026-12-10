@@ -3,6 +3,8 @@ package points
 import (
 	"math"
 	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // EarningEstimate holds the estimated miles earned for a flight.
@@ -15,76 +17,6 @@ type EarningEstimate struct {
 	Method string `json:"method"`
 	// Note is an optional human-readable caveat.
 	Note string `json:"note,omitempty"`
-}
-
-// airportCoords maps IATA codes to [lat, lon] for great-circle distance
-// estimation. Covers major airports; unknown airports yield 0 distance.
-var airportCoords = map[string][2]float64{
-	// Europe
-	"HEL": {60.3172, 24.9633},
-	"AMS": {52.3086, 4.7639},
-	"CDG": {49.0097, 2.5479},
-	"LHR": {51.4700, -0.4543},
-	"FRA": {50.0333, 8.5706},
-	"MAD": {40.4719, -3.5626},
-	"BCN": {41.2971, 2.0785},
-	"FCO": {41.8003, 12.2389},
-	"MUC": {48.3538, 11.7861},
-	"ZRH": {47.4647, 8.5492},
-	"CPH": {55.6180, 12.6508},
-	"OSL": {60.1939, 11.1004},
-	"VIE": {48.1103, 16.5697},
-	"ARN": {59.6519, 17.9186},
-	"LIS": {38.7756, -9.1354},
-	"BRU": {50.9014, 4.4844},
-	"ATH": {37.9364, 23.9445},
-	"BUD": {47.4369, 19.2556},
-	"PRG": {50.1008, 14.2600},
-	"WAW": {52.1657, 20.9671},
-	"IST": {41.2753, 28.7519},
-	"DUB": {53.4264, -6.2499},
-	"BER": {52.3667, 13.5033},
-	"GVA": {46.2381, 6.1089},
-	"TLL": {59.4133, 24.8328},
-	"RIX": {56.9236, 23.9711},
-	"KEF": {63.9850, -22.6056},
-	"EDI": {55.9508, -3.3615},
-	"MAN": {53.3537, -2.2750},
-	// Middle East
-	"AMM": {31.7225, 35.9932},
-	"DOH": {25.2731, 51.6081},
-	"DXB": {25.2532, 55.3657},
-	"AUH": {24.4431, 54.6511},
-	// Asia
-	"NRT": {35.7720, 140.3929},
-	"HND": {35.5494, 139.7798},
-	"SIN": {1.3644, 103.9915},
-	"BKK": {13.6900, 100.7501},
-	"DEL": {28.5562, 77.1000},
-	"HKG": {22.3080, 113.9185},
-	"ICN": {37.4602, 126.4407},
-	"KUL": {2.7456, 101.7099},
-	"PEK": {40.0799, 116.6031},
-	// Americas
-	"JFK": {40.6413, -73.7781},
-	"LAX": {33.9425, -118.4081},
-	"ORD": {41.9742, -87.9073},
-	"MIA": {25.7959, -80.2870},
-	"EWR": {40.6895, -74.1745},
-	"SFO": {37.6213, -122.3790},
-	"YYZ": {43.6777, -79.6248},
-	"GRU": {-23.4356, -46.4731},
-	"MEX": {19.4361, -99.0719},
-	"BOG": {4.7016, -74.1469},
-	// Africa
-	"CMN": {33.3675, -7.5898},
-	"JNB": {-26.1392, 28.2460},
-	"ADD": {8.9779, 38.7993},
-	"NBO": {-1.3192, 36.9278},
-	// Oceania
-	"SYD": {-33.9461, 151.1772},
-	"MEL": {-37.6690, 144.8410},
-	"AKL": {-37.0082, 174.7850},
 }
 
 // skyteamAirlines lists IATA codes belonging to SkyTeam.
@@ -304,12 +236,12 @@ func IsGoodRedemption(centsPerMile float64, alliance string) bool {
 // greatCircleDistanceKm returns the great-circle distance in km between two
 // airports identified by IATA code. Returns 0 if either airport is unknown.
 func greatCircleDistanceKm(origin, dest string) int {
-	a, okA := airportCoords[origin]
-	b, okB := airportCoords[dest]
+	lat1, lon1, okA := models.AirportCoords(origin)
+	lat2, lon2, okB := models.AirportCoords(dest)
 	if !okA || !okB {
 		return 0
 	}
-	return int(math.Round(haversineKm(a[0], a[1], b[0], b[1])))
+	return int(math.Round(haversineKm(lat1, lon1, lat2, lon2)))
 }
 
 // haversineKm computes the Haversine great-circle distance in km.
