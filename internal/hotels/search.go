@@ -174,6 +174,10 @@ type HotelSearchOptions struct {
 	// Unverified: what the stars and property-type filters do with results that
 	// carry no star rating or no inferred property type (default: keep them).
 	Unverified UnverifiedPolicy
+	// PropertyTypeFilter is a property type the caller asked for: the merged
+	// results are filtered on it. PropertyType alone (also set from a profile
+	// hint) only steers the sources.
+	PropertyTypeFilter string
 }
 
 // SearchHotels searches for hotels in the given location.

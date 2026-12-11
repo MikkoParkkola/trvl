@@ -18,6 +18,14 @@ const (
 	UnverifiedDrop
 )
 
+// String names the policy as the flag spells it.
+func (p UnverifiedPolicy) String() string {
+	if p == UnverifiedDrop {
+		return "drop"
+	}
+	return "keep"
+}
+
 // ParseUnverified parses an --unverified value: keep (default, also empty) or drop.
 func ParseUnverified(raw string) (UnverifiedPolicy, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {

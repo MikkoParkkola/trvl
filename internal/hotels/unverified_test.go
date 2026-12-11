@@ -52,7 +52,7 @@ func TestFilterHotels_PropertyTypeOnMergedResults(t *testing.T) {
 	}
 	clone := func() []models.HotelResult { return append([]models.HotelResult(nil), merged...) }
 
-	got := filterHotels(clone(), HotelSearchOptions{PropertyType: "hostel"})
+	got := filterHotels(clone(), HotelSearchOptions{PropertyTypeFilter: "hostel"})
 	if unverifiedNames(got) != "h-hostel,h-unknown,h-empty" {
 		t.Errorf("hostel/keep = %s, want hostel plus the unverified rows", unverifiedNames(got))
 	}
@@ -62,12 +62,12 @@ func TestFilterHotels_PropertyTypeOnMergedResults(t *testing.T) {
 		}
 	}
 
-	got = filterHotels(clone(), HotelSearchOptions{PropertyType: "Hostel", Unverified: UnverifiedDrop})
+	got = filterHotels(clone(), HotelSearchOptions{PropertyTypeFilter: "Hostel", Unverified: UnverifiedDrop})
 	if unverifiedNames(got) != "h-hostel" {
 		t.Errorf("hostel/drop = %s, want only the hostel", unverifiedNames(got))
 	}
 
-	got = filterHotels(clone(), HotelSearchOptions{PropertyType: "apartment", Unverified: UnverifiedDrop})
+	got = filterHotels(clone(), HotelSearchOptions{PropertyTypeFilter: "apartment", Unverified: UnverifiedDrop})
 	if len(got) != 0 {
 		t.Errorf("apartment/drop = %s, want none: vacation_rental is its own type", unverifiedNames(got))
 	}

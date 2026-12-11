@@ -8,8 +8,14 @@ import (
 )
 
 func TestHotelToolsAdvertiseUnverified(t *testing.T) {
-	if _, ok := searchHotelsTool().InputSchema.Properties["unverified"]; !ok {
-		t.Fatal("search_hotels schema is missing `unverified`")
+	for name, tool := range map[string]ToolDef{
+		"search_hotels":              searchHotelsTool(),
+		"search_accommodations":      searchAccommodationsTool(),
+		"search_hotels_with_details": searchHotelsWithDetailsTool(),
+	} {
+		if _, ok := tool.InputSchema.Properties["unverified"]; !ok {
+			t.Errorf("%s schema is missing `unverified`", name)
+		}
 	}
 }
 

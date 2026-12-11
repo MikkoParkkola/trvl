@@ -49,7 +49,7 @@ Examples:
 	cmd.Flags().Float64("max-distance", hotels.DefaultMaxDistanceKm, "Maximum distance from city center in km (0 = no limit)")
 	cmd.Flags().String("amenities", "", "Filter by amenities (comma-separated, e.g. pool,wifi,breakfast)")
 	cmd.Flags().Bool("free-cancellation", false, "Only show hotels with free cancellation")
-	cmd.Flags().String("property-type", "", "Property type: hotel, apartment, hostel, resort, bnb, villa")
+	cmd.Flags().String("property-type", "", "Property type: hotel, apartment, hostel, resort, bnb, villa. Filters the merged results by exact match (vacation_rental is its own type, so Airbnb listings do not match apartment); results with no inferred type pass unless --unverified drop")
 	cmd.Flags().String("brand", "", "Filter by hotel brand/chain name (e.g. hilton, marriott)")
 	cmd.Flags().Bool("eco-certified", false, "Only show eco-certified/sustainable hotels")
 	cmd.Flags().Int("min-bedrooms", 0, "Minimum bedrooms (Airbnb)")
@@ -166,35 +166,36 @@ func runHotels(cmd *cobra.Command, args []string) error {
 	}
 
 	opts := hotels.HotelSearchOptions{
-		CheckIn:          checkin,
-		StayTerm:         hotels.StayAuto, // a month or more also lists monthly rentals (#802)
-		CheckOut:         checkout,
-		Guests:           guests,
-		Stars:            stars,
-		Sort:             sortBy,
-		Currency:         currency,
-		MinPrice:         minPrice,
-		MaxPrice:         maxPrice,
-		MinRating:        minRating,
-		MaxDistanceKm:    maxDistance,
-		Amenities:        amenities,
-		FreeCancellation: freeCancellation,
-		PropertyType:     propertyType,
-		Brand:            brand,
-		EcoCertified:     ecoCertified,
-		MinBedrooms:      minBedrooms,
-		MinBathrooms:     minBathrooms,
-		MinBeds:          minBeds,
-		RoomType:         roomType,
-		Superhost:        superhost,
-		InstantBook:      instantBook,
-		MaxDistanceM:     maxDistanceM,
-		Sustainable:      sustainable,
-		MealPlan:         mealPlan,
-		IncludeSoldOut:   includeSoldOut,
-		EnrichRooms:      enrichRooms,
-		Stealth:          stealth,
-		Unverified:       unverified,
+		CheckIn:            checkin,
+		StayTerm:           hotels.StayAuto, // a month or more also lists monthly rentals (#802)
+		CheckOut:           checkout,
+		Guests:             guests,
+		Stars:              stars,
+		Sort:               sortBy,
+		Currency:           currency,
+		MinPrice:           minPrice,
+		MaxPrice:           maxPrice,
+		MinRating:          minRating,
+		MaxDistanceKm:      maxDistance,
+		Amenities:          amenities,
+		FreeCancellation:   freeCancellation,
+		PropertyType:       propertyType,
+		PropertyTypeFilter: propertyType,
+		Brand:              brand,
+		EcoCertified:       ecoCertified,
+		MinBedrooms:        minBedrooms,
+		MinBathrooms:       minBathrooms,
+		MinBeds:            minBeds,
+		RoomType:           roomType,
+		Superhost:          superhost,
+		InstantBook:        instantBook,
+		MaxDistanceM:       maxDistanceM,
+		Sustainable:        sustainable,
+		MealPlan:           mealPlan,
+		IncludeSoldOut:     includeSoldOut,
+		EnrichRooms:        enrichRooms,
+		Stealth:            stealth,
+		Unverified:         unverified,
 	}
 
 	// Apply preference-based filters (only when not already set via flags).

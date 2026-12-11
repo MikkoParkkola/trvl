@@ -57,12 +57,15 @@ func filterHotels(hotels []models.HotelResult, opts HotelSearchOptions) []models
 func filterHotelsCounted(hotels []models.HotelResult, opts HotelSearchOptions) ([]models.HotelResult, int) {
 	farther := 0
 	filtered := hotels[:0]
+	// The merged results are filtered on a property type the caller asked for;
+	// PropertyType alone (a profile hint) only steers the sources.
+	wantType := strings.ToLower(strings.TrimSpace(opts.PropertyTypeFilter))
 	for _, h := range hotels {
 		// Stars filter: h.Stars==0 means no source annotated this hotel with
 		// star data (~92% of hotels). By default those pass through rather than
 		// "unknown" being treated as "zero stars"; --unverified drop removes them.
 		if opts.Stars > 0 {
-			if h.Stars == 0 && opts.Unverified == UnverifiedDrop {
+			if h.Stars <= 0 && opts.Unverified == UnverifiedDrop {
 				continue
 			}
 			if h.Stars > 0 && h.Stars < opts.Stars {
@@ -71,14 +74,15 @@ func filterHotelsCounted(hotels []models.HotelResult, opts HotelSearchOptions) (
 		}
 		// Property-type filter on the merged results (the sources only receive
 		// it as a hint). Exact match; a type the merge could not infer passes
-		// unless --unverified drop.
-		if want := strings.ToLower(strings.TrimSpace(opts.PropertyType)); want != "" {
-			got := strings.ToLower(h.PropertyType)
+		// unless --unverified drop. PropertyType is inferred for every merged
+		// row by FinalizeHotelPriceTrust, which runs before this filter.
+		if wantType != "" {
+			got := strings.ToLower(strings.TrimSpace(h.PropertyType))
 			if got == "" || got == "unknown" {
 				if opts.Unverified == UnverifiedDrop {
 					continue
 				}
-			} else if got != want {
+			} else if got != wantType {
 				continue
 			}
 		}

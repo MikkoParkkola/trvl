@@ -155,6 +155,7 @@ func buildHotelSearchRequest(args map[string]any) (hotelSearchRequest, error) {
 		FreeCancellation:   argBool(args, "free_cancellation", false),
 		RefundableRequired: argBool(args, "refundable_required", false),
 		PropertyType:       argString(args, "property_type"),
+		PropertyTypeFilter: argString(args, "property_type"),
 		Brand:              argString(args, "brand"),
 		EcoCertified:       argBool(args, "eco_certified", false),
 		MinBedrooms:        argInt(args, "min_bedrooms", 0),
@@ -203,7 +204,7 @@ func buildHotelSearchRequest(args map[string]any) (hotelSearchRequest, error) {
 	// preference (prefs.BudgetPerNightMax, applied above) still constrains the
 	// search; a profile *hint* must not. Do not re-add a hints.MaxPrice seed.
 	if _, explicit := args["property_type"]; !explicit && opts.PropertyType == "" && hints.PropertyType != "" {
-		opts.PropertyType = hints.PropertyType
+		opts.PropertyType = hints.PropertyType // steers the sources only; PropertyTypeFilter stays empty
 	}
 	if _, explicit := args["guests"]; !explicit && opts.Guests == 2 && hints.Guests > 0 {
 		// Only override the generic fallback (2), not an explicit value or
