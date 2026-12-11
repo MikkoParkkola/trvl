@@ -246,7 +246,13 @@ func (r *usageRecorder) claim(root *os.Root, name string, now time.Time) (string
 	base := name
 	if m := usageClaimPattern.FindStringSubmatch(name); m != nil {
 		taken, err := strconv.ParseInt(m[3], 10, 64)
-		if err != nil || now.Sub(time.Unix(taken, 0)) < usageClaimStale {
+		if err != nil {
+			return "", false
+		}
+		// Active means taken less than usageClaimStale ago. A claim taken "in the
+		// future" comes from a clock corrected backwards since: it is abandoned,
+		// and this sender holds the upload slot, so it may take it over.
+		if age := now.Sub(time.Unix(taken, 0)); age >= 0 && age < usageClaimStale {
 			return "", false
 		}
 		base = m[1] + "-" + m[2] + ".json"
