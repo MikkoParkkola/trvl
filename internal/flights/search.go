@@ -111,6 +111,10 @@ type SearchOptions struct {
 	// afklmNewProvider overrides the AFKLM constructor used by the native
 	// round-trip merge; nil falls back to afklm.NewProvider (production default).
 	afklmNewProvider func() (*afklm.AFKLMProvider, error)
+
+	// ProviderTimeout is each provider's time budget in the concurrent fan-out;
+	// zero uses TRVL_PROVIDER_TIMEOUT, else 20 s.
+	ProviderTimeout time.Duration
 	// afklmTestFlights injects synthetic AFKLM round-trip results so the
 	// default-merge inclusion can be exercised without a real client or network.
 	afklmTestFlights []models.FlightResult
@@ -167,14 +171,14 @@ func SearchFlights(ctx context.Context, origin, destination, date string, opts S
 // AFKLM-suppressed and an AFKLM-included request cannot collide on one cache
 // entry and serve each other's results.
 func flightSearchKey(origin, destination, date string, opts SearchOptions) string {
-	return fmt.Sprintf("flight|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%v|%v|%v|%s|%s|%s|%v",
+	return fmt.Sprintf("flight|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%v|%v|%v|%s|%s|%s|%v|%s",
 		origin, destination, date, opts.ReturnDate,
 		opts.CabinClass, opts.MaxStops, opts.SortBy, opts.Adults,
 		opts.MaxPrice, opts.MaxDuration, opts.CarryOnBags, opts.CheckedBags,
 		opts.Currency, canonicalStringSlice(opts.Airlines),
 		opts.ExcludeBasic, opts.LessEmissions, opts.RequireCheckedBag,
 		canonicalStringSlice(opts.Alliances), opts.DepartAfter, opts.DepartBefore,
-		opts.suppressAFKLM,
+		opts.suppressAFKLM, providerTimeoutKey(opts.ProviderTimeout),
 	)
 }
 
@@ -395,7 +399,15 @@ func doFlightSearchSingleflight(ctx context.Context, key string, fn func(context
 
 // searchFlightsCore performs the actual flight search without singleflight wrapping.
 func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
-	googleResult, googleErr := searchGoogleFlightsWithClient(ctx, client, origin, destination, date, opts)
+	// Google Flights gets the per-provider deadline too when one is set; without
+	// one it stays bounded by the whole-search budget only, as before.
+	googleCtx := ctx
+	if d, ok := explicitProviderTimeout(opts.ProviderTimeout); ok {
+		var cancel context.CancelFunc
+		googleCtx, cancel = context.WithTimeout(ctx, d)
+		defer cancel()
+	}
+	googleResult, googleErr := searchGoogleFlightsWithClient(googleCtx, client, origin, destination, date, opts)
 	googleSucceeded := googleErr == nil
 	currency := flightSearchCurrency(googleResult)
 
@@ -444,7 +456,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 			return runNorwegianProvider(ctx, client, origin, destination, date, currency, opts)
 		}),
 	}
-	outcomes := runProviderTasks(ctx, tasks, providerConcurrencyLimit, perProviderTimeout)
+	outcomes := runProviderTasks(ctx, tasks, providerConcurrencyLimit, EffectiveProviderTimeout(opts.ProviderTimeout))
 	kiwiOut := outcomes[0]
 	skiplaggedOut := outcomes[1]
 	ryanairOut := outcomes[2]

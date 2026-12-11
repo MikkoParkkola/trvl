@@ -45,7 +45,7 @@ func TestDispatchFlightSearch_Provider(t *testing.T) {
 			args:       map[string]any{"provider": "afklm"},
 			origin:     "AMS,CDG",
 			dest:       "JFK",
-			wantErrHas: "provider afklm supports exactly one origin and one destination",
+			wantErrHas: "provider supports exactly one origin and one destination",
 			wantRouted: true,
 		},
 		{
@@ -53,7 +53,7 @@ func TestDispatchFlightSearch_Provider(t *testing.T) {
 			args:       map[string]any{"provider": "af-klm"},
 			origin:     "AMS",
 			dest:       "JFK,EWR",
-			wantErrHas: "provider afklm supports exactly one origin and one destination",
+			wantErrHas: "provider supports exactly one origin and one destination",
 			wantRouted: true,
 		},
 		{

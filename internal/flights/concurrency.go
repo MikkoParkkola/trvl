@@ -67,6 +67,9 @@ type providerOutcome struct {
 	// cached marks an answer served from the negative cache, not from the
 	// provider: it must not move the breaker.
 	cached bool
+	// result is the provider's own full result, kept for the explicit-provider
+	// path (SearchProviders); the default fan-out leaves it nil.
+	result *models.FlightSearchResult
 }
 
 // providerTask names a unit of provider work. run is invoked with a
@@ -156,6 +159,12 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 			// time the select runs, either may win. Both outcomes are honest
 			// (a real answer, or "outcome unknown"), so the select decides
 			// (#888).
+			// A timeout against a budget the caller shortened below the default
+			// says nothing about the provider's health, so it must not feed the
+			// shared breaker.
+			if perTaskTimeout < perProviderTimeout && outcomes[i].status.Status == models.StatusTimeout {
+				return nil
+			}
 			recordBreakerOutcome(ctx, task.name, outcomes[i])
 			return nil
 		})

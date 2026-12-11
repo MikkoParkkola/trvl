@@ -64,6 +64,8 @@ Examples:
 	cmd.Flags().Bool("include-sold-out", false, "Include sold-out properties (Booking)")
 	cmd.Flags().Bool("enrich-rooms", true, "Drill into top results for real room-level prices (Google/Booking/SerpAPI/Agoda); verified room rates lead the ranking. Use --enrich-rooms=false for a faster headline-only search.")
 	cmd.Flags().Bool("explain", false, "Show per-factor profile match breakdown for each result")
+	cmd.Flags().String("provider", "", "Restrict to sources, comma-separated ids (e.g. google_hotels,booking,trivago,agoda; an unknown id lists the valid ones). Empty = every source")
+	cmd.Flags().Duration("provider-timeout", 0, "Time budget per source (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT if set, else 10s for the other sources with Google Hotels unbounded. A set timeout also bounds Google Hotels. A --provider list skips room enrichment")
 	cmd.Flags().Bool("stealth", false, "Opt in to authorized first-party stealth access (Chrome HTTP/2 fingerprint) for the hotel fetch. Default off. Scope-fenced: activates ONLY for hosts on the operator allowlist TRVL_STEALTH_ALLOWLIST (comma-separated; empty = never). Fail-safe: a non-allowlisted host runs the normal path. Using stealth against sites that prohibit automated access is the operator's responsibility.")
 
 	_ = cmd.MarkFlagRequired("checkin")
@@ -90,6 +92,16 @@ var initProviderRuntime = sync.OnceFunc(func() {
 var hotelProviderRegistry *providers.Registry
 
 func runHotels(cmd *cobra.Command, args []string) error {
+	providerStr, _ := cmd.Flags().GetString("provider")
+	providerList, err := hotels.ParseHotelProviders(providerStr)
+	if err != nil {
+		return err
+	}
+	providerTimeout, _ := cmd.Flags().GetDuration("provider-timeout")
+	if providerTimeout < 0 {
+		return fmt.Errorf("--provider-timeout must not be negative")
+	}
+
 	initProviderRuntime()
 
 	location := args[0]
@@ -187,6 +199,8 @@ func runHotels(cmd *cobra.Command, args []string) error {
 		IncludeSoldOut:   includeSoldOut,
 		EnrichRooms:      enrichRooms,
 		Stealth:          stealth,
+		Providers:        providerList,
+		ProviderTimeout:  providerTimeout,
 	}
 
 	// Apply preference-based filters (only when not already set via flags).
