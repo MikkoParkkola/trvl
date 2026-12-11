@@ -428,15 +428,15 @@ func TestApprovedCapabilitiesAreTheSharedFile(t *testing.T) {
 			t.Fatalf("capabilities.json repeats %q", name)
 		}
 		seen[name] = true
-		if !approvedCapabilities[name] {
+		if !telemetry.ApprovedCapability(name) {
 			t.Fatalf("receiver does not approve %q, which the file lists", name)
 		}
 	}
 	if !seen["other"] {
 		t.Fatal("capabilities.json must list other")
 	}
-	if len(approvedCapabilities) != len(names) {
-		t.Fatalf("receiver approves %d names, the file lists %d", len(approvedCapabilities), len(names))
+	if telemetry.ApprovedCapability("not_a_tool") {
+		t.Fatal("receiver approves a name the file does not list")
 	}
 }
 

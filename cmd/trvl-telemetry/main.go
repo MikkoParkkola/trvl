@@ -67,21 +67,9 @@ type heartbeat struct {
 	Usage      string `json:"usage,omitempty"`
 }
 
-// approvedCapabilities is the set of capability names a usage report may carry:
-// the one list in internal/telemetry, which the Worker imports as well
-// (workers/heartbeat/src/index.js).
-var approvedCapabilities = loadCapabilities(telemetry.UsageCapabilities())
-
-func loadCapabilities(names []string) map[string]bool {
-	if len(names) == 0 {
-		panic("telemetry: capabilities.json: no approved names")
-	}
-	set := make(map[string]bool, len(names))
-	for _, name := range names {
-		set[name] = true
-	}
-	return set
-}
+// A usage report's capability names are checked with
+// telemetry.ApprovedCapability: the one list in internal/telemetry, which the
+// Worker imports as well (workers/heartbeat/src/index.js).
 
 // usageInvalid is the exact response body, with no trailing newline, that marks
 // a usage report as permanently unacceptable.
@@ -154,7 +142,7 @@ func validUsageEntries(usage string) bool {
 	seen := map[string]bool{}
 	for _, entry := range strings.Split(usage, ",") {
 		parts := strings.Split(entry, ":")
-		if len(parts) != 4 || !approvedCapabilities[parts[0]] || seen[parts[0]] {
+		if len(parts) != 4 || !telemetry.ApprovedCapability(parts[0]) || seen[parts[0]] {
 			return false
 		}
 		seen[parts[0]] = true
