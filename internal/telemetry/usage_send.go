@@ -286,7 +286,6 @@ const usageMaxFile = 64 << 10
 // usageNameShape is the shape of a capability name.
 var usageNameShape = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
-
 // validSnapshot reports whether a snapshot's contents are what its file name
 // says and only names this process could have counted: the day and nonce must
 // be the claim name's, and every capability must be well-formed and on the
