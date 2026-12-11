@@ -28,6 +28,19 @@ var errInvalid = errors.New("telemetry: not a private regular file of ours")
 // usageTempPrefix names writeAtomic's temporary files.
 const usageTempPrefix = ".tmp-telemetry-"
 
+// pinFileID fixes which file fi describes at the moment it was observed. On
+// Windows an Lstat result holds only the path: os.SameFile loads the volume and
+// file index lazily, by path, on first use (os/types_windows.go loadFileId), so
+// an Lstat compared after the path was replaced would describe the new file.
+// Comparing fi with itself loads and caches the identity now. Elsewhere it is a
+// no-op.
+func pinFileID(fi os.FileInfo) os.FileInfo {
+	if fi != nil {
+		os.SameFile(fi, fi)
+	}
+	return fi
+}
+
 // openUsageRoot opens dir as a verified root. Its parent (~/.trvl) is created
 // 0700 if missing, resolved once through any symlink, and must be a directory
 // this user owns that no one else can write. dir itself is created 0700 if
@@ -45,6 +58,7 @@ func openUsageRoot(dir string) *os.Root {
 	if err != nil || !parentInfo.IsDir() || !ownedPrivate(parentInfo, 0o022) {
 		return nil
 	}
+	pinFileID(parentInfo)
 	parent, err := os.OpenRoot(parentPath)
 	if err != nil {
 		return nil
@@ -64,6 +78,7 @@ func openUsageRoot(dir string) *os.Root {
 	if err != nil || !info.IsDir() || !ownedPrivate(info, 0o077) {
 		return nil
 	}
+	pinFileID(info)
 	root, err := parent.OpenRoot(name)
 	if err != nil {
 		return nil
@@ -88,6 +103,7 @@ func readChecked(root *os.Root, name string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	pinFileID(info)
 	if !info.Mode().IsRegular() || info.Size() > limit || !ownedPrivate(info, 0o077) {
 		return nil, errInvalid
 	}
@@ -171,6 +187,7 @@ func sweepTemps(root *os.Root, names []string, now time.Time) {
 // still be that file; otherwise the lock guards nothing and lockIn fails.
 func lockIn(ctx context.Context, root *os.Root, name string) (unlock func(), err error) {
 	before, err := root.Lstat(name)
+	pinFileID(before)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		before = nil

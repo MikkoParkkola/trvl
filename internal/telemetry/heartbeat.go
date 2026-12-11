@@ -269,15 +269,20 @@ var (
 // contents it returns: the count is bound to that file (see linkCount), so no
 // swap of the path can pair one file's contents with another file's count.
 func readStateLinks(path string) (string, uint64, bool) {
-	value, links, err := readStateLinksErr(path)
+	value, links, err := readStateLinksErr(path, nil)
 	return value, links, err == nil
 }
+
+// errChanged is a transient read failure: the path no longer names the file a
+// caller observed, so the read says nothing about that file.
+var errChanged = errors.New("telemetry: state file changed while it was read")
 
 // readStateLinksErr is readStateLinks with the reason for a failure: errInvalid
 // for a file that is not a small regular file or was swapped between check and
 // open, fs.ErrNotExist for a missing one, and any other error for an I/O
-// failure that says nothing about the file.
-func readStateLinksErr(path string) (string, uint64, error) {
+// failure that says nothing about the file. With expect set, the read is of
+// that observed file only: a path that now names another file is errChanged.
+func readStateLinksErr(path string, expect os.FileInfo) (string, uint64, error) {
 	if hook := testHookReadState; hook != nil {
 		if err := hook(path); err != nil {
 			return "", 0, err
@@ -286,6 +291,10 @@ func readStateLinksErr(path string) (string, uint64, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return "", 0, err
+	}
+	pinFileID(info)
+	if expect != nil && !os.SameFile(info, expect) {
+		return "", 0, errChanged
 	}
 	if !info.Mode().IsRegular() || info.Size() > maxStateFile {
 		return "", 0, errInvalid
@@ -340,7 +349,11 @@ func installID(dir string) (id string, created bool) {
 		return "", false // an I/O failure says nothing about the id: none this run
 	}
 	if !absent {
-		id, links, rerr := readStateLinksErr(path)
+		// The read and any later replacement are both about this one observed
+		// file: its identity is fixed now (pinFileID), the read refuses any other
+		// file (errChanged, transient), and the replacement below checks it again.
+		pinFileID(found)
+		id, links, rerr := readStateLinksErr(path, found)
 		switch {
 		case rerr == nil && links == 1 && machineIDOK(id):
 			return id, false
@@ -376,7 +389,7 @@ func installID(dir string) (id string, created bool) {
 		case absent && errors.Is(cerr, fs.ErrNotExist):
 			// still absent: mint
 		case absent:
-			if id, links, rerr := readStateLinksErr(path); rerr == nil && links == 1 && machineIDOK(id) {
+			if id, links, rerr := readStateLinksErr(path, nil); rerr == nil && links == 1 && machineIDOK(id) {
 				return id, false
 			}
 			return "", false // appeared, but not a usable id: leave it, none this run
