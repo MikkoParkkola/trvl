@@ -3,6 +3,7 @@ package telemetry
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -160,6 +161,9 @@ func TestUsageRecordFailedWriteIsRepairedByTheNextCall(t *testing.T) {
 }
 
 func TestUsageRecordReplacesTheFileAtomicallyWhileAReaderRuns(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("usage is disabled on Windows, and Windows cannot rename over a file that is open")
+	}
 	r, _, dir := testUsageRecorder(t)
 	r.Record("search_flights", OutcomeOK) // the file exists before the reader starts
 	path := firstSnapshotPath(t, dir)
@@ -179,6 +183,9 @@ func TestUsageRecordReplacesTheFileAtomicallyWhileAReaderRuns(t *testing.T) {
 }
 
 func TestUsageRecordConcurrentCallsPublishNeverDecreasingSnapshots(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("usage is disabled on Windows, and Windows cannot rename over a file that is open")
+	}
 	r, _, dir := testUsageRecorder(t)
 	r.Record("search_flights", OutcomeOK) // so the file exists
 	path := firstSnapshotPath(t, dir)
