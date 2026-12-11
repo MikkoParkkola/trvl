@@ -237,12 +237,32 @@ func (h *HTTPServer) originAllowed(values []string) bool {
 // Coverage exclusion: blocking HTTP server entry point.
 // The handler logic (handleMCP, handleHealth) is tested via httptest in server_extra_test.go.
 func (h *HTTPServer) ListenAndServe() error {
+	ln, addr, err := h.listen()
+	if err != nil {
+		return err
+	}
+	return h.serve(ln, addr)
+}
+
+// listen checks the public URL and binds the listener, so a caller can start
+// work that should only run once the server really serves.
+func (h *HTTPServer) listen() (net.Listener, string, error) {
 	if h.publicURLErr != nil {
-		return h.publicURLErr
+		return nil, "", h.publicURLErr
 	}
 	addr := net.JoinHostPort(h.host, strconv.Itoa(h.port))
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, "", err
+	}
+	return ln, addr, nil
+}
+
+// serve runs the server on a bound listener until it stops; the http.Server
+// owns ln from here and closes it on return.
+func (h *HTTPServer) serve(ln net.Listener, addr string) error {
 	log.Printf("trvl MCP server listening on http://%s/mcp", addr)
-	return h.newServer(addr).ListenAndServe()
+	return h.newServer(addr).Serve(ln)
 }
 
 // newServer builds the http.Server ListenAndServe runs; tests reuse it so they
@@ -657,10 +677,14 @@ func RunHTTPWithOptions(opts HTTPServerOptions) error {
 		log.Printf("trvl MCP HTTP auth enabled")
 	}
 	h := NewHTTPServerWithOptions(opts)
-	// The daily usage upload runs only while this server serves, on the server
-	// that serves, and ends with it; it starts after every check above passed.
+	ln, addr, err := h.listen()
+	if err != nil {
+		return err
+	}
+	// The daily usage upload starts only once the listener is bound, and ends
+	// when serving ends.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	startUsageFn(ctx, h.server)
-	return h.ListenAndServe()
+	return h.serve(ln, addr)
 }
