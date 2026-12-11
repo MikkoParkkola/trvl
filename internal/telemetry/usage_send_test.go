@@ -43,8 +43,8 @@ func TestUsageSendPostsASnapshotAndDeletesIt(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("the snapshot must be gone after a 2xx, stat err = %v", err)
 	}
-	if left := usageFiles(t, dir); len(left) != 1 || left[0] != usageLastSendFile {
-		t.Fatalf("files left = %v, want only %s", left, usageLastSendFile)
+	if left := leftovers(t, dir); len(left) != 0 {
+		t.Fatalf("files left = %v, want none", left)
 	}
 }
 

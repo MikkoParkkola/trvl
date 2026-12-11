@@ -129,8 +129,8 @@ func TestUsageTakingOverAStaleClaimKeepsTheNewerSnapshot(t *testing.T) {
 	if !calls[3] || !calls[5] {
 		t.Fatalf("reports carried counts %v, want both the claim's 3 and the newer 5", calls)
 	}
-	if left := usageFiles(t, dir); len(left) != 1 || left[0] != usageLastSendFile {
-		t.Fatalf("files left = %v, want only %s", left, usageLastSendFile)
+	if left := leftovers(t, dir); len(left) != 0 {
+		t.Fatalf("files left = %v, want none", left)
 	}
 }
 

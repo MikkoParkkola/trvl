@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -617,7 +618,6 @@ func RunHTTP(host string, port int, token string) error {
 }
 
 func RunHTTPWithOptions(opts HTTPServerOptions) error {
-	startUsage(NewServer())
 	if strings.TrimSpace(opts.Token) == "" {
 		opts.Token = strings.TrimSpace(os.Getenv("TRVL_MCP_TOKEN"))
 	}
@@ -656,5 +656,11 @@ func RunHTTPWithOptions(opts HTTPServerOptions) error {
 	} else {
 		log.Printf("trvl MCP HTTP auth enabled")
 	}
-	return NewHTTPServerWithOptions(opts).ListenAndServe()
+	h := NewHTTPServerWithOptions(opts)
+	// The daily usage upload runs only while this server serves, on the server
+	// that serves, and ends with it; it starts after every check above passed.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	startUsage(ctx, h.server)
+	return h.ListenAndServe()
 }

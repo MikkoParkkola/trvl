@@ -110,13 +110,7 @@ func TestCountedCapabilitiesAreTheSharedApprovedList(t *testing.T) {
 	if err := json.Unmarshal(data, &listed); err != nil {
 		t.Fatalf("parse capabilities: %v", err)
 	}
-	var registered []string
-	for name := range NewServer().handlers {
-		if name != "travel" {
-			registered = append(registered, name)
-		}
-	}
-	registered = append(registered, "other")
+	registered := append(NewServer().CountedCapabilities(), "other")
 	sort.Strings(registered)
 	sort.Strings(listed)
 	if len(registered) != len(listed) {

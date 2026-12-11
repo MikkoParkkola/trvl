@@ -94,12 +94,17 @@ type usageCount struct {
 var (
 	// usageSnapshotPattern names a snapshot: <day>-<16 hex>.json.
 	usageSnapshotPattern = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})-([0-9a-f]{16})\.json$`)
-	// usageClaimPattern names a snapshot a sender has claimed for upload.
-	usageClaimPattern = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})-([0-9a-f]{16})\.json\.upload-([0-9a-f]{16})$`)
+	// usageClaimPattern names a snapshot a sender has claimed for upload: the
+	// claim carries the Unix time it was taken, so staleness needs no file time.
+	usageClaimPattern = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})-([0-9a-f]{16})\.json\.upload-(\d{1,12})-([0-9a-f]{16})$`)
 )
 
-// usageLastSendFile records the time of the last send attempt.
-const usageLastSendFile = "last-send"
+// usageLastSendFile records the time of the last send attempt, and
+// usageLockFile is the lock that makes taking that attempt atomic.
+const (
+	usageLastSendFile = "last-send"
+	usageLockFile     = "send.lock"
+)
 
 // usageRecorder counts calls and sends completed days.
 type usageRecorder struct {
@@ -107,6 +112,9 @@ type usageRecorder struct {
 
 	mu      sync.Mutex
 	buckets map[usageKey]*usageBucket
+
+	// sendMu lets one Send run at a time in this process.
+	sendMu sync.Mutex
 
 	// Test hooks, nil in production: before a sender renames a snapshot to
 	// claim it, and after the claim succeeds (with the claim's path).
@@ -120,9 +128,6 @@ type usageRecorder struct {
 func newUsageRecorder(cfg usageConfig) *usageRecorder {
 	return &usageRecorder{cfg: cfg}
 }
-
-// usageDayLayout is how a UTC day is written in a file name and a report.
-const usageDayLayout = "2006-01-02"
 
 // usageBucket is one process's counts for one install id on one day.
 type usageBucket struct {
@@ -149,13 +154,19 @@ func (r *usageRecorder) Record(capability string, outcome Outcome) {
 	if id == "" {
 		return
 	}
-	key := usageKey{installID: id, day: r.cfg.Now().UTC().Format(usageDayLayout)}
+	key := usageKey{installID: id, day: r.cfg.Now().UTC().Format(dayLayout)}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	name := capability
 	if !r.cfg.Capabilities[name] {
 		name = "other"
+	}
+	// A day that is over is final in memory; its file stays for the sender.
+	for k := range r.buckets {
+		if k.day != key.day {
+			delete(r.buckets, k)
+		}
 	}
 	if r.buckets == nil {
 		r.buckets = map[usageKey]*usageBucket{}

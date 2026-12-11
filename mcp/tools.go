@@ -198,12 +198,13 @@ func registerTools(s *Server) {
 // then post-processes the result to add resource_link blocks and record the
 // search in trip state. name is used for slog metrics.
 func (s *Server) wrapHandler(name string, inner ToolHandler) ToolHandler {
-	return func(ctx context.Context, args map[string]any, elicit ElicitFunc, sampling SamplingFunc, progress ProgressFunc) (_ []ContentBlock, _ interface{}, resultErr error) {
-		// Count the call once, whichever way it ends: a normal return, a handler
-		// error, a recovered panic or a queue wait that times out. The outcome
-		// comes from the handler's own typed result, before any copy below.
-		var innerStructured interface{}
-		defer func() { recordUsage(name, usageOutcome(innerStructured, resultErr)) }()
+	return func(ctx context.Context, args map[string]any, elicit ElicitFunc, sampling SamplingFunc, progress ProgressFunc) ([]ContentBlock, interface{}, error) {
+		// Count the call once, whichever way it ends. The outcome is the
+		// handler's own, taken the moment it returns or its panic is recovered,
+		// so a failure in the post-processing below cannot change it; until the
+		// handler has answered (a queue wait that times out) it stays an error.
+		outcome := telemetry.OutcomeError
+		defer func() { recordUsage(name, outcome) }()
 
 		// Start span before semaphore so queued time is part of the span.
 		ctx, span := telemetry.Tracer().Start(ctx, "mcp.tool."+name)
@@ -255,7 +256,7 @@ func (s *Server) wrapHandler(name string, inner ToolHandler) ToolHandler {
 			}()
 			content, structured, err = inner(ctx, args, elicit, sampling, progress)
 		}()
-		innerStructured = structured
+		outcome = usageOutcome(structured, err)
 
 		elapsedMs := time.Since(startTime).Milliseconds()
 		span.SetAttributes(attribute.Int64("tool.elapsed_ms", elapsedMs))

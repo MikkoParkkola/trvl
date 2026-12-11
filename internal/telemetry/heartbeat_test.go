@@ -423,7 +423,8 @@ func TestInstallID_LinkCountSurvivesAnUnlinkMidRead(t *testing.T) {
 		t.Skipf("hard links unavailable: %v", err)
 	}
 	ran, removed := false, false
-	testHookAfterOpen = func(string) { ran, removed = true, os.Remove(private) == nil }
+	// The hook runs on each read (the locked re-read too); the first removes.
+	testHookAfterOpen = func(string) { ran, removed = true, removed || os.Remove(private) == nil }
 	t.Cleanup(func() { testHookAfterOpen = nil })
 	id, created := installID(dir)
 	testHookAfterOpen = nil

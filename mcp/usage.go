@@ -65,8 +65,12 @@ func searchOutcome(success bool, count int, errText string) telemetry.Outcome {
 // it counts the call and changes nothing else about it.
 func (s *Server) countOnly(name string, inner ToolHandler) ToolHandler {
 	return func(ctx context.Context, args map[string]any, elicit ElicitFunc, sampling SamplingFunc, progress ProgressFunc) ([]ContentBlock, interface{}, error) {
+		// An error until the handler answers, so a panic that the caller
+		// recovers still counts.
+		outcome := telemetry.OutcomeError
+		defer func() { recordUsage(name, outcome) }()
 		content, structured, err := inner(ctx, args, elicit, sampling, progress)
-		recordUsage(name, usageOutcome(structured, err))
+		outcome = usageOutcome(structured, err)
 		return content, structured, err
 	}
 }
@@ -74,9 +78,9 @@ func (s *Server) countOnly(name string, inner ToolHandler) ToolHandler {
 // startUsage tells the telemetry package which names this server counts and
 // starts the daily upload, for a server that stays up for days. Both do
 // nothing in a build or process where usage is off.
-func startUsage(s *Server) {
+func startUsage(ctx context.Context, s *Server) {
 	telemetry.SetUsageCapabilities(s.CountedCapabilities())
-	telemetry.StartUsageTick(context.Background())
+	telemetry.StartUsageTick(ctx)
 }
 
 // CountedCapabilities returns the names this server counts: every registered

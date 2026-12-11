@@ -73,8 +73,8 @@ func TestUsageSendIsOldestFirstWithAtMostEightPostsAndKeepsTheRemainder(t *testi
 	if len(seen) != len(approvedNames(t)) {
 		t.Fatalf("the second send covered %d capabilities, want all %d", len(seen), len(approvedNames(t)))
 	}
-	if left := usageFiles(t, dir); len(left) != 1 || left[0] != usageLastSendFile {
-		t.Fatalf("files left = %v, want only %s", left, usageLastSendFile)
+	if left := leftovers(t, dir); len(left) != 0 {
+		t.Fatalf("files left = %v, want none", left)
 	}
 }
 
@@ -106,7 +106,7 @@ func TestUsageSendKeepsTheClaimWhenAChunkFailsAndResendsEverythingLater(t *testi
 	if n := len(c.got()) - before; n != wantFullDayChunks {
 		t.Fatalf("the retry posted %d chunks, want all %d again", n, wantFullDayChunks)
 	}
-	if left := usageFiles(t, dir); len(left) != 1 || left[0] != usageLastSendFile {
+	if left := leftovers(t, dir); len(left) != 0 {
 		t.Fatalf("files left = %v", left)
 	}
 }

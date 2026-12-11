@@ -30,19 +30,33 @@ func testUsageRecorder(t *testing.T) (*usageRecorder, *usageClock, string) {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "usage")
 	clock := &usageClock{now: time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)}
+	capabilities := map[string]bool{}
+	for _, name := range approvedNames(t) {
+		capabilities[name] = true
+	}
 	r := newUsageRecorder(usageConfig{
-		Dir:       dir,
-		Now:       clock.Now,
-		InstallID: func() string { return testInstallID },
-		Enabled:   func() bool { return true },
-		Capabilities: map[string]bool{
-			"search_flights": true, "search_hotels": true, "search_ground": true,
-			"get_weather": true, "other": true,
-		},
-		Version: "1.33.0",
-		Runtime: "linux/amd64/go1.27.4",
+		Dir:          dir,
+		Now:          clock.Now,
+		InstallID:    func() string { return testInstallID },
+		Enabled:      func() bool { return true },
+		Capabilities: capabilities,
+		Version:      "1.33.0",
+		Runtime:      "linux/amd64/go1.27.4",
 	})
 	return r, clock, dir
+}
+
+// leftovers lists what is in dir apart from the two bookkeeping files a send
+// keeps (the last attempt and the lock that guards it).
+func leftovers(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	for _, name := range usageFiles(t, dir) {
+		if name != usageLastSendFile && name != usageLockFile {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // usageFiles lists the files in dir by name, sorted.
