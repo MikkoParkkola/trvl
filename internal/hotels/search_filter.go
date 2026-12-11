@@ -58,11 +58,29 @@ func filterHotelsCounted(hotels []models.HotelResult, opts HotelSearchOptions) (
 	farther := 0
 	filtered := hotels[:0]
 	for _, h := range hotels {
-		// Stars filter: h.Stars==0 means Google didn't annotate this hotel
-		// with star data (~92% of hotels). Pass those through rather than
-		// treating "unknown" as "zero stars".
-		if opts.Stars > 0 && h.Stars > 0 && h.Stars < opts.Stars {
-			continue
+		// Stars filter: h.Stars==0 means no source annotated this hotel with
+		// star data (~92% of hotels). By default those pass through rather than
+		// "unknown" being treated as "zero stars"; --unverified drop removes them.
+		if opts.Stars > 0 {
+			if h.Stars == 0 && opts.Unverified == UnverifiedDrop {
+				continue
+			}
+			if h.Stars > 0 && h.Stars < opts.Stars {
+				continue
+			}
+		}
+		// Property-type filter on the merged results (the sources only receive
+		// it as a hint). Exact match; a type the merge could not infer passes
+		// unless --unverified drop.
+		if want := strings.ToLower(strings.TrimSpace(opts.PropertyType)); want != "" {
+			got := strings.ToLower(h.PropertyType)
+			if got == "" || got == "unknown" {
+				if opts.Unverified == UnverifiedDrop {
+					continue
+				}
+			} else if got != want {
+				continue
+			}
 		}
 		// Filter Min/Max using PriceForRanking (the normalized comparable value
 		// when available). A numeric threshold is only meaningful against a price

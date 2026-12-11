@@ -170,6 +170,10 @@ type HotelSearchOptions struct {
 	Stealth bool
 	// Scope: does the location name a place or a property? See HotelSearchScope.
 	Scope HotelSearchScope
+
+	// Unverified: what the stars and property-type filters do with results that
+	// carry no star rating or no inferred property type (default: keep them).
+	Unverified UnverifiedPolicy
 }
 
 // SearchHotels searches for hotels in the given location.

@@ -129,7 +129,13 @@ func buildHotelSearchRequest(args map[string]any) (hotelSearchRequest, error) {
 		}
 	}
 
+	unverified, err := hotels.ParseUnverified(argString(args, "unverified"))
+	if err != nil {
+		return hotelSearchRequest{}, err
+	}
+
 	opts := hotels.HotelSearchOptions{
+		Unverified:         unverified,
 		CheckIn:            checkIn,
 		StayTerm:           hotels.StayAuto, // a month or more also lists monthly rentals (#802)
 		CheckOut:           checkOut,

@@ -20,13 +20,13 @@ func TestBuildHotelSearchRequest_Unverified(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if req.opts.Unverified != hotels.UnverifiedKeep {
-		t.Errorf("default = %v, want keep", req.opts.Unverified)
+	if req.Options.Unverified != hotels.UnverifiedKeep {
+		t.Errorf("default = %v, want keep", req.Options.Unverified)
 	}
 
 	drop := map[string]any{"location": "Rome", "check_in": "2027-03-01", "check_out": "2027-03-03", "unverified": "drop"}
-	if req, err = buildHotelSearchRequest(drop); err != nil || req.opts.Unverified != hotels.UnverifiedDrop {
-		t.Errorf("drop: opts = %v, err = %v", req.opts.Unverified, err)
+	if req, err = buildHotelSearchRequest(drop); err != nil || req.Options.Unverified != hotels.UnverifiedDrop {
+		t.Errorf("drop: opts = %v, err = %v", req.Options.Unverified, err)
 	}
 
 	bad := map[string]any{"location": "Rome", "check_in": "2027-03-01", "check_out": "2027-03-03", "unverified": "strict"}

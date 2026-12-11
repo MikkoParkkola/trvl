@@ -114,8 +114,11 @@ func hotelSearchKey(location string, opts HotelSearchOptions) string {
 		// An area search and a property search for the same text run
 		// different providers, so they must never share a result.
 		Scope HotelSearchScope `json:"scope"`
+		// Keep and drop return different rows for the same filters.
+		Unverified UnverifiedPolicy `json:"unverified,omitempty"`
 	}{
 		Scope:             opts.Scope,
+		Unverified:        opts.Unverified,
 		Location:          location,
 		CheckIn:           opts.CheckIn,
 		CheckOut:          opts.CheckOut,
