@@ -111,6 +111,10 @@ type SearchOptions struct {
 	// afklmNewProvider overrides the AFKLM constructor used by the native
 	// round-trip merge; nil falls back to afklm.NewProvider (production default).
 	afklmNewProvider func() (*afklm.AFKLMProvider, error)
+
+	// ProviderTimeout is each provider's time budget in the concurrent fan-out;
+	// zero uses TRVL_PROVIDER_TIMEOUT, else 20 s.
+	ProviderTimeout time.Duration
 	// afklmTestFlights injects synthetic AFKLM round-trip results so the
 	// default-merge inclusion can be exercised without a real client or network.
 	afklmTestFlights []models.FlightResult
@@ -444,7 +448,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 			return runNorwegianProvider(ctx, client, origin, destination, date, currency, opts)
 		}),
 	}
-	outcomes := runProviderTasks(ctx, tasks, providerConcurrencyLimit, perProviderTimeout)
+	outcomes := runProviderTasks(ctx, tasks, providerConcurrencyLimit, EffectiveProviderTimeout(opts.ProviderTimeout))
 	kiwiOut := outcomes[0]
 	skiplaggedOut := outcomes[1]
 	ryanairOut := outcomes[2]

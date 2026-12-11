@@ -114,8 +114,14 @@ func hotelSearchKey(location string, opts HotelSearchOptions) string {
 		// An area search and a property search for the same text run
 		// different providers, so they must never share a result.
 		Scope HotelSearchScope `json:"scope"`
+		// A provider-restricted search, or one with its own per-provider
+		// budget, must never share a result with the full search.
+		Providers       []string `json:"providers,omitempty"`
+		ProviderTimeout int64    `json:"provider_timeout,omitempty"`
 	}{
 		Scope:             opts.Scope,
+		Providers:         sortedProviders(opts.Providers),
+		ProviderTimeout:   int64(opts.ProviderTimeout),
 		Location:          location,
 		CheckIn:           opts.CheckIn,
 		CheckOut:          opts.CheckOut,

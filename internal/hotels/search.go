@@ -170,6 +170,12 @@ type HotelSearchOptions struct {
 	Stealth bool
 	// Scope: does the location name a place or a property? See HotelSearchScope.
 	Scope HotelSearchScope
+
+	// Providers restricts the search to these source ids (see ParseHotelProviders);
+	// empty runs every source. ProviderTimeout is each source's time budget;
+	// zero uses TRVL_PROVIDER_TIMEOUT, else the default.
+	Providers       []string
+	ProviderTimeout time.Duration
 }
 
 // SearchHotels searches for hotels in the given location.
@@ -198,6 +204,11 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	sortOrders := googleSortOrders
 	if pageLimit <= 1 {
 		sortOrders = []string{""}
+	}
+	// A --provider list that leaves Google Hotels out skips its fetch.
+	wantGoogle := providerWanted(opts.Providers, "google_hotels")
+	if !wantGoogle {
+		sortOrders = nil
 	}
 
 	// Check rate limit status and warn the user.
@@ -294,6 +305,8 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	}
 	googleRows := countHotelBatchResults(rawBatches)
 	switch {
+	case !wantGoogle:
+		// Not requested: no Google status either.
 	case googlePrimaryErr != nil && googleRows == 0:
 		// Google's primary-sort fetch was blocked/failed and returned nothing
 		// (a primary failure breaks the sort loop before any batch is kept, so
@@ -538,7 +551,8 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	}
 
 	auxTasks = scopedAuxTasks(auxTasks, opts.Scope)
-	auxOutcomes := collectHotelAuxTasks(ctx, hotelAuxProviderTimeout, auxTasks)
+	auxTasks = providerAuxTasks(auxTasks, opts.Providers)
+	auxOutcomes := collectHotelAuxTasks(ctx, effectiveHotelProviderTimeout(opts), auxTasks)
 	var externalResults []models.HotelResult
 	for index, outcome := range auxOutcomes {
 		applyHotelAuxBreakerOutcome(auxTasks[index], outcome)

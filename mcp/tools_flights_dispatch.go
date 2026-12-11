@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -44,6 +45,20 @@ func applyFlightProfileHints(opts flights.SearchOptions, args map[string]any, hi
 	return opts
 }
 
+// argProviderTimeout reads the optional provider_timeout argument, a duration
+// string such as "8s". Absent or empty means the default budget (zero).
+func argProviderTimeout(args map[string]any) (time.Duration, error) {
+	raw := strings.TrimSpace(argString(args, "provider_timeout"))
+	if raw == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("invalid provider_timeout %q: want a positive duration such as \"8s\"", raw)
+	}
+	return d, nil
+}
+
 // dispatchFlightSearch routes a search_flights call to the right
 // provider based on the optional `provider` argument. Empty (or one
 // of the legacy aliases) goes through the default Google Flights +
@@ -56,6 +71,13 @@ func applyFlightProfileHints(opts flights.SearchOptions, args map[string]any, hi
 // register here so the dispatcher remains the single switchboard.
 func dispatchFlightSearch(ctx context.Context, args map[string]any, origin, dest, date string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
 	provider := strings.ToLower(strings.TrimSpace(argString(args, "provider")))
+	providerList, err := flights.ParseProviderList(provider)
+	if err != nil {
+		return nil, err
+	}
+	if opts.ProviderTimeout, err = argProviderTimeout(args); err != nil {
+		return nil, err
+	}
 	// origin/dest are validated, possibly comma-separated multi-airport lists.
 	// Split them so a search spanning >1 airport on either side fans out via
 	// SearchMultiAirport (the same path the CLI uses), mirroring its routing.
@@ -63,6 +85,12 @@ func dispatchFlightSearch(ctx context.Context, args map[string]any, origin, dest
 	dests := flights.ParseAirports(dest)
 	if len(origins) == 0 || len(dests) == 0 {
 		return nil, fmt.Errorf("origin and destination are required")
+	}
+	if len(providerList) > 1 {
+		if len(origins) != 1 || len(dests) != 1 {
+			return nil, fmt.Errorf("a provider list supports exactly one origin and one destination")
+		}
+		return flights.SearchProviders(ctx, providerList, origins[0], dests[0], date, opts, opts.ProviderTimeout)
 	}
 	switch provider {
 	case "skiplagged":
