@@ -120,8 +120,9 @@ func registerTools(s *Server) {
 	// advertised as a legacy alias. It is read-only and offline, so it is
 	// registered without wrapHandler: that wrapper's trip-state recording and
 	// trip-update notifications read whatever extra arguments a caller sends.
+	// It is counted through countOnly, which does nothing else.
 	s.toolDefs["lookup_airports"] = lookupAirportsTool()
-	s.handlers["lookup_airports"] = handleLookupAirports
+	s.handlers["lookup_airports"] = s.countOnly("lookup_airports", handleLookupAirports)
 	s.handlers["search_flights"] = s.wrapHandler("search_flights", handleSearchFlights)
 	s.handlers["plan_flight_bundle"] = s.wrapHandler("plan_flight_bundle", handlePlanFlightBundle)
 	s.handlers["find_interactive"] = s.wrapHandler("find_interactive", handleFindInteractive)
@@ -198,6 +199,13 @@ func registerTools(s *Server) {
 // search in trip state. name is used for slog metrics.
 func (s *Server) wrapHandler(name string, inner ToolHandler) ToolHandler {
 	return func(ctx context.Context, args map[string]any, elicit ElicitFunc, sampling SamplingFunc, progress ProgressFunc) ([]ContentBlock, interface{}, error) {
+		// Count the call once, whichever way it ends. The outcome is the
+		// handler's own, taken the moment it returns or its panic is recovered,
+		// so a failure in the post-processing below cannot change it; until the
+		// handler has answered (a queue wait that times out) it stays an error.
+		outcome := telemetry.OutcomeError
+		defer func() { recordUsage(name, outcome) }()
+
 		// Start span before semaphore so queued time is part of the span.
 		ctx, span := telemetry.Tracer().Start(ctx, "mcp.tool."+name)
 		defer span.End()
@@ -248,6 +256,7 @@ func (s *Server) wrapHandler(name string, inner ToolHandler) ToolHandler {
 			}()
 			content, structured, err = inner(ctx, args, elicit, sampling, progress)
 		}()
+		outcome = usageOutcome(structured, err)
 
 		elapsedMs := time.Since(startTime).Milliseconds()
 		span.SetAttributes(attribute.Int64("tool.elapsed_ms", elapsedMs))

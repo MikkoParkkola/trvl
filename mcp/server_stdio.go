@@ -311,6 +311,10 @@ func writeJSON(w io.Writer, v any) error {
 // ServeStdio (which Run calls) is tested via buffer I/O in server_test.go.
 func Run() error {
 	s := NewServer()
+	// The daily usage upload lives exactly as long as this server serves.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	startUsage(ctx, s)
 	log.SetOutput(io.Discard) // Suppress log output on stdio transport.
 	return s.ServeStdio(os.Stdin, os.Stdout)
 }

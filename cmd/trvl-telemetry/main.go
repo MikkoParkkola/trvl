@@ -10,7 +10,6 @@
 package main
 
 import (
-	_ "embed" // capabilities.json
 	"encoding/json"
 	"flag"
 	"io"
@@ -24,6 +23,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/MikkoParkkola/trvl/internal/telemetry"
 )
 
 // maxPayloadSize mirrors the client cap (internal/telemetry/heartbeat.go). A
@@ -66,26 +67,9 @@ type heartbeat struct {
 	Usage      string `json:"usage,omitempty"`
 }
 
-// capabilitiesJSON is the approved capability list, the one file the Worker
-// imports as well (workers/heartbeat/src/index.js).
-//
-//go:embed capabilities.json
-var capabilitiesJSON []byte
-
-// approvedCapabilities is the set of capability names a usage report may carry.
-var approvedCapabilities = loadCapabilities(capabilitiesJSON)
-
-func loadCapabilities(data []byte) map[string]bool {
-	var names []string
-	if err := json.Unmarshal(data, &names); err != nil {
-		panic("telemetry: capabilities.json: " + err.Error())
-	}
-	set := make(map[string]bool, len(names))
-	for _, name := range names {
-		set[name] = true
-	}
-	return set
-}
+// A usage report's capability names are checked with
+// telemetry.ApprovedCapability: the one list in internal/telemetry, which the
+// Worker imports as well (workers/heartbeat/src/index.js).
 
 // usageInvalid is the exact response body, with no trailing newline, that marks
 // a usage report as permanently unacceptable.
@@ -158,7 +142,7 @@ func validUsageEntries(usage string) bool {
 	seen := map[string]bool{}
 	for _, entry := range strings.Split(usage, ",") {
 		parts := strings.Split(entry, ":")
-		if len(parts) != 4 || !approvedCapabilities[parts[0]] || seen[parts[0]] {
+		if len(parts) != 4 || !telemetry.ApprovedCapability(parts[0]) || seen[parts[0]] {
 			return false
 		}
 		seen[parts[0]] = true

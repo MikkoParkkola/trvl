@@ -14,11 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- An MCP server now keeps a tally of how many times each tool ran and how many runs came back empty or failed, and sends finished days with the daily heartbeat as `usage` requests: tool names and counts only, nothing you typed. `TRVL_NO_TELEMETRY=1`, `NO_TELEMETRY` and `DO_NOT_TRACK` stop both the tally and the send. A server that stays up for days now uploads once a day on its own. The README's privacy section lists exactly what a usage request holds.
 - `trvl airports CITY_OR_CODE` lists the airports that serve a city, or one airport by IATA code, with name, country and coordinates, offline. AI assistants reach the same lookup as `lookup_airports` through the `travel` tool; it is read-only. A city that matches nothing exits 0 with `"airports": []` in JSON; the reason and, when there are similar city names, the suggestions go to stderr.
 
 ### Changed
 
-- The heartbeat receivers (`cmd/trvl-telemetry` and the Worker in `workers/heartbeat`) accept a second event, `usage`, that carries per-capability daily counts (capability names and counts only). A usage report that breaks its rules gets HTTP 422 with the body `usage_invalid`. trvl itself does not send it yet; both receivers run one shared corpus for it.
+- The heartbeat receivers (`cmd/trvl-telemetry` and the Worker in `workers/heartbeat`) accept a second event, `usage`, that carries per-capability daily counts (capability names and counts only). A usage report that breaks its rules gets HTTP 422 with the body `usage_invalid`. Both receivers run one shared corpus for it.
 - Airport coordinates come from one table, built from OurAirports (public domain), instead of three partial lists in the hacks and points packages. Distance-based checks (error fares, fuel surcharge regions, advance purchase, miles earning) now know every airport trvl names, not just the old subset. Closed airports are no longer named: Siem Reap is `SAI` (was `REP`), and Berlin Tegel (`TXL`) was removed. London City (`LCY`) is now named and counts as London; Newark (`EWR`) counts as New York, and Dulles (`IAD`) and Reagan (`DCA`) as Washington, for city searches. French Polynesia is classed as Oceania for fuel-surcharge regions.
 
 ### Fixed

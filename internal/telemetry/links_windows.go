@@ -19,3 +19,10 @@ func linkCount(f *os.File, _ os.FileInfo) (uint64, bool) {
 	}
 	return uint64(d.NumberOfLinks), true
 }
+
+// openNonblock is 0: a Windows directory holds no FIFO to block on.
+const openNonblock = 0
+
+// ownedPrivate is true on Windows: ownership and access there are ACLs, which
+// this package does not inspect (a named residual of the usage file model).
+func ownedPrivate(os.FileInfo, os.FileMode) bool { return true }

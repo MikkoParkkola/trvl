@@ -6,7 +6,7 @@
 // and those two strings are stored with the point. Coordinates and the
 // rest of request.cf are not.
 
-import capabilities from "../../../cmd/trvl-telemetry/capabilities.json" with { type: "json" };
+import capabilities from "../../../internal/telemetry/capabilities.json" with { type: "json" };
 
 export const MAX_PAYLOAD = 2048;
 

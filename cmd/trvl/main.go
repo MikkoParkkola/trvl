@@ -23,6 +23,25 @@ func main() {
 	selfupdate.CheckInBackground(ctx, Version, os.Stderr)
 	defer cancel()
 
+	startTelemetry()
+
+	if !executeReportingJSON(rootCmd, os.Stdout) {
+		os.Exit(1)
+	}
+}
+
+// configureUsage is telemetry.ConfigureUsage; a test replaces it to see the call.
+var configureUsage = telemetry.ConfigureUsage
+
+// startTelemetry configures usage counting and starts the daily heartbeat.
+// Usage is configured first, because the heartbeat's run also uploads finished
+// days of usage counts.
+func startTelemetry() {
+	// Usage counts: an MCP server tallies tool calls and uploads finished days
+	// with the heartbeat's daily run (see telemetry.ConfigureUsage). The names
+	// it may count are the approved list in internal/telemetry.
+	configureUsage(Version)
+
 	// Anonymous heartbeat (at most once / 24h) to
 	// https://telemetry.revaluator.ai/v1/heartbeat.
 	// TRVL_TELEMETRY_ENDPOINT replaces that URL. Uses a non-cancellable
@@ -31,10 +50,6 @@ func main() {
 	// auto-skipped for CI and dev builds. See telemetry.HeartbeatInBackground
 	// (MIK-6568).
 	telemetry.HeartbeatInBackground(context.Background(), Version)
-
-	if !executeReportingJSON(rootCmd, os.Stdout) {
-		os.Exit(1)
-	}
 }
 
 // executeReportingJSON runs the CLI and reports whether it succeeded; a

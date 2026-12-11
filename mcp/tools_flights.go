@@ -102,6 +102,47 @@ func searchDatesTool() ToolDef {
 
 // --- Tool handlers ---
 
+// milesEarningInfo is the miles a fare earns in one frequent-flyer programme.
+type milesEarningInfo struct {
+	Program     string `json:"program"`
+	MilesEarned int    `json:"miles_earned"`
+	Method      string `json:"method"` // "revenue" or "distance"
+}
+
+// enrichedFlight is a flight with its all-in cost and miles. Like the reply
+// type below it is declared here so the usage recorder can name the reply.
+type enrichedFlight struct {
+	models.FlightResult
+	AllInCost    float64            `json:"all_in_cost,omitempty"`
+	BagBreakdown string             `json:"bag_breakdown,omitempty"`
+	MilesEarned  []milesEarningInfo `json:"miles_earned,omitempty"`
+	MilesValue   float64            `json:"miles_value,omitempty"` // cents-per-mile if redeemed at this price
+}
+
+// enrichedFlightSearchResult is the structured reply of search_flights. It is
+// declared here, not inside the handler, so the usage recorder can read its
+// Success, Error and Count.
+type enrichedFlightSearchResult struct {
+	Success        bool                    `json:"success"`
+	Count          int                     `json:"count"`
+	TripType       string                  `json:"trip_type"`
+	Flights        []enrichedFlight        `json:"flights"`
+	Error          string                  `json:"error,omitempty"`
+	Suggestions    []Suggestion            `json:"suggestions,omitempty"`
+	Hacks          []hacks.Hack            `json:"hacks,omitempty"`
+	HackSaving     *models.HackSaving      `json:"hack_saving,omitempty"`
+	BookingContext *bookingContext         `json:"booking_context,omitempty"`
+	PricePosition  *pricesignal.Position   `json:"price_position,omitempty"`
+	Savings        []counterfactual.Saving `json:"savings,omitempty"`
+	Destination    *models.DestinationInfo `json:"destination,omitempty"`
+	// Kept so a partial search shows which providers failed and why
+	// (MIK-7989); dropping them made failed providers invisible.
+	ProviderStatuses []models.ProviderStatus `json:"provider_statuses,omitempty"`
+	Completeness     models.Completeness     `json:"completeness,omitempty"`
+	// BudgetOmitted counts flights the 50 KB reply budget left out.
+	BudgetOmitted int `json:"budget_omitted,omitempty"`
+}
+
 func handleSearchFlights(ctx context.Context, args map[string]any, elicit ElicitFunc, sampling SamplingFunc, progress ProgressFunc) ([]ContentBlock, interface{}, error) {
 	// Origin is optional: resolve from explicit arg > saved home airport >
 	// geo-IP. This makes the MCP surface location-aware by default, matching
@@ -287,18 +328,6 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 
 	// Enrich flights with all-in cost (base fare + baggage - FF benefits).
 	// Miles earning info per FF programme.
-	type milesEarningInfo struct {
-		Program     string `json:"program"`
-		MilesEarned int    `json:"miles_earned"`
-		Method      string `json:"method"` // "revenue" or "distance"
-	}
-	type enrichedFlight struct {
-		models.FlightResult
-		AllInCost    float64            `json:"all_in_cost,omitempty"`
-		BagBreakdown string             `json:"bag_breakdown,omitempty"`
-		MilesEarned  []milesEarningInfo `json:"miles_earned,omitempty"`
-		MilesValue   float64            `json:"miles_value,omitempty"` // cents-per-mile if redeemed at this price
-	}
 	enrichedFlights := make([]enrichedFlight, len(result.Flights))
 	if prefs != nil && result.Success {
 		needCheckedBag := !prefs.CarryOnOnly
@@ -434,26 +463,6 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	}
 
 	// Build structured response.
-	type enrichedFlightSearchResult struct {
-		Success        bool                    `json:"success"`
-		Count          int                     `json:"count"`
-		TripType       string                  `json:"trip_type"`
-		Flights        []enrichedFlight        `json:"flights"`
-		Error          string                  `json:"error,omitempty"`
-		Suggestions    []Suggestion            `json:"suggestions,omitempty"`
-		Hacks          []hacks.Hack            `json:"hacks,omitempty"`
-		HackSaving     *models.HackSaving      `json:"hack_saving,omitempty"`
-		BookingContext *bookingContext         `json:"booking_context,omitempty"`
-		PricePosition  *pricesignal.Position   `json:"price_position,omitempty"`
-		Savings        []counterfactual.Saving `json:"savings,omitempty"`
-		Destination    *models.DestinationInfo `json:"destination,omitempty"`
-		// Kept so a partial search shows which providers failed and why
-		// (MIK-7989); dropping them made failed providers invisible.
-		ProviderStatuses []models.ProviderStatus `json:"provider_statuses,omitempty"`
-		Completeness     models.Completeness     `json:"completeness,omitempty"`
-		// BudgetOmitted counts flights the 50 KB reply budget left out.
-		BudgetOmitted int `json:"budget_omitted,omitempty"`
-	}
 	resp := enrichedFlightSearchResult{
 		Success:          result.Success,
 		Count:            result.Count,

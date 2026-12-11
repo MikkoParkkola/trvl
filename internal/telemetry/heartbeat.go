@@ -12,7 +12,9 @@ package telemetry
 // does not copy that address into the stored record. It does store the city
 // name and country code from Cloudflare's geolocation of the connection.
 // Coordinates and request headers are not stored. The design mirrors the
-// fire-and-forget daily update check (internal/selfupdate).
+// fire-and-forget daily update check (internal/selfupdate). An MCP server also
+// reports per-tool usage counts after the heartbeat (usage.go): tool names and
+// counts only, under the same opt-outs.
 //
 // It is failure-open: any collector timeout, 4xx, or 5xx is swallowed and never
 // reaches the product path. It is also opt-out via DO_NOT_TRACK, NO_TELEMETRY,
@@ -28,6 +30,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -37,6 +40,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/atomicjson"
+	"github.com/MikkoParkkola/trvl/internal/filelock"
 	"github.com/MikkoParkkola/trvl/internal/selfupdate"
 )
 
@@ -114,7 +118,12 @@ func dialHeartbeat(ctx context.Context, version, url string) {
 	if home, err := os.UserHomeDir(); err == nil {
 		machine = machineID(home)
 	}
-	go func() { _ = send(ctx, url, buildPayload(version, id, installed, machine)) }()
+	go func() {
+		_ = send(ctx, url, buildPayload(version, id, installed, machine))
+		// The same daily run uploads completed days of usage, to the same
+		// endpoint; SendUsage keeps its own 20-hour gap.
+		SendUsage(ctx)
+	}()
 }
 
 // suppressed reports whether the heartbeat must not fire. Under `go test` it is
@@ -246,19 +255,55 @@ func readState(path string) (string, bool) {
 // Nil in production.
 var testHookAfterOpen func(path string)
 
+// Test seams, nil in production. testHookReadState fails a state or usage
+// file read as an I/O error would; testHookAfterLock runs right after a telemetry lock (the
+// usage send lock or the install-id lock) at lockPath is taken.
+var (
+	testHookReadState func(path string) error
+	testHookAfterLock func(lockPath string)
+	// testHookAfterLstat runs between a snapshot's Lstat and its open.
+	testHookAfterLstat func(path string)
+)
+
 // readStateLinks is readState plus the link count of the very file whose
 // contents it returns: the count is bound to that file (see linkCount), so no
 // swap of the path can pair one file's contents with another file's count.
 func readStateLinks(path string) (string, uint64, bool) {
+	value, links, err := readStateLinksErr(path, nil)
+	return value, links, err == nil
+}
+
+// errChanged is a transient read failure: the path no longer names the file a
+// caller observed, so the read says nothing about that file.
+var errChanged = errors.New("telemetry: state file changed while it was read")
+
+// readStateLinksErr is readStateLinks with the reason for a failure: errInvalid
+// for a file that is not a small regular file or was swapped between check and
+// open, fs.ErrNotExist for a missing one, and any other error for an I/O
+// failure that says nothing about the file. With expect set, the read is of
+// that observed file only: a path that now names another file is errChanged.
+func readStateLinksErr(path string, expect os.FileInfo) (string, uint64, error) {
+	if hook := testHookReadState; hook != nil {
+		if err := hook(path); err != nil {
+			return "", 0, err
+		}
+	}
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxStateFile {
-		return "", 0, false
+	if err != nil {
+		return "", 0, err
+	}
+	pinFileID(info)
+	if expect != nil && !os.SameFile(info, expect) {
+		return "", 0, errChanged
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxStateFile {
+		return "", 0, errInvalid
 	}
 	// #nosec G304 -- callers pass a fixed state-file name under trvl's or the
 	// user's own state directory, checked above to be a small regular file.
 	f, err := os.Open(path)
 	if err != nil {
-		return "", 0, false
+		return "", 0, err
 	}
 	defer func() { _ = f.Close() }()
 	// Count links as soon as the file is open: removing another name later
@@ -267,20 +312,26 @@ func readStateLinks(path string) (string, uint64, bool) {
 	// and this count is not seen.
 	links, ok := linkCount(f, info)
 	if !ok {
-		return "", 0, false
+		return "", 0, errors.New("telemetry: link count unavailable")
 	}
 	if hook := testHookAfterOpen; hook != nil {
 		hook(path)
 	}
 	opened, err := f.Stat()
-	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
-		return "", 0, false
+	if err != nil {
+		return "", 0, err
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return "", 0, errInvalid
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxStateFile+1))
-	if err != nil || len(data) > maxStateFile {
-		return "", 0, false
+	if err != nil {
+		return "", 0, err
 	}
-	return strings.TrimSpace(string(data)), links, true
+	if len(data) > maxStateFile {
+		return "", 0, errInvalid
+	}
+	return strings.TrimSpace(string(data)), links, nil
 }
 
 // installID returns a stable random per-install id, generating and persisting
@@ -292,8 +343,59 @@ func installID(dir string) (id string, created bool) {
 	// Only a generated id that is the sole name of its file is accepted: a hard
 	// link is a regular file and may even hold 32 hex characters (an API key),
 	// while trvl itself only ever replaces install-id and never links it.
-	if id, links, ok := readStateLinks(path); ok && links == 1 && machineIDOK(id) {
-		return id, false
+	found, err := os.Lstat(path)
+	absent := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !absent {
+		return "", false // an I/O failure says nothing about the id: none this run
+	}
+	if !absent {
+		// The read and any later replacement are both about this one observed
+		// file: its identity is fixed now (pinFileID), the read refuses any other
+		// file (errChanged, transient), and the replacement below checks it again.
+		pinFileID(found)
+		id, links, rerr := readStateLinksErr(path, found)
+		switch {
+		case rerr == nil && links == 1 && machineIDOK(id):
+			return id, false
+		case rerr != nil && !errors.Is(rerr, errInvalid):
+			return "", false // transient: keep the stored id, send none this run
+		}
+		// Present but not a valid sole-named id: it is replaced below.
+	}
+	// Two callers must never each mint: the second write would replace the
+	// first, and a usage count recorded under the loser's id would belong to no
+	// install. So mint only under the lock. A file that was absent is looked at
+	// again under it (another trvl may have minted meanwhile); a file that was
+	// rejected is replaced only if it is still that same file, so a repair by
+	// another caller, or anything swapped in, is never overwritten. (Everything
+	// else about identity is MIK-6568.)
+	lockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	unlock, err := filelock.Lock(lockCtx, path+".lock")
+	switch {
+	case errors.Is(err, filelock.ErrUnsupported):
+		// ponytail: no inter-process lock exists on this platform (filelock's
+		// lock_other.go), so the pre-lock behaviour stands: mint unguarded. A
+		// platform lock there is the upgrade path.
+	case err != nil:
+		return "", false // the lock could not be had in time: no new id this run
+	default:
+		defer unlock()
+		if hook := testHookAfterLock; hook != nil {
+			hook(path + ".lock")
+		}
+		current, cerr := os.Lstat(path)
+		switch {
+		case absent && errors.Is(cerr, fs.ErrNotExist):
+			// still absent: mint
+		case absent:
+			if id, links, rerr := readStateLinksErr(path, nil); rerr == nil && links == 1 && machineIDOK(id) {
+				return id, false
+			}
+			return "", false // appeared, but not a usable id: leave it, none this run
+		case cerr != nil || !os.SameFile(found, current):
+			return "", false // replaced while this caller waited: leave it
+		}
 	}
 	var buf [16]byte
 	if _, err := rand.Read(buf[:]); err != nil {
