@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 )
@@ -22,8 +23,9 @@ func TestRED_HTTPUsageNotStartedWhenTheBindFails(t *testing.T) {
 	t.Cleanup(func() { startUsageFn = orig })
 
 	err = RunHTTPWithOptions(HTTPServerOptions{Host: "127.0.0.1", Port: port, Token: "red-test-token"})
-	if err == nil {
-		t.Fatal("RunHTTPWithOptions on an occupied port returned nil")
+	var opErr *net.OpError
+	if !errors.As(err, &opErr) || opErr.Op != "listen" {
+		t.Fatalf("RunHTTPWithOptions on an occupied port = %v, want a listen (bind) error", err)
 	}
 	if started {
 		t.Fatalf("usage started although the bind failed: %v", err)

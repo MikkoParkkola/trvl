@@ -261,7 +261,7 @@ func (h *HTTPServer) listen() (net.Listener, string, error) {
 // serve runs the server on a bound listener until it stops; the http.Server
 // owns ln from here and closes it on return.
 func (h *HTTPServer) serve(ln net.Listener, addr string) error {
-	log.Printf("trvl MCP server listening on http://%s/mcp", addr)
+	log.Printf("trvl MCP server listening on http://%s/mcp", ln.Addr())
 	return h.newServer(addr).Serve(ln)
 }
 
