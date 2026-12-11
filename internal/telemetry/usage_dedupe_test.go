@@ -65,7 +65,24 @@ func TestUsageChunksNeverSplitACapabilityAndResendsRepeatEntries(t *testing.T) {
 	if len(retry) != len(bodies) {
 		t.Fatalf("the retry made %d request(s), want all %d", len(retry), len(bodies))
 	}
-	if retry[0].Usage != first[0].Usage || retry[0].UsageNonce != first[0].UsageNonce {
-		t.Fatalf("the resend's first report differs from the acknowledged one")
+	// Every report, the failed one and the acknowledged one included, carries
+	// exactly the entries of the matching original chunk.
+	want := make([]string, len(bodies))
+	for i, body := range bodies {
+		var rep usageReport
+		if err := json.Unmarshal(body, &rep); err != nil {
+			t.Fatal(err)
+		}
+		want[i] = rep.Usage
+	}
+	for i, rep := range first {
+		if rep.Usage != want[i] || rep.UsageNonce != snap.Nonce {
+			t.Fatalf("first send, report %d differs from chunk %d", i+1, i+1)
+		}
+	}
+	for i, rep := range retry {
+		if rep.Usage != want[i] || rep.UsageNonce != snap.Nonce {
+			t.Fatalf("retry, report %d differs from chunk %d", i+1, i+1)
+		}
 	}
 }
