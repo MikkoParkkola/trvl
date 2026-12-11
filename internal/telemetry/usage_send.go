@@ -142,8 +142,10 @@ func (r *usageRecorder) reserveSlot(ctx context.Context, root *os.Root) (time.Ti
 // means a default one with the heartbeat's timeout.
 //
 // A snapshot is claimed by renaming it to a name only this sender holds, so a
-// second sender cannot send it too, and it is deleted only after every report
-// of it got a 2xx. A failure leaves the claim for a later run to take over.
+// second sender cannot send it too. It is deleted once every report of it got
+// a 2xx, and also when its day is past the 14-day retention, when the receiver
+// rejects it as usage_invalid, or when it is invalid on disk (see sendClaim).
+// Any other failure leaves the claim for a later run to take over.
 func (r *usageRecorder) Send(ctx context.Context, url string, client *http.Client) error {
 	if r.cfg.Enabled == nil || !r.cfg.Enabled() {
 		return nil
