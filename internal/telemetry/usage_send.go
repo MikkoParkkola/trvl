@@ -176,6 +176,8 @@ func (r *usageRecorder) Send(ctx context.Context, url string, client *http.Clien
 		}
 	}
 	client = noRedirect(client)
+	// One directory sync when the send ends makes its deletions durable.
+	defer syncDir(root)
 	d, err := root.Open(".")
 	if err != nil {
 		return nil
