@@ -62,13 +62,22 @@ func sortedProviders(selected []string) []string {
 	return out
 }
 
-// effectiveHotelProviderTimeout is the per-provider budget: the option when
-// positive, else TRVL_PROVIDER_TIMEOUT, else today's auxiliary budget.
-func effectiveHotelProviderTimeout(opts HotelSearchOptions) time.Duration {
+// explicitHotelProviderTimeout is the budget the caller or the environment set;
+// ok is false when neither did and the defaults apply.
+func explicitHotelProviderTimeout(opts HotelSearchOptions) (time.Duration, bool) {
 	if opts.ProviderTimeout > 0 {
-		return opts.ProviderTimeout
+		return opts.ProviderTimeout, true
 	}
 	if d, err := time.ParseDuration(strings.TrimSpace(os.Getenv("TRVL_PROVIDER_TIMEOUT"))); err == nil && d > 0 {
+		return d, true
+	}
+	return 0, false
+}
+
+// effectiveHotelProviderTimeout is the per-provider budget: the explicit one,
+// else today's auxiliary budget.
+func effectiveHotelProviderTimeout(opts HotelSearchOptions) time.Duration {
+	if d, ok := explicitHotelProviderTimeout(opts); ok {
 		return d
 	}
 	return hotelAuxProviderTimeout

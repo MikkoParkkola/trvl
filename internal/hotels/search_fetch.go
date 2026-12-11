@@ -121,7 +121,7 @@ func hotelSearchKey(location string, opts HotelSearchOptions) string {
 	}{
 		Scope:             opts.Scope,
 		Providers:         sortedProviders(opts.Providers),
-		ProviderTimeout:   int64(opts.ProviderTimeout),
+		ProviderTimeout:   int64(effectiveHotelProviderTimeout(opts)),
 		Location:          location,
 		CheckIn:           opts.CheckIn,
 		CheckOut:          opts.CheckOut,

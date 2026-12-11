@@ -29,6 +29,19 @@ func TestFlightsCmd_ProviderListRejectsGoogleInAList(t *testing.T) {
 	}
 }
 
+func TestProviderTimeoutNegativeIsRefused(t *testing.T) {
+	flightsC := flightsCmd()
+	flightsC.SetArgs([]string{"HEL", "BCN", "2027-03-01", "--provider-timeout", "-5s"})
+	if err := flightsC.Execute(); err == nil || !strings.Contains(err.Error(), "must not be negative") {
+		t.Fatalf("flights err = %v, want the negative-timeout refusal", err)
+	}
+	hotelsC := hotelsCmd()
+	hotelsC.SetArgs([]string{"Rome", "--checkin", "2027-03-01", "--checkout", "2027-03-03", "--provider-timeout", "-5s"})
+	if err := hotelsC.Execute(); err == nil || !strings.Contains(err.Error(), "must not be negative") {
+		t.Fatalf("hotels err = %v, want the negative-timeout refusal", err)
+	}
+}
+
 func TestHotelsCmd_ProviderListRejectsUnknownSource(t *testing.T) {
 	cmd := hotelsCmd()
 	cmd.SetArgs([]string{"Rome", "--checkin", "2027-03-01", "--checkout", "2027-03-03", "--provider", "booking,nope"})

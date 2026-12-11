@@ -18,7 +18,10 @@ func TestParseProviderList(t *testing.T) {
 		wantErr string
 	}{
 		{name: "empty means default", raw: "", want: nil},
-		{name: "single value passes through for the solo switch", raw: "Skiplagged", want: []string{"skiplagged"}},
+		{name: "single value is a list of one", raw: "Skiplagged", want: []string{"skiplagged"}},
+		{name: "single default spelling is the default search", raw: "google", want: nil},
+		{name: "single unknown name is refused", raw: "nope", wantErr: `unsupported provider "nope" (valid: `},
+		{name: "list that dedupes to one name is a list of one", raw: "vy,vueling", want: []string{"vueling"}},
 		{name: "list is canonical and trimmed", raw: " ryanair , Wizz ,af-klm", want: []string{"ryanair", "wizzair", "afklm"}},
 		{name: "aliases collapse and duplicates drop", raw: "vy,vueling,dy", want: []string{"vueling", "norwegian"}},
 		{name: "google in a list is rejected", raw: "ryanair,google", wantErr: "google and kiwi run together as the default search"},
@@ -89,7 +92,7 @@ func TestSearchProviders_SlowProviderTimesOutOthersReturn(t *testing.T) {
 	}
 
 	start := time.Now()
-	res, err := SearchProviders(context.Background(), []string{"ryanair", "wizzair"}, "HEL", "BCN", "2027-03-01", SearchOptions{}, 50*time.Millisecond)
+	res, err := SearchProviders(context.Background(), []string{"ryanair", "wizzair"}, "HEL", "BCN", "2027-03-01", SearchOptions{ProviderTimeout: 50 * time.Millisecond})
 	if err != nil {
 		t.Fatalf("SearchProviders error = %v, want partial success", err)
 	}
@@ -109,8 +112,68 @@ func TestSearchProviders_SlowProviderTimesOutOthersReturn(t *testing.T) {
 	if status["wizzair"] != models.StatusTimeout {
 		t.Errorf("wizzair status = %q, want timeout", status["wizzair"])
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	if len(called) != 2 {
 		t.Errorf("called %v, want exactly the two requested providers", called)
+	}
+}
+
+func TestSearchProviders_SingleProviderKeepsItsOwnResultAndHonoursTheTimeout(t *testing.T) {
+	orig := soloSearch
+	t.Cleanup(func() { soloSearch = orig })
+	soloSearch = func(_ context.Context, name, _, _, _ string, _ SearchOptions) (*models.FlightSearchResult, error) {
+		return &models.FlightSearchResult{
+			Success: true, Count: 1, TripType: "round_trip",
+			Flights: []models.FlightResult{{Price: 10, Currency: "EUR"}},
+			ProviderStatuses: []models.ProviderStatus{
+				{ID: name, Name: name, Status: models.StatusOK, Results: 1},
+				{ID: name + "_extra", Name: name, Status: models.StatusOK},
+			},
+		}, nil
+	}
+	res, err := SearchProviders(context.Background(), []string{"skiplagged"}, "HEL", "BCN", "2027-03-01", SearchOptions{ProviderTimeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.TripType != "round_trip" || len(res.ProviderStatuses) != 2 {
+		t.Fatalf("result = %+v, want the provider's own result with both statuses", res)
+	}
+
+	soloSearch = func(ctx context.Context, _, _, _, _ string, _ SearchOptions) (*models.FlightSearchResult, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	res, err = SearchProviders(context.Background(), []string{"skiplagged"}, "HEL", "BCN", "2027-03-01", SearchOptions{ProviderTimeout: 30 * time.Millisecond})
+	if err == nil || res == nil || len(res.ProviderStatuses) != 1 || res.ProviderStatuses[0].Status != models.StatusTimeout {
+		t.Fatalf("res=%+v err=%v, want a timeout status and an error", res, err)
+	}
+}
+
+// Prices in different native currencies are converted before the merge is
+// sorted, by the same normaliser the default search uses.
+func TestSearchProviders_MixedCurrenciesSortOnConvertedPrices(t *testing.T) {
+	origSolo, origConv := soloSearch, flightCurrencyConverter
+	t.Cleanup(func() { soloSearch, flightCurrencyConverter = origSolo, origConv })
+	flightCurrencyConverter = func(_ context.Context, amount float64, from, to string) (float64, string) {
+		if from == "USD" && to == "EUR" {
+			return amount / 2, to
+		}
+		return amount, from
+	}
+	soloSearch = func(_ context.Context, name, _, _, _ string, _ SearchOptions) (*models.FlightSearchResult, error) {
+		f := models.FlightResult{Price: 60, Currency: "EUR"} // wizzair
+		if name == "ryanair" {
+			f = models.FlightResult{Price: 100, Currency: "USD"} // 50 EUR once converted
+		}
+		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{f}}, nil
+	}
+	res, err := SearchProviders(context.Background(), []string{"wizzair", "ryanair"}, "HEL", "BCN", "2027-03-01", SearchOptions{Currency: "EUR", ProviderTimeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Flights) != 2 || res.Flights[0].Price != 50 || res.Flights[0].Currency != "EUR" {
+		t.Fatalf("flights = %+v, want the converted 50 EUR fare first", res.Flights)
 	}
 }
 
@@ -121,7 +184,7 @@ func TestSearchProviders_AllFailReturnsAnErrorWithStatuses(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
-	res, err := SearchProviders(context.Background(), []string{"easyjet", "vueling"}, "HEL", "BCN", "2027-03-01", SearchOptions{}, 30*time.Millisecond)
+	res, err := SearchProviders(context.Background(), []string{"easyjet", "vueling"}, "HEL", "BCN", "2027-03-01", SearchOptions{ProviderTimeout: 30 * time.Millisecond})
 	if err == nil {
 		t.Fatal("want an error when every provider fails")
 	}

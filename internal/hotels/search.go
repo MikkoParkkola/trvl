@@ -244,24 +244,34 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		providerStatusesMu.Unlock()
 	}
 
+	// Google Hotels gets the per-provider deadline too, when the caller or
+	// TRVL_PROVIDER_TIMEOUT set one; without one its fetch stays bounded by the
+	// whole-search budget only, as before.
+	gctx := ctx
+	if d, ok := explicitHotelProviderTimeout(opts); ok {
+		var gcancel context.CancelFunc
+		gctx, gcancel = context.WithTimeout(ctx, d)
+		defer gcancel()
+	}
+
 	for sortIdx, googleSort := range sortOrders {
 		// Bail if context is already cancelled (tool timeout hit).
-		if ctx.Err() != nil {
+		if gctx.Err() != nil {
 			break
 		}
 		// Brief cooldown between sort orders to avoid Google 429 rate limits.
 		if sortIdx > 0 {
 			select {
 			case <-time.After(500 * time.Millisecond):
-			case <-ctx.Done():
+			case <-gctx.Done():
 			}
-			if ctx.Err() != nil {
+			if gctx.Err() != nil {
 				break
 			}
 		}
 
 		// Fetch first page for this sort order (with metadata on the primary sort).
-		firstPage, err := fetchHotelPageFullFn(ctx, client, googleLocation, opts, 0, googleSort)
+		firstPage, err := fetchHotelPageFullFn(gctx, client, googleLocation, opts, 0, googleSort)
 		call.note(0, err)
 		if err != nil {
 			if sortIdx == 0 {
@@ -290,7 +300,7 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 
 		// Paginate within this sort order.
 		for page := 1; page < pageLimit; page++ {
-			pageHotels, err := fetchHotelPage(ctx, client, googleLocation, opts, page*pageSize, googleSort)
+			pageHotels, err := fetchHotelPage(gctx, client, googleLocation, opts, page*pageSize, googleSort)
 			call.note(0, err)
 			if err != nil {
 				// Non-fatal: keep what we have from previous pages.

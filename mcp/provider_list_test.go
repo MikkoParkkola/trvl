@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
 )
@@ -20,6 +21,30 @@ func TestProviderListArgsAdvertised(t *testing.T) {
 		if _, ok := hotelProps[arg]; !ok {
 			t.Errorf("search_hotels schema is missing %q", arg)
 		}
+	}
+}
+
+func TestArgProviderTimeout(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    map[string]any
+		want    time.Duration
+		wantErr bool
+	}{
+		{name: "absent means default", args: map[string]any{}, want: 0},
+		{name: "empty means default", args: map[string]any{"provider_timeout": " "}, want: 0},
+		{name: "duration string", args: map[string]any{"provider_timeout": "8s"}, want: 8 * time.Second},
+		{name: "garbage is refused", args: map[string]any{"provider_timeout": "soon"}, wantErr: true},
+		{name: "zero is refused", args: map[string]any{"provider_timeout": "0s"}, wantErr: true},
+		{name: "negative is refused", args: map[string]any{"provider_timeout": "-3s"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := argProviderTimeout(tt.args)
+			if (err != nil) != tt.wantErr || got != tt.want {
+				t.Fatalf("got %v, %v; want %v, wantErr=%v", got, err, tt.want, tt.wantErr)
+			}
+		})
 	}
 }
 

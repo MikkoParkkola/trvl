@@ -57,6 +57,20 @@ func TestHotelSearchKey_SeparatesProviderSelection(t *testing.T) {
 	if hotelSearchKey("Rome", slow) == all {
 		t.Fatal("a search with its own provider timeout shares a key with the default one")
 	}
+
+	// The key follows the effective timeout, so an unset option under two
+	// different TRVL_PROVIDER_TIMEOUT values must not share one.
+	t.Setenv("TRVL_PROVIDER_TIMEOUT", "4s")
+	k4 := hotelSearchKey("Rome", base)
+	t.Setenv("TRVL_PROVIDER_TIMEOUT", "5s")
+	if hotelSearchKey("Rome", base) == k4 {
+		t.Fatal("different env timeouts share a key")
+	}
+	explicit := base
+	explicit.ProviderTimeout = 5 * time.Second
+	if hotelSearchKey("Rome", explicit) != hotelSearchKey("Rome", base) {
+		t.Fatal("an explicit 5s and an env 5s are the same search and should share a key")
+	}
 }
 
 func TestEffectiveHotelProviderTimeout(t *testing.T) {
@@ -93,6 +107,7 @@ func stubHotelSources(t *testing.T) (googleCalls, bookingCalls *atomic.Int32, re
 		select {
 		case <-releaseBooking: // a slow provider
 		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
 		return []models.HotelResult{{Name: "Booking Rome Hotel", Price: 90, Currency: "EUR"}}, nil
 	}
@@ -137,6 +152,44 @@ func TestSearchHotels_ProviderTimeoutKeepsTheOtherProvider(t *testing.T) {
 	}
 }
 
+// The Google Hotels primary fetch gets the same per-provider deadline as the
+// auxiliary sources: a slow Google reports a timeout and never holds back the
+// answer of a fast source.
+func TestSearchHotels_SlowGoogleTimesOutAndOthersReturn(t *testing.T) {
+	_, _, _ = stubHotelSources(t)
+	fetchHotelPageFullFn = func(ctx context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+		<-ctx.Done() // a Google that never answers within budget
+		return parseResult{}, ctx.Err()
+	}
+	SearchBooking = func(_ context.Context, _ string, _ HotelSearchOptions) ([]models.HotelResult, error) {
+		return []models.HotelResult{{Name: "Booking Rome Hotel", Price: 90, Currency: "EUR"}}, nil
+	}
+	opts := providerSearchOpts()
+	opts.Providers = []string{"google_hotels", "booking"}
+	opts.ProviderTimeout = 40 * time.Millisecond
+
+	start := time.Now()
+	res, err := SearchHotels(context.Background(), "Rome slow google", opts)
+	if err != nil {
+		t.Fatalf("SearchHotels: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("took %v; Google was not held to the provider timeout", elapsed)
+	}
+	if len(res.Hotels) != 1 || res.Hotels[0].Name != "Booking Rome Hotel" {
+		t.Fatalf("hotels = %+v, want the booking result", res.Hotels)
+	}
+	var google *models.ProviderStatus
+	for i := range res.ProviderStatuses {
+		if res.ProviderStatuses[i].ID == "google_hotels" {
+			google = &res.ProviderStatuses[i]
+		}
+	}
+	if google == nil || google.Status != models.StatusTimeout {
+		t.Fatalf("google status = %+v, want timeout", google)
+	}
+}
+
 func TestSearchHotels_ProvidersRunOnlyTheNamedSources(t *testing.T) {
 	t.Run("booking only skips google and the other aux sources", func(t *testing.T) {
 		googleCalls, bookingCalls, _ := stubHotelSources(t)
@@ -157,6 +210,9 @@ func TestSearchHotels_ProvidersRunOnlyTheNamedSources(t *testing.T) {
 			if s.ID != "booking" {
 				t.Errorf("unexpected status for unrequested source %q", s.ID)
 			}
+		}
+		if len(res.ProviderStatuses) != 1 {
+			t.Errorf("statuses = %+v, want exactly the booking status", res.ProviderStatuses)
 		}
 	})
 	t.Run("google only skips booking", func(t *testing.T) {

@@ -67,6 +67,9 @@ type providerOutcome struct {
 	// cached marks an answer served from the negative cache, not from the
 	// provider: it must not move the breaker.
 	cached bool
+	// result is the provider's own full result, kept for the explicit-provider
+	// path (SearchProviders); the default fan-out leaves it nil.
+	result *models.FlightSearchResult
 }
 
 // providerTask names a unit of provider work. run is invoked with a

@@ -98,6 +98,9 @@ func runHotels(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	providerTimeout, _ := cmd.Flags().GetDuration("provider-timeout")
+	if providerTimeout < 0 {
+		return fmt.Errorf("--provider-timeout must not be negative")
+	}
 
 	initProviderRuntime()
 

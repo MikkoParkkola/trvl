@@ -69,6 +69,9 @@ Examples:
 			if err != nil {
 				return err
 			}
+			if providerTO < 0 {
+				return fmt.Errorf("--provider-timeout must not be negative")
+			}
 
 			// Accept both "ORIGIN DEST DATE" (explicit) and "DEST DATE"
 			// (origin auto-resolved from location/time context).
@@ -192,37 +195,15 @@ Examples:
 			}
 
 			var result *models.FlightSearchResult
-			if len(providerList) > 1 {
+			if len(providerList) > 0 {
 				if len(origins) != 1 || len(destinations) != 1 {
-					return fmt.Errorf("--provider list supports exactly one origin and one destination")
+					return fmt.Errorf("--provider supports exactly one origin and one destination")
 				}
-				result, err = flights.SearchProviders(cmd.Context(), providerList, origins[0], destinations[0], date, opts, providerTO)
+				result, err = flights.SearchProviders(cmd.Context(), providerList, origins[0], destinations[0], date, opts)
+			} else if len(origins) > 1 || len(destinations) > 1 {
+				result, err = flights.SearchMultiAirport(cmd.Context(), origins, destinations, date, opts)
 			} else {
-				switch strings.ToLower(strings.TrimSpace(provider)) {
-				case "skiplagged":
-					if len(origins) != 1 || len(destinations) != 1 {
-						return fmt.Errorf("--provider skiplagged supports exactly one origin and one destination")
-					}
-					result, err = flights.SearchSkiplagged(cmd.Context(), origins[0], destinations[0], date, opts)
-				case "afklm", "af-klm", "airfranceklm":
-					if len(origins) != 1 || len(destinations) != 1 {
-						return fmt.Errorf("--provider afklm supports exactly one origin and one destination")
-					}
-					result, err = flights.SearchAFKLM(cmd.Context(), origins[0], destinations[0], date, opts)
-				case "ryanair", "wizzair", "wizz", "transavia", "easyjet", "vueling", "vy", "norwegian", "dy":
-					if len(origins) != 1 || len(destinations) != 1 {
-						return fmt.Errorf("--provider %s supports exactly one origin and one destination", provider)
-					}
-					result, err = flights.SearchLowCostCarrier(cmd.Context(), strings.ToLower(strings.TrimSpace(provider)), origins[0], destinations[0], date, opts)
-				case "", "default", "google", "google_flights", "kiwi":
-					if len(origins) > 1 || len(destinations) > 1 {
-						result, err = flights.SearchMultiAirport(cmd.Context(), origins, destinations, date, opts)
-					} else {
-						result, err = flights.SearchFlights(cmd.Context(), origins[0], destinations[0], date, opts)
-					}
-				default:
-					return fmt.Errorf("unsupported --provider %q (valid: skiplagged, afklm, ryanair, wizzair, transavia, easyjet, vueling, norwegian, or empty for default Google+Kiwi+Skiplagged merge)", provider)
-				}
+				result, err = flights.SearchFlights(cmd.Context(), origins[0], destinations[0], date, opts)
 			}
 			if err != nil {
 				return reportFlightFailure(os.Stdout, format, soloFailureResult(result, provider, err), err)

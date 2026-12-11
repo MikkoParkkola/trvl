@@ -59,19 +59,15 @@ func argProviderTimeout(args map[string]any) (time.Duration, error) {
 	return d, nil
 }
 
-// dispatchFlightSearch routes a search_flights call to the right
-// provider based on the optional `provider` argument. Empty (or one
-// of the legacy aliases) goes through the default Google Flights +
-// Kiwi + Skiplagged merge in `flights.SearchFlights` (AFKLM is
-// opportunistically merged for round-trips when a credential is
-// present via the standard resolution; see searchRoundTripComposed).
-// `provider="skiplagged"` dispatches Skiplagged solo;
-// `provider="afklm"` (aliases...) forces AFKLM only (still requires
-// credential and errors if absent). New providers must explicitly
-// register here so the dispatcher remains the single switchboard.
+// dispatchFlightSearch routes a search_flights call. An empty `provider`
+// (or google/kiwi/default) runs the default Google Flights + Kiwi +
+// Skiplagged merge in `flights.SearchFlights` (AFKLM is opportunistically
+// merged for round-trips when a credential is present; see
+// searchRoundTripComposed). Any other value, one provider or a comma list,
+// runs through flights.SearchProviders, the single place that knows the
+// provider names.
 func dispatchFlightSearch(ctx context.Context, args map[string]any, origin, dest, date string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
-	provider := strings.ToLower(strings.TrimSpace(argString(args, "provider")))
-	providerList, err := flights.ParseProviderList(provider)
+	providerList, err := flights.ParseProviderList(argString(args, "provider"))
 	if err != nil {
 		return nil, err
 	}
@@ -86,31 +82,16 @@ func dispatchFlightSearch(ctx context.Context, args map[string]any, origin, dest
 	if len(origins) == 0 || len(dests) == 0 {
 		return nil, fmt.Errorf("origin and destination are required")
 	}
-	if len(providerList) > 1 {
+	if len(providerList) > 0 {
 		if len(origins) != 1 || len(dests) != 1 {
-			return nil, fmt.Errorf("a provider list supports exactly one origin and one destination")
+			return nil, fmt.Errorf("provider supports exactly one origin and one destination")
 		}
-		return flights.SearchProviders(ctx, providerList, origins[0], dests[0], date, opts, opts.ProviderTimeout)
+		return flights.SearchProviders(ctx, providerList, origins[0], dests[0], date, opts)
 	}
-	switch provider {
-	case "skiplagged":
-		if len(origins) != 1 || len(dests) != 1 {
-			return nil, fmt.Errorf("provider skiplagged supports exactly one origin and one destination")
-		}
-		return flights.SearchSkiplagged(ctx, origins[0], dests[0], date, opts)
-	case "afklm", "af-klm", "airfranceklm":
-		if len(origins) != 1 || len(dests) != 1 {
-			return nil, fmt.Errorf("provider afklm supports exactly one origin and one destination")
-		}
-		return flights.SearchAFKLM(ctx, origins[0], dests[0], date, opts)
-	case "", "default", "google", "google_flights", "kiwi":
-		if multiAirportRoute(origins, dests) {
-			return flights.SearchMultiAirport(ctx, origins, dests, date, opts)
-		}
-		return flights.SearchFlights(ctx, origins[0], dests[0], date, opts)
-	default:
-		return nil, fmt.Errorf("unsupported provider %q (valid: skiplagged, afklm, or empty for default Google+Kiwi+Skiplagged merge)", provider)
+	if multiAirportRoute(origins, dests) {
+		return flights.SearchMultiAirport(ctx, origins, dests, date, opts)
 	}
+	return flights.SearchFlights(ctx, origins[0], dests[0], date, opts)
 }
 
 // multiAirportRoute reports whether a search spans more than one airport on

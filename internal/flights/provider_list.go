@@ -8,35 +8,37 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // providerListAliases maps every accepted --provider spelling to its canonical
-// name. The canonical names are the solo providers a list may combine.
-var providerListAliases = map[string]string{
-	"skiplagged":   "skiplagged",
-	"afklm":        "afklm",
-	"af-klm":       "afklm",
-	"airfranceklm": "afklm",
-	"ryanair":      "ryanair",
-	"wizzair":      "wizzair",
-	"wizz":         "wizzair",
-	"transavia":    "transavia",
-	"easyjet":      "easyjet",
-	"vueling":      "vueling",
-	"vy":           "vueling",
-	"norwegian":    "norwegian",
-	"dy":           "norwegian",
+// name. The low-cost carriers come from lccRegistry (its aliases and display
+// labels), so a carrier is named in one place only.
+var providerListAliases = buildProviderAliases()
+
+func buildProviderAliases() map[string]string {
+	aliases := map[string]string{
+		"skiplagged":   "skiplagged",
+		"afklm":        "afklm",
+		"af-klm":       "afklm",
+		"airfranceklm": "afklm",
+	}
+	for alias, entry := range lccRegistry {
+		aliases[alias] = strings.ToLower(strings.ReplaceAll(entry.name, " ", ""))
+	}
+	return aliases
 }
 
 // defaultMergeNames are the spellings of the default search, which merges
 // Google Flights and Kiwi in one call and cannot be split.
 var defaultMergeNames = []string{"default", "google", "google_flights", "kiwi"}
 
-// ParseProviderList parses a --provider value. Empty means the default search.
-// A single value is returned as typed (lower-cased) for the caller's solo
-// switch to judge; two or more are validated and canonicalised so a list can
-// only name solo providers.
+// ParseProviderList parses a --provider value into canonical provider names.
+// Empty, or a single default-search spelling (google, kiwi, default), means the
+// default search and returns nil. Anything else is validated, so a result of
+// one name is a list of one. Naming google or kiwi alongside others is refused:
+// they run together as the default search.
 func ParseProviderList(raw string) ([]string, error) {
 	var parts []string
 	for _, p := range strings.Split(raw, ",") {
@@ -44,8 +46,8 @@ func ParseProviderList(raw string) ([]string, error) {
 			parts = append(parts, p)
 		}
 	}
-	if len(parts) <= 1 {
-		return parts, nil
+	if len(parts) == 0 || (len(parts) == 1 && slices.Contains(defaultMergeNames, parts[0])) {
+		return nil, nil
 	}
 	var out []string
 	for _, p := range parts {
@@ -54,7 +56,7 @@ func ParseProviderList(raw string) ([]string, error) {
 		}
 		name, ok := providerListAliases[p]
 		if !ok {
-			return nil, fmt.Errorf("unsupported provider %q (valid: %s)", p, strings.Join(ValidListProviders(), ", "))
+			return nil, fmt.Errorf("unsupported provider %q (valid: %s)", p, strings.Join(validListProviders(), ", "))
 		}
 		if !slices.Contains(out, name) {
 			out = append(out, name)
@@ -63,8 +65,7 @@ func ParseProviderList(raw string) ([]string, error) {
 	return out, nil
 }
 
-// ValidListProviders returns the canonical provider names a list may combine.
-func ValidListProviders() []string {
+func validListProviders() []string {
 	var names []string
 	for _, n := range providerListAliases {
 		if !slices.Contains(names, n) {
@@ -99,41 +100,66 @@ var soloSearch = func(ctx context.Context, name, origin, dest, date string, opts
 	}
 }
 
+// flightCurrencyConverter converts fares for the merge; a variable so tests
+// stay offline. It is the converter the default search uses.
+var flightCurrencyConverter currencyConverter = destinations.ConvertCurrency
+
 // SearchProviders runs the named solo providers concurrently, each under its
 // own timeout, and merges their flights. A provider that fails or times out
 // keeps its typed status in ProviderStatuses and never discards the others'
-// results; an error is returned only when every provider failed.
-func SearchProviders(ctx context.Context, names []string, origin, dest, date string, opts SearchOptions, timeout time.Duration) (*models.FlightSearchResult, error) {
+// results; an error is returned only when every provider failed. One name is a
+// list of one: its own result comes back unchanged. Each provider's budget is
+// opts.ProviderTimeout (see EffectiveProviderTimeout).
+func SearchProviders(ctx context.Context, names []string, origin, dest, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	// Read the seam once, on the caller's goroutine: a task that outlives its
+	// timeout must not read the variable later.
+	solo := soloSearch
 	tasks := make([]providerTask, len(names))
 	for i, name := range names {
 		tasks[i] = providerTask{name: name, run: func(ctx context.Context) providerOutcome {
-			res, err := soloSearch(ctx, name, origin, dest, date, opts)
+			res, err := solo(ctx, name, origin, dest, date, opts)
 			if err != nil {
 				return providerOutcome{
 					status: models.ProviderStatus{ID: name, Name: name, Status: models.ClassifyProviderError(err), Error: err.Error()},
 					err:    err,
 				}
 			}
-			out := providerOutcome{flights: res.Flights, succeeded: true}
+			status := models.ProviderStatus{ID: name, Name: name, Status: okOrNoHit(len(res.Flights)), Results: len(res.Flights)}
 			if len(res.ProviderStatuses) > 0 {
-				out.status = res.ProviderStatuses[0]
-			} else {
-				out.status = models.ProviderStatus{ID: name, Name: name, Status: okOrNoHit(len(res.Flights)), Results: len(res.Flights)}
+				status = res.ProviderStatuses[0]
 			}
-			out.status.ID = name
-			return out
+			return providerOutcome{flights: res.Flights, status: status, succeeded: true, result: res}
 		}}
 	}
 
-	outcomes := runProviderTasks(ctx, tasks, providerConcurrencyLimit, EffectiveProviderTimeout(timeout))
+	outcomes := runProviderTasks(ctx, tasks, providerConcurrencyLimit, EffectiveProviderTimeout(opts.ProviderTimeout))
 
+	if len(outcomes) == 1 && outcomes[0].result != nil {
+		return outcomes[0].result, nil
+	}
+
+	// Fares come back in each provider's native currency; convert them to one
+	// before sorting, as the default search does.
+	target := opts.Currency
+	for _, out := range outcomes {
+		for _, f := range out.flights {
+			if target == "" && f.Currency != "" {
+				target = f.Currency
+			}
+		}
+	}
 	result := &models.FlightSearchResult{TripType: "one_way"}
 	if opts.ReturnDate != "" {
 		result.TripType = "round_trip"
 	}
 	var firstErr error
 	for _, out := range outcomes {
-		result.ProviderStatuses = append(result.ProviderStatuses, out.status)
+		normalizeFlightCurrencies(ctx, out.flights, target, flightCurrencyConverter)
+		if out.result != nil && len(out.result.ProviderStatuses) > 0 {
+			result.ProviderStatuses = append(result.ProviderStatuses, out.result.ProviderStatuses...)
+		} else {
+			result.ProviderStatuses = append(result.ProviderStatuses, out.status)
+		}
 		result.Flights = append(result.Flights, out.flights...)
 		if out.succeeded {
 			result.Success = true
@@ -148,6 +174,9 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 			firstErr = fmt.Errorf("no provider answered")
 		}
 		result.Error = firstErr.Error()
+		if len(outcomes) == 1 {
+			return result, firstErr
+		}
 		return result, fmt.Errorf("every provider failed: %w", firstErr)
 	}
 	return result, nil
