@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -44,18 +45,35 @@ func applyFlightProfileHints(opts flights.SearchOptions, args map[string]any, hi
 	return opts
 }
 
-// dispatchFlightSearch routes a search_flights call to the right
-// provider based on the optional `provider` argument. Empty (or one
-// of the legacy aliases) goes through the default Google Flights +
-// Kiwi + Skiplagged merge in `flights.SearchFlights` (AFKLM is
-// opportunistically merged for round-trips when a credential is
-// present via the standard resolution; see searchRoundTripComposed).
-// `provider="skiplagged"` dispatches Skiplagged solo;
-// `provider="afklm"` (aliases...) forces AFKLM only (still requires
-// credential and errors if absent). New providers must explicitly
-// register here so the dispatcher remains the single switchboard.
+// argProviderTimeout reads the optional provider_timeout argument, a duration
+// string such as "8s". Absent, empty or zero means the default budget (zero).
+func argProviderTimeout(args map[string]any) (time.Duration, error) {
+	raw := strings.TrimSpace(argString(args, "provider_timeout"))
+	if raw == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d < 0 {
+		return 0, fmt.Errorf("invalid provider_timeout %q: want a duration such as \"8s\" (zero = default)", raw)
+	}
+	return d, nil
+}
+
+// dispatchFlightSearch routes a search_flights call. An empty `provider`
+// (or google/kiwi/default) runs the default Google Flights + Kiwi +
+// Skiplagged merge in `flights.SearchFlights` (AFKLM is opportunistically
+// merged for round-trips when a credential is present; see
+// searchRoundTripComposed). Any other value, one provider or a comma list,
+// runs through flights.SearchProviders, the single place that knows the
+// provider names.
 func dispatchFlightSearch(ctx context.Context, args map[string]any, origin, dest, date string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
-	provider := strings.ToLower(strings.TrimSpace(argString(args, "provider")))
+	providerList, err := flights.ParseProviderList(argString(args, "provider"))
+	if err != nil {
+		return nil, err
+	}
+	if opts.ProviderTimeout, err = argProviderTimeout(args); err != nil {
+		return nil, err
+	}
 	// origin/dest are validated, possibly comma-separated multi-airport lists.
 	// Split them so a search spanning >1 airport on either side fans out via
 	// SearchMultiAirport (the same path the CLI uses), mirroring its routing.
@@ -64,25 +82,16 @@ func dispatchFlightSearch(ctx context.Context, args map[string]any, origin, dest
 	if len(origins) == 0 || len(dests) == 0 {
 		return nil, fmt.Errorf("origin and destination are required")
 	}
-	switch provider {
-	case "skiplagged":
+	if len(providerList) > 0 {
 		if len(origins) != 1 || len(dests) != 1 {
-			return nil, fmt.Errorf("provider skiplagged supports exactly one origin and one destination")
+			return nil, fmt.Errorf("provider supports exactly one origin and one destination")
 		}
-		return flights.SearchSkiplagged(ctx, origins[0], dests[0], date, opts)
-	case "afklm", "af-klm", "airfranceklm":
-		if len(origins) != 1 || len(dests) != 1 {
-			return nil, fmt.Errorf("provider afklm supports exactly one origin and one destination")
-		}
-		return flights.SearchAFKLM(ctx, origins[0], dests[0], date, opts)
-	case "", "default", "google", "google_flights", "kiwi":
-		if multiAirportRoute(origins, dests) {
-			return flights.SearchMultiAirport(ctx, origins, dests, date, opts)
-		}
-		return flights.SearchFlights(ctx, origins[0], dests[0], date, opts)
-	default:
-		return nil, fmt.Errorf("unsupported provider %q (valid: skiplagged, afklm, or empty for default Google+Kiwi+Skiplagged merge)", provider)
+		return flights.SearchProviders(ctx, providerList, origins[0], dests[0], date, opts)
 	}
+	if multiAirportRoute(origins, dests) {
+		return flights.SearchMultiAirport(ctx, origins, dests, date, opts)
+	}
+	return flights.SearchFlights(ctx, origins[0], dests[0], date, opts)
 }
 
 // multiAirportRoute reports whether a search spans more than one airport on

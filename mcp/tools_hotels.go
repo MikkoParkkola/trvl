@@ -133,9 +133,19 @@ func buildHotelSearchRequest(args map[string]any) (hotelSearchRequest, error) {
 	if err != nil {
 		return hotelSearchRequest{}, err
 	}
+	providerList, err := hotels.ParseHotelProviders(argString(args, "provider"))
+	if err != nil {
+		return hotelSearchRequest{}, err
+	}
+	providerTimeout, err := argProviderTimeout(args)
+	if err != nil {
+		return hotelSearchRequest{}, err
+	}
 
 	opts := hotels.HotelSearchOptions{
 		Unverified:         unverified,
+		Providers:          providerList,
+		ProviderTimeout:    providerTimeout,
 		CheckIn:            checkIn,
 		StayTerm:           hotels.StayAuto, // a month or more also lists monthly rentals (#802)
 		CheckOut:           checkOut,

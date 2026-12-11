@@ -114,52 +114,62 @@ func hotelSearchKey(location string, opts HotelSearchOptions) string {
 		// An area search and a property search for the same text run
 		// different providers, so they must never share a result.
 		Scope HotelSearchScope `json:"scope"`
-		// Keep and drop return different rows for the same filters.
-		Unverified UnverifiedPolicy `json:"unverified,omitempty"`
-		// A hint-only property type does not filter; an asked-for one does.
-		PropertyTypeFilter string `json:"property_type_filter,omitempty"`
+		// A provider-restricted search, or one with its own per-provider
+		// budget, must never share a result with the full search.
+		Providers       []string `json:"providers,omitempty"`
+		ProviderTimeout int64    `json:"provider_timeout,omitempty"`
+		// Unset (Google unbounded) and an explicit 10 s (Google bounded too)
+		// are different searches.
+		ProviderTimeoutExplicit bool `json:"provider_timeout_explicit,omitempty"`
+		// Keep and drop return different rows for the same filters; a
+		// hint-only property type does not filter, an asked-for one does.
+		Unverified         UnverifiedPolicy `json:"unverified,omitempty"`
+		PropertyTypeFilter string           `json:"property_type_filter,omitempty"`
 	}{
-		Scope:              opts.Scope,
-		Unverified:         opts.Unverified,
-		PropertyTypeFilter: strings.ToLower(strings.TrimSpace(opts.PropertyTypeFilter)),
-		Location:           location,
-		CheckIn:            opts.CheckIn,
-		CheckOut:           opts.CheckOut,
-		Guests:             opts.Guests,
-		ChildrenAges:       append([]int(nil), opts.ChildrenAges...),
-		Rooms:              opts.Rooms,
-		Stars:              opts.Stars,
-		Sort:               opts.Sort,
-		Currency:           strings.ToUpper(opts.Currency),
-		MinPrice:           opts.MinPrice,
-		MaxPrice:           opts.MaxPrice,
-		MinRating:          opts.MinRating,
-		MaxDistanceKm:      opts.MaxDistanceKm,
-		StayTerm:           opts.StayTerm,
-		Amenities:          amenities,
-		CenterLat:          opts.CenterLat,
-		CenterLon:          opts.CenterLon,
-		EnrichAmenities:    opts.EnrichAmenities,
-		EnrichLimit:        opts.EnrichLimit,
-		MaxPages:           hotelPageLimit(opts.MaxPages),
-		FreeCancellation:   opts.FreeCancellation,
-		Refundable:         opts.RefundableRequired,
-		PropertyType:       opts.PropertyType,
-		Brand:              strings.ToLower(strings.TrimSpace(opts.Brand)),
-		EcoCertified:       opts.EcoCertified,
-		MinBedrooms:        opts.MinBedrooms,
-		MinBathrooms:       opts.MinBathrooms,
-		MinBeds:            opts.MinBeds,
-		RoomType:           opts.RoomType,
-		Superhost:          opts.Superhost,
-		InstantBook:        opts.InstantBook,
-		MaxDistanceM:       opts.MaxDistanceM,
-		Sustainable:        opts.Sustainable,
-		MealPlan:           opts.MealPlan,
-		IncludeSoldOut:     opts.IncludeSoldOut,
-		MustHaveKitchen:    opts.MustHaveKitchen,
-		MustHaveWifi:       opts.MustHaveWifi,
-		MustHaveWorkspace:  opts.MustHaveWorkspace,
+		Scope:                   opts.Scope,
+		Unverified:              opts.Unverified,
+		PropertyTypeFilter:      strings.ToLower(strings.TrimSpace(opts.PropertyTypeFilter)),
+		Providers:               sortedProviders(opts.Providers),
+		ProviderTimeout:         int64(effectiveHotelProviderTimeout(opts)),
+		ProviderTimeoutExplicit: explicitOK(explicitHotelProviderTimeout(opts)),
+		Location:                location,
+		CheckIn:                 opts.CheckIn,
+		CheckOut:                opts.CheckOut,
+		Guests:                  opts.Guests,
+		ChildrenAges:            append([]int(nil), opts.ChildrenAges...),
+		Rooms:                   opts.Rooms,
+		Stars:                   opts.Stars,
+		Sort:                    opts.Sort,
+		Currency:                strings.ToUpper(opts.Currency),
+		MinPrice:                opts.MinPrice,
+		MaxPrice:                opts.MaxPrice,
+		MinRating:               opts.MinRating,
+		MaxDistanceKm:           opts.MaxDistanceKm,
+		StayTerm:                opts.StayTerm,
+		Amenities:               amenities,
+		CenterLat:               opts.CenterLat,
+		CenterLon:               opts.CenterLon,
+		EnrichAmenities:         opts.EnrichAmenities,
+		EnrichLimit:             opts.EnrichLimit,
+		MaxPages:                hotelPageLimit(opts.MaxPages),
+		FreeCancellation:        opts.FreeCancellation,
+		Refundable:              opts.RefundableRequired,
+		PropertyType:            opts.PropertyType,
+		Brand:                   strings.ToLower(strings.TrimSpace(opts.Brand)),
+		EcoCertified:            opts.EcoCertified,
+		MinBedrooms:             opts.MinBedrooms,
+		MinBathrooms:            opts.MinBathrooms,
+		MinBeds:                 opts.MinBeds,
+		RoomType:                opts.RoomType,
+		Superhost:               opts.Superhost,
+		InstantBook:             opts.InstantBook,
+		MaxDistanceM:            opts.MaxDistanceM,
+		Sustainable:             opts.Sustainable,
+		MealPlan:                opts.MealPlan,
+		IncludeSoldOut:          opts.IncludeSoldOut,
+		MustHaveKitchen:         opts.MustHaveKitchen,
+		MustHaveWifi:            opts.MustHaveWifi,
+		MustHaveWorkspace:       opts.MustHaveWorkspace,
 	}
 	data, err := json.Marshal(key)
 	if err != nil {
