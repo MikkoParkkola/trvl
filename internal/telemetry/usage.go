@@ -14,13 +14,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"sync"
 	"time"
-
-	"github.com/MikkoParkkola/trvl/internal/atomicjson"
 )
 
 // Outcome is how one counted call ended.
@@ -190,10 +189,18 @@ func (r *usageRecorder) Record(capability string, outcome Outcome) {
 	}
 	b.counts[name] = c
 	b.seq++
-	_ = atomicjson.Write(
-		filepath.Join(r.cfg.Dir, key.day+"-"+b.nonce+".json"),
-		usageSnapshot{InstallID: id, Day: key.day, Nonce: b.nonce, Seq: b.seq, Counts: b.counts},
-	)
+	data, err := json.Marshal(usageSnapshot{InstallID: id, Day: key.day, Nonce: b.nonce, Seq: b.seq, Counts: b.counts})
+	if err != nil {
+		return
+	}
+	root := openUsageRoot(r.cfg.Dir)
+	if root == nil {
+		return // not a private directory of ours: usage is skipped
+	}
+	defer func() { _ = root.Close() }()
+	// No directory fsync here: this runs on every call, and a power loss can at
+	// worst revert to the previous snapshot of the same day.
+	_ = writeAtomic(root, key.day+"-"+b.nonce+".json", data)
 }
 
 // randomHex returns n random bytes as hex.

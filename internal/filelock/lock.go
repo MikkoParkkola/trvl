@@ -29,28 +29,38 @@ func Lock(ctx context.Context, path string) (unlock func(), err error) {
 	if err != nil {
 		return nil, err
 	}
+	release, err := LockFile(ctx, f)
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return func() {
+		release()
+		_ = f.Close()
+	}, nil
+}
+
+// LockFile takes an exclusive lock on the open file f, polling until it is
+// free or ctx ends. Ownership: LockFile never closes f, on success or on any
+// failure; the caller opened f and closes it exactly once, after calling the
+// returned release (which only releases the lock).
+func LockFile(ctx context.Context, f *os.File) (release func(), err error) {
 	t := time.NewTimer(0)
 	defer t.Stop()
 	for {
 		if err := ctx.Err(); err != nil {
-			_ = f.Close()
 			return nil, err
 		}
 		locked, err := tryLockFile(f)
 		if err != nil {
-			_ = f.Close()
 			return nil, err
 		}
 		if locked {
-			return func() {
-				unlockFile(f)
-				_ = f.Close()
-			}, nil
+			return func() { unlockFile(f) }, nil
 		}
 		t.Reset(poll)
 		select {
 		case <-ctx.Done():
-			_ = f.Close()
 			return nil, ctx.Err()
 		case <-t.C:
 		}

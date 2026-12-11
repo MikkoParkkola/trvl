@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -11,10 +12,8 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
-
-	"github.com/MikkoParkkola/trvl/internal/atomicjson"
-	"github.com/MikkoParkkola/trvl/internal/filelock"
 )
 
 // usageReportBody is one `usage` request body. It carries the heartbeat's own
@@ -92,41 +91,25 @@ func (r *usageRecorder) chunks(snap usageSnapshot) ([][]byte, bool) {
 	return out, true
 }
 
-// intervalElapsed reports whether usageMinInterval has passed since the last
-// send attempt. A last attempt in the future, from a clock that moved back,
-// does not hold a send back. It reads the stamp the way the heartbeat reads its
-// own: a small regular file, never a link.
-func (r *usageRecorder) intervalElapsed(now time.Time) bool {
-	stamp, ok := readState(filepath.Join(r.cfg.Dir, usageLastSendFile))
-	if !ok {
-		return true
-	}
-	last, err := time.Parse(time.RFC3339, stamp)
-	if err != nil {
-		return true
-	}
-	gap := now.Sub(last)
-	return gap < 0 || gap >= usageMinInterval
-}
-
-// reserveSend takes the right to send, once for every usageMinInterval across
-// all processes: under an exclusive lock it checks the last attempt and records
+// reserveSlot takes the right to send, once for every usageMinInterval across
+// all processes: under the send lock it checks the last attempt and records
 // this one, before anything is uploaded. Where no lock exists it fails closed.
-func (r *usageRecorder) reserveSend(ctx context.Context, now time.Time) bool {
+func (r *usageRecorder) reserveSlot(ctx context.Context, root *os.Root, now time.Time) bool {
 	lockCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	unlock, err := filelock.Lock(lockCtx, filepath.Join(r.cfg.Dir, usageLockFile))
+	unlock, err := lockIn(lockCtx, root, usageLockFile)
 	if err != nil {
 		return false
 	}
 	defer unlock()
-	if hook := testHookAfterLock; hook != nil {
-		hook(filepath.Join(r.cfg.Dir, usageLockFile))
+	if data, err := readChecked(root, usageLastSendFile, maxStateFile); err == nil {
+		if last, err := time.Parse(time.RFC3339, strings.TrimSpace(string(data))); err == nil {
+			if gap := now.Sub(last); gap >= 0 && gap < usageMinInterval {
+				return false
+			}
+		}
 	}
-	if !r.intervalElapsed(now) {
-		return false
-	}
-	return atomicjson.WriteBytes(filepath.Join(r.cfg.Dir, usageLastSendFile), []byte(now.Format(time.RFC3339))) == nil
+	return writeAtomic(root, usageLastSendFile, []byte(now.Format(time.RFC3339))) == nil
 }
 
 // Send uploads completed days to url and returns when done, when the post
@@ -149,11 +132,21 @@ func (r *usageRecorder) Send(ctx context.Context, url string, client *http.Clien
 	// tick may both call it.
 	r.sendMu.Lock()
 	defer r.sendMu.Unlock()
-	if !r.testNoIntervalGuard && !r.reserveSend(ctx, now) {
+	root := openUsageRoot(r.cfg.Dir)
+	if root == nil {
+		return nil // not a private directory of ours: usage is skipped
+	}
+	defer func() { _ = root.Close() }()
+	if !r.testNoIntervalGuard && !r.reserveSlot(ctx, root, now) {
 		return nil
 	}
 	client = noRedirect(client)
-	entries, err := os.ReadDir(r.cfg.Dir)
+	d, err := root.Open(".")
+	if err != nil {
+		return nil
+	}
+	entries, err := d.ReadDir(-1)
+	_ = d.Close()
 	if err != nil {
 		return nil
 	}
@@ -167,26 +160,28 @@ func (r *usageRecorder) Send(ctx context.Context, url string, client *http.Clien
 		}
 	}
 	sort.Strings(names)
+	sweepTemps(root, names, now)
 
 	posts := 0
 	for _, name := range names {
+		// Expiry is decided from the name alone, before any read, so a file
+		// that cannot be read still expires.
 		day, ok := usageFileDay(name)
 		if !ok {
 			continue // not a usage file: leave it alone
 		}
-		path := filepath.Join(r.cfg.Dir, name)
 		if day < oldest {
-			_ = os.Remove(path)
+			_ = root.Remove(name)
 			continue
 		}
 		if day >= today {
 			continue // the day is not over
 		}
-		claim, ok := r.claim(path, name, now)
+		claim, ok := r.claim(root, name, now)
 		if !ok {
 			continue
 		}
-		done, err := r.sendClaim(ctx, claim, id, url, client, &posts)
+		done, err := r.sendClaim(ctx, root, claim, id, url, client, &posts)
 		if err != nil {
 			return err
 		}
@@ -210,9 +205,9 @@ func usageFileDay(name string) (string, bool) {
 
 // claim takes a snapshot, or a claim idle for usageClaimStale, by renaming it
 // to a fresh claim name that carries the time it was taken, so the time is
-// there the instant the claim is. It reports false when another sender got
-// there first or when the claim is still active.
-func (r *usageRecorder) claim(path, name string, now time.Time) (string, bool) {
+// there the instant the claim is. It returns the claim's name in root, and
+// false when another sender got there first or the claim is still active.
+func (r *usageRecorder) claim(root *os.Root, name string, now time.Time) (string, bool) {
 	base := name
 	if m := usageClaimPattern.FindStringSubmatch(name); m != nil {
 		taken, err := strconv.ParseInt(m[3], 10, 64)
@@ -228,12 +223,13 @@ func (r *usageRecorder) claim(path, name string, now time.Time) (string, bool) {
 	if r.testHookBeforeClaim != nil {
 		r.testHookBeforeClaim()
 	}
-	claim := filepath.Join(r.cfg.Dir, base+".upload-"+strconv.FormatInt(now.Unix(), 10)+"-"+suffix)
-	if err := os.Rename(path, claim); err != nil {
+	claim := base + ".upload-" + strconv.FormatInt(now.Unix(), 10) + "-" + suffix
+	if err := root.Rename(name, claim); err != nil {
 		return "", false
 	}
+	syncDir(root)
 	if r.testHookAfterClaim != nil {
-		r.testHookAfterClaim(claim)
+		r.testHookAfterClaim(filepath.Join(r.cfg.Dir, claim))
 	}
 	return claim, true
 }
@@ -245,41 +241,6 @@ const usageMaxFile = 64 << 10
 // usageNameShape is the shape of a capability name.
 var usageNameShape = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
-// readUsageFile reads a snapshot the way the heartbeat reads its state files:
-// only a regular file (never a link or a pipe), opened as the very file that
-// was checked, and read through a cap. The directory is opened as a root, so
-// the name cannot reach outside it however it is spelled.
-func readUsageFile(dir, name string) ([]byte, bool) {
-	if hook := testHookReadState; hook != nil && hook(filepath.Join(dir, name)) != nil {
-		return nil, false
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, false
-	}
-	defer func() { _ = root.Close() }()
-	info, err := root.Lstat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > usageMaxFile {
-		return nil, false
-	}
-	if hook := testHookAfterLstat; hook != nil {
-		hook(filepath.Join(dir, name))
-	}
-	f, err := root.Open(name)
-	if err != nil {
-		return nil, false
-	}
-	defer func() { _ = f.Close() }()
-	opened, err := f.Stat()
-	if err != nil || !os.SameFile(info, opened) {
-		return nil, false
-	}
-	data, err := io.ReadAll(io.LimitReader(f, usageMaxFile+1))
-	if err != nil || len(data) > usageMaxFile {
-		return nil, false
-	}
-	return data, true
-}
 
 // validSnapshot reports whether a snapshot's contents are what its file name
 // says and only names this process could have counted: the day and nonce must
@@ -305,24 +266,33 @@ func (r *usageRecorder) validSnapshot(snap usageSnapshot, id, day, nonce string)
 }
 
 // sendClaim posts every report of a claimed snapshot. It returns done false
-// when the post budget ran out before the file was finished. A file that is
-// unreadable, oversized, counted under another install id, inconsistent with its
-// name, or that could never fit a request is discarded.
-func (r *usageRecorder) sendClaim(ctx context.Context, claim, id, url string, client *http.Client, posts *int) (bool, error) {
-	m := usageClaimPattern.FindStringSubmatch(filepath.Base(claim))
-	data, ok := readUsageFile(r.cfg.Dir, filepath.Base(claim))
-	if !ok || m == nil {
-		_ = os.Remove(claim)
+// when the post budget ran out before the file was finished. A claim is
+// deleted when every report got a 2xx, when the receiver rejects it as
+// usage_invalid, or when it is invalid on disk: not a private regular file of
+// ours (errInvalid), unparsable, counted under another install id,
+// inconsistent with its name, or too big for any request. A claim that could
+// not be read for a transient reason stays for a later run.
+func (r *usageRecorder) sendClaim(ctx context.Context, root *os.Root, claim, id, url string, client *http.Client, posts *int) (bool, error) {
+	m := usageClaimPattern.FindStringSubmatch(claim)
+	if m == nil {
 		return true, nil
+	}
+	data, err := readChecked(root, claim, usageMaxFile)
+	switch {
+	case errors.Is(err, errInvalid):
+		_ = root.Remove(claim)
+		return true, nil
+	case err != nil:
+		return true, nil // transient (or already gone): the claim waits
 	}
 	var snap usageSnapshot
 	if err := json.Unmarshal(data, &snap); err != nil || !r.validSnapshot(snap, id, m[1], m[2]) {
-		_ = os.Remove(claim)
+		_ = root.Remove(claim)
 		return true, nil
 	}
 	bodies, ok := r.chunks(snap)
 	if !ok {
-		_ = os.Remove(claim)
+		_ = root.Remove(claim)
 		return true, nil
 	}
 	for _, body := range bodies {
@@ -336,13 +306,13 @@ func (r *usageRecorder) sendClaim(ctx context.Context, claim, id, url string, cl
 			return true, err
 		case status >= 200 && status < 300:
 		case status == http.StatusUnprocessableEntity && answer == usageInvalidBody:
-			_ = os.Remove(claim) // the receiver will never accept this day
+			_ = root.Remove(claim) // the receiver will never accept this day
 			return true, nil
 		default:
 			return true, &usageStatusError{status: status}
 		}
 	}
-	_ = os.Remove(claim)
+	_ = root.Remove(claim)
 	return true, nil
 }
 
