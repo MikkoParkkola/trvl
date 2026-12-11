@@ -513,7 +513,7 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	// source's health, so it must not feed the shared breaker.
 	shortBudget := effectiveHotelProviderTimeout(opts) < hotelAuxProviderTimeout
 	for index, outcome := range auxOutcomes {
-		if !(shortBudget && hotelTimedOut(outcome)) {
+		if !shortBudget || !hotelTimedOut(outcome) {
 			applyHotelAuxBreakerOutcome(auxTasks[index], outcome)
 		}
 		if len(outcome.results) > 0 {
