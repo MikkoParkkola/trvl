@@ -29,6 +29,27 @@ func TestFlightsCmd_ProviderListRejectsGoogleInAList(t *testing.T) {
 	}
 }
 
+func TestFlightsCmd_ProviderRefusals(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"delimiter only", []string{"--provider", ","}, "empty --provider list"},
+		{"with award", []string{"--provider", "ryanair", "--award"}, "cannot be combined with --award or --compare-cabins"},
+		{"with compare cabins", []string{"--provider", "ryanair,wizzair", "--compare-cabins"}, "cannot be combined with --award or --compare-cabins"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := flightsCmd()
+			cmd.SetArgs(append([]string{"HEL", "BCN", "2027-03-01"}, tt.args...))
+			if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want substring %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestProviderTimeoutNegativeIsRefused(t *testing.T) {
 	flightsC := flightsCmd()
 	flightsC.SetArgs([]string{"HEL", "BCN", "2027-03-01", "--provider-timeout", "-5s"})

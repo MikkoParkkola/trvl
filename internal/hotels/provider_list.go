@@ -1,24 +1,69 @@
 package hotels
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-// hotelProviderIDs are the source ids a --provider list may name: Google Hotels
-// plus every auxiliary source of a search.
-var hotelProviderIDs = []string{
-	"google_hotels", "trivago", "hometogo", "anyplace", "uniplaces", "wunderflats",
-	"housinganywhere", "landing", "spotahome", "flatio", "blueground", "agoda",
-	"expedia", "booking", "external",
+// Source ids that are not plain table entries of hotelAuxSources.
+const (
+	hotelGoogleID   = "google_hotels"
+	hotelExpediaID  = "expedia"
+	hotelExternalID = "external"
+)
+
+// hotelAuxSource is one keyless auxiliary source of a hotel search.
+type hotelAuxSource struct {
+	id, name, source string
+	search           func(context.Context, string, HotelSearchOptions) ([]models.HotelResult, error)
+}
+
+// hotelAuxSources is the single inventory of the keyless auxiliary sources:
+// searchHotelsCore registers them and ParseHotelProviders validates against
+// them. It is a function, read per search, so a test that replaces a source
+// function (SearchBooking) is honoured. Every one is non-fatal: a failure logs a
+// warning and contributes zero results. Booking.com uses AWS WAF, so its
+// failures are expected and the search falls back to the other sources.
+func hotelAuxSources() []hotelAuxSource {
+	return []hotelAuxSource{
+		{"trivago", "Trivago", "", SearchTrivago},
+		// HomeToGo vacation-rental aggregator (Airbnb/Vrbo/Booking + local hosts).
+		{"hometogo", "HomeToGo", "hometogo", SearchHomeToGo},
+		// Mid-term / furnished-rental sources for monthly stays.
+		{"anyplace", "Anyplace", "anyplace", SearchAnyplace},
+		{"uniplaces", "Uniplaces", "uniplaces", SearchUniplaces},
+		{"wunderflats", "Wunderflats", "wunderflats", SearchWunderflats},
+		{"housinganywhere", "HousingAnywhere", "housinganywhere", SearchHousingAnywhere},
+		{"landing", "Landing", "landing", SearchLanding},
+		{"spotahome", "Spotahome", "spotahome", SearchSpotahome},
+		{"flatio", "Flatio", "flatio", SearchFlatio},
+		{"blueground", "Blueground", "blueground", SearchBlueground},
+		// Agoda OTA hotel search (GraphQL citySearch, no key or cookies).
+		{"agoda", "Agoda", "agoda", SearchAgoda},
+		{"booking", "Booking.com", "booking.com", SearchBooking},
+	}
+}
+
+// hotelProviderIDs are the source ids a --provider list may name.
+func hotelProviderIDs() []string {
+	ids := []string{hotelGoogleID}
+	for _, src := range hotelAuxSources() {
+		ids = append(ids, src.id)
+	}
+	return append(ids, hotelExpediaID, hotelExternalID)
 }
 
 // ParseHotelProviders parses a --provider list of source ids. Empty means every
-// source. "google" is accepted for google_hotels.
+// source. "google" is accepted for google_hotels. A value with only delimiters
+// is an error, not "every source".
 func ParseHotelProviders(raw string) ([]string, error) {
+	valid := hotelProviderIDs()
 	var out []string
 	for _, p := range strings.Split(raw, ",") {
 		p = strings.ToLower(strings.TrimSpace(p))
@@ -26,14 +71,17 @@ func ParseHotelProviders(raw string) ([]string, error) {
 			continue
 		}
 		if p == "google" {
-			p = "google_hotels"
+			p = hotelGoogleID
 		}
-		if !slices.Contains(hotelProviderIDs, p) {
-			return nil, fmt.Errorf("unsupported provider %q (valid: %s)", p, strings.Join(hotelProviderIDs, ", "))
+		if !slices.Contains(valid, p) {
+			return nil, fmt.Errorf("unsupported provider %q (valid: %s)", p, strings.Join(valid, ", "))
 		}
 		if !slices.Contains(out, p) {
 			out = append(out, p)
 		}
+	}
+	if len(out) == 0 && strings.TrimSpace(raw) != "" {
+		return nil, fmt.Errorf("empty --provider list %q (valid: %s)", raw, strings.Join(valid, ", "))
 	}
 	return out, nil
 }
@@ -74,6 +122,9 @@ func explicitHotelProviderTimeout(opts HotelSearchOptions) (time.Duration, bool)
 	return 0, false
 }
 
+// explicitOK keeps only the "was a timeout set" half of explicitHotelProviderTimeout.
+func explicitOK(_ time.Duration, ok bool) bool { return ok }
+
 // effectiveHotelProviderTimeout is the per-provider budget: the explicit one,
 // else today's auxiliary budget.
 func effectiveHotelProviderTimeout(opts HotelSearchOptions) time.Duration {
@@ -81,4 +132,14 @@ func effectiveHotelProviderTimeout(opts HotelSearchOptions) time.Duration {
 		return d
 	}
 	return hotelAuxProviderTimeout
+}
+
+// hotelTimedOut reports whether any status of an outcome is a timeout.
+func hotelTimedOut(outcome hotelAuxOutcome) bool {
+	for _, st := range outcome.statuses {
+		if st.Status == models.StatusTimeout {
+			return true
+		}
+	}
+	return false
 }

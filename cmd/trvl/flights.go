@@ -72,6 +72,9 @@ Examples:
 			if providerTO < 0 {
 				return fmt.Errorf("--provider-timeout must not be negative")
 			}
+			if len(providerList) > 0 && (award || compareCabins) {
+				return fmt.Errorf("--provider cannot be combined with --award or --compare-cabins")
+			}
 
 			// Accept both "ORIGIN DEST DATE" (explicit) and "DEST DATE"
 			// (origin auto-resolved from location/time context).

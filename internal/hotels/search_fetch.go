@@ -118,10 +118,14 @@ func hotelSearchKey(location string, opts HotelSearchOptions) string {
 		// budget, must never share a result with the full search.
 		Providers       []string `json:"providers,omitempty"`
 		ProviderTimeout int64    `json:"provider_timeout,omitempty"`
+		// Unset (Google unbounded) and an explicit 10 s (Google bounded too)
+		// are different searches.
+		ProviderTimeoutExplicit bool `json:"provider_timeout_explicit,omitempty"`
 	}{
 		Scope:             opts.Scope,
 		Providers:         sortedProviders(opts.Providers),
 		ProviderTimeout:   int64(effectiveHotelProviderTimeout(opts)),
+		ProviderTimeoutExplicit: explicitOK(explicitHotelProviderTimeout(opts)),
 		Location:          location,
 		CheckIn:           opts.CheckIn,
 		CheckOut:          opts.CheckOut,

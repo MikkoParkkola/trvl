@@ -46,7 +46,13 @@ func ParseProviderList(raw string) ([]string, error) {
 			parts = append(parts, p)
 		}
 	}
-	if len(parts) == 0 || (len(parts) == 1 && slices.Contains(defaultMergeNames, parts[0])) {
+	if len(parts) == 0 {
+		if strings.TrimSpace(raw) != "" {
+			return nil, fmt.Errorf("empty --provider list %q (valid: %s)", raw, strings.Join(validListProviders(), ", "))
+		}
+		return nil, nil
+	}
+	if len(parts) == 1 && slices.Contains(defaultMergeNames, parts[0]) {
 		return nil, nil
 	}
 	var out []string
@@ -76,16 +82,35 @@ func validListProviders() []string {
 	return names
 }
 
+// explicitProviderTimeout is the budget the caller or the environment set; ok
+// is false when neither did and the defaults apply.
+func explicitProviderTimeout(explicit time.Duration) (time.Duration, bool) {
+	if explicit > 0 {
+		return explicit, true
+	}
+	if d, err := time.ParseDuration(strings.TrimSpace(os.Getenv("TRVL_PROVIDER_TIMEOUT"))); err == nil && d > 0 {
+		return d, true
+	}
+	return 0, false
+}
+
 // EffectiveProviderTimeout is the per-provider time budget: the explicit value
 // when positive, else TRVL_PROVIDER_TIMEOUT, else today's 20 s.
 func EffectiveProviderTimeout(explicit time.Duration) time.Duration {
-	if explicit > 0 {
-		return explicit
-	}
-	if d, err := time.ParseDuration(strings.TrimSpace(os.Getenv("TRVL_PROVIDER_TIMEOUT"))); err == nil && d > 0 {
+	if d, ok := explicitProviderTimeout(explicit); ok {
 		return d
 	}
 	return perProviderTimeout
+}
+
+// providerTimeoutKey names the budget for a cache key: an unset timeout leaves
+// Google Flights unbounded, an explicit one (even a default-sized one) bounds it,
+// so they are different searches.
+func providerTimeoutKey(explicit time.Duration) string {
+	if d, ok := explicitProviderTimeout(explicit); ok {
+		return "explicit:" + d.String()
+	}
+	return "default"
 }
 
 // soloSearch runs one canonical solo provider. A variable so tests stay offline.
@@ -169,6 +194,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 	}
 	sortFlightResults(result.Flights, opts.SortBy)
 	result.Count = len(result.Flights)
+	result.Completeness = models.ComputeCompleteness(result.ProviderStatuses)
 	if !result.Success {
 		if firstErr == nil {
 			firstErr = fmt.Errorf("no provider answered")

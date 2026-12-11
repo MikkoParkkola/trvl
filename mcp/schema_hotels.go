@@ -184,8 +184,8 @@ func hotelSearchInputProperties() map[string]Property {
 		"must_have_kitchen":   {Type: "boolean", Description: "Require a kitchen in the returned accommodation offer (default: false)"},
 		"must_have_wifi":      {Type: "boolean", Description: "Require Wi-Fi in the returned accommodation offer (default: false)"},
 		"must_have_workspace": {Type: "boolean", Description: "Require a dedicated workspace or desk in the returned accommodation offer (default: false)"},
-		"provider":            {Type: "string", Description: "Restrict the search to these sources, comma-separated ids (e.g. google_hotels,booking,trivago,agoda; an unknown id lists the valid ones). Default: every source."},
-		"provider_timeout":    {Type: "string", Description: "Time budget per source as a duration, e.g. \"8s\". Empty = TRVL_PROVIDER_TIMEOUT, else 10s. A source over budget reports status timeout in provider_statuses."},
+		"provider":            {Type: "string", Description: "Restrict the search to these sources, comma-separated ids (e.g. google_hotels,booking,trivago,agoda; an unknown id lists the valid ones). Default: every source. A provider list skips room-level enrichment."},
+		"provider_timeout":    {Type: "string", Description: "Time budget per source as a duration, e.g. \"8s\". Empty or 0 = TRVL_PROVIDER_TIMEOUT if set, else 10s for the other sources with Google Hotels unbounded. A set timeout also bounds Google Hotels. A source over budget reports status timeout in provider_statuses."},
 	}
 }
 

@@ -35,7 +35,7 @@ func TestArgProviderTimeout(t *testing.T) {
 		{name: "empty means default", args: map[string]any{"provider_timeout": " "}, want: 0},
 		{name: "duration string", args: map[string]any{"provider_timeout": "8s"}, want: 8 * time.Second},
 		{name: "garbage is refused", args: map[string]any{"provider_timeout": "soon"}, wantErr: true},
-		{name: "zero is refused", args: map[string]any{"provider_timeout": "0s"}, wantErr: true},
+		{name: "zero is the default, like the CLI", args: map[string]any{"provider_timeout": "0s"}, want: 0},
 		{name: "negative is refused", args: map[string]any{"provider_timeout": "-3s"}, wantErr: true},
 	}
 	for _, tt := range tests {

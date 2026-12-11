@@ -46,15 +46,15 @@ func applyFlightProfileHints(opts flights.SearchOptions, args map[string]any, hi
 }
 
 // argProviderTimeout reads the optional provider_timeout argument, a duration
-// string such as "8s". Absent or empty means the default budget (zero).
+// string such as "8s". Absent, empty or zero means the default budget (zero).
 func argProviderTimeout(args map[string]any) (time.Duration, error) {
 	raw := strings.TrimSpace(argString(args, "provider_timeout"))
 	if raw == "" {
 		return 0, nil
 	}
 	d, err := time.ParseDuration(raw)
-	if err != nil || d <= 0 {
-		return 0, fmt.Errorf("invalid provider_timeout %q: want a positive duration such as \"8s\"", raw)
+	if err != nil || d < 0 {
+		return 0, fmt.Errorf("invalid provider_timeout %q: want a duration such as \"8s\" (zero = default)", raw)
 	}
 	return d, nil
 }

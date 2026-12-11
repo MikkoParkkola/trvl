@@ -395,61 +395,12 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		})
 	}
 
-	addAux("trivago", "Trivago", "", SearchTrivago)
-
-	// HomeToGo vacation-rental aggregator (Airbnb/Vrbo/Booking + local hosts).
-	// Non-fatal: failures log a warning and contribute zero results.
-	addAux("hometogo", "HomeToGo", "hometogo", SearchHomeToGo)
-
-	// Anyplace mid-term / nomad furnished-apartment provider (monthly-priced
-	// furnished rentals, 30-night minimum — the relocation/nomad segment).
-	// Non-fatal: failures log a warning and contribute zero results.
-	// Wunderflats mid-term / furnished-apartment provider (monthly rentals that
-	// hotel and short-term sources miss). Non-fatal: failures log a warning and
-	// contribute zero results.
-	// HousingAnywhere mid-term rental marketplace (furnished monthly lettings).
-	// Algolia-backed; credentials are runtime-harvested. Non-fatal: failures log
-	// a warning and contribute zero results.
-	addAux("anyplace", "Anyplace", "anyplace", SearchAnyplace)
-
-	// Uniplaces mid-term / student-housing provider (rooms, studios, apartments
-	// for weeks-to-months stays that nightly-rate providers miss). Non-fatal:
-	// failures log a warning and contribute zero results.
-	addAux("uniplaces", "Uniplaces", "uniplaces", SearchUniplaces)
-
-	// Wunderflats mid-term furnished-apartment provider (Germany & Europe,
-	// monthly-priced furnished flats). Non-fatal: failures log a warning and
-	// Landing (hellolanding.com) furnished mid-term apartment provider.
-	// US month-to-month furnished apartments — fills the monthly-stay gap that
-	// hotel/short-let providers miss. Non-fatal: failures log a warning and
-	// contribute zero results.
-	addAux("wunderflats", "Wunderflats", "wunderflats", SearchWunderflats)
-
-	// HousingAnywhere mid-term marketplace (largest EU furnished-rental
-	// inventory, Algolia-backed). Non-fatal: failures log a warning and
-	// contribute zero results.
-	addAux("housinganywhere", "HousingAnywhere", "housinganywhere", SearchHousingAnywhere)
-
-	// Landing (hellolanding.com) US furnished month-to-month apartments.
-	// Non-fatal: failures log a warning and contribute zero results.
-	addAux("landing", "Landing", "landing", SearchLanding)
-
-	// Spotahome mid-term furnished apartments (turbo-stream single-fetch .data).
-	// Non-fatal: failures log a warning and contribute zero results.
-	addAux("spotahome", "Spotahome", "spotahome", SearchSpotahome)
-
-	// Flatio monthly furnished apartments (SSR markerData JSON). Non-fatal.
-	addAux("flatio", "Flatio", "flatio", SearchFlatio)
-
-	// Blueground monthly furnished apartments (__INITIAL_STATE__ list + detail
-	// hop for price). Non-fatal: failures log a warning and contribute zero.
-	addAux("blueground", "Blueground", "blueground", SearchBlueground)
-
-	// Agoda OTA hotel search (GraphQL citySearch; resolve cityId via public
-	// autocomplete, then a self-constructed x-gate-meta header — no API key,
-	// cookies, or signature). Non-fatal: failures log a warning and contribute
+	// The keyless auxiliary sources, one inventory shared with ParseHotelProviders
+	// (see hotelAuxSources). Non-fatal: failures log a warning and contribute
 	// zero results.
-	addAux("agoda", "Agoda", "agoda", SearchAgoda)
+	for _, src := range hotelAuxSources() {
+		addAux(src.id, src.name, src.source, src.search)
+	}
 
 	// Expedia OTA (opt-in, endpoint-gated). Expedia's hotel search surface is
 	// Akamai Bot Manager-defended (HTTP 429 + captcha challenge for plain
@@ -499,12 +450,6 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 			breakerAction: hotelAuxBreakerSuccess,
 		}
 	}})
-
-	// Booking.com search — parallel with Google + Trivago + HomeToGo.
-	// Booking.com uses AWS WAF which blocks automated requests. The search
-	// is attempted but failures are expected and handled silently — the
-	// function falls back gracefully to Google + Trivago results.
-	addAux("booking", "Booking.com", "booking.com", SearchBooking)
 
 	// External providers (user-configured via configure_provider MCP tool).
 	// This includes any provider the user has set up: Booking.com, Airbnb,
@@ -564,8 +509,13 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	auxTasks = providerAuxTasks(auxTasks, opts.Providers)
 	auxOutcomes := collectHotelAuxTasks(ctx, effectiveHotelProviderTimeout(opts), auxTasks)
 	var externalResults []models.HotelResult
+	// A timeout cut short by the caller's own budget says nothing about the
+	// source's health, so it must not feed the shared breaker.
+	shortBudget := effectiveHotelProviderTimeout(opts) < hotelAuxProviderTimeout
 	for index, outcome := range auxOutcomes {
-		applyHotelAuxBreakerOutcome(auxTasks[index], outcome)
+		if !(shortBudget && hotelTimedOut(outcome)) {
+			applyHotelAuxBreakerOutcome(auxTasks[index], outcome)
+		}
 		if len(outcome.results) > 0 {
 			rawBatches = append(rawBatches, outcome.results)
 			if auxTasks[index].id == "external" {
@@ -668,14 +618,17 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	}
 
 	// Enrich top hotels with full amenity data from detail pages.
-	if opts.EnrichAmenities {
+	if opts.EnrichAmenities && wantGoogle {
 		hotels = enrichHotelAmenities(ctx, hotels, opts.EnrichLimit)
 	}
 
 	// Enrich top hotels with real room-level pricing via the unified
 	// drill-down (Google/Booking/SerpAPI/Agoda). Runs before confidence
 	// annotation so the verified room price is scored.
-	if opts.EnrichRooms {
+	// Room-level enrichment queries several sources (Google, Booking, SerpAPI,
+	// Agoda), so a --provider selection skips it rather than reach sources the
+	// caller left out.
+	if opts.EnrichRooms && len(opts.Providers) == 0 {
 		hotels = enrichHotelRooms(ctx, hotels, opts)
 		// Enrichment appends verified room prices as new sources after the
 		// initial finalize+sort, so re-run both: the verified room price wins

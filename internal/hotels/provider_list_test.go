@@ -23,6 +23,7 @@ func TestParseHotelProviders(t *testing.T) {
 		{name: "list is lowercased, trimmed, deduped", raw: " Booking , trivago,booking", want: "booking,trivago"},
 		{name: "google alias maps to the source id", raw: "google,agoda", want: "google_hotels,agoda"},
 		{name: "unknown id lists the valid ones", raw: "booking,nope", wantErr: `unsupported provider "nope" (valid: `},
+		{name: "delimiters only is an error, not every source", raw: " , ,", wantErr: "empty --provider list"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -70,6 +71,15 @@ func TestHotelSearchKey_SeparatesProviderSelection(t *testing.T) {
 	explicit.ProviderTimeout = 5 * time.Second
 	if hotelSearchKey("Rome", explicit) != hotelSearchKey("Rome", base) {
 		t.Fatal("an explicit 5s and an env 5s are the same search and should share a key")
+	}
+
+	// Unset (Google unbounded) and an explicit value equal to the default
+	// (Google bounded too) are different searches.
+	t.Setenv("TRVL_PROVIDER_TIMEOUT", "")
+	tenSeconds := base
+	tenSeconds.ProviderTimeout = hotelAuxProviderTimeout
+	if hotelSearchKey("Rome", tenSeconds) == hotelSearchKey("Rome", base) {
+		t.Fatal("an unset timeout and an explicit default-sized one share a key")
 	}
 }
 
@@ -150,6 +160,10 @@ func TestSearchHotels_ProviderTimeoutKeepsTheOtherProvider(t *testing.T) {
 	if booking == nil || booking.Status != models.StatusTimeout {
 		t.Fatalf("booking status = %+v, want timeout", booking)
 	}
+	// The caller's own short budget is not evidence the source is unhealthy.
+	if hotelBreaker.Tripped("booking") {
+		t.Fatal("a timeout against the caller's short budget tripped the shared breaker")
+	}
 }
 
 // The Google Hotels primary fetch gets the same per-provider deadline as the
@@ -195,6 +209,7 @@ func TestSearchHotels_ProvidersRunOnlyTheNamedSources(t *testing.T) {
 		googleCalls, bookingCalls, _ := stubHotelSources(t)
 		opts := providerSearchOpts()
 		opts.Providers = []string{"booking"}
+		opts.EnrichRooms = true // a provider selection skips room enrichment
 		opts.ProviderTimeout = 40 * time.Millisecond
 		res, err := SearchHotels(context.Background(), "Rome booking only", opts)
 		if err != nil {

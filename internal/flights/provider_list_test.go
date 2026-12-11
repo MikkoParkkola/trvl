@@ -24,6 +24,7 @@ func TestParseProviderList(t *testing.T) {
 		{name: "list that dedupes to one name is a list of one", raw: "vy,vueling", want: []string{"vueling"}},
 		{name: "list is canonical and trimmed", raw: " ryanair , Wizz ,af-klm", want: []string{"ryanair", "wizzair", "afklm"}},
 		{name: "aliases collapse and duplicates drop", raw: "vy,vueling,dy", want: []string{"vueling", "norwegian"}},
+		{name: "delimiters only is an error, not the default search", raw: " , ,", wantErr: "empty --provider list"},
 		{name: "google in a list is rejected", raw: "ryanair,google", wantErr: "google and kiwi run together as the default search"},
 		{name: "kiwi in a list is rejected", raw: "kiwi,skiplagged", wantErr: "google and kiwi run together as the default search"},
 		{name: "unknown name lists the valid ones", raw: "ryanair,nope", wantErr: `unsupported provider "nope" (valid: `},
@@ -116,6 +117,37 @@ func TestSearchProviders_SlowProviderTimesOutOthersReturn(t *testing.T) {
 	defer mu.Unlock()
 	if len(called) != 2 {
 		t.Errorf("called %v, want exactly the two requested providers", called)
+	}
+	if res.Completeness.State != models.CompletenessPartial {
+		t.Errorf("completeness = %+v, want partial after a provider timed out", res.Completeness)
+	}
+}
+
+// A timeout against the caller's shortened budget is not evidence the provider
+// is unhealthy: it must not trip the shared breaker.
+func TestRunProviderTasks_ShortBudgetTimeoutLeavesBreakerAlone(t *testing.T) {
+	name := "short-budget-provider"
+	for i := 0; i < 10; i++ {
+		runProviderTasks(context.Background(), []providerTask{{name: name, run: func(ctx context.Context) providerOutcome {
+			<-ctx.Done()
+			return providerOutcome{status: models.ProviderStatus{ID: name, Status: models.StatusTimeout}}
+		}}}, 1, 10*time.Millisecond)
+	}
+	if flightBreaker.Tripped(name) {
+		t.Fatal("timeouts against a shortened budget tripped the breaker")
+	}
+}
+
+func TestFlightSearchKey_SeparatesUnsetFromExplicitTimeout(t *testing.T) {
+	t.Setenv("TRVL_PROVIDER_TIMEOUT", "")
+	unset := flightSearchKey("HEL", "BCN", "2027-03-01", SearchOptions{})
+	explicit := flightSearchKey("HEL", "BCN", "2027-03-01", SearchOptions{ProviderTimeout: perProviderTimeout})
+	if unset == explicit {
+		t.Fatal("unset and explicit default-sized timeouts share a key")
+	}
+	t.Setenv("TRVL_PROVIDER_TIMEOUT", "20s")
+	if flightSearchKey("HEL", "BCN", "2027-03-01", SearchOptions{}) != explicit {
+		t.Fatal("an env timeout and the same explicit one are the same search")
 	}
 }
 
