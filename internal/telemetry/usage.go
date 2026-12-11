@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"runtime"
 	"sync"
+	"testing"
 	"time"
 )
 
@@ -212,11 +213,12 @@ func randomHex(n int) (string, error) {
 	return hex.EncodeToString(buf), nil
 }
 
-// usageEnabled reports whether a build of this version may record and send
-// usage: the heartbeat's own rule, so every opt-out that stops the heartbeat
-// stops usage too.
-func usageEnabled(version string) bool {
-	return !suppressedExceptTest(version)
+// usageEnabled is the one rule for whether usage may record and send: the
+// heartbeat's own opt-outs (so every switch that stops the heartbeat stops
+// usage too) and a platform where privacy can be verified. The production
+// recorder applies the test-binary suppression on top, separately.
+func usageEnabled(version, goos string) bool {
+	return usagePlatformOK(goos) && !suppressedExceptTest(version)
 }
 
 // usageURL is where usage reports go: the heartbeat's endpoint, override
@@ -286,8 +288,8 @@ func ConfigureUsage(version string) {
 			id, _ := installIdentity(dir, time.Now())
 			return id
 		},
-		// suppressed adds the test-binary rule, so a test run never writes.
-		Enabled:      func() bool { return usagePlatformOK(runtime.GOOS) && !suppressed(version) },
+		// A test binary never writes; otherwise the one usageEnabled rule decides.
+		Enabled:      func() bool { return !testing.Testing() && usageEnabled(version, runtime.GOOS) },
 		Capabilities: usageCapabilitySet(),
 		Version:      version,
 		Runtime:      runtime.GOOS + "/" + runtime.GOARCH + "/" + runtime.Version(),

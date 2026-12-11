@@ -255,22 +255,25 @@ func TestUsageEnabledFollowsTheHeartbeatSuppressor(t *testing.T) {
 		}
 	}
 	unsetSwitches(t)
-	if !usageEnabled("1.33.0") {
+	if !usageEnabled("1.33.0", "linux") {
 		t.Fatal("control: a release build with no switch set must be enabled")
 	}
-	if usageEnabled("dev") || usageEnabled("") {
+	if usageEnabled("1.33.0", "windows") {
+		t.Fatal("usage must be off on Windows")
+	}
+	if usageEnabled("dev", "linux") || usageEnabled("", "linux") {
 		t.Fatal("a dev build must not record usage")
 	}
 	for _, key := range []string{"TRVL_NO_TELEMETRY", "NO_TELEMETRY", "DO_NOT_TRACK"} {
 		unsetSwitches(t)
 		t.Setenv(key, "1")
-		if usageEnabled("1.33.0") {
+		if usageEnabled("1.33.0", "linux") {
 			t.Fatalf("%s=1 must stop usage", key)
 		}
 	}
 	unsetSwitches(t)
 	t.Setenv("CI", "true")
-	if usageEnabled("1.33.0") {
+	if usageEnabled("1.33.0", "linux") {
 		t.Fatal("a CI environment must not record usage")
 	}
 }
