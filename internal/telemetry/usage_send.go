@@ -252,8 +252,10 @@ func (r *usageRecorder) claim(root *os.Root, name string, now time.Time) (string
 			return "", false
 		}
 		// Active means taken less than usageClaimStale ago. A claim taken "in the
-		// future" comes from a clock corrected backwards since: it is abandoned,
-		// and this sender holds the upload slot, so it may take it over.
+		// future" comes from a clock corrected backwards since: it is abandoned.
+		// Taking it over is exclusive without holding the send lock here: only
+		// the sender that reserved the upload slot (reserveSlot, at most once per
+		// usageMinInterval across all processes) ever reaches this point.
 		if age := now.Sub(time.Unix(taken, 0)); age >= 0 && age < usageClaimStale {
 			return "", false
 		}
