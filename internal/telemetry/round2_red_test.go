@@ -19,6 +19,39 @@ func skipOnWindows(t *testing.T, why string) {
 	}
 }
 
+// muse F1 / GPT G1: install-id found present but rejected (a hard-linked
+// secret) must get a fresh id. A different linked secret swapped in before the
+// locked step, with its other name removed, must never be accepted.
+func TestRED_InstallIDRejectsAThirdFileSwappedInUnderTheLock(t *testing.T) {
+	dir := t.TempDir()
+	elsewhere := t.TempDir()
+	first := filepath.Join(elsewhere, "secret-a")
+	if err := os.WriteFile(first, []byte(testInstallID), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, installIDFile)
+	if err := os.Link(first, path); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	third := filepath.Join(elsewhere, "secret-b")
+	if err := os.WriteFile(third, []byte(otherInstall), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testHookAfterLock = func(lockPath string) {
+		if filepath.Base(lockPath) != installIDFile+".lock" {
+			return
+		}
+		_ = os.Remove(path)
+		_ = os.Link(third, path)
+		_ = os.Remove(third) // now the swapped-in file has one link
+	}
+	t.Cleanup(func() { testHookAfterLock = nil })
+
+	if id, _ := installID(dir); id == otherInstall {
+		t.Fatalf("the third file swapped in under the lock was accepted as the install id %q", id)
+	}
+}
+
 // A lock whose name was swapped after it was taken guards nothing: the send
 // must not go ahead.
 func TestRED_UsageSendRefusesASwappedLock(t *testing.T) {
