@@ -489,7 +489,7 @@ test("usage: the index is the install id, chosen by the same rule as a heartbeat
 
 test("usage: the approved set is the 73 capabilities plus other, and the Worker accepts each", async () => {
   const names = JSON.parse(
-    readFileSync(new URL("../../../cmd/trvl-telemetry/capabilities.json", import.meta.url), "utf8"),
+    readFileSync(new URL("../../../internal/telemetry/capabilities.json", import.meta.url), "utf8"),
   );
   assert.equal(names.length, 74);
   assert.equal(new Set(names).size, 74);

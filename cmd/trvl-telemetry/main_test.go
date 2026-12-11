@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/telemetry"
 )
 
 // validBody is a well-formed heartbeat matching the wire contract exactly.
@@ -413,13 +415,10 @@ func TestUsageReportIsStored(t *testing.T) {
 }
 
 // TestApprovedCapabilitiesAreTheSharedFile checks the one capabilities.json
-// that this receiver embeds and the Worker imports: 73 capabilities plus other,
-// no repeats, and the receiver approves exactly those names.
+// (internal/telemetry) that this receiver reads and the Worker imports: 73
+// capabilities plus other, no repeats, and the receiver approves exactly those.
 func TestApprovedCapabilitiesAreTheSharedFile(t *testing.T) {
-	var names []string
-	if err := json.Unmarshal(capabilitiesJSON, &names); err != nil {
-		t.Fatalf("parse capabilities: %v", err)
-	}
+	names := telemetry.UsageCapabilities()
 	if len(names) != 74 {
 		t.Fatalf("capabilities.json has %d names, want 73 plus other", len(names))
 	}

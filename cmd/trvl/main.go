@@ -38,9 +38,9 @@ var configureUsage = telemetry.ConfigureUsage
 // days of usage counts.
 func startTelemetry() {
 	// Usage counts: an MCP server tallies tool calls and uploads finished days
-	// with the heartbeat's daily run (see telemetry.ConfigureUsage). The tool
-	// names are set later, by the MCP server that knows them.
-	configureUsage(Version, nil)
+	// with the heartbeat's daily run (see telemetry.ConfigureUsage). The names
+	// it may count are the approved list in internal/telemetry.
+	configureUsage(Version)
 
 	// Anonymous heartbeat (at most once / 24h) to
 	// https://telemetry.revaluator.ai/v1/heartbeat.

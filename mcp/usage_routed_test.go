@@ -102,7 +102,7 @@ func TestCountOnlyCountsAPanickingHandler(t *testing.T) {
 }
 
 func TestCountedCapabilitiesAreTheSharedApprovedList(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "cmd", "trvl-telemetry", "capabilities.json"))
+	data, err := os.ReadFile(filepath.Join("..", "internal", "telemetry", "capabilities.json"))
 	if err != nil {
 		t.Fatalf("read capabilities: %v", err)
 	}

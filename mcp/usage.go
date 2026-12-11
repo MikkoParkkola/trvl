@@ -78,11 +78,11 @@ func (s *Server) countOnly(name string, inner ToolHandler) ToolHandler {
 // startUsageFn is startUsage; a test replaces it to see whether it ran.
 var startUsageFn = startUsage
 
-// startUsage tells the telemetry package which names this server counts and
-// starts the daily upload, for a server that stays up for days. Both do
-// nothing in a build or process where usage is off.
-func startUsage(ctx context.Context, s *Server) {
-	telemetry.SetUsageCapabilities(s.CountedCapabilities())
+// startUsage starts the daily upload, for a server that stays up for days. It
+// does nothing in a build or process where usage is off. The names counted are
+// the approved list in internal/telemetry, which
+// TestCountedCapabilitiesAreTheSharedApprovedList pins equal to this server's.
+func startUsage(ctx context.Context, _ *Server) {
 	telemetry.StartUsageTick(ctx)
 }
 

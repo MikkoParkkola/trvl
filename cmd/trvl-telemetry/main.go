@@ -10,7 +10,6 @@
 package main
 
 import (
-	_ "embed" // capabilities.json
 	"encoding/json"
 	"flag"
 	"io"
@@ -24,6 +23,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/MikkoParkkola/trvl/internal/telemetry"
 )
 
 // maxPayloadSize mirrors the client cap (internal/telemetry/heartbeat.go). A
@@ -66,19 +67,14 @@ type heartbeat struct {
 	Usage      string `json:"usage,omitempty"`
 }
 
-// capabilitiesJSON is the approved capability list, the one file the Worker
-// imports as well (workers/heartbeat/src/index.js).
-//
-//go:embed capabilities.json
-var capabilitiesJSON []byte
+// approvedCapabilities is the set of capability names a usage report may carry:
+// the one list in internal/telemetry, which the Worker imports as well
+// (workers/heartbeat/src/index.js).
+var approvedCapabilities = loadCapabilities(telemetry.UsageCapabilities())
 
-// approvedCapabilities is the set of capability names a usage report may carry.
-var approvedCapabilities = loadCapabilities(capabilitiesJSON)
-
-func loadCapabilities(data []byte) map[string]bool {
-	var names []string
-	if err := json.Unmarshal(data, &names); err != nil {
-		panic("telemetry: capabilities.json: " + err.Error())
+func loadCapabilities(names []string) map[string]bool {
+	if len(names) == 0 {
+		panic("telemetry: capabilities.json: no approved names")
 	}
 	set := make(map[string]bool, len(names))
 	for _, name := range names {

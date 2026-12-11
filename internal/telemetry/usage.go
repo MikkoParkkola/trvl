@@ -253,16 +253,13 @@ func defaultUsageRecorder() *usageRecorder {
 }
 
 // ConfigureUsage sets the build version that decides whether usage is recorded
-// and sent, and the capability names it may record (any other name is counted
-// as "other"). Call it at start; a later call replaces the earlier one.
-func ConfigureUsage(version string, capabilities []string) {
+// and sent. The names it may record are the approved list (capabilities.json);
+// any other name is counted as "other". Call it at start; a later call replaces
+// the earlier one.
+func ConfigureUsage(version string) {
 	dir, err := cacheDir()
 	if err != nil {
 		return
-	}
-	known := map[string]bool{"other": true}
-	for _, name := range capabilities {
-		known[name] = true
 	}
 	r := newUsageRecorder(usageConfig{
 		Dir: filepath.Join(dir, "usage"),
@@ -273,29 +270,13 @@ func ConfigureUsage(version string, capabilities []string) {
 		},
 		// suppressed adds the test-binary rule, so a test run never writes.
 		Enabled:      func() bool { return !suppressed(version) },
-		Capabilities: known,
+		Capabilities: usageCapabilitySet(),
 		Version:      version,
 		Runtime:      runtime.GOOS + "/" + runtime.GOARCH + "/" + runtime.Version(),
 	})
 	usageDefaultMu.Lock()
 	usageDefault = r
 	usageDefaultMu.Unlock()
-}
-
-// SetUsageCapabilities sets the capability names usage may record; any other
-// name is counted as "other". The MCP server calls it once it knows its tools.
-func SetUsageCapabilities(capabilities []string) {
-	r := defaultUsageRecorder()
-	if r == nil {
-		return
-	}
-	known := map[string]bool{"other": true}
-	for _, name := range capabilities {
-		known[name] = true
-	}
-	r.mu.Lock()
-	r.cfg.Capabilities = known
-	r.mu.Unlock()
 }
 
 // RecordUsage counts one call of a capability.

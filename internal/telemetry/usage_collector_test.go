@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 )
@@ -85,7 +84,7 @@ func (c *usageCollector) first(t *testing.T) usageReport {
 // approvedNames reads the one capability list the receivers share.
 func approvedNames(t *testing.T) []string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "cmd", "trvl-telemetry", "capabilities.json"))
+	data, err := os.ReadFile("capabilities.json")
 	if err != nil {
 		t.Fatalf("read capabilities: %v", err)
 	}

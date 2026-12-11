@@ -277,21 +277,14 @@ var usageNameShape = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
 // validSnapshot reports whether a snapshot's contents are what its file name
 // says and only names this process could have counted: the day and nonce must
-// be the claim name's, and every capability must be well-formed and, where the
-// recorder knows the list, on it.
+// be the claim name's, and every capability must be well-formed and on the
+// approved list.
 func (r *usageRecorder) validSnapshot(snap usageSnapshot, id, day, nonce string) bool {
 	if snap.InstallID != id || snap.Day != day || snap.Nonce != nonce {
 		return false
 	}
-	// SetUsageCapabilities replaces the list under mu while a send may run.
-	r.mu.Lock()
-	known := r.cfg.Capabilities
-	r.mu.Unlock()
 	for name := range snap.Counts {
-		if !usageNameShape.MatchString(name) {
-			return false
-		}
-		if len(known) > 1 && !known[name] {
+		if !usageNameShape.MatchString(name) || !r.cfg.Capabilities[name] {
 			return false
 		}
 	}

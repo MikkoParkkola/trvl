@@ -11,10 +11,10 @@ func TestStartTelemetryConfiguresUsage(t *testing.T) {
 	t.Cleanup(func() { configureUsage = orig })
 
 	calls := 0
-	configureUsage = func(version string, capabilities []string) {
+	configureUsage = func(version string) {
 		calls++
-		if version != Version || capabilities != nil {
-			t.Errorf("ConfigureUsage(%q, %v), want (%q, nil)", version, capabilities, Version)
+		if version != Version {
+			t.Errorf("ConfigureUsage(%q), want (%q)", version, Version)
 		}
 	}
 
