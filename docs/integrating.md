@@ -1,0 +1,140 @@
+# Integrating with trvl
+
+This page is the contract for programs that call trvl (CLI with `--format json`, or the MCP tools) and show its results to people. Every JSON example below is decoded into the real Go model in CI, so a field named here exists in trvl's output. Field names are the JSON tags in `internal/models`.
+
+Status: describes `main` at the time of writing; all fields listed are optional unless noted, and absent means "not set", never "false" or "zero".
+
+## The rule
+
+**You must never claim "no results" unless `completeness.state` is `"complete"`.** A search that timed out, was blocked or failed on some provider is not a search that found nothing. Show "nothing found" only when `completeness.state` is `complete`; otherwise say which providers did not answer (`completeness.missing`, with the detail in `provider_statuses`).
+
+## Provider statuses and completeness
+
+Every flight, hotel and ground search returns `provider_statuses` (one entry per provider asked) and `completeness` (a summary of them).
+
+Provider `status` values: `ok`, `checked_hit` (answered with results), `checked_no_hit` (answered, nothing matched), `failed`, `timeout` (outcome unknown, not empty), `rate_limited` (blocked or throttled, retryable), `not_configured` (credential or connector missing, never checked), `not_authorized`, `stale`, `circuit_broken` (skipped after repeated failures), `skipped` (not queried for this request), `disabled`, `error` (legacy generic failure).
+
+`completeness.state` is `complete` (every provider that was asked gave a definitive answer), `partial` (some timed out or failed; results may be missing) or `blocked` (no provider gave a usable answer). `queried` counts providers actually attempted, `succeeded` those with a definitive answer, `missing` the ids that did not answer.
+
+```json HotelSearchResult
+{
+  "success": true,
+  "count": 1,
+  "hotels": [
+    {"name": "Hotel Example", "hotel_id": "h1", "rating": 8.4, "review_count": 120, "stars": 4,
+     "price": 120, "currency": "EUR", "address": "1 Example Street", "lat": 41.9, "lon": 12.5}
+  ],
+  "provider_statuses": [
+    {"id": "google_hotels", "name": "Google Hotels", "status": "checked_hit", "results": 1},
+    {"id": "booking", "name": "Booking.com", "status": "timeout", "error": "auxiliary provider budget exceeded: context deadline exceeded", "reason": "timeout"}
+  ],
+  "completeness": {"state": "partial", "queried": 2, "succeeded": 1, "missing": ["booking"]}
+}
+```
+
+Here the one hotel is real, but Booking.com did not answer, so a "cheapest in town" claim would be a guess. A call can bound each provider with `--provider-timeout` (MCP `provider_timeout`) and pick sources with `--provider` (MCP `provider`); a slow provider then shows `timeout` while the others' results still come back.
+
+## Hotel prices: basis, confidence, provenance
+
+A hotel's headline `price` is the most trusted quote among its `sources`, named by `headline_provider`.
+
+- `price_basis` says what the number is: `lead_in` (a "from" price), `room_nightly`, `room_total`, `tax_inclusive_total`, or `monthly` (a monthly rent).
+- `price_confidence` says how far to trust it: `unverified` (a teaser), `room_level` (a real room rate) or `verified`.
+- `price_warnings` lists machine-readable caveats such as `mixed_source_currencies` or `currency_not_converted`.
+- `price_provenance` is `unavailable` when no source carries a usable price; then `price` is 0 and must not be shown as a free room.
+
+```json HotelSearchResult
+{
+  "success": true,
+  "count": 2,
+  "hotels": [
+    {"name": "Hotel Example", "hotel_id": "h1", "rating": 8.4, "review_count": 120, "stars": 4,
+     "price": 120, "currency": "EUR", "address": "1 Example Street", "lat": 41.9, "lon": 12.5,
+     "price_basis": "room_nightly", "price_confidence": "room_level", "headline_provider": "booking",
+     "price_warnings": ["mixed_source_currencies"]},
+    {"name": "Hotel Without A Quote", "hotel_id": "h2", "rating": 0, "review_count": 0, "stars": 0,
+     "price": 0, "currency": "", "address": "", "lat": 0, "lon": 0, "price_provenance": "unavailable"}
+  ],
+  "provider_statuses": [
+    {"id": "google_hotels", "name": "Google Hotels", "status": "checked_hit", "results": 2}
+  ],
+  "completeness": {"state": "complete", "queried": 1, "succeeded": 1}
+}
+```
+
+## Monthly rentals for long stays
+
+For a stay of a calendar month or more, hotel searches also list monthly rentals from the mid-term sources. They are marked `price_basis: "monthly"`: `price` is the **monthly rent**, never a nightly rate, so do not multiply it by nights. `nightly_equivalent` (rent x 12 / 365) appears only where the provider charges part-months by the day, `monthly_billing` says how a part-month is charged (`prorated_daily`, `per_listing`, `not_stated`), and `min_stay_nights` or `min_stay_months` carries the listing's own minimum when published. A nightly search for a shorter stay leaves monthly rents out and counts them in `monthly_omitted`.
+
+```json HotelSearchResult
+{
+  "success": true,
+  "count": 1,
+  "hotels": [
+    {"name": "Furnished Studio", "hotel_id": "m1", "rating": 0, "review_count": 0, "stars": 0,
+     "price": 1800, "currency": "EUR", "address": "2 Example Street", "lat": 41.9, "lon": 12.5,
+     "property_type": "apartment", "price_basis": "monthly", "monthly_billing": "prorated_daily",
+     "nightly_equivalent": 59.18, "min_stay_months": 1}
+  ],
+  "completeness": {"state": "complete", "queried": 1, "succeeded": 1},
+  "monthly_omitted": 0
+}
+```
+
+## Flight and ground prices: provenance
+
+A flight or ground route carries `price_provenance`:
+
+- `live`: one fare for this departure, parsed from the upstream answer;
+- `estimated`: a table value, a day-best or a calendar minimum: indicative, not a quote for this departure;
+- `unavailable`: no fare is known and `price` is 0. It is not a free ticket.
+
+```json FlightSearchResult
+{
+  "success": true,
+  "count": 1,
+  "trip_type": "one_way",
+  "flights": [
+    {"price": 0, "currency": "EUR", "price_provenance": "unavailable", "duration": 195, "stops": 0}
+  ],
+  "provider_statuses": [
+    {"id": "google_flights", "name": "Google Flights", "status": "checked_hit", "results": 1}
+  ],
+  "completeness": {"state": "complete", "queried": 1, "succeeded": 1}
+}
+```
+
+```json GroundSearchResult
+{
+  "success": true,
+  "count": 3,
+  "routes": [
+    {"provider": "flixbus", "type": "bus", "price": 19.9, "currency": "EUR", "price_provenance": "live", "duration_minutes": 240, "transfers": 0},
+    {"provider": "db", "type": "train", "price": 29, "currency": "EUR", "price_provenance": "estimated", "duration_minutes": 200, "transfers": 1},
+    {"provider": "ferry", "type": "ferry", "price": 0, "currency": "EUR", "price_provenance": "unavailable", "duration_minutes": 90, "transfers": 0}
+  ],
+  "provider_statuses": [
+    {"id": "flixbus", "name": "FlixBus", "status": "checked_hit", "results": 1}
+  ],
+  "completeness": {"state": "complete", "queried": 1, "succeeded": 1}
+}
+```
+
+## MCP over HTTP, read-only
+
+`trvl mcp` speaks stdio by default. `trvl mcp --http` serves MCP over HTTP on `127.0.0.1:8080` (change with `--host` and `--port`) and refuses to start without authentication. For an integrator that only searches, hand out a read-only credential:
+
+```sh
+trvl mcp --http --read-token "$READ_TOKEN" --write-token "$WRITE_TOKEN"
+```
+
+`--read-token` (or `TRVL_MCP_READ_TOKEN`) authorises only the read scope: tools marked read-only, which covers searching. `--write-token` (or `TRVL_MCP_WRITE_TOKEN`) adds the tools that change state. `--token` (or `TRVL_MCP_TOKEN`) is one all-access token, and OAuth 2.1 token introspection is available for remote use (see `docs/REMOTE-MCP-OAUTH.md`).
+
+## Headless and automated runs
+
+trvl makes two background network calls beyond your searches. Switch them off in servers, containers and tests:
+
+- `TRVL_NO_TELEMETRY`, `NO_TELEMETRY` or `DO_NOT_TRACK` (any value except empty, `0` or `false`) stops the anonymous daily heartbeat. It is also skipped automatically in CI and dev builds.
+- `TRVL_DISABLE_UPDATE_CHECK` (any value except empty, `0` or `false`) stops the update-available check. It is also skipped in recognised CI environments.
+
+`TRVL_PROVIDER_TIMEOUT` (for example `8s`) sets the per-provider time budget when no `--provider-timeout` is given.
