@@ -75,6 +75,9 @@ func (s *Server) countOnly(name string, inner ToolHandler) ToolHandler {
 	}
 }
 
+// startUsageFn is startUsage; a test replaces it to see whether it ran.
+var startUsageFn = startUsage
+
 // startUsage tells the telemetry package which names this server counts and
 // starts the daily upload, for a server that stays up for days. Both do
 // nothing in a build or process where usage is off.

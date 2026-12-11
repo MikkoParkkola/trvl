@@ -661,6 +661,6 @@ func RunHTTPWithOptions(opts HTTPServerOptions) error {
 	// that serves, and ends with it; it starts after every check above passed.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	startUsage(ctx, h.server)
+	startUsageFn(ctx, h.server)
 	return h.ListenAndServe()
 }

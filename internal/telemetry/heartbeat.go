@@ -265,6 +265,8 @@ var (
 	testHookReadState func(path string) error
 	testHookAfterMint func()
 	testHookAfterLock func(lockPath string)
+	// testHookAfterLstat runs between a snapshot's Lstat and its open.
+	testHookAfterLstat func(path string)
 )
 
 // readStateLinks is readState plus the link count of the very file whose

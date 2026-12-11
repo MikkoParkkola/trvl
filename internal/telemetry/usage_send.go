@@ -250,6 +250,9 @@ var usageNameShape = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 // was checked, and read through a cap. The directory is opened as a root, so
 // the name cannot reach outside it however it is spelled.
 func readUsageFile(dir, name string) ([]byte, bool) {
+	if hook := testHookReadState; hook != nil && hook(filepath.Join(dir, name)) != nil {
+		return nil, false
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, false
@@ -258,6 +261,9 @@ func readUsageFile(dir, name string) ([]byte, bool) {
 	info, err := root.Lstat(name)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > usageMaxFile {
 		return nil, false
+	}
+	if hook := testHookAfterLstat; hook != nil {
+		hook(filepath.Join(dir, name))
 	}
 	f, err := root.Open(name)
 	if err != nil {
