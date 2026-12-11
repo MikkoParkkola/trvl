@@ -252,10 +252,12 @@ func (r *usageRecorder) claim(root *os.Root, name string, now time.Time) (string
 			return "", false
 		}
 		// Active means taken less than usageClaimStale ago. A claim taken "in the
-		// future" comes from a clock corrected backwards since: it is abandoned.
-		// Taking it over is exclusive without holding the send lock here: only
-		// the sender that reserved the upload slot (reserveSlot, at most once per
-		// usageMinInterval across all processes) ever reaches this point.
+		// future" comes from a clock corrected backwards since: it is treated as
+		// abandoned. Taking a claim over is a rename of its current name, which
+		// only one sender can win. A clock correction can still let a takeover
+		// overlap posts the first sender is making; those duplicate entries are
+		// what the receiver's query-time dedupe (install id, day, nonce,
+		// capability) exists for.
 		if age := now.Sub(time.Unix(taken, 0)); age >= 0 && age < usageClaimStale {
 			return "", false
 		}
