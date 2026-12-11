@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -72,15 +73,21 @@ func TestUsageAckNeverDeletesANewerSnapshotUnderTheOldName(t *testing.T) {
 	}
 }
 
-// claimFile turns a seeded snapshot into a claim of the given age.
+// claimName is the name of a claim taken at the given time: the time is part
+// of the name, so it is there the instant the claim is.
+func claimName(snapshot string, takenAt time.Time) string {
+	return snapshot + ".upload-" + strconv.FormatInt(takenAt.Unix(), 10) + "-dddddddddddddddd"
+}
+
+// claimFile turns a seeded snapshot into a claim taken the given time ago.
 func claimFile(t *testing.T, snapshot string, now time.Time, age time.Duration) string {
 	t.Helper()
-	claim := snapshot + ".upload-dddddddddddddddd"
+	claim := claimName(snapshot, now.Add(-age))
 	if err := os.Rename(snapshot, claim); err != nil {
 		t.Fatal(err)
 	}
-	mtime := now.Add(-age)
-	if err := os.Chtimes(claim, mtime, mtime); err != nil {
+	// A recent mtime must not make an old claim look active: only the name counts.
+	if err := os.Chtimes(claim, now, now); err != nil {
 		t.Fatal(err)
 	}
 	return claim

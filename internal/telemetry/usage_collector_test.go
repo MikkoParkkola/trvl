@@ -97,12 +97,13 @@ func approvedNames(t *testing.T) []string {
 }
 
 // fullDay is a day's counts with every approved capability at the largest
-// counts the wire allows.
+// encoding the wire allows: five digits in every field (calls 99999, empty
+// 50000, errors 49999, which still satisfies empty + errors <= calls).
 func fullDay(t *testing.T) map[string]usageCount {
 	t.Helper()
 	counts := map[string]usageCount{}
 	for _, name := range approvedNames(t) {
-		counts[name] = usageCount{Calls: 99999, Errors: 99999}
+		counts[name] = usageCount{Calls: 99999, Empty: 50000, Errors: 49999}
 	}
 	return counts
 }

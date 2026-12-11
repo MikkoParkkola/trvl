@@ -165,23 +165,14 @@ func TestUsageRecordReplacesTheFileAtomicallyWhileAReaderRuns(t *testing.T) {
 	path := firstSnapshotPath(t, dir)
 
 	stop := make(chan struct{})
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-			}
-			readSnapshot(t, path) // fails the test on a partial or empty file
-		}
-	}()
+	watched := watchSnapshot(path, stop)
 	for i := 0; i < 500; i++ {
 		r.Record("search_flights", OutcomeOK)
 	}
 	close(stop)
-	<-done
+	if w := <-watched; w.err != nil {
+		t.Fatalf("a reader running during the replacements: %v", w.err)
+	}
 	if got := totalCalls(readSnapshot(t, path)); got != 501 {
 		t.Fatalf("final calls = %d, want 501", got)
 	}
@@ -193,22 +184,7 @@ func TestUsageRecordConcurrentCallsPublishNeverDecreasingSnapshots(t *testing.T)
 	path := firstSnapshotPath(t, dir)
 
 	stop := make(chan struct{})
-	watched := make(chan []usageSnapshot, 1)
-	go func() {
-		var seen []usageSnapshot
-		for {
-			select {
-			case <-stop:
-				watched <- seen
-				return
-			default:
-			}
-			snap := readSnapshot(t, path)
-			if n := len(seen); n == 0 || seen[n-1].Seq != snap.Seq {
-				seen = append(seen, snap)
-			}
-		}
-	}()
+	watched := watchSnapshot(path, stop)
 
 	var wg sync.WaitGroup
 	for g := 0; g < 50; g++ {
@@ -222,7 +198,11 @@ func TestUsageRecordConcurrentCallsPublishNeverDecreasingSnapshots(t *testing.T)
 	}
 	wg.Wait()
 	close(stop)
-	seen := <-watched
+	w := <-watched
+	if w.err != nil {
+		t.Fatalf("the watcher: %v", w.err)
+	}
+	seen := w.seen
 
 	last := 0
 	for _, snap := range seen {

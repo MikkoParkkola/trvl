@@ -2,8 +2,10 @@ package telemetry
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -82,6 +84,50 @@ func firstSnapshotPath(t *testing.T, dir string) string {
 		t.Fatalf("no snapshot file in %s; it holds %v", dir, usageFiles(t, dir))
 	}
 	return filepath.Join(dir, files[0])
+}
+
+// snapshotWatch is what a watcher saw: each distinct snapshot in order, or the
+// first read that was not a complete snapshot.
+type snapshotWatch struct {
+	seen []usageSnapshot
+	err  error
+}
+
+// watchSnapshot reads path in a loop until stop closes and sends what it saw on
+// the returned channel. It never touches the test, so a failed read cannot
+// strand the test goroutine. Where the platform lets a reader fail to open a
+// file that is being replaced (Windows), an open error is retried; elsewhere a
+// rename is atomic and any open error is itself a failure.
+func watchSnapshot(path string, stop <-chan struct{}) <-chan snapshotWatch {
+	out := make(chan snapshotWatch, 1)
+	go func() {
+		var w snapshotWatch
+		defer func() { out <- w }()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				if runtime.GOOS == "windows" {
+					continue
+				}
+				w.err = err
+				return
+			}
+			var snap usageSnapshot
+			if err := json.Unmarshal(data, &snap); err != nil {
+				w.err = fmt.Errorf("a read saw a partial or invalid snapshot: %w", err)
+				return
+			}
+			if n := len(w.seen); n == 0 || w.seen[n-1].Seq != snap.Seq {
+				w.seen = append(w.seen, snap)
+			}
+		}
+	}()
+	return out
 }
 
 func readSnapshot(t *testing.T, path string) usageSnapshot {

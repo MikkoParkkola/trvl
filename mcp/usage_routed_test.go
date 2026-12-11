@@ -71,9 +71,36 @@ func TestLookupAirportsIsRegisteredThroughTheCounter(t *testing.T) {
 	}
 }
 
-// TestCountedCapabilitiesAreTheSharedApprovedList pins the one capabilities.json
-// to the handlers this server registers: every handler but the travel router is
-// counted under its own name, and the file lists exactly those plus other.
+func TestWrapHandlerKeepsTheHandlersOutcomeWhenTheReplyCannotBeCopied(t *testing.T) {
+	calls := captureUsage(t)
+	s := NewServer()
+	// A value that cannot be copied: the wrapper fails after the handler
+	// answered, but the handler's own outcome is what counts.
+	inner := okHandler(map[string]any{"unencodable": make(chan int)})
+	_, _, err := s.wrapHandler("get_weather", inner)(context.Background(), nil, nil, nil, nil)
+	if err == nil {
+		t.Fatal("control: copying an unencodable reply must fail")
+	}
+	if len(*calls) != 1 || (*calls)[0] != (usageCall{"get_weather", telemetry.OutcomeOK}) {
+		t.Fatalf("recorded %+v, want the handler's own ok outcome", *calls)
+	}
+}
+
+func TestCountOnlyCountsAPanickingHandler(t *testing.T) {
+	calls := captureUsage(t)
+	s := NewServer()
+	inner := func(context.Context, map[string]any, ElicitFunc, SamplingFunc, ProgressFunc) ([]ContentBlock, interface{}, error) {
+		panic("handler bug")
+	}
+	func() {
+		defer func() { _ = recover() }() // the caller's own recovery, as the transport has
+		_, _, _ = s.countOnly("lookup_airports", inner)(context.Background(), nil, nil, nil, nil)
+	}()
+	if len(*calls) != 1 || (*calls)[0] != (usageCall{"lookup_airports", telemetry.OutcomeError}) {
+		t.Fatalf("recorded %+v, want one error for the panicking handler", *calls)
+	}
+}
+
 func TestCountedCapabilitiesAreTheSharedApprovedList(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "cmd", "trvl-telemetry", "capabilities.json"))
 	if err != nil {

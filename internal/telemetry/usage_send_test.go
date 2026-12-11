@@ -73,8 +73,9 @@ func TestUsageSendClampsCountsBeforeEncoding(t *testing.T) {
 // usage string is 203 bytes (project, event, version 1.33.0, runtime, a 32-hex
 // install id, the day, a 16-hex nonce and the JSON punctuation), which leaves
 // 1845 bytes of usage per request; the 74 names total 1100 characters and each
-// entry adds ":99999:0:99999" (14), so the usage string is 1100 + 74*14 + 73
-// commas = 2209 bytes; one request cannot hold it and two can. The test below
+// entry adds ":99999:50000:49999" (18, five digits in every field), so the
+// usage string is 1100 + 74*18 + 73 commas = 2505 bytes; one request cannot
+// hold it and two can. The test below
 // recomputes the bound from the fixture instead of trusting this constant.
 const wantFullDayChunks = 2
 
@@ -101,7 +102,7 @@ func TestUsageSendChunksAFullDayWithinTheWholeRequestLimit(t *testing.T) {
 	room := usageMaxRequest - len(overhead)
 	total := len(counts) - 1 // commas between entries
 	for name := range counts {
-		total += len(usageEntry(name, usageCount{Calls: 99999, Errors: 99999}))
+		total += len(usageEntry(name, usageCount{Calls: 99999, Empty: 50000, Errors: 49999}))
 	}
 	lowerBound := (total + room - 1) / room
 	if lowerBound != wantFullDayChunks {
@@ -176,7 +177,7 @@ func TestUsageSendWithNoInstallIDOrWhenDisabledSendsNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r, _, dir := testUsageRecorder(t)
 			snap := seedSnapshot(t, dir, "2026-12-09", "aaaaaaaaaaaaaaaa", testInstallID, map[string]usageCount{"search_flights": {Calls: 1}})
-			claim := filepath.Join(dir, "2026-12-08-bbbbbbbbbbbbbbbb.json.upload-cccccccccccccccc")
+			claim := filepath.Join(dir, "2026-12-08-bbbbbbbbbbbbbbbb.json.upload-1764547200-cccccccccccccccc")
 			if err := os.WriteFile(claim, []byte(`{}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
