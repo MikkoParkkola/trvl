@@ -23,7 +23,8 @@ func readIntegratingDoc(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("integrator contract page is missing: %v", err)
 	}
-	return string(b)
+	// A Windows checkout may turn the page's line endings into CRLF.
+	return strings.ReplaceAll(string(b), "\r\n", "\n")
 }
 
 func TestIntegratingDocCoversTheContract(t *testing.T) {
