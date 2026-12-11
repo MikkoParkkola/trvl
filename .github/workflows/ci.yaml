@@ -76,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go-version: ["1.27.4"]
+        go-version: ["1.27.5"]
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     # Pin lint/vuln tool versions instead of @latest: every GitHub Action in
@@ -178,7 +178,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
       - name: Install strace
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends strace
       - name: Download modules
@@ -250,14 +250,14 @@ jobs:
     name: gosec (zero HIGH/MEDIUM)
     runs-on: ubuntu-latest
     env:
-      # v2.30.0 type-checks every package under Go 1.27.4; v2.28.0 could not
+      # v2.30.0 type-checks every package under Go 1.27.5; v2.28.0 could not
       # read Go 1.27 export data and type-checked none of them (#895).
       GOSEC_VERSION: v2.30.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
       - name: Self-test the gate
         run: .github/scripts/gosec-gate_test.sh
       - name: Install gosec
@@ -298,7 +298,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
       # Register QEMU user-static interpreters so buildx can emit
       # linux/arm64 images on the amd64 GitHub-hosted runner.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -315,10 +315,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # goreleaser-action defaults GOTOOLCHAIN=local, which blocks the Go
           # toolchain auto-download in the before-hooks. go.mod requires
-          # >= 1.27.4 (stdlib patches for GO-2026-6218, GO-2026-6809, GO-2026-6859 and related advisories)
+          # >= 1.27.5 (stdlib patches for GO-2026-6218, GO-2026-6809, GO-2026-6859 and related advisories)
           # but GitHub runners may still ship an older Go, so pin the
-          # toolchain so go fetches 1.27.4 for the hooks and the release build.
-          GOTOOLCHAIN: "go1.27.4"
+          # toolchain so go fetches 1.27.5 for the hooks and the release build.
+          GOTOOLCHAIN: "go1.27.5"
 
   npm-publish:
     needs: release
