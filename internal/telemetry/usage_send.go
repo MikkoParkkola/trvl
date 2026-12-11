@@ -120,6 +120,9 @@ func (r *usageRecorder) reserveSend(ctx context.Context, now time.Time) bool {
 		return false
 	}
 	defer unlock()
+	if hook := testHookAfterLock; hook != nil {
+		hook(filepath.Join(r.cfg.Dir, usageLockFile))
+	}
 	if !r.intervalElapsed(now) {
 		return false
 	}

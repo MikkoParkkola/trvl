@@ -227,6 +227,9 @@ func markSent(dir string, now time.Time) error {
 func installIdentity(dir string, now time.Time) (id, day string) {
 	id, created := installID(dir)
 	if created {
+		if hook := testHookAfterMint; hook != nil {
+			hook()
+		}
 		_ = os.Remove(filepath.Join(dir, installDateFile))
 	}
 	return id, installDate(dir, now)
@@ -254,10 +257,23 @@ func readState(path string) (string, bool) {
 // Nil in production.
 var testHookAfterOpen func(path string)
 
+// Test seams, nil in production. testHookReadState fails a state read of path
+// as an I/O error would; testHookAfterMint runs once installIdentity has
+// published a new id and before it touches the install day; testHookAfterLock
+// runs right after a telemetry lock at lockPath is taken.
+var (
+	testHookReadState func(path string) error
+	testHookAfterMint func()
+	testHookAfterLock func(lockPath string)
+)
+
 // readStateLinks is readState plus the link count of the very file whose
 // contents it returns: the count is bound to that file (see linkCount), so no
 // swap of the path can pair one file's contents with another file's count.
 func readStateLinks(path string) (string, uint64, bool) {
+	if hook := testHookReadState; hook != nil && hook(path) != nil {
+		return "", 0, false
+	}
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxStateFile {
 		return "", 0, false
@@ -314,6 +330,9 @@ func installID(dir string) (id string, created bool) {
 	defer cancel()
 	if unlock, err := filelock.Lock(lockCtx, path+".lock"); err == nil {
 		defer unlock()
+		if hook := testHookAfterLock; hook != nil {
+			hook(path + ".lock")
+		}
 		if id, links, ok := readStateLinks(path); ok && links == 1 && machineIDOK(id) && id != rejected {
 			return id, false
 		}
