@@ -226,14 +226,21 @@ func usageURL() string {
 }
 
 // runUsageTick calls send once at start and then on every tick, until ctx is
-// done. It sends usage only, never a heartbeat.
+// done; a ctx already done sends nothing. It sends usage only, never a
+// heartbeat.
 func runUsageTick(ctx context.Context, ticks <-chan time.Time, send func()) {
+	if ctx.Err() != nil {
+		return
+	}
 	send()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticks:
+			if ctx.Err() != nil {
+				return
+			}
 			send()
 		}
 	}
