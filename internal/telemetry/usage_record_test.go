@@ -184,7 +184,16 @@ func TestUsageRecordConcurrentCallsPublishNeverDecreasingSnapshots(t *testing.T)
 	path := firstSnapshotPath(t, dir)
 
 	stop := make(chan struct{})
-	watched, progressed := watchSnapshotProgress(path, stop)
+	watched, first, progressed := watchSnapshotProgress(path, stop)
+	// Release the writers only once the watcher has seen the seeded snapshot,
+	// so "a snapshot before the final one" is always observable.
+	select {
+	case <-first:
+	case <-time.After(5 * time.Second):
+		close(stop)
+		<-watched
+		t.Fatal("the watcher did not see the seeded snapshot within 5 s")
+	}
 
 	var wg sync.WaitGroup
 	for g := 0; g < 50; g++ {
