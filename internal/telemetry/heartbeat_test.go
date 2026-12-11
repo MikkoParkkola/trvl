@@ -494,9 +494,11 @@ func TestInstallIdentity_UnsavedIDKeepsTheDay(t *testing.T) {
 		_ = os.Remove(probe.Name())
 		t.Skip("directory is writable despite 0500 (running as root)")
 	}
+	// Round-3 item (3): where even the lock cannot be created, no id is minted
+	// (never an unlocked write), and the stored day stays.
 	id, created := installID(dir)
-	if created || !machineIDOK(id) {
-		t.Fatalf("unsaved id: %q created=%v, want a generated id with created=false", id, created)
+	if created || id != "" {
+		t.Fatalf("unwritable dir: %q created=%v, want no id", id, created)
 	}
 	if _, day := installIdentity(dir, time.Now()); day != "2026-01-01" {
 		t.Fatalf("install day after an unsaved id = %q, want the stored 2026-01-01", day)

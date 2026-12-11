@@ -269,18 +269,32 @@ var (
 // contents it returns: the count is bound to that file (see linkCount), so no
 // swap of the path can pair one file's contents with another file's count.
 func readStateLinks(path string) (string, uint64, bool) {
-	if hook := testHookReadState; hook != nil && hook(path) != nil {
-		return "", 0, false
+	value, links, err := readStateLinksErr(path)
+	return value, links, err == nil
+}
+
+// readStateLinksErr is readStateLinks with the reason for a failure: errInvalid
+// for a file that is not a small regular file or was swapped between check and
+// open, fs.ErrNotExist for a missing one, and any other error for an I/O
+// failure that says nothing about the file.
+func readStateLinksErr(path string) (string, uint64, error) {
+	if hook := testHookReadState; hook != nil {
+		if err := hook(path); err != nil {
+			return "", 0, err
+		}
 	}
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxStateFile {
-		return "", 0, false
+	if err != nil {
+		return "", 0, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxStateFile {
+		return "", 0, errInvalid
 	}
 	// #nosec G304 -- callers pass a fixed state-file name under trvl's or the
 	// user's own state directory, checked above to be a small regular file.
 	f, err := os.Open(path)
 	if err != nil {
-		return "", 0, false
+		return "", 0, err
 	}
 	defer func() { _ = f.Close() }()
 	// Count links as soon as the file is open: removing another name later
@@ -289,20 +303,26 @@ func readStateLinks(path string) (string, uint64, bool) {
 	// and this count is not seen.
 	links, ok := linkCount(f, info)
 	if !ok {
-		return "", 0, false
+		return "", 0, errors.New("telemetry: link count unavailable")
 	}
 	if hook := testHookAfterOpen; hook != nil {
 		hook(path)
 	}
 	opened, err := f.Stat()
-	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
-		return "", 0, false
+	if err != nil {
+		return "", 0, err
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return "", 0, errInvalid
 	}
 	data, err := io.ReadAll(io.LimitReader(f, maxStateFile+1))
-	if err != nil || len(data) > maxStateFile {
-		return "", 0, false
+	if err != nil {
+		return "", 0, err
 	}
-	return strings.TrimSpace(string(data)), links, true
+	if len(data) > maxStateFile {
+		return "", 0, errInvalid
+	}
+	return strings.TrimSpace(string(data)), links, nil
 }
 
 // installID returns a stable random per-install id, generating and persisting
@@ -314,32 +334,54 @@ func installID(dir string) (id string, created bool) {
 	// Only a generated id that is the sole name of its file is accepted: a hard
 	// link is a regular file and may even hold 32 hex characters (an API key),
 	// while trvl itself only ever replaces install-id and never links it.
-	_, statErr := os.Lstat(path)
-	absent := errors.Is(statErr, fs.ErrNotExist)
-	if !absent {
-		if id, links, ok := readStateLinks(path); ok && links == 1 && machineIDOK(id) {
-			return id, false
-		}
+	found, err := os.Lstat(path)
+	absent := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !absent {
+		return "", false // an I/O failure says nothing about the id: none this run
 	}
-	// Two callers that both find no id must not each mint one: the second
-	// write would replace the first, and a usage count recorded under the
-	// loser's id would belong to no install. So mint under a lock, and when the
-	// first look found no file, look again under it: another trvl may have
-	// minted meanwhile. A file that was there and rejected is never looked at
-	// again, so nothing swapped in after the rejection can pass. Where no lock
-	// exists the old behaviour stands. (Everything else about identity is
-	// MIK-6568.)
+	if !absent {
+		id, links, rerr := readStateLinksErr(path)
+		switch {
+		case rerr == nil && links == 1 && machineIDOK(id):
+			return id, false
+		case rerr != nil && !errors.Is(rerr, errInvalid):
+			return "", false // transient: keep the stored id, send none this run
+		}
+		// Present but not a valid sole-named id: it is replaced below.
+	}
+	// Two callers must never each mint: the second write would replace the
+	// first, and a usage count recorded under the loser's id would belong to no
+	// install. So mint only under the lock. A file that was absent is looked at
+	// again under it (another trvl may have minted meanwhile); a file that was
+	// rejected is replaced only if it is still that same file, so a repair by
+	// another caller, or anything swapped in, is never overwritten. (Everything
+	// else about identity is MIK-6568.)
 	lockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if unlock, err := filelock.Lock(lockCtx, path+".lock"); err == nil {
+	unlock, err := filelock.Lock(lockCtx, path+".lock")
+	switch {
+	case errors.Is(err, filelock.ErrUnsupported):
+		// ponytail: no inter-process lock exists on this platform (filelock's
+		// lock_other.go), so the pre-lock behaviour stands: mint unguarded. A
+		// platform lock there is the upgrade path.
+	case err != nil:
+		return "", false // the lock could not be had in time: no new id this run
+	default:
 		defer unlock()
 		if hook := testHookAfterLock; hook != nil {
 			hook(path + ".lock")
 		}
-		if absent {
-			if id, links, ok := readStateLinks(path); ok && links == 1 && machineIDOK(id) {
+		current, cerr := os.Lstat(path)
+		switch {
+		case absent && errors.Is(cerr, fs.ErrNotExist):
+			// still absent: mint
+		case absent:
+			if id, links, rerr := readStateLinksErr(path); rerr == nil && links == 1 && machineIDOK(id) {
 				return id, false
 			}
+			return "", false // appeared, but not a usable id: leave it, none this run
+		case cerr != nil || !os.SameFile(found, current):
+			return "", false // replaced while this caller waited: leave it
 		}
 	}
 	var buf [16]byte

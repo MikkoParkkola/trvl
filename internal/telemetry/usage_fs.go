@@ -19,10 +19,11 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/filelock"
 )
 
-// errInvalid marks a usage file that is not ours to trust: not a regular file,
-// too large, linked elsewhere, swapped between check and open, or open to other
-// users. Any other read error is transient and leaves the file alone.
-var errInvalid = errors.New("telemetry: usage file is not a private regular file")
+// errInvalid marks a telemetry file that is not ours to trust: not a regular
+// file, too large, linked elsewhere, swapped between check and open, or (for
+// usage files) open to other users. Any other read error is transient and
+// leaves the file alone.
+var errInvalid = errors.New("telemetry: not a private regular file of ours")
 
 // usageTempPrefix names writeAtomic's temporary files.
 const usageTempPrefix = ".tmp-telemetry-"
