@@ -49,7 +49,7 @@ Examples:
 	cmd.Flags().Float64("max-distance", hotels.DefaultMaxDistanceKm, "Maximum distance from city center in km (0 = no limit)")
 	cmd.Flags().String("amenities", "", "Filter by amenities (comma-separated, e.g. pool,wifi,breakfast)")
 	cmd.Flags().Bool("free-cancellation", false, "Only show hotels with free cancellation")
-	cmd.Flags().String("property-type", "", "Property type: hotel, apartment, hostel, resort, bnb, villa")
+	cmd.Flags().String("property-type", "", "Property type: hotel, apartment, hostel, resort, bnb, villa. Filters the merged results by exact match (vacation_rental is its own type, so Airbnb listings do not match apartment); results with no inferred type pass unless --unverified drop")
 	cmd.Flags().String("brand", "", "Filter by hotel brand/chain name (e.g. hilton, marriott)")
 	cmd.Flags().Bool("eco-certified", false, "Only show eco-certified/sustainable hotels")
 	cmd.Flags().Int("min-bedrooms", 0, "Minimum bedrooms (Airbnb)")
@@ -64,6 +64,7 @@ Examples:
 	cmd.Flags().Bool("include-sold-out", false, "Include sold-out properties (Booking)")
 	cmd.Flags().Bool("enrich-rooms", true, "Drill into top results for real room-level prices (Google/Booking/SerpAPI/Agoda); verified room rates lead the ranking. Use --enrich-rooms=false for a faster headline-only search.")
 	cmd.Flags().Bool("explain", false, "Show per-factor profile match breakdown for each result")
+	cmd.Flags().String("unverified", "keep", "What --stars and --property-type do with results that report no star rating or no property type: keep (default) or drop. Property types match exactly (vacation_rental is its own type, so Airbnb listings do not match apartment)")
 	cmd.Flags().String("provider", "", "Restrict to sources, comma-separated ids (e.g. google_hotels,booking,trivago,agoda; an unknown id lists the valid ones). Empty = every source")
 	cmd.Flags().Duration("provider-timeout", 0, "Time budget per source (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT if set, else 10s for the other sources with Google Hotels unbounded. A set timeout also bounds Google Hotels. A --provider list skips room enrichment")
 	cmd.Flags().Bool("stealth", false, "Opt in to authorized first-party stealth access (Chrome HTTP/2 fingerprint) for the hotel fetch. Default off. Scope-fenced: activates ONLY for hosts on the operator allowlist TRVL_STEALTH_ALLOWLIST (comma-separated; empty = never). Fail-safe: a non-allowlisted host runs the normal path. Using stealth against sites that prohibit automated access is the operator's responsibility.")
@@ -92,6 +93,11 @@ var initProviderRuntime = sync.OnceFunc(func() {
 var hotelProviderRegistry *providers.Registry
 
 func runHotels(cmd *cobra.Command, args []string) error {
+	unverifiedStr, _ := cmd.Flags().GetString("unverified")
+	unverified, err := hotels.ParseUnverified(unverifiedStr)
+	if err != nil {
+		return err
+	}
 	providerStr, _ := cmd.Flags().GetString("provider")
 	providerList, err := hotels.ParseHotelProviders(providerStr)
 	if err != nil {
@@ -171,36 +177,38 @@ func runHotels(cmd *cobra.Command, args []string) error {
 	}
 
 	opts := hotels.HotelSearchOptions{
-		CheckIn:          checkin,
-		StayTerm:         hotels.StayAuto, // a month or more also lists monthly rentals (#802)
-		CheckOut:         checkout,
-		Guests:           guests,
-		Stars:            stars,
-		Sort:             sortBy,
-		Currency:         currency,
-		MinPrice:         minPrice,
-		MaxPrice:         maxPrice,
-		MinRating:        minRating,
-		MaxDistanceKm:    maxDistance,
-		Amenities:        amenities,
-		FreeCancellation: freeCancellation,
-		PropertyType:     propertyType,
-		Brand:            brand,
-		EcoCertified:     ecoCertified,
-		MinBedrooms:      minBedrooms,
-		MinBathrooms:     minBathrooms,
-		MinBeds:          minBeds,
-		RoomType:         roomType,
-		Superhost:        superhost,
-		InstantBook:      instantBook,
-		MaxDistanceM:     maxDistanceM,
-		Sustainable:      sustainable,
-		MealPlan:         mealPlan,
-		IncludeSoldOut:   includeSoldOut,
-		EnrichRooms:      enrichRooms,
-		Stealth:          stealth,
-		Providers:        providerList,
-		ProviderTimeout:  providerTimeout,
+		CheckIn:            checkin,
+		StayTerm:           hotels.StayAuto, // a month or more also lists monthly rentals (#802)
+		CheckOut:           checkout,
+		Guests:             guests,
+		Stars:              stars,
+		Sort:               sortBy,
+		Currency:           currency,
+		MinPrice:           minPrice,
+		MaxPrice:           maxPrice,
+		MinRating:          minRating,
+		MaxDistanceKm:      maxDistance,
+		Amenities:          amenities,
+		FreeCancellation:   freeCancellation,
+		PropertyType:       propertyType,
+		PropertyTypeFilter: propertyType,
+		Brand:              brand,
+		EcoCertified:       ecoCertified,
+		MinBedrooms:        minBedrooms,
+		MinBathrooms:       minBathrooms,
+		MinBeds:            minBeds,
+		RoomType:           roomType,
+		Superhost:          superhost,
+		InstantBook:        instantBook,
+		MaxDistanceM:       maxDistanceM,
+		Sustainable:        sustainable,
+		MealPlan:           mealPlan,
+		IncludeSoldOut:     includeSoldOut,
+		EnrichRooms:        enrichRooms,
+		Stealth:            stealth,
+		Unverified:         unverified,
+		Providers:          providerList,
+		ProviderTimeout:    providerTimeout,
 	}
 
 	// Apply preference-based filters (only when not already set via flags).

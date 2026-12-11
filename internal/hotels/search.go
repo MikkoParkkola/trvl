@@ -171,6 +171,14 @@ type HotelSearchOptions struct {
 	// Scope: does the location name a place or a property? See HotelSearchScope.
 	Scope HotelSearchScope
 
+	// Unverified: what the stars and property-type filters do with results that
+	// carry no star rating or no inferred property type (default: keep them).
+	Unverified UnverifiedPolicy
+	// PropertyTypeFilter is a property type the caller asked for: the merged
+	// results are filtered on it. PropertyType alone (also set from a profile
+	// hint) only steers the sources.
+	PropertyTypeFilter string
+
 	// Providers restricts the search to these source ids (see ParseHotelProviders);
 	// empty runs every source. ProviderTimeout is each source's time budget;
 	// zero uses TRVL_PROVIDER_TIMEOUT, else the default.

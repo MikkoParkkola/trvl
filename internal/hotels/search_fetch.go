@@ -121,8 +121,14 @@ func hotelSearchKey(location string, opts HotelSearchOptions) string {
 		// Unset (Google unbounded) and an explicit 10 s (Google bounded too)
 		// are different searches.
 		ProviderTimeoutExplicit bool `json:"provider_timeout_explicit,omitempty"`
+		// Keep and drop return different rows for the same filters; a
+		// hint-only property type does not filter, an asked-for one does.
+		Unverified         UnverifiedPolicy `json:"unverified,omitempty"`
+		PropertyTypeFilter string           `json:"property_type_filter,omitempty"`
 	}{
 		Scope:                   opts.Scope,
+		Unverified:              opts.Unverified,
+		PropertyTypeFilter:      strings.ToLower(strings.TrimSpace(opts.PropertyTypeFilter)),
 		Providers:               sortedProviders(opts.Providers),
 		ProviderTimeout:         int64(effectiveHotelProviderTimeout(opts)),
 		ProviderTimeoutExplicit: explicitOK(explicitHotelProviderTimeout(opts)),
