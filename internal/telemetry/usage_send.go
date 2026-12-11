@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -91,25 +92,49 @@ func (r *usageRecorder) chunks(snap usageSnapshot) ([][]byte, bool) {
 	return out, true
 }
 
+// usageLockWait is the most a send waits for the send lock. SendUsage runs
+// right after the heartbeat in a CLI process about to exit, so it must not hold
+// that process; a send that cannot get the lock is skipped and retried later.
+const usageLockWait = 250 * time.Millisecond
+
 // reserveSlot takes the right to send, once for every usageMinInterval across
-// all processes: under the send lock it checks the last attempt and records
-// this one, before anything is uploaded. Where no lock exists it fails closed.
-func (r *usageRecorder) reserveSlot(ctx context.Context, root *os.Root, now time.Time) bool {
-	lockCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+// all processes, and returns the time it was taken. Under the send lock it
+// reads the clock, then the last attempt, then records this one before
+// anything is uploaded. The slot is held when the last attempt is less than
+// usageMinInterval away in either direction (a clock moved back a little
+// waits until it passes the stamp); a missing, unparsable or invalid stamp, or
+// one further away, frees it. A stamp that cannot be read for a transient
+// reason, a lock that cannot be had, or a cancel defers the send.
+func (r *usageRecorder) reserveSlot(ctx context.Context, root *os.Root) (time.Time, bool) {
+	lockCtx, cancel := context.WithTimeout(ctx, usageLockWait)
 	defer cancel()
 	unlock, err := lockIn(lockCtx, root, usageLockFile)
 	if err != nil {
-		return false
+		return time.Time{}, false
 	}
 	defer unlock()
-	if data, err := readChecked(root, usageLastSendFile, maxStateFile); err == nil {
-		if last, err := time.Parse(time.RFC3339, strings.TrimSpace(string(data))); err == nil {
-			if gap := now.Sub(last); gap >= 0 && gap < usageMinInterval {
-				return false
+	now := r.cfg.Now().UTC()
+	data, err := readChecked(root, usageLastSendFile, maxStateFile)
+	switch {
+	case err == nil:
+		if last, perr := time.Parse(time.RFC3339, strings.TrimSpace(string(data))); perr == nil {
+			if gap := now.Sub(last); gap > -usageMinInterval && gap < usageMinInterval {
+				return time.Time{}, false
 			}
 		}
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, errInvalid):
+		// no usable stamp: the slot is free
+	default:
+		return time.Time{}, false
 	}
-	return writeAtomic(root, usageLastSendFile, []byte(now.Format(time.RFC3339))) == nil
+	if ctx.Err() != nil {
+		return time.Time{}, false
+	}
+	if writeAtomic(root, usageLastSendFile, []byte(now.Format(time.RFC3339))) != nil {
+		return time.Time{}, false
+	}
+	syncDir(root)
+	return now, true
 }
 
 // Send uploads completed days to url and returns when done, when the post
@@ -127,18 +152,26 @@ func (r *usageRecorder) Send(ctx context.Context, url string, client *http.Clien
 	if id == "" {
 		return nil
 	}
-	now := r.cfg.Now().UTC()
 	// One Send at a time in this process: the heartbeat's run and the daily
 	// tick may both call it.
 	r.sendMu.Lock()
 	defer r.sendMu.Unlock()
+	if ctx.Err() != nil {
+		return nil
+	}
 	root := openUsageRoot(r.cfg.Dir)
 	if root == nil {
 		return nil // not a private directory of ours: usage is skipped
 	}
 	defer func() { _ = root.Close() }()
-	if !r.testNoIntervalGuard && !r.reserveSlot(ctx, root, now) {
-		return nil
+	var now time.Time
+	if r.testNoIntervalGuard {
+		now = r.cfg.Now().UTC()
+	} else {
+		var ok bool
+		if now, ok = r.reserveSlot(ctx, root); !ok {
+			return nil
+		}
 	}
 	client = noRedirect(client)
 	d, err := root.Open(".")
