@@ -254,8 +254,8 @@ func readState(path string) (string, bool) {
 // Nil in production.
 var testHookAfterOpen func(path string)
 
-// Test seams, nil in production. testHookReadState fails a usage file read as
-// an I/O error would; testHookAfterLock runs right after a telemetry lock (the
+// Test seams, nil in production. testHookReadState fails a state or usage
+// file read as an I/O error would; testHookAfterLock runs right after a telemetry lock (the
 // usage send lock or the install-id lock) at lockPath is taken.
 var (
 	testHookReadState func(path string) error
@@ -268,6 +268,9 @@ var (
 // contents it returns: the count is bound to that file (see linkCount), so no
 // swap of the path can pair one file's contents with another file's count.
 func readStateLinks(path string) (string, uint64, bool) {
+	if hook := testHookReadState; hook != nil && hook(path) != nil {
+		return "", 0, false
+	}
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxStateFile {
 		return "", 0, false
