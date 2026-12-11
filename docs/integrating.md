@@ -2,7 +2,7 @@
 
 This page is the contract for programs that call trvl (CLI with `--format json`, or the MCP tools) and show its results to people. Every JSON example below is decoded into the real Go model in CI, so a field named here exists in trvl's output. Field names are the JSON tags in `internal/models`.
 
-Status: describes `main` at the time of writing; all fields listed are optional unless noted, and absent means "not set", never "false" or "zero".
+Status: describes `main` at the time of writing. The JSON examples are excerpts: fields not under discussion are left out, and every field this page names appears in an example. Fields are optional unless noted, and absent means "not set", never "false" or "zero".
 
 ## The rule
 
@@ -40,8 +40,9 @@ A hotel's headline `price` is the most trusted quote among its `sources`, named 
 
 - `price_basis` says what the number is: `lead_in` (a "from" price), `room_nightly`, `room_total`, `tax_inclusive_total`, or `monthly` (a monthly rent).
 - `price_confidence` says how far to trust it: `unverified` (a teaser), `room_level` (a real room rate) or `verified`.
-- `price_warnings` lists machine-readable caveats such as `mixed_source_currencies` or `currency_not_converted`.
-- `price_provenance` is `unavailable` when no source carries a usable price; then `price` is 0 and must not be shown as a free room.
+- `price_warnings` lists machine-readable caveats: `mixed_source_currencies`, `currency_not_converted`, `min_stay_unknown`, `first_month_rent`.
+- `price_provenance` on a hotel is `unavailable` when no source carries a usable price; then `price` is 0 and must not be shown as a free room. Absent, it means a usable price was found.
+- `sources` lists every provider quote for the hotel, each with its own `price_basis` and `price_confidence`; the headline `price` is one of them.
 
 ```json HotelSearchResult
 {
@@ -51,7 +52,11 @@ A hotel's headline `price` is the most trusted quote among its `sources`, named 
     {"name": "Hotel Example", "hotel_id": "h1", "rating": 8.4, "review_count": 120, "stars": 4,
      "price": 120, "currency": "EUR", "address": "1 Example Street", "lat": 41.9, "lon": 12.5,
      "price_basis": "room_nightly", "price_confidence": "room_level", "headline_provider": "booking",
-     "price_warnings": ["mixed_source_currencies"]},
+     "price_warnings": ["mixed_source_currencies"],
+     "sources": [
+       {"provider": "booking", "price": 120, "currency": "EUR", "price_basis": "room_nightly", "price_confidence": "room_level"},
+       {"provider": "google_hotels", "price": 99, "currency": "USD", "price_basis": "lead_in", "price_confidence": "unverified"}
+     ]},
     {"name": "Hotel Without A Quote", "hotel_id": "h2", "rating": 0, "review_count": 0, "stars": 0,
      "price": 0, "currency": "", "address": "", "lat": 0, "lon": 0, "price_provenance": "unavailable"}
   ],
@@ -74,7 +79,7 @@ For a stay of a calendar month or more, hotel searches also list monthly rentals
     {"name": "Furnished Studio", "hotel_id": "m1", "rating": 0, "review_count": 0, "stars": 0,
      "price": 1800, "currency": "EUR", "address": "2 Example Street", "lat": 41.9, "lon": 12.5,
      "property_type": "apartment", "price_basis": "monthly", "monthly_billing": "prorated_daily",
-     "nightly_equivalent": 59.18, "min_stay_months": 1}
+     "nightly_equivalent": 59.18, "min_stay_nights": 28, "min_stay_months": 1}
   ],
   "completeness": {"state": "complete", "queried": 1, "succeeded": 1},
   "monthly_omitted": 0
@@ -114,9 +119,11 @@ A flight or ground route carries `price_provenance`:
     {"provider": "ferry", "type": "ferry", "price": 0, "currency": "EUR", "price_provenance": "unavailable", "duration_minutes": 90, "transfers": 0}
   ],
   "provider_statuses": [
-    {"id": "flixbus", "name": "FlixBus", "status": "checked_hit", "results": 1}
+    {"id": "flixbus", "name": "FlixBus", "status": "checked_hit", "results": 1},
+    {"id": "db", "name": "Deutsche Bahn", "status": "checked_hit", "results": 1},
+    {"id": "ferry", "name": "Ferry", "status": "checked_hit", "results": 1}
   ],
-  "completeness": {"state": "complete", "queried": 1, "succeeded": 1}
+  "completeness": {"state": "complete", "queried": 3, "succeeded": 3}
 }
 ```
 
@@ -125,10 +132,10 @@ A flight or ground route carries `price_provenance`:
 `trvl mcp` speaks stdio by default. `trvl mcp --http` serves MCP over HTTP on `127.0.0.1:8080` (change with `--host` and `--port`) and refuses to start without authentication. For an integrator that only searches, hand out a read-only credential:
 
 ```sh
-trvl mcp --http --read-token "$READ_TOKEN" --write-token "$WRITE_TOKEN"
+TRVL_MCP_READ_TOKEN="$READ_TOKEN" TRVL_MCP_WRITE_TOKEN="$WRITE_TOKEN" trvl mcp --http
 ```
 
-`--read-token` (or `TRVL_MCP_READ_TOKEN`) authorises only the read scope: tools marked read-only, which covers searching. `--write-token` (or `TRVL_MCP_WRITE_TOKEN`) adds the tools that change state. `--token` (or `TRVL_MCP_TOKEN`) is one all-access token, and OAuth 2.1 token introspection is available for remote use (see `docs/REMOTE-MCP-OAUTH.md`).
+Pass the tokens through the environment, as above, rather than as `--read-token` and `--write-token` arguments: arguments show up in process listings. `--read-token` (or `TRVL_MCP_READ_TOKEN`) authorises only the read scope: tools marked read-only, which covers searching. `--write-token` (or `TRVL_MCP_WRITE_TOKEN`) adds the tools that change state. `--token` (or `TRVL_MCP_TOKEN`) is one all-access token, and OAuth 2.1 token introspection is available for remote use (see `docs/REMOTE-MCP-OAUTH.md`).
 
 ## Headless and automated runs
 
