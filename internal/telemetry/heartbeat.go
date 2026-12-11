@@ -30,6 +30,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -313,16 +314,21 @@ func installID(dir string) (id string, created bool) {
 	// Only a generated id that is the sole name of its file is accepted: a hard
 	// link is a regular file and may even hold 32 hex characters (an API key),
 	// while trvl itself only ever replaces install-id and never links it.
-	rejected, links, ok := readStateLinks(path)
-	if ok && links == 1 && machineIDOK(rejected) {
-		return rejected, false
+	_, statErr := os.Lstat(path)
+	absent := errors.Is(statErr, fs.ErrNotExist)
+	if !absent {
+		if id, links, ok := readStateLinks(path); ok && links == 1 && machineIDOK(id) {
+			return id, false
+		}
 	}
 	// Two callers that both find no id must not each mint one: the second
 	// write would replace the first, and a usage count recorded under the
-	// loser's id would belong to no install. Take a lock, look again, and only
-	// then mint; where no lock exists the old behaviour stands. Only an id other
-	// than the one just rejected counts: a linked file whose other name went in
-	// between must not pass on a second look.
+	// loser's id would belong to no install. So mint under a lock, and when the
+	// first look found no file, look again under it: another trvl may have
+	// minted meanwhile. A file that was there and rejected is never looked at
+	// again, so nothing swapped in after the rejection can pass. Where no lock
+	// exists the old behaviour stands. (Everything else about identity is
+	// MIK-6568.)
 	lockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if unlock, err := filelock.Lock(lockCtx, path+".lock"); err == nil {
@@ -330,8 +336,10 @@ func installID(dir string) (id string, created bool) {
 		if hook := testHookAfterLock; hook != nil {
 			hook(path + ".lock")
 		}
-		if id, links, ok := readStateLinks(path); ok && links == 1 && machineIDOK(id) && id != rejected {
-			return id, false
+		if absent {
+			if id, links, ok := readStateLinks(path); ok && links == 1 && machineIDOK(id) {
+				return id, false
+			}
 		}
 	}
 	var buf [16]byte
