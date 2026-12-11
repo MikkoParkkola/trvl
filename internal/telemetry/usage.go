@@ -259,6 +259,17 @@ func defaultUsageRecorder() *usageRecorder {
 	return usageDefault
 }
 
+// usagePlatformOK reports whether usage may run on goos. Usage counts are
+// personal, and on Windows this package cannot verify that the usage directory
+// and its files are private (ownership and access there are ACLs; see
+// ownedPrivate), so usage is off there: nothing recorded, nothing sent. The
+// heartbeat is unaffected.
+// ponytail: Windows skips usage outright; an ACL check on the usage directory
+// is the upgrade path that would let it run there.
+func usagePlatformOK(goos string) bool {
+	return goos != "windows"
+}
+
 // ConfigureUsage sets the build version that decides whether usage is recorded
 // and sent. The names it may record are the approved list (capabilities.json);
 // any other name is counted as "other". Call it at start; a later call replaces
@@ -276,7 +287,7 @@ func ConfigureUsage(version string) {
 			return id
 		},
 		// suppressed adds the test-binary rule, so a test run never writes.
-		Enabled:      func() bool { return !suppressed(version) },
+		Enabled:      func() bool { return usagePlatformOK(runtime.GOOS) && !suppressed(version) },
 		Capabilities: usageCapabilitySet(),
 		Version:      version,
 		Runtime:      runtime.GOOS + "/" + runtime.GOARCH + "/" + runtime.Version(),
