@@ -184,7 +184,7 @@ func TestUsageRecordConcurrentCallsPublishNeverDecreasingSnapshots(t *testing.T)
 	path := firstSnapshotPath(t, dir)
 
 	stop := make(chan struct{})
-	watched := watchSnapshot(path, stop)
+	watched, progressed := watchSnapshotProgress(path, stop)
 
 	var wg sync.WaitGroup
 	for g := 0; g < 50; g++ {
@@ -197,12 +197,25 @@ func TestUsageRecordConcurrentCallsPublishNeverDecreasingSnapshots(t *testing.T)
 		}()
 	}
 	wg.Wait()
+	// Hold the final publication until the watcher saw a snapshot before it, so
+	// the test always observes an intermediate state.
+	select {
+	case <-progressed:
+	case <-time.After(5 * time.Second):
+		close(stop)
+		<-watched
+		t.Fatal("the watcher saw no second snapshot within 5 s")
+	}
+	r.Record("search_flights", OutcomeOK)
 	close(stop)
 	w := <-watched
 	if w.err != nil {
 		t.Fatalf("the watcher: %v", w.err)
 	}
 	seen := w.seen
+	if len(seen) < 2 || seen[1].Seq >= 1002 {
+		t.Fatalf("the watcher saw %d snapshot(s); want one strictly before the final seq 1002", len(seen))
+	}
 
 	last := 0
 	for _, snap := range seen {
@@ -213,8 +226,8 @@ func TestUsageRecordConcurrentCallsPublishNeverDecreasingSnapshots(t *testing.T)
 		}
 	}
 	final := readSnapshot(t, path)
-	if got := totalCalls(final); got != 1001 || final.Seq != 1001 {
-		t.Fatalf("final snapshot has %d calls at seq %d, want 1001 of each", got, final.Seq)
+	if got := totalCalls(final); got != 1002 || final.Seq != 1002 {
+		t.Fatalf("final snapshot has %d calls at seq %d, want 1002 of each", got, final.Seq)
 	}
 }
 

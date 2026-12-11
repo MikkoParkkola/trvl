@@ -113,7 +113,16 @@ type snapshotWatch struct {
 // file that is being replaced (Windows), an open error is retried; elsewhere a
 // rename is atomic and any open error is itself a failure.
 func watchSnapshot(path string, stop <-chan struct{}) <-chan snapshotWatch {
+	out, _ := watchSnapshotProgress(path, stop)
+	return out
+}
+
+// watchSnapshotProgress is watchSnapshot plus a channel closed once the watcher
+// has seen two distinct snapshots, so a writer can hold its final publication
+// until a snapshot before it was observed.
+func watchSnapshotProgress(path string, stop <-chan struct{}) (<-chan snapshotWatch, <-chan struct{}) {
 	out := make(chan snapshotWatch, 1)
+	progressed := make(chan struct{})
 	go func() {
 		var w snapshotWatch
 		defer func() { out <- w }()
@@ -138,10 +147,13 @@ func watchSnapshot(path string, stop <-chan struct{}) <-chan snapshotWatch {
 			}
 			if n := len(w.seen); n == 0 || w.seen[n-1].Seq != snap.Seq {
 				w.seen = append(w.seen, snap)
+				if len(w.seen) == 2 {
+					close(progressed)
+				}
 			}
 		}
 	}()
-	return out
+	return out, progressed
 }
 
 func readSnapshot(t *testing.T, path string) usageSnapshot {
