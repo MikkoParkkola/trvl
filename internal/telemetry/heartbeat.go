@@ -255,8 +255,8 @@ func readState(path string) (string, bool) {
 var testHookAfterOpen func(path string)
 
 // Test seams, nil in production. testHookReadState fails a usage file read as
-// an I/O error would; testHookAfterLock runs right after the usage send lock
-// at lockPath is taken.
+// an I/O error would; testHookAfterLock runs right after a telemetry lock (the
+// usage send lock or the install-id lock) at lockPath is taken.
 var (
 	testHookReadState func(path string) error
 	testHookAfterLock func(lockPath string)
@@ -324,6 +324,9 @@ func installID(dir string) (id string, created bool) {
 	defer cancel()
 	if unlock, err := filelock.Lock(lockCtx, path+".lock"); err == nil {
 		defer unlock()
+		if hook := testHookAfterLock; hook != nil {
+			hook(path + ".lock")
+		}
 		if id, links, ok := readStateLinks(path); ok && links == 1 && machineIDOK(id) && id != rejected {
 			return id, false
 		}
