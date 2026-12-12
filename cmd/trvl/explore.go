@@ -69,10 +69,10 @@ Examples:
 			}
 
 			// Validate dates.
-			if err := models.ValidateDate(fromDate); err != nil {
+			if err := validateCLIDate(fromDate); err != nil {
 				return fmt.Errorf("invalid --from: %w", err)
 			}
-			if err := models.ValidateDateRange(fromDate, toDate); err != nil {
+			if err := validateCLIDateRange(fromDate, toDate); err != nil {
 				return err
 			}
 

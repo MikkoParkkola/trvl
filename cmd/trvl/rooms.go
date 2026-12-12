@@ -50,7 +50,7 @@ func runRooms(cmd *cobra.Command, args []string) error {
 	location, _ := cmd.Flags().GetString("location")
 	format, _ := cmd.Flags().GetString("format")
 
-	if err := models.ValidateDateRange(checkIn, checkOut); err != nil {
+	if err := validateCLIDateRange(checkIn, checkOut); err != nil {
 		return err
 	}
 

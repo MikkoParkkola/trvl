@@ -29,7 +29,7 @@ func searchGroundTool() ToolDef {
 			Properties: map[string]Property{
 				"from":                    {Type: "string", Description: "Departure city name (e.g. Prague, Helsinki, Vienna)"},
 				"to":                      {Type: "string", Description: "Arrival city name"},
-				"return_date":             {Type: "string", Description: "Return date for a round-trip (ISO calendar date, same format as date); omit for one-way. Outbound and inbound routes are tagged with a direction field."},
+				"return_date":             {Type: "string", Description: "Return date for a round-trip (YYYY-MM-DD, same format as date); omit for one-way. Outbound and inbound routes are tagged with a direction field."},
 				"date":                    {Type: "string", Description: "Departure date (YYYY-MM-DD)"},
 				"currency":                {Type: "string", Description: "Price currency (default: EUR)"},
 				"type":                    {Type: "string", Description: "Filter: bus, train, ferry, or empty for all"},

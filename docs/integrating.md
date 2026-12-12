@@ -168,6 +168,14 @@ TRVL_MCP_READ_TOKEN="$READ_TOKEN" TRVL_MCP_WRITE_TOKEN="$WRITE_TOKEN" trvl mcp -
 
 Pass the tokens through the environment, as above, rather than as `--read-token` and `--write-token` arguments: arguments show up in process listings. `--read-token` (or `TRVL_MCP_READ_TOKEN`) authorises only the read scope: tools marked read-only, which covers searching. `--write-token` (or `TRVL_MCP_WRITE_TOKEN`) adds the tools that change state. `--token` (or `TRVL_MCP_TOKEN`) is one all-access token, and OAuth 2.1 token introspection is available for remote use (see `docs/REMOTE-MCP-OAUTH.md`).
 
+## Relative dates
+
+Any date input accepts `today` and `tomorrow` (any case) in place of a YYYY-MM-DD date: command-line date arguments and date flags, and the date arguments of the MCP tools, including through the `travel` tool. They are turned into ISO dates once, before the command or tool runs, so every reply shows the ISO date. The day is the user's own: the zone of the machine trvl runs on (the `TZ` setting is honoured). Over stdio, which is how an AI client starts trvl, that is the user's zone; an HTTP server uses its own. Nothing else is understood: no weekday names and no offsets such as `today+3`.
+
+A date is accepted when it is today or later anywhere on Earth, so your local today is never refused, whatever your zone.
+
+An MCP reply to a call that used one of the words ends with a line giving each resolved date and the time zone it was read in, and the tool descriptions say so too. A client in a different zone from an HTTP server should send ISO dates. Resolving the words and checking for a past date use one clock per call.
+
 ## Discovering what this build can do
 
 `trvl capabilities` prints one JSON document (always JSON, whatever `--format` says; offline): the version, the global flags, every command with its flags, every provider and whether headless mode is on. It is read from the live command tree, so a new command or flag appears without anyone editing a list. Hidden commands and flags and the generated help and completion commands are left out; a flag a command inherits from a parent command (other than a global flag) is listed on it, marked as inherited. Defaults that contain your home directory show it as `~`.

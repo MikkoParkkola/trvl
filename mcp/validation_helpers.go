@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -94,16 +95,26 @@ func resolvePrimaryAirport(s string) (string, error) {
 	return list, nil
 }
 
-// validateDate extracts and validates a date argument (YYYY-MM-DD).
+// validateDate extracts and validates a date argument (YYYY-MM-DD) on the wall clock.
 func validateDate(args map[string]any, key string) (string, error) {
+	return validateDateCtx(context.Background(), args, key)
+}
+
+// validateDateCtx is validateDate on the clock the call was resolved with.
+func validateDateCtx(ctx context.Context, args map[string]any, key string) (string, error) {
 	d := argString(args, key)
 	if d == "" {
 		return "", fmt.Errorf("%s is required", key)
 	}
-	if err := models.ValidateDate(d); err != nil {
+	if err := models.ValidateDateAt(d, invocationNow(ctx)); err != nil {
 		return "", err
 	}
 	return d, nil
+}
+
+// validateDateRangeCtx checks a from/to pair on the clock the call was resolved with.
+func validateDateRangeCtx(ctx context.Context, from, to string) error {
+	return models.ValidateDateRangeAt(from, to, invocationNow(ctx))
 }
 
 // resolveMCPLocation converts a city name to an IATA code for MCP tool use.

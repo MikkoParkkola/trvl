@@ -249,7 +249,7 @@ func accommodationEvidenceSchema() map[string]interface{} {
 
 func handleSearchAccommodations(ctx context.Context, args map[string]any, elicit ElicitFunc, sampling SamplingFunc, progress ProgressFunc) ([]ContentBlock, interface{}, error) {
 	normalizedArgs := normalizeAccommodationSearchArgs(args)
-	req, err := buildHotelSearchRequest(normalizedArgs)
+	req, err := buildHotelSearchRequestCtx(ctx, normalizedArgs)
 	if err != nil {
 		return nil, nil, err
 	}

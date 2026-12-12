@@ -162,14 +162,14 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	primaryOrigin := primaryAirport(origin)
 	primaryDest := primaryAirport(dest)
 
-	date, err := validateDate(args, "departure_date")
+	date, err := validateDateCtx(ctx, args, "departure_date")
 	if err != nil {
 		return nil, nil, err
 	}
 
 	// Validate return date if provided.
 	if ret := argString(args, "return_date"); ret != "" {
-		if err := models.ValidateDate(ret); err != nil {
+		if err := models.ValidateDateAt(ret, invocationNow(ctx)); err != nil {
 			return nil, nil, fmt.Errorf("invalid return_date: %w", err)
 		}
 	}

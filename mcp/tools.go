@@ -89,6 +89,9 @@ func registerTools(s *Server) {
 		arbitrageReportTool(),
 		coalesceTripTool(),
 	}
+	for i := range legacyTools {
+		legacyTools[i] = withRelativeDateNote(legacyTools[i])
+	}
 	s.toolDefs = make(map[string]ToolDef, len(legacyTools)+1)
 	for _, tool := range legacyTools {
 		tool = withSearchResultsApp(tool)

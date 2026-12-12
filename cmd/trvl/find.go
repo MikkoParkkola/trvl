@@ -37,11 +37,15 @@ import (
 // findCmd returns the primary `trvl find` command (Mikko's orchestrated
 // search). findCmdWith takes a cobra Use template so both `find` and the
 // hidden `hunt` alias can share the implementation.
-func findCmd() *cobra.Command { return findCmdWith("find [ORIGIN] DESTINATION [DATE]", false) }
+func findCmd() *cobra.Command {
+	return findCmdWith("find DESTINATION | find ORIGIN DESTINATION [DATE]", false)
+}
 
 // huntCmd returns the hidden back-compat alias `trvl hunt`. Delegates to
 // findCmd's implementation so behavior stays identical.
-func huntCmd() *cobra.Command { return findCmdWith("hunt [ORIGIN] DESTINATION [DATE]", true) }
+func huntCmd() *cobra.Command {
+	return findCmdWith("hunt DESTINATION | hunt ORIGIN DESTINATION [DATE]", true)
+}
 
 func findCmdWith(use string, hidden bool) *cobra.Command {
 	var (
@@ -64,7 +68,9 @@ func findCmdWith(use string, hidden bool) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:    use,
 		Hidden: hidden,
-		Short:  "Orchestrated flight search applying Mikko's mental model",
+		// Two arguments are ORIGIN and DESTINATION; a date only ever comes third.
+		Annotations: map[string]string{dateLayoutAnnotation: "3:2"},
+		Short:       "Orchestrated flight search applying Mikko's mental model",
 		Long: `Run Mikko's full 7-step flight search algorithm end-to-end:
 
 1. Multi-airport origin spread (home + nearby from preferences)
@@ -107,7 +113,7 @@ Example:
 		},
 	}
 
-	cmd.Flags().StringVar(&returnDate, "return", "", "Return date in ISO 8601 format")
+	cmd.Flags().StringVar(&returnDate, "return", "", "Return date (YYYY-MM-DD)")
 	cmd.Flags().StringVar(&cabin, "cabin", "economy", "Cabin class")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")
 	cmd.Flags().StringVar(&minLayoverStr, "min-layover", "", "Minimum layover duration (e.g. 12h)")

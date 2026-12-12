@@ -143,7 +143,7 @@ func runHotels(cmd *cobra.Command, args []string) error {
 	explain, _ := cmd.Flags().GetBool("explain")
 	stealth, _ := cmd.Flags().GetBool("stealth")
 
-	if err := models.ValidateDateRange(checkin, checkout); err != nil {
+	if err := validateCLIDateRange(checkin, checkout); err != nil {
 		return err
 	}
 	// Offer Airbnb only once the input is valid and a search will run (#912).

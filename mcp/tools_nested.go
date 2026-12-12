@@ -25,19 +25,19 @@ func optimizeNestedRT(ctx context.Context, args map[string]any, price hacks.LegP
 	if err != nil {
 		return nil, nil, err
 	}
-	w1d, err := validateDate(args, "window1_depart")
+	w1d, err := validateDateCtx(ctx, args, "window1_depart")
 	if err != nil {
 		return nil, nil, err
 	}
-	w1r, err := validateDate(args, "window1_return")
+	w1r, err := validateDateCtx(ctx, args, "window1_return")
 	if err != nil {
 		return nil, nil, err
 	}
-	w2d, err := validateDate(args, "window2_depart")
+	w2d, err := validateDateCtx(ctx, args, "window2_depart")
 	if err != nil {
 		return nil, nil, err
 	}
-	w2r, err := validateDate(args, "window2_return")
+	w2r, err := validateDateCtx(ctx, args, "window2_return")
 	if err != nil {
 		return nil, nil, err
 	}

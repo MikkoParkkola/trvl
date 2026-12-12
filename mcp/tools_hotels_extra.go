@@ -77,7 +77,7 @@ func handleWatchRoomAvailability(ctx context.Context, args map[string]any, elici
 		return nil, nil, fmt.Errorf("hotel_name, check_in, check_out, and keywords are required")
 	}
 
-	if err := models.ValidateDateRange(checkIn, checkOut); err != nil {
+	if err := validateDateRangeCtx(ctx, checkIn, checkOut); err != nil {
 		return nil, nil, err
 	}
 
@@ -219,7 +219,7 @@ func handleSearchHotelByName(ctx context.Context, args map[string]any, elicit El
 		return nil, nil, fmt.Errorf("name, check_in, and check_out are required")
 	}
 
-	if err := models.ValidateDateRange(checkIn, checkOut); err != nil {
+	if err := validateDateRangeCtx(ctx, checkIn, checkOut); err != nil {
 		return nil, nil, err
 	}
 
