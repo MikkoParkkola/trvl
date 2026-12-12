@@ -9,8 +9,9 @@
 // copies ever disagreed. That test was a compensating control for a problem
 // that did not need to exist.
 //
-// This package imports nothing but the standard library, so anything can read
-// it. Adding a dependency here would recreate the cycle it was made to avoid.
+// This package imports nothing but the standard library and internal/headless
+// (itself standard library only), so anything can read it. Adding another
+// dependency here would recreate the cycle it was made to avoid.
 //
 // The decline rules themselves are the SSOT: the wrappers left behind in
 // internal/cookies, internal/nab and internal/providers keep their old names
@@ -21,6 +22,8 @@ import (
 	"errors"
 	"os"
 	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/headless"
 )
 
 // CookiesEnv is TRVL_NO_BROWSER_COOKIES: decline every read of the user's
@@ -63,7 +66,7 @@ var tier2LegacyEnables = map[string]bool{"1": true, "true": true, "yes": true}
 var ErrTier2Declined = errors.New("tier2 cdp cookie-refresh declined (unset TRVL_NO_TIER2_CDP to enable)")
 
 // CookiesDeclined reports whether the user has declined browser cookie reads.
-func CookiesDeclined() bool { return declined(os.Getenv(CookiesEnv)) }
+func CookiesDeclined() bool { return declined(headless.Env(CookiesEnv)) }
 
 // Tier2Declined reports whether the user has EXPLICITLY asked for no headless
 // browser, by either of the two variables that can say so.
@@ -74,7 +77,7 @@ func CookiesDeclined() bool { return declined(os.Getenv(CookiesEnv)) }
 // left the opt-out with no effect on any real search. A setting that reads as a
 // privacy control and silently is not.
 func Tier2Declined() bool {
-	if declined(os.Getenv(Tier2Env)) {
+	if declined(headless.Env(Tier2Env)) {
 		return true
 	}
 	// The legacy variable is read as an ALLOWLIST of enables, not a denylist of

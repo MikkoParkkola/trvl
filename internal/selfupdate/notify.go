@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/headless"
 	"github.com/MikkoParkkola/trvl/internal/upgrade"
 )
 
@@ -69,12 +69,12 @@ func IsCIEnv() bool {
 		"APPVEYOR",
 		"CODEBUILD_BUILD_ID",
 	} {
-		if v := os.Getenv(name); v != "" && v != "0" && v != "false" {
+		if v := headless.Env(name); v != "" && v != "0" && v != "false" {
 			return true
 		}
 	}
 	// Honor the project-specific kill switch independently.
-	if v := os.Getenv("TRVL_DISABLE_UPDATE_CHECK"); v != "" && v != "0" && v != "false" {
+	if v := headless.Env("TRVL_DISABLE_UPDATE_CHECK"); v != "" && v != "0" && v != "false" {
 		return true
 	}
 	return false

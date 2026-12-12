@@ -71,6 +71,14 @@ func ParseProviderList(raw string) ([]string, error) {
 	return out, nil
 }
 
+// ProviderNames is every flight source trvl ships, sorted: the two that run
+// together as the default search, and each provider --provider accepts.
+func ProviderNames() []string {
+	names := append([]string{"google_flights", "kiwi"}, validListProviders()...)
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 func validListProviders() []string {
 	var names []string
 	for _, n := range providerListAliases {

@@ -168,9 +168,17 @@ TRVL_MCP_READ_TOKEN="$READ_TOKEN" TRVL_MCP_WRITE_TOKEN="$WRITE_TOKEN" trvl mcp -
 
 Pass the tokens through the environment, as above, rather than as `--read-token` and `--write-token` arguments: arguments show up in process listings. `--read-token` (or `TRVL_MCP_READ_TOKEN`) authorises only the read scope: tools marked read-only, which covers searching. `--write-token` (or `TRVL_MCP_WRITE_TOKEN`) adds the tools that change state. `--token` (or `TRVL_MCP_TOKEN`) is one all-access token, and OAuth 2.1 token introspection is available for remote use (see `docs/REMOTE-MCP-OAUTH.md`).
 
+## Discovering what this build can do
+
+`trvl capabilities` prints one JSON document (always JSON, whatever `--format` says; offline): the version, the global flags, every command with its flags, every provider and whether headless mode is on. It is read from the live command tree, so a new command or flag appears without anyone editing a list. Hidden commands and flags and the generated help and completion commands are left out; a flag a command inherits from a parent command (other than a global flag) is listed on it, marked as inherited. Defaults that contain your home directory show it as `~`.
+
+Providers are listed with a category and a kind: built-in ones (flights, hotels, ground) are part of the binary, optional ones are reviewed definitions you can enable or disable, and only those carry an enabled state. The document has its own schema version, which counts changes to this document only: it goes up when a key is removed or renamed or a value changes type, and does not when a key is added. Other JSON replies do not carry a version yet.
+
 ## Headless and automated runs
 
-trvl makes two background network calls beyond your searches. Switch them off in servers, containers and tests:
+One switch covers a packaged deployment: `TRVL_HEADLESS=1` (any value except empty, `0`, `false` or `no`) stands in for all of these at once: `TRVL_NO_TELEMETRY`, `NO_TELEMETRY`, `DO_NOT_TRACK`, `TRVL_DISABLE_UPDATE_CHECK`, `TRVL_NO_BROWSER_COOKIES`, `TRVL_NO_TIER2_CDP`, `TRVL_ALLOW_BROWSER_FALLBACKS=false` and `CI=1`. It does not export any of them: child processes see only what you set. As `CI=1` does, it also turns off the automatic IP-based location lookup. A value you set yourself always wins, so `TRVL_HEADLESS=1` with `TRVL_ALLOW_BROWSER_FALLBACKS=true` keeps the fallbacks on. `trvl capabilities` reports whether headless mode is on.
+
+The same settings, one by one: trvl makes two background network calls beyond your searches. Switch them off in servers, containers and tests:
 
 - `TRVL_NO_TELEMETRY`, `NO_TELEMETRY` or `DO_NOT_TRACK` (any value except empty, `0` or `false`) stops the anonymous daily heartbeat. It is also skipped automatically in CI and dev builds.
 - `TRVL_DISABLE_UPDATE_CHECK` (any value except empty, `0` or `false`) stops the update-available check. It is also skipped in recognised CI environments.
