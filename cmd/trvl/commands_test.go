@@ -31,14 +31,29 @@ func TestRootCmd_SubcommandCount(t *testing.T) {
 	// 75 -> 76 with `airports` (city or code to airports with coordinates).
 	// 76 -> 77 with `capabilities` (version, commands, flags and providers as JSON).
 	const want = 77
-	got := len(rootCmd.Commands())
+	got := len(productCommands(rootCmd))
 	if got != want {
 		names := make([]string, 0, got)
-		for _, c := range rootCmd.Commands() {
+		for _, c := range productCommands(rootCmd) {
 			names = append(names, c.Name())
 		}
 		t.Errorf("rootCmd has %d subcommands, want %d; got: %v", got, want, names)
 	}
+}
+
+// productCommands lists the subcommands trvl registers. Cobra adds its own help
+// and completion commands the first time anything executes the root, so a count
+// of rootCmd.Commands() changes with test order (MIK-11332); these two are left
+// out, which is also what the generated command listings do.
+func productCommands(root *cobra.Command) []*cobra.Command {
+	var own []*cobra.Command
+	for _, c := range root.Commands() {
+		if c.Name() == "help" || c.Name() == "completion" {
+			continue
+		}
+		own = append(own, c)
+	}
+	return own
 }
 
 // ---------------------------------------------------------------------------
