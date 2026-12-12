@@ -9,16 +9,25 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
+const feedDealTitle = "Norwegian nonstop to Barcelona from €85"
+
+// useFeedDeal makes every route search match one Google feed deal, and puts the
+// matcher and the colour setting back when the test ends.
+func useFeedDeal(t *testing.T) {
+	t.Helper()
+	prevColor, prevMatch := models.UseColor, matchRouteDeals
+	models.UseColor = false
+	matchRouteDeals = func(context.Context, string, string) []deals.Deal {
+		return []deals.Deal{{Title: feedDealTitle, Source: "google"}}
+	}
+	t.Cleanup(func() { models.UseColor, matchRouteDeals = prevColor, prevMatch })
+}
+
 // MIK-11342: the box at the top of a flight search describes the rows that
 // came back. A matched deal from a feed is a different search, so it never
 // sits in that box: it is one labelled line below the table.
 func TestFlightsBannerDescribesOnlyTheReturnedRows(t *testing.T) {
-	models.UseColor = false
-	prev := flightsMatchDeals
-	flightsMatchDeals = func(context.Context, string, string) []deals.Deal {
-		return []deals.Deal{{Title: "Norwegian nonstop to Barcelona from €85", Source: "google"}}
-	}
-	t.Cleanup(func() { flightsMatchDeals = prev })
+	useFeedDeal(t)
 
 	// Both rows have a stop: the result set holds no nonstop.
 	result := &models.FlightSearchResult{
