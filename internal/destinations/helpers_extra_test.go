@@ -50,9 +50,9 @@ func TestFilterHolidays_OnlyStartDate(t *testing.T) {
 		{Date: "2026-06-20", Name: "After"},
 	}
 	result := filterHolidays(holidays, "2026-06-15", "")
-	// With empty end date, should return all.
-	if len(result) != 3 {
-		t.Errorf("expected 3 (no end date filter), got %d", len(result))
+	// With an empty end date, only the 14 days from the start stay (MIK-11342).
+	if len(result) != 2 {
+		t.Errorf("expected 2 (the start day and the 20th), got %d", len(result))
 	}
 }
 

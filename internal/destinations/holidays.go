@@ -99,12 +99,67 @@ func FetchHolidays(ctx context.Context, countryCode string, year int, startDate,
 	return filterHolidays(holidays, startDate, endDate), nil
 }
 
-// filterHolidays returns only holidays within [start, end].
+// HolidayWindowDays is how many days after departure a one-way trip lists
+// holidays for. A one-way search has no stay, and two weeks covers a typical
+// trip without listing the rest of the year.
+const HolidayWindowDays = 14
+
+// HolidayWindow is the span of days whose holidays a trip lists. With a return
+// date it is [departure, return]. With an empty return date it is [departure,
+// departure + HolidayWindowDays] and openEnded is true, so the caller can say
+// so. With no dates at all it returns empty values and no error: no window, the
+// whole list. A date that does not parse is an error, never a guessed window.
+func HolidayWindow(checkIn, checkOut string) (start, end string, openEnded bool, err error) {
+	if checkIn == "" && checkOut == "" {
+		return "", "", false, nil
+	}
+	in, err := models.ParseDate(checkIn)
+	if err != nil {
+		return "", "", false, fmt.Errorf("departure date %q: %w", checkIn, err)
+	}
+	if checkOut == "" {
+		return checkIn, in.AddDate(0, 0, HolidayWindowDays).Format("2006-01-02"), true, nil
+	}
+	if _, err := models.ParseDate(checkOut); err != nil {
+		return "", "", false, fmt.Errorf("return date %q: %w", checkOut, err)
+	}
+	return checkIn, checkOut, false, nil
+}
+
+// FetchTripHolidays returns a country's public holidays inside the trip's
+// HolidayWindow, fetching each calendar year the window touches (a trip over New
+// Year needs two). With no dates it returns the current year's list.
+func FetchTripHolidays(ctx context.Context, countryCode, checkIn, checkOut string) ([]models.Holiday, error) {
+	start, end, _, err := HolidayWindow(checkIn, checkOut)
+	if err != nil {
+		return nil, err
+	}
+	if start == "" {
+		return FetchHolidays(ctx, countryCode, time.Now().Year(), "", "")
+	}
+	first, _ := models.ParseDate(start)
+	last, _ := models.ParseDate(end)
+	var all []models.Holiday
+	for year := first.Year(); year <= last.Year(); year++ {
+		h, err := FetchHolidays(ctx, countryCode, year, checkIn, checkOut)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, h...)
+	}
+	return all, nil
+}
+
+// filterHolidays returns only the holidays inside the trip's HolidayWindow:
+// all of them when the trip has no dates, none when a date is malformed.
 func filterHolidays(holidays []models.Holiday, startDate, endDate string) []models.Holiday {
-	if startDate == "" || endDate == "" {
+	startDate, endDate, _, err := HolidayWindow(startDate, endDate)
+	if err != nil {
+		return nil
+	}
+	if startDate == "" {
 		return holidays
 	}
-
 	start, err1 := models.ParseDate(startDate)
 	end, err2 := models.ParseDate(endDate)
 	if err1 != nil || err2 != nil {

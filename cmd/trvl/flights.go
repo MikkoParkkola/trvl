@@ -354,6 +354,34 @@ Examples:
 	return cmd
 }
 
+// matchRouteDeals finds feed deals for a route; a test swaps it to stay offline.
+var matchRouteDeals = deals.MatchDeals
+
+// printDealFeed prints matched deals as what they are: feed items, not results
+// of this search. Callers print it after the last section of their output.
+func printDealFeed(matched []deals.Deal) {
+	if len(matched) == 0 {
+		return
+	}
+	fmt.Println()
+	for _, d := range matched {
+		fmt.Println(dealFeedLine(d))
+	}
+}
+
+// dealFeedLine prints a matched deal as what it is: a feed item, not a result
+// of this search. A source key with no display name prints as the key.
+func dealFeedLine(d deals.Deal) string {
+	name := deals.SourceNames[d.Source]
+	if name == "" {
+		name = d.Source
+	}
+	if name == "" {
+		name = "unknown source"
+	}
+	return fmt.Sprintf("Deal feed (%s): %s (not part of the results above)", name, d.Title)
+}
+
 // printFlightsTable renders flight results as an ASCII table.
 // If targetCurrency is set and differs from API currency, converts prices.
 func printFlightsTable(ctx context.Context, origin, destination, targetCurrency string, result *models.FlightSearchResult, explain bool) error {
@@ -367,17 +395,11 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 		return nil
 	}
 
-	// Check for matching deals from RSS feeds (cached, non-blocking).
+	// The banner describes the rows that came back, nothing else. Matched deals
+	// from the RSS and Explore feeds are other searches: they print as labelled
+	// lines below the table (MIK-11342).
 	bannerLines := []string{fmt.Sprintf("Found %d flights", result.Count)}
-	matchedDeals := deals.MatchDeals(ctx, origin, destination)
-	for _, d := range matchedDeals {
-		dealLine := fmt.Sprintf("🔥 %s: %s", deals.SourceNames[d.Source], d.Title)
-		if len(dealLine) > 70 {
-			dealLine = dealLine[:67] + "..."
-		}
-		bannerLines = append(bannerLines, dealLine)
-	}
-
+	matchedDeals := matchRouteDeals(ctx, origin, destination)
 	models.Banner(os.Stdout, "✈️", fmt.Sprintf("Flights · %s", result.TripType), bannerLines...)
 	fmt.Println()
 	// Some providers failed: say so above the table, so the list and the
@@ -542,6 +564,9 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 			printMilesEarning(prefs, origin, destination, cheapest)
 		}
 	}
+
+	// Deal-feed matches (cached, non-blocking), kept apart from the results.
+	printDealFeed(matchedDeals)
 
 	// --explain: per-flight profile match breakdown.
 	if explain {

@@ -3,7 +3,6 @@ package destinations
 import (
 	"context"
 	"sync"
-	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -22,14 +21,6 @@ func GetDestinationInfo(ctx context.Context, location string, travelDates models
 
 	info := &models.DestinationInfo{
 		Location: geo.DisplayName,
-	}
-
-	// Determine travel year for holiday lookup.
-	year := time.Now().Year()
-	if travelDates.CheckIn != "" {
-		if t, err := models.ParseDate(travelDates.CheckIn); err == nil {
-			year = t.Year()
-		}
 	}
 
 	// Determine the primary currency code (populated after country fetch).
@@ -75,7 +66,7 @@ func GetDestinationInfo(ctx context.Context, location string, travelDates models
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		holidays, fetchErr := FetchHolidays(ctx, geo.CountryCode, year, travelDates.CheckIn, travelDates.CheckOut)
+		holidays, fetchErr := FetchTripHolidays(ctx, geo.CountryCode, travelDates.CheckIn, travelDates.CheckOut)
 		if fetchErr != nil {
 			return
 		}

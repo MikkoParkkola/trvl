@@ -29,7 +29,7 @@ func capture(t *testing.T, fn func()) string {
 // A nil info must print nothing — callers pass best-effort enrichment straight
 // through, so the footer is a no-op when the lookup degraded.
 func TestPrintDestinationFooter_NilPrintsNothing(t *testing.T) {
-	if out := capture(t, func() { printDestinationFooter(nil) }); out != "" {
+	if out := capture(t, func() { printDestinationFooter(nil, models.DateRange{}) }); out != "" {
 		t.Errorf("expected no output for nil info, got %q", out)
 	}
 }
@@ -37,7 +37,9 @@ func TestPrintDestinationFooter_NilPrintsNothing(t *testing.T) {
 // An info with no usable signal (every field empty) must also print nothing —
 // no bare "Destination:" header with an empty body.
 func TestPrintDestinationFooter_EmptyInfoPrintsNothing(t *testing.T) {
-	out := capture(t, func() { printDestinationFooter(&models.DestinationInfo{Location: "Nowhere"}) })
+	out := capture(t, func() {
+		printDestinationFooter(&models.DestinationInfo{Location: "Nowhere"}, models.DateRange{})
+	})
 	if out != "" {
 		t.Errorf("expected no output when no signal present, got %q", out)
 	}
@@ -52,7 +54,9 @@ func TestPrintDestinationFooter_RendersPresentSignals(t *testing.T) {
 		Holidays: []models.Holiday{{Name: "Bastille Day", Date: "2026-07-14", Type: "public"}},
 		Currency: models.CurrencyInfo{LocalCurrency: "EUR", BaseCurrency: "EUR", ExchangeRate: 1},
 	}
-	out := capture(t, func() { printDestinationFooter(info) })
+	out := capture(t, func() {
+		printDestinationFooter(info, models.DateRange{CheckIn: "2026-07-12", CheckOut: "2026-07-16"})
+	})
 	for _, want := range []string{"Paris, France", "Weather: clear", "Safety: 2.0/5.0", "Bastille Day", "Currency: 1 EUR"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("footer missing %q\n--- output ---\n%s", want, out)
