@@ -5,9 +5,13 @@
 # which combined with com.apple.quarantine causes Gatekeeper to SIGKILL the
 # binary with exit code 137 on end-user Macs).
 #
-# Optional secrets:
+# Secrets:
 #   HOMEBREW_TAP_TOKEN — PAT with `contents: write` on
 #     MikkoParkkola/homebrew-tap, enabling the post-release Formula update.
+#     Required on the main repository: without it the homebrew-tap job fails
+#     at its "Require HOMEBREW_TAP_TOKEN" step; the other publish jobs still
+#     run. On a fork with no secret the tap steps are skipped. A fork that sets
+#     the secret runs them.
 #     Casks stay disabled until notarization is proven.
 name: Release
 
@@ -65,8 +69,6 @@ jobs:
     permissions:
       contents: write  # create the GitHub release and upload assets
       id-token: write  # cosign keyless signing via Sigstore needs OIDC token
-    env:
-      HAS_HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,6 +198,39 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Homebrew tap update, its own job so a missing token turns the run red
+  # without blocking the sibling publish jobs (docker, npm, MCP registry), which
+  # do not need this job. On the main repository a missing token is a failure,
+  # not a skip: a skipped tap update leaves the formula behind the release with
+  # a green run (MIK-11337). Forks without the secret skip every tap step.
+  # scripts/release/update-homebrew-formula_test.rb pins this shape.
+  homebrew-tap:
+    needs: goreleaser
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      HAS_HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+    steps:
+      # First, so the failure is the first thing in the log. The checksum
+      # artifact it points to is kept 7 days.
+      - name: Require HOMEBREW_TAP_TOKEN
+        if: github.repository == 'MikkoParkkola/trvl' && env.HAS_HOMEBREW_TAP_TOKEN != 'true'
+        run: |
+          echo "::error title=Homebrew tap not updated::HOMEBREW_TAP_TOKEN is missing or empty, so the formula for ${RELEASE_TAG} was not updated. Restore the secret and re-run this job within 7 days, while the checksum artifact exists; after that, run scripts/release/update-homebrew-formula.rb by hand with the release's checksums.txt asset."
+          exit 1
+
+      - name: Checkout
+        if: env.HAS_HOMEBREW_TAP_TOKEN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Fetch build checksums
+        if: env.HAS_HOMEBREW_TAP_TOKEN == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-checksums
+          path: dist
+
       - name: Checkout Homebrew tap
         if: env.HAS_HOMEBREW_TAP_TOKEN == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -208,10 +243,9 @@ jobs:
         if: env.HAS_HOMEBREW_TAP_TOKEN == 'true'
         run: |
           set -euo pipefail
-          VERSION="${RELEASE_TAG#v}"
           ruby scripts/release/update-homebrew-formula.rb \
             homebrew-tap/Formula/trvl.rb \
-            "${VERSION}" \
+            "${RELEASE_TAG#v}" \
             dist/checksums.txt
 
       - name: Validate Homebrew Formula
@@ -219,18 +253,17 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${RELEASE_TAG#v}"
-          ruby -c homebrew-tap/Formula/trvl.rb
-          # Assert each platform URL, not four copies of a shared prefix: a
-          # duplicated darwin URL would satisfy a count while a linux URL is
-          # missing or still pointing at the previous release.
+          formula=homebrew-tap/Formula/trvl.rb
+          ruby -c "${formula}"
+          # Check each platform URL on its own: four copies of one prefix would
+          # pass a count while a linux URL is missing or stale.
           for platform in darwin_amd64 darwin_arm64 linux_amd64 linux_arm64; do
-            url="/v${VERSION}/trvl_${VERSION}_${platform}.tar.gz"
-            if ! grep -Fq "${url}" homebrew-tap/Formula/trvl.rb; then
+            if ! grep -Fq "/v${VERSION}/trvl_${VERSION}_${platform}.tar.gz" "${formula}"; then
               echo "::error::formula is missing the ${platform} URL for ${VERSION}" >&2
               exit 1
             fi
           done
-          if grep -Eq '^[[:space:]]*version[[:space:](]' homebrew-tap/Formula/trvl.rb; then
+          if grep -Eq '^[[:space:]]*version[[:space:](]' "${formula}"; then
             echo "::error::explicit version is not allowed in the TRVL formula" >&2
             exit 1
           fi
@@ -244,6 +277,17 @@ jobs:
           if git -C homebrew-tap diff --quiet -- Formula/trvl.rb; then
             echo "Formula/trvl.rb already matches ${VERSION}."
             exit 0
+          fi
+          # A re-run for an older release must not replace a newer formula the
+          # tap already carries: compare against what the tap has committed.
+          committed="$(git -C homebrew-tap show HEAD:Formula/trvl.rb)"
+          if [[ "${committed}" =~ /download/v([0-9]+\.[0-9]+\.[0-9]+)/ ]]; then
+            tap_version="${BASH_REMATCH[1]}"
+            newest="$(printf '%s\n%s\n' "${tap_version}" "${VERSION}" | sort -V | tail -n 1)"
+            if [ "${newest}" != "${VERSION}" ]; then
+              echo "::notice::the tap is already at ${tap_version}, ahead of ${VERSION}; leaving it alone."
+              exit 0
+            fi
           fi
           git -C homebrew-tap config user.name github-actions[bot]
           git -C homebrew-tap config user.email 41898282+github-actions[bot]@users.noreply.github.com
