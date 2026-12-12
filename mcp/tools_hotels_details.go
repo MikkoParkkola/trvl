@@ -716,46 +716,6 @@ func hotelDetailsSummary(result hotelDetailsSearchResponse, location string) str
 		hotelMonthlyNote(result.MonthlyOmitted, detailRows(result.Hotels)) + hotelImplausibleNote(result.ImplausibleOmitted)
 }
 
-// dropImplausibleRooms removes rooms whose price is a data error, by the same
-// rule the hotel search applies to each provider quote. It judges the nightly
-// figure: NightlyPrice when given, else the stay total divided by the stay's
-// nights (nights <= 0 means the length is not known, so a total gets only the
-// negative check), else Price as the nightly price.
-func dropImplausibleRooms(rooms []hotels.RoomType, nights int) []hotels.RoomType {
-	kept := rooms[:0:0]
-	for _, r := range rooms {
-		if r.Price < 0 || r.NightlyPrice < 0 || r.TotalPrice < 0 {
-			continue
-		}
-		nightly := r.NightlyPrice
-		switch {
-		case nightly > 0:
-		case r.TotalPrice > 0 && nights > 0:
-			nightly = r.TotalPrice / float64(nights)
-		case r.TotalPrice > 0:
-			nightly = 0
-		default:
-			nightly = r.Price
-		}
-		if hotels.ImplausibleNightlyPrice(nightly, r.Currency) {
-			continue
-		}
-		kept = append(kept, r)
-	}
-	return kept
-}
-
-// knownStayNights is the stay's length in nights, or 0 when the dates do not
-// give one.
-func knownStayNights(checkIn, checkOut string) int {
-	in, errIn := time.Parse("2006-01-02", checkIn)
-	out, errOut := time.Parse("2006-01-02", checkOut)
-	if errIn != nil || errOut != nil || !out.After(in) {
-		return 0
-	}
-	return int(out.Sub(in).Hours() / 24)
-}
-
 func detailRows(in []hotelWithDetails) []models.HotelResult {
 	out := make([]models.HotelResult, len(in))
 	for i := range in {
