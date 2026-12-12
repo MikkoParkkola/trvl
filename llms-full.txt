@@ -1695,6 +1695,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - max_distance_km: number (optional)
 - farther_omitted: number (optional)
 - monthly_omitted: number (optional)
+- implausible_omitted: number (optional)
 - error: string (optional)
 
 ### PriceSource

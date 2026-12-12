@@ -17,18 +17,19 @@ func fitHotelDetailsReply(req hotelSearchRequest, result *models.HotelSearchResu
 	}
 	newResp := func(shown []hotelWithDetails) hotelDetailsSearchResponse {
 		return hotelDetailsSearchResponse{
-			Success:          result.Success,
-			Count:            len(shown),
-			TotalAvailable:   result.Count,
-			Hotels:           shown,
-			ProviderStatuses: result.ProviderStatuses,
-			Completeness:     result.Completeness,
-			Suggestions:      hotelSuggestions(result, req.Options),
-			MaxDistanceKm:    result.MaxDistanceKm,
-			FartherOmitted:   result.FartherOmitted,
-			MonthlyOmitted:   result.MonthlyOmitted,
-			BudgetOmitted:    len(hotelsWithDetails) - len(shown),
-			Error:            result.Error,
+			Success:            result.Success,
+			Count:              len(shown),
+			TotalAvailable:     result.Count,
+			Hotels:             shown,
+			ProviderStatuses:   result.ProviderStatuses,
+			Completeness:       result.Completeness,
+			Suggestions:        hotelSuggestions(result, req.Options),
+			MaxDistanceKm:      result.MaxDistanceKm,
+			FartherOmitted:     result.FartherOmitted,
+			MonthlyOmitted:     result.MonthlyOmitted,
+			ImplausibleOmitted: result.ImplausibleOmitted,
+			BudgetOmitted:      len(hotelsWithDetails) - len(shown),
+			Error:              result.Error,
 		}
 	}
 	// The summary describes the full enrichment, failed lookups included,

@@ -681,7 +681,13 @@ func firstNightlyHotel(result *models.HotelSearchResult) (models.HotelResult, bo
 // hotelsMonthlyNote says how many monthly rentals the list left out, or
 // explains the ones it shows; empty when neither applies.
 func hotelsMonthlyNote(result *models.HotelSearchResult) string {
-	return strings.TrimSpace(hotels.MonthlyOmittedNote(result.MonthlyOmitted) + " " + hotels.MonthlyRowsNote(result.Hotels))
+	var parts []string
+	for _, n := range []string{hotels.MonthlyOmittedNote(result.MonthlyOmitted), hotels.ImplausibleOmittedNote(result.ImplausibleOmitted), hotels.MonthlyRowsNote(result.Hotels)} {
+		if n != "" {
+			parts = append(parts, n)
+		}
+	}
+	return strings.Join(parts, " ")
 }
 
 // hotelsFartherNote says how many hotels the distance cap left out and how to

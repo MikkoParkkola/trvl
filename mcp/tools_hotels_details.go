@@ -65,6 +65,8 @@ type hotelDetailsSearchResponse struct {
 	MaxDistanceKm    float64                 `json:"max_distance_km,omitempty"`
 	FartherOmitted   int                     `json:"farther_omitted,omitempty"`
 	MonthlyOmitted   int                     `json:"monthly_omitted,omitempty"`
+	// ImplausibleOmitted counts hotels left out for a data-error price.
+	ImplausibleOmitted int `json:"implausible_omitted,omitempty"`
 	// BudgetOmitted counts hotels the 50 KB reply budget left out.
 	BudgetOmitted int    `json:"budget_omitted,omitempty"`
 	Error         string `json:"error,omitempty"`
@@ -708,7 +710,7 @@ func hotelDetailsLimit(requested, available int) int {
 
 func hotelDetailsSummary(result hotelDetailsSearchResponse, location string) string {
 	return hotelDetailsSummaryText(result, location) + hotelFartherNote(result.FartherOmitted, result.MaxDistanceKm, result.ProviderStatuses) +
-		hotelMonthlyNote(result.MonthlyOmitted, detailRows(result.Hotels))
+		hotelMonthlyNote(result.MonthlyOmitted, detailRows(result.Hotels)) + hotelImplausibleNote(result.ImplausibleOmitted)
 }
 
 func detailRows(in []hotelWithDetails) []models.HotelResult {

@@ -560,6 +560,7 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	// a hotel list for a stay of a month or more (StayAuto, #802), so no caller
 	// that multiplies by nights ever sees a monthly rent.
 	hotels, monthlyOmitted := applyStayTerm(hotels, opts)
+	hotels, implausibleOmitted := dropImplausiblePrices(hotels)
 	models.FinalizeHotelPriceTrust(hotels, opts.Currency, time.Now(), trustConverter(ctx))
 	// FinalizeHotelPriceTrust may refresh Price/Currency from a source, so
 	// re-assert ComparablePrice for any headline already in the target currency.
@@ -680,15 +681,16 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	annotateHotelConfidence(hotels, time.Now())
 
 	result := &models.HotelSearchResult{
-		Success:          true,
-		Count:            len(hotels),
-		TotalAvailable:   totalAvailable,
-		MaxDistanceKm:    appliedCapKm,
-		FartherOmitted:   farther,
-		MonthlyOmitted:   monthlyOmitted,
-		Hotels:           hotels,
-		ProviderStatuses: providerStatuses,
-		Completeness:     models.ComputeCompleteness(providerStatuses),
+		Success:            true,
+		Count:              len(hotels),
+		TotalAvailable:     totalAvailable,
+		MaxDistanceKm:      appliedCapKm,
+		FartherOmitted:     farther,
+		MonthlyOmitted:     monthlyOmitted,
+		ImplausibleOmitted: implausibleOmitted,
+		Hotels:             hotels,
+		ProviderStatuses:   providerStatuses,
+		Completeness:       models.ComputeCompleteness(providerStatuses),
 	}
 	return result, nil
 }
