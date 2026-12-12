@@ -43,23 +43,65 @@ func MonthlyRowsNote(hotels []models.HotelResult) string {
 // night exist and must stay.
 const MaxPlausibleNightlyPrice = 100_000
 
-// dropImplausiblePrices removes rows whose price is a data error and counts
-// them. A negative price is wrong in any currency. The ceiling applies only to
-// a known euro figure: a row in another currency has no EUR-equivalent here
-// (2,000,000 yen is a real price), so it skips the ceiling. A monthly rent is
-// judged by its per-night figure (annotateMonthlyRows sets it), never as a
-// night's price. A zero price means unpriced and stays; it is shown as such.
+// ImplausibleNightlyPrice reports whether a nightly price is a data error: a
+// negative price in any currency, or a euro price above MaxPlausibleNightlyPrice.
+// Another currency has no EUR-equivalent here (2,000,000 yen is a real price),
+// so it skips the ceiling. Zero means unpriced and is not implausible.
+func ImplausibleNightlyPrice(price float64, currency string) bool {
+	if price < 0 {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(currency), "EUR") && price > MaxPlausibleNightlyPrice
+}
+
+// dropImplausibleQuotes removes each implausible provider quote from every
+// hotel's sources, so the headline and the savings are computed from usable
+// quotes only. A hotel left with no usable quote is dropped and counted; a
+// hotel with no sources is checked by dropImplausiblePrices once its headline
+// exists. A monthly quote is judged per night.
+func dropImplausibleQuotes(in []models.HotelResult) ([]models.HotelResult, int) {
+	kept := make([]models.HotelResult, 0, len(in))
+	dropped := 0
+	for _, h := range in {
+		if len(h.Sources) == 0 {
+			kept = append(kept, h)
+			continue
+		}
+		usable := make([]models.PriceSource, 0, len(h.Sources))
+		for _, s := range h.Sources {
+			nightly := s.Price
+			if s.PriceBasis == models.PriceBasisMonthly {
+				nightly = s.Price * 12 / 365
+			}
+			if s.Price < 0 || ImplausibleNightlyPrice(nightly, s.Currency) {
+				continue
+			}
+			usable = append(usable, s)
+		}
+		if len(usable) == 0 {
+			dropped++
+			continue
+		}
+		if len(usable) != len(h.Sources) {
+			h.Sources = usable
+		}
+		kept = append(kept, h)
+	}
+	return kept, dropped
+}
+
+// dropImplausiblePrices removes rows whose headline price is a data error and
+// counts them. A monthly rent is judged by its per-night figure
+// (annotateMonthlyRows sets it), never as a night's price; the sign check stays
+// on the raw rent.
 func dropImplausiblePrices(in []models.HotelResult) ([]models.HotelResult, int) {
 	kept := make([]models.HotelResult, 0, len(in))
 	for _, h := range in {
-		if h.Price < 0 {
-			continue
-		}
 		nightly := h.Price
 		if h.PerNightKey > 0 {
 			nightly = h.PerNightKey
 		}
-		if strings.EqualFold(strings.TrimSpace(h.Currency), "EUR") && nightly > MaxPlausibleNightlyPrice {
+		if h.Price < 0 || ImplausibleNightlyPrice(nightly, h.Currency) {
 			continue
 		}
 		kept = append(kept, h)

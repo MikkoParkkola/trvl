@@ -360,7 +360,7 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 		hotel := result.Hotels[i]
 		checkedAt := time.Now()
 		detailed := hotelWithDetails{HotelResult: hotel, checkedAt: checkedAt}
-		searchInventoryRooms := roomTypesFromHotelSearchInventory(hotel, need, checkedAt)
+		searchInventoryRooms := dropImplausibleRooms(roomTypesFromHotelSearchInventory(hotel, need, checkedAt))
 		if hotel.HotelID == "" {
 			if includeRooms && len(searchInventoryRooms) > 0 {
 				detailed.RoomTypes = searchInventoryRooms
@@ -401,6 +401,7 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 			} else if availability != nil {
 				searchInventoryRooms = mergeDetailAndSearchInventoryRooms(availability.Rooms, searchInventoryRooms)
 			}
+			searchInventoryRooms = dropImplausibleRooms(searchInventoryRooms)
 			if len(searchInventoryRooms) > 0 {
 				detailed.RoomTypes = searchInventoryRooms
 				detailed.VerifiedRate = verifiedRateFromRooms(hotel, searchInventoryRooms, checkedAt)
@@ -712,6 +713,19 @@ func hotelDetailsLimit(requested, available int) int {
 func hotelDetailsSummary(result hotelDetailsSearchResponse, location string) string {
 	return hotelDetailsSummaryText(result, location) + hotelFartherNote(result.FartherOmitted, result.MaxDistanceKm, result.ProviderStatuses) +
 		hotelMonthlyNote(result.MonthlyOmitted, detailRows(result.Hotels)) + hotelImplausibleNote(result.ImplausibleOmitted)
+}
+
+// dropImplausibleRooms removes rooms whose price is a data error, by the same
+// rule the hotel search applies to each provider quote.
+func dropImplausibleRooms(rooms []hotels.RoomType) []hotels.RoomType {
+	kept := rooms[:0:0]
+	for _, r := range rooms {
+		if hotels.ImplausibleNightlyPrice(comparableRoomPrice(r), r.Currency) {
+			continue
+		}
+		kept = append(kept, r)
+	}
+	return kept
 }
 
 func detailRows(in []hotelWithDetails) []models.HotelResult {

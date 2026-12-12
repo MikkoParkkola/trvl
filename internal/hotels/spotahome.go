@@ -478,8 +478,8 @@ func spotahomeFloat(v interface{}) float64 {
 // parseDecimal parses a decimal string (possibly with thousands separators or a
 // trailing currency symbol) into a float64; returns 0 on failure. A dash between
 // two amounts ("1703-3665", also en and em dashes) makes a range that reads as
-// its low end: dropping the dash read it as 17033665. A minus before the first
-// digit is a sign and kept.
+// its lower end, whichever order it is written in: dropping the dash read it as
+// 17033665. A minus before the first digit is a sign and kept.
 func parseDecimal(s string) float64 {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -487,8 +487,9 @@ func parseDecimal(s string) float64 {
 	}
 	var b strings.Builder
 	digits := false
+	rest := ""
 scan:
-	for _, r := range s {
+	for i, r := range s {
 		switch {
 		case r >= '0' && r <= '9':
 			b.WriteRune(r)
@@ -498,6 +499,7 @@ scan:
 		case r == '-' && b.Len() == 0:
 			b.WriteRune(r)
 		case (r == '-' || r == '–' || r == '—') && digits:
+			rest = s[i+len(string(r)):]
 			break scan
 		}
 		// Anything else, a comma thousands separator included, is dropped.
@@ -505,6 +507,9 @@ scan:
 	f, err := strconv.ParseFloat(b.String(), 64)
 	if err != nil {
 		return 0
+	}
+	if other := parseDecimal(rest); other > 0 && other < f {
+		return other
 	}
 	return f
 }
