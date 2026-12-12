@@ -6,3 +6,4 @@
 # apply in the first place rather than to code that has not been split yet.
 CHANGELOG.md # reason: append-only public release history stays root-visible for users and release tooling
 internal/ground/ferryhopper_ports.txt # reason: generated port list (one Ferryhopper get_ports name per line), regenerate with go run ./scripts/ferryhopper-ports
+llms-full.txt # reason: generated reference of every command, flag and JSON field; regenerate with go test ./cmd/trvl -run LLMSTxt -update, never edit by hand
