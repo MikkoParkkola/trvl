@@ -46,7 +46,8 @@ func TestRoomLinksCarryAKindWhenMarshalled(t *testing.T) {
 	}
 }
 
-// Reading the output back must not choke on the kind and must not store it.
+// Reading the output back must not choke on the kind; the plain decode keeps
+// the field, and the next marshal derives it again from the link.
 func TestRoomRoundTripIgnoresTheDerivedKind(t *testing.T) {
 	in := Room{Name: "Twin", Provider: "Booking.com", ProviderURL: "https://example.test/r"}
 	b, err := json.Marshal(in)

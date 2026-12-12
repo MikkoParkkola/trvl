@@ -349,6 +349,16 @@ func relaxAccommodationDiscoveryFilters(req hotelSearchRequest) hotelSearchReque
 	return req
 }
 
+// hotelLinkKind is the hotel's own kind, so a candidate never disagrees with
+// its hotel; a hotel that was not labelled by a search (a caller's own link)
+// is classified the way the search would have.
+func hotelLinkKind(hotel models.HotelResult) models.BookingURLKind {
+	if hotel.BookingURLKind != "" {
+		return hotel.BookingURLKind
+	}
+	return models.ClassifyBookingURL(hotel.HeadlineProvider, hotel.BookingURL)
+}
+
 func accommodationCandidateFromHotel(hotel models.HotelResult) accommodationCandidate {
 	return accommodationCandidate{
 		Name:            hotel.Name,
@@ -361,7 +371,7 @@ func accommodationCandidateFromHotel(hotel models.HotelResult) accommodationCand
 		Address:         hotel.Address,
 		PropertyType:    hotel.PropertyType,
 		BookingURL:      hotel.BookingURL,
-		BookingURLKind:  models.ClassifyBookingURL(hotel.HeadlineProvider, hotel.BookingURL),
+		BookingURLKind:  hotelLinkKind(hotel),
 		PriceBasis:      hotel.PriceBasis,
 		PriceConfidence: hotel.PriceConfidence,
 		Freshness:       hotel.Freshness,
