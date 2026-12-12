@@ -243,8 +243,9 @@ func TestRootRewritesDatesBeforeAnyCommand(t *testing.T) {
 	if _, err := root.ExecuteC(); err != nil {
 		t.Fatal(err)
 	}
-	today := time.Now().Format("2006-01-02")
-	tomorrow := time.Now().AddDate(0, 0, 1).Format("2006-01-02")
+	// The words were resolved with the clock the root took for this run.
+	today := cliNow().Format("2006-01-02")
+	tomorrow := cliNow().AddDate(0, 0, 1).Format("2006-01-02")
 	if len(seenArgs) != 2 || seenArgs[0] != "today" || seenArgs[1] != tomorrow {
 		t.Errorf("probe args = %v, want [today %s]", seenArgs, tomorrow)
 	}

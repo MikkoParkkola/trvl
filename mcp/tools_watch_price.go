@@ -32,6 +32,7 @@ func watchPriceTool() ToolDef {
 				"destination":          {Type: "string", Description: "Destination airport IATA code (flights only, e.g. BCN)"},
 				"location":             {Type: "string", Description: "City or location name (hotels only, e.g. Barcelona)"},
 				"date":                 {Type: "string", Description: "Departure date YYYY-MM-DD (flights) or check-in date (hotels, use check_in instead)"},
+				"depart_date":          {Type: "string", Description: "Deprecated alias of date (YYYY-MM-DD); date wins when both are given"},
 				"return_date":          {Type: "string", Description: "Return date YYYY-MM-DD for round-trip flights (optional)"},
 				"check_in":             {Type: "string", Description: "Hotel check-in date YYYY-MM-DD (hotels only)"},
 				"check_out":            {Type: "string", Description: "Hotel check-out date YYYY-MM-DD (hotels only)"},
@@ -275,7 +276,7 @@ func handleWatchPrice(_ context.Context, args map[string]any, _ ElicitFunc, _ Sa
 	case "hotel":
 		resp.Location = w.Destination
 		summary = fmt.Sprintf("Hotel watch %s created: %s (%s to %s). %s",
-			id, w.Destination, w.DepartFrom, w.DepartTo, alert)
+			id, w.Destination, stored.DepartDate, stored.ReturnDate, alert)
 		if stored.LastMinuteMode {
 			summary += fmt.Sprintf(" Last-minute mode enabled at %.0f%% below last seen price.", stored.LastMinuteDropPct)
 		}

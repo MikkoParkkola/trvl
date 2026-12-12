@@ -41,7 +41,9 @@ func init() {
 	rootCmd.PersistentFlags().BoolVarP(&verboseFlag, "verbose", "v", false, "print provider warnings to stderr (or set TRVL_LOG_LEVEL); not used by the mcp server")
 	rootCmd.PersistentPreRun = func(cmd *cobra.Command, args []string) {
 		applyCLILogLevel(cmd)
-		resolveCLIDates(cmd, args, time.Now())
+		now := time.Now()
+		setCLIClock(now) // one clock for resolving today/tomorrow and for every date check
+		resolveCLIDates(cmd, args, now)
 	}
 
 	// Star nudge: shown once after a few successful searches (CLI interactive only).

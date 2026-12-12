@@ -16,7 +16,7 @@ var dateLikeName = regexp.MustCompile(`(?i)date|depart|return|check-?in|check-?o
 
 // dateLikeFlagName also counts the bare words from and to, which name a date on
 // some flags and a place on others.
-var dateLikeFlagName = regexp.MustCompile(`(?i)date|depart|return|check-?in|check-?out|start|end|until|window|when|day|^(from|to)$`)
+var dateLikeFlagName = regexp.MustCompile(`(?i)date|depart|return|check-?in|check-?out|start|end|until|window|when|day|around|^(from|to)$`)
 
 // notADate lists string flags whose name looks like a date but whose value is
 // not a calendar date, each with the reason. A stale entry fails the test.

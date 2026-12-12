@@ -124,7 +124,7 @@ func handleSearchDates(ctx context.Context, args map[string]any, elicit ElicitFu
 	}
 
 	// Validate date range.
-	if err := models.ValidateDateRange(startDate, endDate); err != nil {
+	if err := validateDateRangeCtx(ctx, startDate, endDate); err != nil {
 		return nil, nil, err
 	}
 

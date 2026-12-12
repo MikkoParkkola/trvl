@@ -91,6 +91,7 @@ func effectiveToolTimeout() time.Duration {
 type Server struct {
 	tools              []ToolDef
 	toolDefs           map[string]ToolDef
+	clock              func() time.Time // the call clock; nil means time.Now (tests fix it)
 	handlers           map[string]ToolHandler
 	prompts            []PromptDef
 	resources          []ResourceDef
@@ -532,6 +533,11 @@ func (s *Server) handleToolsCall(req *Request) *Response {
 	defer cancel()
 	ctx = providers.WithInteractive(ctx)
 
+	// One clock for the call: today and tomorrow are resolved against it and the
+	// handler's date checks read it back. What was resolved is noted on the reply.
+	callNow := s.clockNow()
+	ctx = withInvocationNow(ctx, callNow)
+	ctx, dateNotes := withDateRecorder(ctx)
 	// Thread elicitation into the provider runtime context so Tier 4 WAF
 	// recovery can prompt the user instead of silently timing out.
 	if elicit != nil {
@@ -557,8 +563,11 @@ func (s *Server) handleToolsCall(req *Request) *Response {
 		})
 	}
 
-	content, structured, err := handler(ctx, s.resolveToolDates(params.Name, params.Arguments), elicit, sampling, progress)
+	content, structured, err := handler(ctx, s.resolveToolDates(ctx, params.Name, params.Arguments), elicit, sampling, progress)
 	if err == nil {
+		if note := dateNotes.note(callNow); note != "" {
+			content = append(content, ContentBlock{Type: "text", Text: note})
+		}
 		// Single exit for every tool reply: provider text is cleaned here
 		// once (#917), and structured content that cannot be encoded turns
 		// into an error rather than leaving unsanitized.

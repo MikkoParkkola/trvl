@@ -174,6 +174,8 @@ Any date input accepts `today` and `tomorrow` (any case) in place of a YYYY-MM-D
 
 A date is accepted when it is today or later anywhere on Earth, so your local today is never refused, whatever your zone.
 
+An MCP reply to a call that used one of the words ends with a line giving each resolved date and the time zone it was read in, and the tool descriptions say so too. A client in a different zone from an HTTP server should send ISO dates. Resolving the words and checking for a past date use one clock per call.
+
 ## Discovering what this build can do
 
 `trvl capabilities` prints one JSON document (always JSON, whatever `--format` says; offline): the version, the global flags, every command with its flags, every provider and whether headless mode is on. It is read from the live command tree, so a new command or flag appears without anyone editing a list. Hidden commands and flags and the generated help and completion commands are left out; a flag a command inherits from a parent command (other than a global flag) is listed on it, marked as inherited. Defaults that contain your home directory show it as `~`.

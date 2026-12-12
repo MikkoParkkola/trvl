@@ -77,13 +77,13 @@ func TestReplyStatesTheResolvedDate(t *testing.T) {
 // Validation reads the clock the call was resolved with, not the wall clock.
 func TestValidateDateUsesTheInvocationClock(t *testing.T) {
 	ctx := withInvocationNow(context.Background(), time.Date(2030, 6, 15, 12, 0, 0, 0, time.UTC))
-	if _, err := validateDate(ctx, map[string]any{"d": "2030-06-14"}, "d"); err == nil {
+	if _, err := validateDateCtx(ctx, map[string]any{"d": "2030-06-14"}, "d"); err == nil {
 		t.Error("a date past at the invocation clock was accepted")
 	}
-	if got, err := validateDate(ctx, map[string]any{"d": "2030-06-15"}, "d"); err != nil || got != "2030-06-15" {
+	if got, err := validateDateCtx(ctx, map[string]any{"d": "2030-06-15"}, "d"); err != nil || got != "2030-06-15" {
 		t.Errorf("the invocation clock's own day: %q, %v", got, err)
 	}
-	if err := validateDateRange(ctx, "2030-06-15", "2030-06-14"); err == nil {
+	if err := validateDateRangeCtx(ctx, "2030-06-15", "2030-06-14"); err == nil {
 		t.Error("an end before the start was accepted")
 	}
 }

@@ -64,6 +64,25 @@ func ResolveDate(s string, now time.Time) string {
 	return s
 }
 
+// ISODateMarker is the text a date input's help or description carries. The CLI
+// and the MCP server both find date inputs by it, and their drift tests check
+// that every date-like input has it (MIK-11198).
+const ISODateMarker = "YYYY-MM-DD"
+
+// ResolveDateList resolves each sep-separated part of a value with ResolveDate,
+// for inputs that pack several dates ("start,end"). Parts that are not words
+// stay as typed, spaces included.
+func ResolveDateList(s, sep string, now time.Time) string {
+	parts := strings.Split(s, sep)
+	for i, p := range parts {
+		core := strings.TrimSpace(p)
+		if r := ResolveDate(core, now); r != core {
+			parts[i] = strings.Replace(p, core, r, 1) // keep the spaces around it
+		}
+	}
+	return strings.Join(parts, sep)
+}
+
 // ValidateDateRange checks that from and to are valid, non-past dates and
 // from <= to.
 func ValidateDateRange(from, to string) error {

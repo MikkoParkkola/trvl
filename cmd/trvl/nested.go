@@ -33,7 +33,7 @@ Example:
 			dest := strings.ToUpper(args[1])
 			w1d, w1r, w2d, w2r := args[2], args[3], args[4], args[5]
 			for _, d := range []string{w1d, w1r, w2d, w2r} {
-				if err := models.ValidateDate(d); err != nil {
+				if err := validateCLIDate(d); err != nil {
 					return fmt.Errorf("invalid date %q: %w", d, err)
 				}
 			}

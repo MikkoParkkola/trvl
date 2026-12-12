@@ -85,6 +85,12 @@ func hotelPricesTool() ToolDef {
 // --- Tool handlers ---
 
 func buildHotelSearchRequest(args map[string]any) (hotelSearchRequest, error) {
+	return buildHotelSearchRequestCtx(context.Background(), args)
+}
+
+// buildHotelSearchRequestCtx is buildHotelSearchRequest with the dates checked
+// on the clock the call was resolved with.
+func buildHotelSearchRequestCtx(ctx context.Context, args map[string]any) (hotelSearchRequest, error) {
 	location := models.ResolveLocationName(argString(args, "location"))
 	checkIn := argString(args, "check_in")
 	checkOut := argString(args, "check_out")
@@ -94,7 +100,7 @@ func buildHotelSearchRequest(args map[string]any) (hotelSearchRequest, error) {
 	}
 
 	// Validate dates.
-	if err := models.ValidateDateRange(checkIn, checkOut); err != nil {
+	if err := validateDateRangeCtx(ctx, checkIn, checkOut); err != nil {
 		return hotelSearchRequest{}, err
 	}
 
@@ -255,7 +261,7 @@ func runHotelSearch(ctx context.Context, req hotelSearchRequest) (*models.HotelS
 }
 
 func handleSearchHotels(ctx context.Context, args map[string]any, elicit ElicitFunc, sampling SamplingFunc, progress ProgressFunc) ([]ContentBlock, interface{}, error) {
-	req, err := buildHotelSearchRequest(args)
+	req, err := buildHotelSearchRequestCtx(ctx, args)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -333,7 +339,7 @@ func handleHotelPrices(ctx context.Context, args map[string]any, elicit ElicitFu
 	}
 
 	// Validate dates.
-	if err := models.ValidateDateRange(checkIn, checkOut); err != nil {
+	if err := validateDateRangeCtx(ctx, checkIn, checkOut); err != nil {
 		return nil, nil, err
 	}
 
@@ -612,7 +618,7 @@ func handleHotelRooms(ctx context.Context, args map[string]any, elicit ElicitFun
 		return nil, nil, fmt.Errorf("hotel_id or hotel_name, plus check_in and check_out, are required")
 	}
 
-	if err := models.ValidateDateRange(checkIn, checkOut); err != nil {
+	if err := validateDateRangeCtx(ctx, checkIn, checkOut); err != nil {
 		return nil, nil, err
 	}
 	// Only a Google hotel ID resolves rooms; another provider's id would

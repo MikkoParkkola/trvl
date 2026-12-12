@@ -21,14 +21,14 @@ func travelTool() ToolDef {
 		Name:  "travel",
 		Title: "Travel Smart Router",
 		Description: "Primary trvl MCP tool. Route natural-language or structured travel requests " +
-			"to the right capability while keeping the advertised tool list compact. Use query for " +
+			"to the right capability. Use query for " +
 			"plain-language requests, intent for a family such as flights, hotels, cars, ground, trip, " +
 			"watches, preferences, or providers, and params for the target tool arguments. Exact " +
 			"legacy tool names such as search_flights, search_accommodations, search_hotels, search_ground, watch_price, " +
 			"update_preferences, or configure_provider are accepted as intent values and remain " +
 			"legacy-compatible capabilities. Params for the two main searches: search_flights needs " +
-			"destination and departure_date (YYYY-MM-DD), origin optional (IATA code or known city); " +
-			"search_ground needs from, to and date (YYYY-MM-DD). lookup_airports takes params.query. " +
+			"destination and departure_date, origin optional (IATA code or known city); " +
+			"search_ground needs from, to and date; dates take YYYY-MM-DD, today or tomorrow (server's time zone). lookup_airports takes params.query. " +
 			"For any other tool's exact params, " +
 			"call with that intent and action describe. " + untrustedTextGuidance,
 		InputSchema: InputSchema{
@@ -401,7 +401,7 @@ func (s *Server) handleTravel(ctx context.Context, args map[string]any, elicit E
 	notes := routerNotes(def, renamed, unrecognized)
 	// The target's own date properties accept today and tomorrow, as they do
 	// when the tool is called directly.
-	params = s.resolveToolDates(target, params)
+	params = s.resolveToolDates(ctx, target, params)
 
 	content, structured, err := handler(ctx, params, elicit, sampling, progress)
 	result := travelSmartResult{

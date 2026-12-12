@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +17,36 @@ import (
 // date input gets the behaviour by writing its help text the way every other
 // date input does, and TestDateInputsCarryTheMarker fails for one that does
 // not.
-const isoDateText = "YYYY-MM-DD"
+const isoDateText = models.ISODateMarker
+
+// cliClock is the instant the root's PersistentPreRun took for this run. The
+// words today and tomorrow are resolved against it and every date check reads
+// it too, so one run has one clock. Zero means no run started (a test calling a
+// command directly): the checks then read the wall clock.
+var cliClock time.Time
+
+func setCLIClock(t time.Time) { cliClock = t }
+
+// cliNow is the run's clock.
+func cliNow() time.Time {
+	if cliClock.IsZero() {
+		return time.Now()
+	}
+	return cliClock
+}
+
+// validateCLIDate and validateCLIDateRange are the commands' date checks, on the run's clock.
+func validateCLIDate(date string) error { return models.ValidateDateAt(date, cliNow()) }
+
+func validateCLIDateRange(from, to string) error {
+	return models.ValidateDateRangeAt(from, to, cliNow())
+}
+
+// dateLayoutAnnotation lets a command whose usage line is ambiguous say which
+// argument is the date for each argument count, as "count:index" pairs joined
+// by ";". find [ORIGIN] DESTINATION [DATE] takes a date only as its third
+// argument: with two arguments they are ORIGIN and DESTINATION.
+const dateLayoutAnnotation = "trvl.date-layout"
 
 // resolveCLIDates rewrites today and tomorrow in the command's date inputs to
 // ISO dates, in the zone of now. It runs once, from the root's
@@ -30,13 +60,45 @@ func resolveCLIDates(cmd *cobra.Command, args []string, now time.Time) {
 			return
 		}
 		cur := f.Value.String()
-		if resolved := models.ResolveDate(cur, now); resolved != cur {
+		resolved := models.ResolveDate(cur, now)
+		if listOfDates(f.Usage) {
+			resolved = models.ResolveDateList(cur, ",", now)
+		}
+		if resolved != cur {
 			// Value.Set, not FlagSet.Set: a flag the user did not pass stays unchanged.
 			_ = f.Value.Set(resolved)
 		}
 	})
-	for _, i := range dateSlots(cmd.Use, len(args)) {
+	for _, i := range dateSlots(cmd, len(args)) {
 		args[i] = models.ResolveDate(args[i], now)
+	}
+	resolveRecordArgs(cmd, args, now)
+}
+
+// listOfDates reports whether a flag's help describes a comma-separated list of dates.
+func listOfDates(usage string) bool { return strings.Contains(usage, isoDateText+",") }
+
+// resolveRecordArgs handles a positional token that packs fields with colons
+// (dest:depart:return:...): the fields whose names are dates are resolved, the
+// others stay as typed. A variadic token applies to every argument from its slot.
+func resolveRecordArgs(cmd *cobra.Command, args []string, now time.Time) {
+	for slot, a := range usageArgsOf(cmd) {
+		if !strings.Contains(a.Token, ":") {
+			continue
+		}
+		names := strings.Split(a.Token, ":")
+		for j := slot; j < len(args); j++ {
+			fields := strings.Split(args[j], ":")
+			for k, name := range names {
+				if k < len(fields) && isDateToken(name) {
+					fields[k] = models.ResolveDate(fields[k], now)
+				}
+			}
+			args[j] = strings.Join(fields, ":")
+			if !a.Variadic {
+				break
+			}
+		}
 	}
 }
 
@@ -48,10 +110,24 @@ type usageArg struct {
 	Variadic bool // written with a trailing ...
 }
 
-// usageArgs lists the positional arguments of a usage line, in order. The
+// usageArgs is usageArgsWith with no flag knowledge: every unbracketed flag in
+// the line is assumed to take a value.
+func usageArgs(use string) []usageArg { return usageArgsWith(use, nil) }
+
+// usageArgsOf reads the usage line with the command's own flag definitions, so
+// a boolean flag written in the line does not swallow the word after it.
+func usageArgsOf(cmd *cobra.Command) []usageArg {
+	return usageArgsWith(cmd.Use, func(name string) bool {
+		f := cmd.Flag(name)
+		return f != nil && f.NoOptDefVal != ""
+	})
+}
+
+// usageArgsWith lists the positional arguments of a usage line, in order. The
 // command name, flags written in the line (with their values) and the generic
-// [flags] and [options] placeholders are skipped.
-func usageArgs(use string) []usageArg {
+// [flags] and [options] placeholders are skipped. takesNoValue says whether the
+// named flag is a switch; nil means unknown.
+func usageArgsWith(use string, takesNoValue func(name string) bool) []usageArg {
 	tokens := strings.Fields(use)
 	if len(tokens) == 0 {
 		return nil
@@ -66,9 +142,11 @@ func usageArgs(use string) []usageArg {
 		variadic := strings.Contains(tok, "...")
 		bare := strings.Trim(strings.ReplaceAll(tok, "...", ""), "[]<>")
 		if strings.HasPrefix(bare, "-") {
-			// A flag. Its value is the next token, unless written --flag=value or
-			// the whole flag is bracketed on its own, like [--verbose].
-			skipValue = !strings.Contains(bare, "=") && !strings.HasSuffix(tok, "]")
+			// A flag. Its value is the next token, unless written --flag=value, the
+			// whole flag is bracketed on its own, or the flag is a switch.
+			name := strings.TrimLeft(bare, "-")
+			isSwitch := takesNoValue != nil && takesNoValue(name)
+			skipValue = !strings.Contains(bare, "=") && !strings.HasSuffix(tok, "]") && !isSwitch
 			continue
 		}
 		if l := strings.ToLower(bare); l == "flags" || l == "options" {
@@ -93,8 +171,11 @@ func usageArgs(use string) []usageArg {
 // are understood ([ORIGIN]); TestDateInputsCarryTheMarker fails for a usage line
 // with a date next to a variadic argument or a multi-token bracket group, so an
 // unsupported shape cannot slip in unnoticed.
-func dateSlots(use string, n int) []int {
-	toks := usageArgs(use)
+func dateSlots(cmd *cobra.Command, n int) []int {
+	if layout, ok := cmd.Annotations[dateLayoutAnnotation]; ok {
+		return layoutSlots(layout, n)
+	}
+	toks := usageArgsOf(cmd)
 	slot := map[int]bool{}
 	assign := func(kept []usageArg) {
 		for i, a := range kept {
@@ -146,6 +227,23 @@ func dateSlots(use string, n int) []int {
 		}
 	}
 	return out
+}
+
+// layoutSlots reads a dateLayoutAnnotation value ("3:2" or "2:1;3:2") and
+// returns the date index for n arguments, or nothing when n is not listed.
+func layoutSlots(layout string, n int) []int {
+	for _, pair := range strings.Split(layout, ";") {
+		count, idx, ok := strings.Cut(pair, ":")
+		if !ok {
+			continue
+		}
+		c, err1 := strconv.Atoi(strings.TrimSpace(count))
+		i, err2 := strconv.Atoi(strings.TrimSpace(idx))
+		if err1 == nil && err2 == nil && c == n && i >= 0 && i < n {
+			return []int{i}
+		}
+	}
+	return nil
 }
 
 // isDateToken reports whether a positional token of a usage line names a date:
