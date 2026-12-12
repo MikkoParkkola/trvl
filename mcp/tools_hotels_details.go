@@ -65,6 +65,8 @@ type hotelDetailsSearchResponse struct {
 	MaxDistanceKm    float64                 `json:"max_distance_km,omitempty"`
 	FartherOmitted   int                     `json:"farther_omitted,omitempty"`
 	MonthlyOmitted   int                     `json:"monthly_omitted,omitempty"`
+	// ImplausibleOmitted counts hotels left out for a data-error price.
+	ImplausibleOmitted int `json:"implausible_omitted,omitempty"`
 	// BudgetOmitted counts hotels the 50 KB reply budget left out.
 	BudgetOmitted int    `json:"budget_omitted,omitempty"`
 	Error         string `json:"error,omitempty"`
@@ -99,13 +101,14 @@ func hotelDetailsSearchOutputSchema() interface{} {
 	return map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
-			"success":         schemaBool(),
-			"count":           schemaIntDesc("Hotels in this response; budget_omitted counts the hotels the 50 KB result budget left out."),
-			"total_available": schemaInt(),
-			"max_distance_km": schemaNumDesc("Distance cap applied around the city centre (25 by default; absent when none applied)."),
-			"monthly_omitted": schemaIntDesc("Monthly rentals left out: their prices are monthly rents, not nightly rates. A list for a stay of a month or more keeps those whose own minimum stay fits; the rest are counted here."),
-			"farther_omitted": schemaIntDesc("Hotels trvl left out for being farther than max_distance_km. Below 25 km Google is also asked for that radius and withholds farther hotels itself, so the count then covers only what trvl removed."),
-			"budget_omitted":  budgetOmittedSchema(),
+			"success":             schemaBool(),
+			"count":               schemaIntDesc("Hotels in this response; budget_omitted counts the hotels the 50 KB result budget left out."),
+			"total_available":     schemaInt(),
+			"max_distance_km":     schemaNumDesc("Distance cap applied around the city centre (25 by default; absent when none applied)."),
+			"monthly_omitted":     schemaIntDesc("Monthly rentals left out: their prices are monthly rents, not nightly rates. A list for a stay of a month or more keeps those whose own minimum stay fits; the rest are counted here."),
+			"farther_omitted":     schemaIntDesc("Hotels trvl left out for being farther than max_distance_km. Below 25 km Google is also asked for that radius and withholds farther hotels itself, so the count then covers only what trvl removed."),
+			"implausible_omitted": schemaIntDesc("Hotels left out for a price that is a data error: negative, or above 100000 EUR a night."),
+			"budget_omitted":      budgetOmittedSchema(),
 			"hotels": schemaArray(map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
@@ -352,12 +355,13 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 	includeRooms := argBool(args, "include_rooms", true)
 	limit := hotelDetailsLimit(argInt(args, "max_hotels", 3), len(result.Hotels))
 	need := accommodationNeedFromHotelSearchRequest(req)
+	nights := knownStayNights(req.CheckIn, req.CheckOut)
 	hotelsWithDetails := make([]hotelWithDetails, 0, limit)
 	for i := 0; i < limit; i++ {
 		hotel := result.Hotels[i]
 		checkedAt := time.Now()
 		detailed := hotelWithDetails{HotelResult: hotel, checkedAt: checkedAt}
-		searchInventoryRooms := roomTypesFromHotelSearchInventory(hotel, need, checkedAt)
+		searchInventoryRooms := dropImplausibleRooms(roomTypesFromHotelSearchInventory(hotel, need, checkedAt), nights)
 		if hotel.HotelID == "" {
 			if includeRooms && len(searchInventoryRooms) > 0 {
 				detailed.RoomTypes = searchInventoryRooms
@@ -398,6 +402,7 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 			} else if availability != nil {
 				searchInventoryRooms = mergeDetailAndSearchInventoryRooms(availability.Rooms, searchInventoryRooms)
 			}
+			searchInventoryRooms = dropImplausibleRooms(searchInventoryRooms, nights)
 			if len(searchInventoryRooms) > 0 {
 				detailed.RoomTypes = searchInventoryRooms
 				detailed.VerifiedRate = verifiedRateFromRooms(hotel, searchInventoryRooms, checkedAt)
@@ -708,7 +713,7 @@ func hotelDetailsLimit(requested, available int) int {
 
 func hotelDetailsSummary(result hotelDetailsSearchResponse, location string) string {
 	return hotelDetailsSummaryText(result, location) + hotelFartherNote(result.FartherOmitted, result.MaxDistanceKm, result.ProviderStatuses) +
-		hotelMonthlyNote(result.MonthlyOmitted, detailRows(result.Hotels))
+		hotelMonthlyNote(result.MonthlyOmitted, detailRows(result.Hotels)) + hotelImplausibleNote(result.ImplausibleOmitted)
 }
 
 func detailRows(in []hotelWithDetails) []models.HotelResult {

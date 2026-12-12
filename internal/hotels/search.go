@@ -560,11 +560,18 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	// a hotel list for a stay of a month or more (StayAuto, #802), so no caller
 	// that multiplies by nights ever sees a monthly rent.
 	hotels, monthlyOmitted := applyStayTerm(hotels, opts)
+	// A data-error quote is dropped from each hotel before its headline and
+	// savings are chosen; a hotel with no usable quote is dropped and counted.
+	hotels, quotesOmitted := dropImplausibleQuotes(hotels)
 	models.FinalizeHotelPriceTrust(hotels, opts.Currency, time.Now(), trustConverter(ctx))
 	// FinalizeHotelPriceTrust may refresh Price/Currency from a source, so
 	// re-assert ComparablePrice for any headline already in the target currency.
 	ensureComparableInTargetCurrency(hotels, opts.Currency)
 	annotateMonthlyRows(hotels, opts)
+	// Rows without sources get their headline only now, and a monthly rent its
+	// per-night figure: check those too.
+	hotels, implausibleOmitted := dropImplausiblePrices(hotels)
+	implausibleOmitted += quotesOmitted
 
 	// Resolve city center coordinates. Used for distance filter/sort and
 	// for computing DistanceKm on every hotel (useful info for the user
@@ -638,6 +645,10 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	// caller left out.
 	if opts.EnrichRooms && len(opts.Providers) == 0 {
 		hotels = enrichHotelRooms(ctx, hotels, opts)
+		// Enrichment adds quotes: check them before the headline is re-picked.
+		var enrichQuotesDropped int
+		hotels, enrichQuotesDropped = dropImplausibleQuotes(hotels)
+		implausibleOmitted += enrichQuotesDropped
 		// Enrichment appends verified room prices as new sources after the
 		// initial finalize+sort, so re-run both: the verified room price wins
 		// the headline (verified leads) and re-ranks ahead of cheaper teasers.
@@ -646,6 +657,10 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		// re-assert ComparablePrice so ranking stays cross-currency honest.
 		ensureComparableInTargetCurrency(hotels, opts.Currency)
 		annotateMonthlyRows(hotels, opts)
+		// Enrichment can adopt a new headline price: check it again.
+		var enrichedDropped int
+		hotels, enrichedDropped = dropImplausiblePrices(hotels)
+		implausibleOmitted += enrichedDropped
 		sortHotels(hotels, opts.Sort, opts.CenterLat, opts.CenterLon)
 	}
 
@@ -680,15 +695,16 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	annotateHotelConfidence(hotels, time.Now())
 
 	result := &models.HotelSearchResult{
-		Success:          true,
-		Count:            len(hotels),
-		TotalAvailable:   totalAvailable,
-		MaxDistanceKm:    appliedCapKm,
-		FartherOmitted:   farther,
-		MonthlyOmitted:   monthlyOmitted,
-		Hotels:           hotels,
-		ProviderStatuses: providerStatuses,
-		Completeness:     models.ComputeCompleteness(providerStatuses),
+		Success:            true,
+		Count:              len(hotels),
+		TotalAvailable:     totalAvailable,
+		MaxDistanceKm:      appliedCapKm,
+		FartherOmitted:     farther,
+		MonthlyOmitted:     monthlyOmitted,
+		ImplausibleOmitted: implausibleOmitted,
+		Hotels:             hotels,
+		ProviderStatuses:   providerStatuses,
+		Completeness:       models.ComputeCompleteness(providerStatuses),
 	}
 	return result, nil
 }

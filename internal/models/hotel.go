@@ -190,8 +190,11 @@ type HotelSearchResult struct {
 	MaxDistanceKm  float64 `json:"max_distance_km,omitempty"`
 	FartherOmitted int     `json:"farther_omitted,omitempty"`
 	// MonthlyOmitted counts monthly rentals a nightly hotel list left out.
-	MonthlyOmitted int    `json:"monthly_omitted,omitempty"`
-	Error          string `json:"error,omitempty"`
+	MonthlyOmitted int `json:"monthly_omitted,omitempty"`
+	// ImplausibleOmitted counts hotels left out for a price that is a data
+	// error (negative, or above the plausible ceiling).
+	ImplausibleOmitted int    `json:"implausible_omitted,omitempty"`
+	Error              string `json:"error,omitempty"`
 }
 
 // ProviderPrice represents a single booking provider's price for a hotel.

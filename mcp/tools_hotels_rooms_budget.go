@@ -4,7 +4,6 @@ import (
 	"math"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/hotels"
 )
@@ -102,10 +101,8 @@ func roomNightlyIn(r hotels.RoomType, currency string, nights int) float64 {
 // stayNights counts the nights between two ISO dates (layout 2006-01-02);
 // 1 when either date does not parse or the stay is not positive.
 func stayNights(checkIn, checkOut string) int {
-	in, errIn := time.Parse("2006-01-02", checkIn)
-	out, errOut := time.Parse("2006-01-02", checkOut)
-	if errIn != nil || errOut != nil || !out.After(in) {
-		return 1
+	if n := knownStayNights(checkIn, checkOut); n > 0 {
+		return n
 	}
-	return int(out.Sub(in).Hours() / 24)
+	return 1
 }
