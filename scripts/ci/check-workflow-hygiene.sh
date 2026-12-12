@@ -144,13 +144,6 @@ secret_scan_image_is_digest_pinned() {
   [ -n "${action}" ] && [ "${action}" = "${image}" ]
 }
 
-# A missing HOMEBREW_TAP_TOKEN must fail the release run on the main repository
-# (MIK-11337) instead of skipping the tap update and leaving the tap behind the
-# release. The checker and its fixtures live in scripts/ci/release-tap-guard*.
-release_fails_loudly_without_homebrew_tap_token() {
-  bash scripts/ci/release-tap-guard.sh .github/workflows/release.yml
-}
-
 check "workflow action uses refs are pinned to commit SHAs" all_workflow_uses_are_sha_pinned
 check "setup-node jobs use Node 24" all_setup_node_jobs_use_node24
 check "Wizz sentinel safely recovers orphaned automation branches" scripts/ci/push-wizzair-version-branch_test.sh
@@ -165,7 +158,5 @@ check "release Docker job has an explicit timeout" release_docker_job_has_timeou
 check "release Docker buildx commands emit plain progress logs" release_docker_builds_emit_plain_progress
 check "release Docker push remains behind the Trivy HIGH/CRITICAL gate" release_docker_trivy_blocks_before_push
 check "release Homebrew distribution stays Formula-only until notarized casks are proven" release_homebrew_stays_formula_only_until_notarized
-check "release fails loudly when the Homebrew tap token is missing on the main repository" release_fails_loudly_without_homebrew_tap_token
-check "the tap-token guard checker accepts its good fixture and rejects every bad one" scripts/ci/release-tap-guard_test.sh
 
 exit "$fail"

@@ -179,7 +179,124 @@ class UpdateHomebrewFormulaTest < Minitest::Test
                  "Publish must not perform Update or Validate again"
   end
 
+  # MIK-11337: a missing token fails the run on the main repository, in a job of
+  # its own so the sibling publish jobs still run.
+  def test_tap_job_fails_loudly_without_the_token
+    assert_empty tap_job_problems(load_workflow)
+  end
+
+  def test_tap_job_checker_rejects_each_broken_shape
+    {
+      "guard moved into the build job" => ->(wf) { wf["jobs"]["goreleaser"]["steps"].unshift(wf["jobs"][JOB]["steps"].shift) },
+      "needs something other than goreleaser" => ->(wf) { wf["jobs"][JOB]["needs"] = "security-gate" },
+      "continue-on-error on the job" => ->(wf) { wf["jobs"][JOB]["continue-on-error"] = true },
+      "continue-on-error on the guard" => ->(wf) { guard_step(wf)["continue-on-error"] = true },
+      "an OR condition" => ->(wf) { guard_step(wf)["if"] = guard_step(wf)["if"].sub("&&", "||") },
+      "no exit" => ->(wf) { guard_step(wf)["run"] = guard_step(wf)["run"].sub("exit 1", "# exit 1") },
+      "annotation to stderr" => ->(wf) { guard_step(wf)["run"] = guard_step(wf)["run"].sub(/"\n/, "\" >&2\n") },
+      "guard after the tap checkout" => ->(wf) { wf["jobs"][JOB]["steps"].rotate!(1) },
+      "a publisher waiting on the tap job" => ->(wf) { wf["jobs"]["docker"]["needs"] = ["security-gate", "goreleaser", JOB] },
+      "an ungated tap step" => ->(wf) { named_step(wf["jobs"][JOB]["steps"], "Checkout Homebrew tap").delete("if") },
+      "an ungated checksum download" => ->(wf) { named_step(wf["jobs"][JOB]["steps"], "Fetch build checksums").delete("if") }
+    }.each do |label, mutate|
+      wf = Marshal.load(Marshal.dump(load_workflow))
+      mutate.call(wf)
+      refute_empty tap_job_problems(wf), "the checker accepted: #{label}"
+    end
+  end
+
+  # A re-run for an older release must not replace a newer formula; an equal or
+  # older tap is updated.
+  def test_publish_leaves_a_newer_tap_alone
+    tap_head, log = run_publish_against_tap("1.22.0")
+    assert_equal 1, log, "a tap ahead of the release was changed"
+    assert_equal "1.22.0", tap_head
+  end
+
+  def test_publish_updates_an_older_tap
+    _tap_head, log = run_publish_against_tap("1.20.0")
+    assert_equal 2, log, "an older tap was not updated"
+  end
+
   private
+
+  def load_workflow
+    YAML.load_file(WORKFLOW)
+  end
+
+  def guard_step(workflow)
+    named_step(workflow["jobs"][JOB]["steps"], "Require HOMEBREW_TAP_TOKEN")
+  end
+
+  TAP_GATE = "env.HAS_HOMEBREW_TAP_TOKEN == 'true'"
+  GUARD_CONDITION = "github.repository == 'MikkoParkkola/trvl' && env.HAS_HOMEBREW_TAP_TOKEN != 'true'"
+
+  # Everything wrong with the tap job's shape, as sentences; empty when it is right.
+  def tap_job_problems(workflow)
+    jobs = workflow.fetch("jobs")
+    job = jobs[JOB]
+    return ["no #{JOB} job"] unless job
+
+    problems = []
+    problems << "the job must need exactly goreleaser" unless job["needs"] == "goreleaser"
+    problems << "the job has continue-on-error" if job.key?("continue-on-error")
+    jobs.each do |name, other|
+      needs = Array(other["needs"])
+      problems << "#{name} waits on the tap job" if name != JOB && needs.include?(JOB)
+    end
+    steps = job.fetch("steps")
+    guards = steps.select { |s| s["name"] == "Require HOMEBREW_TAP_TOKEN" }
+    problems << "need exactly one guard step in the job" unless guards.length == 1
+    problems << "the guard must be the first step" unless steps.first && steps.first["name"] == "Require HOMEBREW_TAP_TOKEN"
+    guard = guards.first
+    if guard
+      problems << "the guard has continue-on-error" if guard.key?("continue-on-error")
+      problems << "the guard condition must be #{GUARD_CONDITION}" unless guard["if"] == GUARD_CONDITION
+      lines = guard.fetch("run", "").lines.map(&:strip).reject { |l| l.start_with?("#") }
+      problems << "the guard needs an active exit 1" unless lines.include?("exit 1")
+      annotation = lines.find { |l| l.include?("::error") && l.include?("HOMEBREW_TAP_TOKEN") }
+      problems << "the guard needs an ::error naming the secret" unless annotation
+      problems << "the annotation must go to stdout" if annotation&.include?(">&2")
+    end
+    steps.each do |step|
+      next if step.equal?(guard)
+      problems << "#{step['name']} must be gated on the token" unless step["if"].to_s.start_with?(TAP_GATE)
+    end
+    problems << "no step may run before the guard" if guard && steps.index(guard) != 0
+    problems
+  end
+
+  # Build a tap whose committed formula is at tap_version, leave the working copy
+  # rewritten for release 1.21.0 as the updater would, run the real Publish step
+  # body with real git, and return [committed version, commit count].
+  def run_publish_against_tap(tap_version)
+    body = named_step(workflow_steps, PUBLISH_STEP).fetch("run")
+    Dir.mktmpdir("homebrew-ahead-test-") do |dir|
+      tap = File.join(dir, TAP_PATH)
+      formula = File.join(tap, "Formula", "trvl.rb")
+      FileUtils.mkdir_p(File.dirname(formula))
+      git_env = ENV.keys.grep(/^GIT_/).map { |key| [key, nil] }.to_h
+      git_env.merge!("GIT_CONFIG_GLOBAL" => File::NULL, "GIT_CONFIG_SYSTEM" => File::NULL,
+                     "GIT_AUTHOR_NAME" => "t", "GIT_AUTHOR_EMAIL" => "t@example.invalid",
+                     "GIT_COMMITTER_NAME" => "t", "GIT_COMMITTER_EMAIL" => "t@example.invalid")
+      run = ->(*cmd) { Open3.capture3(git_env, *cmd) }
+      File.write(formula, FIXTURE.gsub("1.20.0", tap_version))
+      run.call("git", "-C", tap, "init", "-q")
+      run.call("git", "-C", tap, "add", "Formula/trvl.rb")
+      _o, err, st = run.call("git", "-C", tap, "commit", "-q", "-m", "seed")
+      assert st.success?, err
+      File.write(formula, FIXTURE.gsub("1.20.0", "1.21.0"))
+      script = File.join(dir, "publish.sh")
+      File.write(script, body)
+      # The push has no remote to reach; what matters is whether a commit was made.
+      Open3.capture3(git_env.merge("RELEASE_TAG" => "v1.21.0"),
+                     "/bin/bash", "--noprofile", "--norc", "-e", script, chdir: dir)
+      count, = run.call("git", "-C", tap, "rev-list", "--count", "HEAD")
+      shown, = run.call("git", "-C", tap, "show", "HEAD:Formula/trvl.rb")
+      head_version = shown[%r{/download/v(\d+\.\d+\.\d+)/}, 1]
+      [head_version, count.to_i]
+    end
+  end
 
   def with_version(line)
     FIXTURE.sub('  license "PolyForm-Noncommercial-1.0.0"' + "\n",
