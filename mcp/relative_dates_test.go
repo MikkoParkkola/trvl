@@ -11,9 +11,10 @@ import (
 )
 
 // MIK-11198: a tool argument whose schema description names the ISO date format
-// accepts today and tomorrow. They are rewritten once, in the shared handler
-// wrapper, so direct calls and calls through the travel router both get ISO
-// dates, and the handler never sees the words.
+// accepts today and tomorrow. They are rewritten at the two places a call reaches
+// a handler, tools/call (handleToolsCall) and the travel router (handleTravel),
+// so direct calls and routed calls both get ISO dates, and the handler never
+// sees the words.
 
 func TestResolveDateArgsRewritesOnlyDateProperties(t *testing.T) {
 	def := ToolDef{InputSchema: InputSchema{Type: "object", Properties: map[string]Property{

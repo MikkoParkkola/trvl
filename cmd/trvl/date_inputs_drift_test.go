@@ -14,6 +14,10 @@ import (
 // dateLikeName is what a date input's name looks like.
 var dateLikeName = regexp.MustCompile(`(?i)date|depart|return|check-?in|check-?out|start|end|until|window|when|day`)
 
+// dateLikeFlagName also counts the bare words from and to, which name a date on
+// some flags and a place on others.
+var dateLikeFlagName = regexp.MustCompile(`(?i)date|depart|return|check-?in|check-?out|start|end|until|window|when|day|^(from|to)$`)
+
 // notADate lists string flags whose name looks like a date but whose value is
 // not a calendar date, each with the reason. A stale entry fails the test.
 // Key: command path + " --" + flag name.
@@ -21,12 +25,18 @@ var notADate = map[string]string{
 	"trvl route --depart-after":  "a time of day or a full date-time, not a calendar date",
 	"trvl trips add-leg --start": "a date-time with a time of day, stored as given",
 	"trvl trips add-leg --end":   "a date-time with a time of day, stored as given",
+	"trvl deals --from":          "origin airports or cities, not a date",
+	"trvl profile add --from":    "an origin, an IATA code or a city",
+	"trvl profile add --to":      "a destination, an IATA code or a city",
+	"trvl trips add-leg --from":  "an origin city or location",
+	"trvl trips add-leg --to":    "a destination city or location",
+	"trvl when --to":             "a destination city or IATA code",
 }
 
 // notADatePositional is the same list for usage-line tokens. Key: command path
 // + " " + the token as written.
 var notADatePositional = map[string]string{
-	"trvl opportunity-score <dest:depart:return:profile:request:deal>...": "one colon-separated record; the dates inside it are not rewritten",
+	"trvl opportunity-score dest:depart:return:profile:request:deal": "one colon-separated record; the dates inside it are not rewritten",
 }
 
 // TestDateInputsCarryTheMarker is the drift test for relative dates: it uses a
@@ -42,12 +52,12 @@ func TestDateInputsCarryTheMarker(t *testing.T) {
 	walk = func(c *cobra.Command) {
 		for _, ch := range c.Commands() {
 			ch.LocalFlags().VisitAll(func(f *pflag.Flag) {
-				if f.Value.Type() != "string" || f.Hidden && false {
+				if f.Value.Type() != "string" {
 					return
 				}
 				key := ch.CommandPath() + " --" + f.Name
 				hasMarker := strings.Contains(f.Usage, isoDateText)
-				if !dateLikeName.MatchString(f.Name) {
+				if !dateLikeFlagName.MatchString(f.Name) {
 					return
 				}
 				if reason, listed := notADate[key]; listed {
@@ -73,29 +83,16 @@ func TestDateInputsCarryTheMarker(t *testing.T) {
 	var walkUse func(c *cobra.Command)
 	walkUse = func(c *cobra.Command) {
 		for _, ch := range c.Commands() {
-			if !hasPositionalDate(ch.Use) {
-				skip := false
-				for i, tok := range strings.Fields(ch.Use) {
-					if i == 0 {
-						continue
-					}
-					if skip {
-						skip = false
-						continue
-					}
-					if strings.HasPrefix(tok, "-") {
-						skip = !strings.Contains(tok, "=")
-						continue
-					}
-					if dateLikeName.MatchString(tok) && !isDateToken(tok) {
-						key := ch.CommandPath() + " " + tok
-						if _, listed := notADatePositional[key]; listed {
-							seenPos[key] = true
-							continue
-						}
-						problems = append(problems, fmt.Sprintf("%s: usage token %q looks like a date but is not recognised as a date argument", ch.CommandPath(), tok))
-					}
+			for _, a := range usageArgs(ch.Use) {
+				if a.Date || !dateLikeName.MatchString(a.Token) {
+					continue
 				}
+				key := ch.CommandPath() + " " + a.Token
+				if _, listed := notADatePositional[key]; listed {
+					seenPos[key] = true
+					continue
+				}
+				problems = append(problems, fmt.Sprintf("%s: usage token %q looks like a date but is not recognised as a date argument", ch.CommandPath(), a.Token))
 			}
 			walkUse(ch)
 		}

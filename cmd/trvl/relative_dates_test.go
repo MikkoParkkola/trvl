@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -20,10 +21,14 @@ func relativeDateTree() *cobra.Command {
 	trip.Flags().String("city", "", "A city name")
 	// No date anywhere in the usage line: positional words stay as they are.
 	note := &cobra.Command{Use: "note TEXT", Run: run}
-	// A date named only in a flag description of the usage line is not positional.
-	disc := &cobra.Command{Use: "disc --from DATE --until DATE", Run: run}
+	// A date named only as a flag's value in the usage line is not positional.
+	disc := &cobra.Command{Use: "disc [--from DATE] [--until DATE] [flags]", Run: run}
 	disc.Flags().String("from", "", "Start (YYYY-MM-DD)")
-	root.AddCommand(trip, note, disc)
+	// Optional leading argument: with two arguments the date is the second.
+	fl := &cobra.Command{Use: "fl [ORIGIN] DESTINATION DATE", Run: run}
+	// Variadic dates.
+	many := &cobra.Command{Use: "many NAME DATE...", Run: run}
+	root.AddCommand(trip, note, disc, fl, many)
 	return root
 }
 
@@ -35,16 +40,23 @@ func TestResolveCLIDatesRewritesDateInputsOnly(t *testing.T) {
 	if err := trip.ParseFlags([]string{"--return", "Tomorrow", "--city", "today"}); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"HEL", "TODAY"}
+	// Three arguments: only the DATE slot is a date; DESTINATION is a place.
+	args := []string{"HEL", "today", "TODAY"}
 	resolveCLIDates(trip, args, now)
-	if args[0] != "HEL" || args[1] != "2026-12-12" {
-		t.Errorf("args = %v, want [HEL 2026-12-12]", args)
+	if want := []string{"HEL", "today", "2026-12-12"}; !reflect.DeepEqual(args, want) {
+		t.Errorf("args = %v, want %v", args, want)
 	}
 	if got, _ := trip.Flags().GetString("return"); got != "2026-12-13" {
 		t.Errorf("--return = %q, want 2026-12-13", got)
 	}
 	if got, _ := trip.Flags().GetString("city"); got != "today" {
 		t.Errorf("--city = %q: a flag with no date text must stay as typed", got)
+	}
+	// Two arguments: the optional DATE is the one left out.
+	two := []string{"HEL", "today"}
+	resolveCLIDates(trip, two, now)
+	if want := []string{"HEL", "today"}; !reflect.DeepEqual(two, want) {
+		t.Errorf("two args = %v, want %v (no date given)", two, want)
 	}
 
 	note, _, _ := root.Find([]string{"note"})
@@ -66,14 +78,89 @@ func TestResolveCLIDatesRewritesDateInputsOnly(t *testing.T) {
 	if flagWords[0] != "today" {
 		t.Errorf("DATE after a flag in the usage line is that flag's value, not a positional: %v", flagWords)
 	}
+
+	// [ORIGIN] DESTINATION DATE with two arguments: ORIGIN is the one left out.
+	fl, _, _ := root.Find([]string{"fl"})
+	pair := []string{"Tallinn", "tomorrow"}
+	resolveCLIDates(fl, pair, now)
+	if want := []string{"Tallinn", "2026-12-13"}; !reflect.DeepEqual(pair, want) {
+		t.Errorf("fl args = %v, want %v", pair, want)
+	}
+	triple := []string{"today", "Tallinn", "today"}
+	resolveCLIDates(fl, triple, now)
+	if want := []string{"today", "Tallinn", "2026-12-12"}; !reflect.DeepEqual(triple, want) {
+		t.Errorf("fl args = %v, want %v", triple, want)
+	}
+
+	many, _, _ := root.Find([]string{"many"})
+	rest := []string{"today", "today", "tomorrow"}
+	resolveCLIDates(many, rest, now)
+	if want := []string{"today", "2026-12-12", "2026-12-13"}; !reflect.DeepEqual(rest, want) {
+		t.Errorf("variadic args = %v, want %v", rest, want)
+	}
+
+	// A date flag the user did not pass is left alone, Changed included.
+	fresh := relativeDateTree()
+	tripAgain, _, _ := fresh.Find([]string{"trip"})
+	resolveCLIDates(tripAgain, []string{"HEL", "x"}, now)
+	if tripAgain.Flags().Lookup("return").Changed {
+		t.Error("an unpassed --return was marked changed")
+	}
 }
 
-// The wiring is on the production root: every command's run goes through it, so
-// the rewrite happens once, before the command's own code.
+func TestUsageArgsParsing(t *testing.T) {
+	for use, want := range map[string][]string{
+		"flights [ORIGIN] DESTINATION DATE":                     {"ORIGIN", "DESTINATION", "DATE"},
+		"cars PICKUP_LOCATION PICKUP_DATE DROPOFF_DATE":         {"PICKUP_LOCATION", "PICKUP_DATE", "DROPOFF_DATE"},
+		"discover --from DATE --until DATE --budget NNN":        nil,
+		"disc [--from DATE] [flags]":                            nil,
+		"x [--verbose] NAME":                                    {"NAME"},
+		"arbitrage-report <origin> <destination> <depart-date>": {"origin", "destination", "depart-date"},
+		"many NAME DATE...":                                     {"NAME", "DATE"},
+		"plain":                                                 nil,
+	} {
+		var got []string
+		for _, a := range usageArgs(use) {
+			got = append(got, a.Token)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("usageArgs(%q) = %v, want %v", use, got, want)
+		}
+	}
+}
+
+// The wiring is the root's own PersistentPreRun: run a probe subcommand of a
+// throwaway root that carries it, and see the ISO dates in the probe's Run.
+// (Executing the production root would add cobra's help and completion commands
+// to it, which the subcommand-count test counts.)
 func TestRootRewritesDatesBeforeAnyCommand(t *testing.T) {
 	if rootCmd.PersistentPreRun == nil {
 		t.Fatal("the root has no PersistentPreRun")
 	}
+	var seenArgs []string
+	var seenFlag string
+	probe := &cobra.Command{Use: "probe PLACE DATE", Args: cobra.ExactArgs(2), Run: func(cmd *cobra.Command, args []string) {
+		seenArgs = append([]string(nil), args...)
+		seenFlag, _ = cmd.Flags().GetString("until")
+	}}
+	probe.Flags().String("until", "", "Last day (YYYY-MM-DD)")
+	root := &cobra.Command{Use: "demo", SilenceUsage: true, SilenceErrors: true}
+	root.PersistentPreRun = rootCmd.PersistentPreRun
+	root.AddCommand(probe)
+	root.SetArgs([]string{"probe", "today", "tomorrow", "--until", "today"})
+	if _, err := root.ExecuteC(); err != nil {
+		t.Fatal(err)
+	}
+	today := time.Now().Format("2006-01-02")
+	tomorrow := time.Now().AddDate(0, 0, 1).Format("2006-01-02")
+	if len(seenArgs) != 2 || seenArgs[0] != "today" || seenArgs[1] != tomorrow {
+		t.Errorf("probe args = %v, want [today %s]", seenArgs, tomorrow)
+	}
+	if seenFlag != today {
+		t.Errorf("probe --until = %q, want %s", seenFlag, today)
+	}
+
+	// No other command may define a PersistentPreRun: it would replace the root's.
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
 		for _, ch := range c.Commands() {
