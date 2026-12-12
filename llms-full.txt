@@ -1457,7 +1457,7 @@ Flags:
 
 ## JSON output
 
-What `--format json` returns for flight, hotel and ground searches (other commands print their own JSON). An optional field is left out when it holds its Go zero value: empty, 0 or false. So an absent field can mean false or zero as well as not set.
+What `--format json` returns for flight, hotel and ground searches (other commands print their own JSON). An optional field is left out when it is false, 0, null, or an empty string, array, slice or map (a nested object is only left out when marked so). So an absent field can mean false or zero as well as not set.
 
 ### AirportInfo
 
@@ -1551,7 +1551,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - trip_type: string
 - flights: array of object FlightResult
 - provider_statuses: array of object ProviderStatus (optional)
-- completeness: object Completeness (optional)
+- completeness: object Completeness
 - implausible_dropped: object (map of number) (optional)
 - hack_saving: object HackSaving (optional)
 - destination: object DestinationInfo (optional)
@@ -1599,7 +1599,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - hack_saving: object HackSaving (optional)
 - destination: object DestinationInfo (optional)
 - provider_statuses: array of object ProviderStatus (optional)
-- completeness: object Completeness (optional)
+- completeness: object Completeness
 - error: string (optional)
 
 ### GroundStop
@@ -1661,7 +1661,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - min_stay_nights: number (optional)
 - min_stay_months: number (optional)
 - price_confidence: string (optional)
-- retrieved_at: string (RFC 3339 time) (optional)
+- retrieved_at: string (RFC 3339 time)
 - freshness: string (optional)
 - price_warnings: array of string (optional)
 - headline_provider: string (optional)
@@ -1675,7 +1675,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - total_available: number (optional)
 - hotels: array of object HotelResult
 - provider_statuses: array of object ProviderStatus (optional)
-- completeness: object Completeness (optional)
+- completeness: object Completeness
 - destination: object DestinationInfo (optional)
 - max_distance_km: number (optional)
 - farther_omitted: number (optional)
@@ -1695,7 +1695,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - booking_url: string (optional)
 - price_basis: string (optional)
 - price_confidence: string (optional)
-- retrieved_at: string (RFC 3339 time) (optional)
+- retrieved_at: string (RFC 3339 time)
 - freshness: string (optional)
 
 ### ProviderStatus
@@ -1759,7 +1759,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 
 ### WeatherInfo
 
-- current: object WeatherDay (optional)
+- current: object WeatherDay
 - forecast: array of object WeatherDay (optional)
 
 ## Examples

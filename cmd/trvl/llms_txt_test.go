@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -65,16 +66,37 @@ func TestLLMSTxtIgnoresCobraRuntimeState(t *testing.T) {
 	for _, c := range rootCmd.Commands() {
 		registered[c] = true
 	}
+	// Remember every flag's value and Changed marker so the tree is left as found.
+	type flagState struct {
+		f       *pflag.Flag
+		value   string
+		changed bool
+	}
+	var flagStates []flagState
+	remember := func(fs *pflag.FlagSet) {
+		fs.VisitAll(func(f *pflag.Flag) { flagStates = append(flagStates, flagState{f, f.Value.String(), f.Changed}) })
+	}
+	remember(rootCmd.PersistentFlags())
+	for _, c := range llmsCommands(rootCmd) {
+		remember(c.Flags())
+		remember(c.PersistentFlags())
+	}
 	t.Cleanup(func() {
 		rootCmd.SetOut(nil)
 		rootCmd.SetErr(nil)
 		rootCmd.SetArgs(nil)
 		// Executing adds cobra's own help and completion commands; take them
-		// back out so other tests still see the real tree.
+		// back out (collected first: RemoveCommand edits the live slice).
+		var added []*cobra.Command
 		for _, c := range rootCmd.Commands() {
 			if !registered[c] {
-				rootCmd.RemoveCommand(c)
+				added = append(added, c)
 			}
+		}
+		rootCmd.RemoveCommand(added...)
+		for _, s := range flagStates {
+			_ = s.f.Value.Set(s.value)
+			s.f.Changed = s.changed
 		}
 	})
 	for _, args := range [][]string{{"flights", "--help"}, {"hotels", "--help"}, {"airports", "--help"}, {"mcp", "--help"}} {
@@ -131,6 +153,67 @@ func TestLLMSTxtIsDeterministic(t *testing.T) {
 	}
 	if before != after {
 		t.Fatalf("rendering depends on the environment: %s", firstDifference(before, after))
+	}
+}
+
+type llmsOddMarshaler struct{}
+
+func (llmsOddMarshaler) MarshalJSON() ([]byte, error) { return []byte(`"x"`), nil }
+
+type llmsOddList []string
+
+func (llmsOddList) MarshalText() ([]byte, error) { return []byte("x"), nil }
+
+type llmsEmbedA struct {
+	Name string `json:"name"`
+}
+
+// The generator must refuse shapes it cannot describe instead of guessing.
+func TestLLMSTxtFieldRulesRefuseWhatItCannotDescribe(t *testing.T) {
+	refused := map[string]reflect.Type{
+		"a custom marshaler on a field's type": reflect.TypeOf(struct {
+			A llmsOddMarshaler `json:"a"`
+		}{}),
+		"a text marshaler on a named slice": reflect.TypeOf(struct {
+			A llmsOddList `json:"a"`
+		}{}),
+		"the rendered root having a marshaler":  reflect.TypeOf(llmsOddMarshaler{}),
+		"an exported field without a json name": reflect.TypeOf(struct{ A string }{}),
+		"a byte slice": reflect.TypeOf(struct {
+			A []byte `json:"a"`
+		}{}),
+		"the string option": reflect.TypeOf(struct {
+			A int `json:"a,string"`
+		}{}),
+		"a name emitted twice": reflect.StructOf([]reflect.StructField{
+			{Name: "A", Type: reflect.TypeOf(""), Tag: `json:"x"`},
+			{Name: "B", Type: reflect.TypeOf(""), Tag: `json:"x"`},
+		}),
+	}
+	for what, rt := range refused {
+		if _, err := llmsFields(rt); err == nil {
+			t.Errorf("no error for %s", what)
+		}
+	}
+	if _, err := llmsFields(reflect.TypeOf(struct {
+		llmsEmbedA
+		B string `json:"b,omitempty"`
+	}{})); err != nil {
+		t.Errorf("an embedded struct with distinct names must flatten: %v", err)
+	}
+	// omitempty never omits a nested struct value; omitzero does.
+	type inner struct{ X int }
+	lines, err := llmsFields(reflect.TypeOf(struct {
+		S inner  `json:"s,omitempty"`
+		Z inner  `json:"z,omitzero"`
+		N string `json:"n,omitempty"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"- s: object inner", "- z: object inner (optional)", "- n: string (optional)"}
+	if strings.Join(lines, "|") != strings.Join(want, "|") {
+		t.Errorf("lines = %v, want %v", lines, want)
 	}
 }
 

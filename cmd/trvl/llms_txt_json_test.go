@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -72,21 +73,84 @@ func llmsStructs(roots ...reflect.Type) []reflect.Type {
 	return out
 }
 
-var jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+var (
+	jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+	textMarshalerType = reflect.TypeOf((*encoding.TextMarshaler)(nil)).Elem()
+)
 
-// llmsMarshalerOK names the types with a custom MarshalJSON that keeps the keys
+// llmsMarshalerOK names the types with a custom marshaler that keeps the keys
 // the struct tags declare (so the tags still describe the output), with why.
-// Any other custom marshaler fails generation: the tags could be wrong.
+// Keys are import path plus type name. Any other custom marshaler fails
+// generation: the tags could be wrong.
 var llmsMarshalerOK = map[string]string{
-	"ProviderStatus": "fills in reason from error; the keys are the tags",
+	"github.com/MikkoParkkola/trvl/internal/models.ProviderStatus": "fills in reason from error; the keys are the tags",
+	"time.Time": "RFC 3339 string, described as such",
 }
+
+// llmsMarshalerProblem says why a type's custom json or text marshaler makes
+// its output undescribable, or "". It looks at the type itself, before any
+// slice, map, pointer or embedding is unwrapped.
+func llmsMarshalerProblem(rt reflect.Type) string {
+	for _, t := range []reflect.Type{rt, reflect.PointerTo(rt)} {
+		if t.Implements(jsonMarshalerType) || t.Implements(textMarshalerType) {
+			key := rt.PkgPath() + "." + rt.Name()
+			if _, ok := llmsMarshalerOK[key]; ok {
+				return ""
+			}
+			return fmt.Sprintf("%s has a custom marshaler; its output is not described (allow it in llmsMarshalerOK once checked)", key)
+		}
+	}
+	return ""
+}
+
+type llmsEntry struct{ name, line string }
 
 // llmsFields lists the JSON fields of a struct the way encoding/json sees
 // them, flattening embedded structs, and returns an error for any shape this
 // renderer cannot describe correctly (so a model change cannot be silently
-// mis-documented).
+// mis-documented), including a JSON name emitted twice.
 func llmsFields(st reflect.Type) ([]string, error) {
+	entries, err := llmsEntries(st)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
 	var lines []string
+	for _, e := range entries {
+		if seen[e.name] {
+			return nil, fmt.Errorf("%s emits the json name %q twice (embedded fields; encoding/json's dominance rules are not reimplemented here)", st.Name(), e.name)
+		}
+		seen[e.name] = true
+		lines = append(lines, e.line)
+	}
+	return lines, nil
+}
+
+// llmsOptional reports whether encoding/json can leave the field out: omitzero
+// always; omitempty for everything except a struct value (which it never omits).
+func llmsOptional(rt reflect.Type, opts string) bool {
+	for _, o := range strings.Split(opts, ",") {
+		switch {
+		case o == "omitzero":
+			return true
+		case o == "omitempty":
+			if rt.Kind() == reflect.Struct {
+				continue
+			}
+			if rt.Kind() == reflect.Array && rt.Len() > 0 {
+				continue
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func llmsEntries(st reflect.Type) ([]llmsEntry, error) {
+	if p := llmsMarshalerProblem(st); p != "" {
+		return nil, fmt.Errorf("%s: %s", st.Name(), p)
+	}
+	var lines []llmsEntry
 	for i := 0; i < st.NumField(); i++ {
 		f := st.Field(i)
 		tag, hasTag := f.Tag.Lookup("json")
@@ -100,7 +164,10 @@ func llmsFields(st reflect.Type) ([]string, error) {
 				et = et.Elem()
 			}
 			if et.Kind() == reflect.Struct {
-				inner, err := llmsFields(et)
+				if p := llmsMarshalerProblem(et); p != "" {
+					return nil, fmt.Errorf("%s embeds %s: %s", st.Name(), et.Name(), p)
+				}
+				inner, err := llmsEntries(et)
 				if err != nil {
 					return nil, err
 				}
@@ -123,20 +190,22 @@ func llmsFields(st reflect.Type) ([]string, error) {
 			return nil, fmt.Errorf("%s.%s: %s", st.Name(), f.Name, problem)
 		}
 		line := fmt.Sprintf("- %s: %s", name, llmsJSONKind(f.Type))
-		for _, o := range strings.Split(opts, ",") {
-			if o == "omitempty" || o == "omitzero" {
-				line += " (optional)"
-				break
-			}
+		if llmsOptional(f.Type, opts) {
+			line += " (optional)"
 		}
-		lines = append(lines, line)
+		lines = append(lines, llmsEntry{name: name, line: line})
 	}
 	return lines, nil
 }
 
-// llmsTypeProblem says why a field type cannot be described, or "".
+// llmsTypeProblem says why a field type cannot be described, or "". Every type
+// on the way down (named slices, maps and pointers included) is checked for a
+// custom marshaler before it is unwrapped.
 func llmsTypeProblem(rt reflect.Type) string {
 	for {
+		if p := llmsMarshalerProblem(rt); p != "" {
+			return p
+		}
 		switch rt.Kind() {
 		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
 			if rt.Kind() == reflect.Slice && rt.Elem().Kind() == reflect.Uint8 {
@@ -145,23 +214,14 @@ func llmsTypeProblem(rt reflect.Type) string {
 			rt = rt.Elem()
 			continue
 		}
-		break
-	}
-	if rt.PkgPath() == "time" {
 		return ""
 	}
-	if rt.Implements(jsonMarshalerType) || reflect.PointerTo(rt).Implements(jsonMarshalerType) {
-		if _, ok := llmsMarshalerOK[rt.Name()]; !ok {
-			return fmt.Sprintf("%s has a custom MarshalJSON; its output is not described (allow it in llmsMarshalerOK once checked)", rt.Name())
-		}
-	}
-	return ""
 }
 
 func llmsJSONSection() (string, error) {
 	var b strings.Builder
 	b.WriteString("## JSON output\n\n")
-	b.WriteString("What `--format json` returns for flight, hotel and ground searches (other commands print their own JSON). An optional field is left out when it holds its Go zero value: empty, 0 or false. So an absent field can mean false or zero as well as not set.\n\n")
+	b.WriteString("What `--format json` returns for flight, hotel and ground searches (other commands print their own JSON). An optional field is left out when it is false, 0, null, or an empty string, array, slice or map (a nested object is only left out when marked so). So an absent field can mean false or zero as well as not set.\n\n")
 	for _, st := range llmsStructs(reflect.TypeOf(models.HotelSearchResult{}), reflect.TypeOf(models.FlightSearchResult{}), reflect.TypeOf(models.GroundSearchResult{})) {
 		lines, err := llmsFields(st)
 		if err != nil {
