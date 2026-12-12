@@ -444,6 +444,7 @@ func searchGroundLeg(ctx context.Context, from, to Hub, date string, opts Option
 			// The provider may not know the count; the leg must not pass for direct.
 			TransfersUnknown: r.TransfersUnknown,
 			BookingURL:       r.BookingURL,
+			BookingURLKind:   models.ClassifyBookingURL(r.Provider, r.BookingURL),
 		})
 	}
 	return legs, result.ProviderStatuses
