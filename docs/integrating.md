@@ -71,7 +71,7 @@ A hotel's headline `price` is the most trusted quote among its `sources`, named 
 
 ## Booking links: offer, search or unknown
 
-Every hotel, flight and ground search result, every airport-transfer route, every planned route leg and every accommodation offer, and every entry of their `sources`, that has a link (`booking_url`, or the provider link of an accommodation offer) also has a `booking_url_kind`, so a client can label the button honestly.
+Every hotel, flight and ground search result, every airport-transfer route, every planned route leg and every accommodation offer, and every entry of their `sources`, that has a link (`booking_url`, or the provider link of an accommodation offer) also has a `booking_url_kind`, so a client can label the button honestly. The same holds for the other results that carry a link: car offers, multimodal itineraries and their legs, hotel candidates and verified rates, re-book decisions, and every room, provider price and inventory quote with a provider link. Links you entered yourself (trip legs, saved holds) are your own records and carry no kind.
 
 - `offer`: the link reproduces this result at this price. It carries the result's identity and the stay dates that set the price (today only a Booking.com property page with valid check-in and check-out dates qualifies). Safe to label "book this offer".
 - `search`: the link opens a list of results for the query (a Google Travel page, or an airline or operator page prefilled with the route and date). Label it "see offers", not "book this price".

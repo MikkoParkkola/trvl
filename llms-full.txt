@@ -1724,6 +1724,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - currency: string (optional)
 - provider: string (optional)
 - provider_url: string (optional)
+- booking_url_kind: string (optional)
 - rate_id: string (optional)
 - rate_plan_name: string (optional)
 - match_confidence: string (optional)

@@ -617,6 +617,7 @@ func verifiedRateFromRooms(hotel models.HotelResult, rooms []hotels.RoomType, ch
 		TaxesFeesIncluded:  selected.TaxesFeesIncluded,
 		Currency:           selected.Currency,
 		BookingURL:         selected.ProviderURL, // never the hotel's link, which can be another seller's
+		BookingURLKind:     models.ClassifyBookingURL(selected.Provider, selected.ProviderURL),
 		PriceBasis:         basis,
 		PriceConfidence:    confidence,
 		RetrievedAt:        checkedAt,

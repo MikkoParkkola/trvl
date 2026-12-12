@@ -361,6 +361,7 @@ func accommodationCandidateFromHotel(hotel models.HotelResult) accommodationCand
 		Address:         hotel.Address,
 		PropertyType:    hotel.PropertyType,
 		BookingURL:      hotel.BookingURL,
+		BookingURLKind:  models.ClassifyBookingURL(hotel.HeadlineProvider, hotel.BookingURL),
 		PriceBasis:      hotel.PriceBasis,
 		PriceConfidence: hotel.PriceConfidence,
 		Freshness:       hotel.Freshness,

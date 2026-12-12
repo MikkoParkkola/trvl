@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/atomicjson"
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/points"
 )
 
@@ -67,18 +68,20 @@ type RebookOptions struct {
 
 // RebookDecision is the user-facing hold-current vs. re-book recommendation.
 type RebookDecision struct {
-	HoldID                string       `json:"hold_id"`
-	HotelName             string       `json:"hotel_name"`
-	Action                RebookAction `json:"action"`
-	OriginalPrice         float64      `json:"original_price"`
-	CurrentPrice          float64      `json:"current_price"`
-	Savings               float64      `json:"savings"`
-	SavingsPercent        float64      `json:"savings_percent"`
-	Currency              string       `json:"currency"`
-	Provider              string       `json:"provider,omitempty"`
-	BookingURL            string       `json:"booking_url,omitempty"`
-	ManualConfirmRequired bool         `json:"manual_confirm_required"`
-	Reason                string       `json:"reason"`
+	HoldID         string       `json:"hold_id"`
+	HotelName      string       `json:"hotel_name"`
+	Action         RebookAction `json:"action"`
+	OriginalPrice  float64      `json:"original_price"`
+	CurrentPrice   float64      `json:"current_price"`
+	Savings        float64      `json:"savings"`
+	SavingsPercent float64      `json:"savings_percent"`
+	Currency       string       `json:"currency"`
+	Provider       string       `json:"provider,omitempty"`
+	BookingURL     string       `json:"booking_url,omitempty"`
+	// BookingURLKind says what BookingURL opens; absent without a link.
+	BookingURLKind        models.BookingURLKind `json:"booking_url_kind,omitempty"`
+	ManualConfirmRequired bool                  `json:"manual_confirm_required"`
+	Reason                string                `json:"reason"`
 }
 
 // EvaluateRebook compares an active hold with a fresh quote and returns the
@@ -86,14 +89,15 @@ type RebookDecision struct {
 // lower-price decisions always require manual confirmation.
 func EvaluateRebook(hold Hold, quote PriceQuote, opts RebookOptions) RebookDecision {
 	decision := RebookDecision{
-		HoldID:        hold.ID,
-		HotelName:     hold.HotelName,
-		Action:        ActionHoldCurrent,
-		OriginalPrice: hold.OriginalPrice,
-		CurrentPrice:  quote.Price,
-		Currency:      firstNonEmpty(quote.Currency, hold.Currency),
-		Provider:      quote.Provider,
-		BookingURL:    quote.BookingURL,
+		HoldID:         hold.ID,
+		HotelName:      hold.HotelName,
+		Action:         ActionHoldCurrent,
+		OriginalPrice:  hold.OriginalPrice,
+		CurrentPrice:   quote.Price,
+		Currency:       firstNonEmpty(quote.Currency, hold.Currency),
+		Provider:       quote.Provider,
+		BookingURL:     quote.BookingURL,
+		BookingURLKind: models.ClassifyBookingURL(quote.Provider, quote.BookingURL),
 	}
 
 	switch {
