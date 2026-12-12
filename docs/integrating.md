@@ -2,7 +2,7 @@
 
 This page is the contract for programs that call trvl (CLI with `--format json`, or the MCP tools) and show its results to people. Every JSON example below is decoded into the real Go model in CI, so a field named here exists in trvl's output. Field names are the JSON tags in `internal/models`.
 
-Status: describes `main` at the time of writing. The JSON examples are excerpts: fields not under discussion are left out, and every field this page names appears in an example. Fields are optional unless noted, and absent means "not set", never "false" or "zero".
+Status: describes `main` at the time of writing. The JSON examples are excerpts: fields not under discussion are left out, and every field this page names appears in an example. Fields are optional unless noted. An optional field is left out when it holds its Go zero value (empty, 0 or false), so an absent field can mean false or zero as well as "not set".
 
 ## The rule
 

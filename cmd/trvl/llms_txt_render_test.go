@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -11,8 +12,9 @@ import (
 )
 
 // notExistNames are names agents commonly invent, each with the real one. The
-// table is the only hand-kept part of llms.txt; TestLLMSTxtDoesNotExistTableIsTrue
-// checks both sides against the live command tree, so it cannot rot.
+// table is the only hand-kept part of llms-full.txt. TestLLMSTxtDoesNotExistTableIsTrue
+// checks the two names against the live command tree (an alias counts as
+// existing), so a name cannot rot; the Note text is hand-written and unchecked.
 var notExistNames = []struct{ Invented, Real, Note string }{
 	{"trvl flights --providers", "trvl flights --provider", "one flag; give a comma-separated list"},
 	{"trvl hotels --providers", "trvl hotels --provider", "one flag; give a comma-separated list of source ids"},
@@ -34,7 +36,7 @@ func llmsNameExists(name string) bool {
 	for ; i < len(parts) && !strings.HasPrefix(parts[i], "-"); i++ {
 		var next *cobra.Command
 		for _, c := range cmd.Commands() {
-			if c.Name() == parts[i] {
+			if c.Name() == parts[i] || slices.Contains(c.Aliases, parts[i]) {
 				next = c
 			}
 		}
@@ -92,20 +94,41 @@ func llmsCommands(root *cobra.Command) []*cobra.Command {
 	return out
 }
 
-func llmsFlagLine(f *pflag.Flag) string {
+// llmsSyntheticFlag reports cobra's own help flag, which appears on a command
+// only after a test has run or helped it.
+func llmsSyntheticFlag(f *pflag.Flag) bool {
+	return f.Name == "help" && strings.HasPrefix(f.Usage, "help for ")
+}
+
+func llmsFlagLine(f *pflag.Flag, inherited bool) string {
 	line := "- --" + f.Name
 	if f.Shorthand != "" {
 		line += " (-" + f.Shorthand + ")"
 	}
 	line += " " + f.Value.Type()
 	if f.DefValue != "" && f.DefValue != "[]" && f.DefValue != "false" && f.DefValue != "0" && f.DefValue != "0s" {
-		line += " (default " + llmsScrub(f.DefValue) + ")"
+		line += " (default " + llmsDefault(f.DefValue) + ")"
 	}
 	line += ": " + strings.Join(strings.Fields(f.Usage), " ")
+	if inherited {
+		line += " [also applies to its subcommands]"
+	}
 	if f.Deprecated != "" {
 		line += " [deprecated: " + f.Deprecated + "]"
 	}
-	return line
+	return llmsScrub(line)
+}
+
+var absolutePathRE = regexp.MustCompile(`^(/|[A-Za-z]:[\\/])`)
+
+// llmsDefault keeps environment-derived defaults out of the generated text: a
+// default that is an absolute path becomes a placeholder.
+func llmsDefault(s string) string {
+	s = llmsScrub(s)
+	if absolutePathRE.MatchString(s) {
+		return "<absolute path>"
+	}
+	return s
 }
 
 // llmsScrub keeps machine-specific paths out of the generated text, and path

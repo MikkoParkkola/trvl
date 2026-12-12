@@ -3,14 +3,17 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
-// llms.txt is the machine-readable map of trvl for agents. It is generated, never
-// edited: this test renders it from the real command tree and the model types'
-// JSON tags and fails when the checked-in file differs. Regenerate with
+// llms-full.txt is the machine-readable map of trvl for agents. It is generated,
+// never edited: this test renders it from the real command tree and the model
+// types' JSON tags and fails when the checked-in file differs. Regenerate with
 //
 //	go test ./cmd/trvl -run LLMSTxt -update
 //
@@ -45,6 +48,46 @@ func TestLLMSTxtVersionSkipsUnreleased(t *testing.T) {
 	}
 	if _, err := newestReleaseIn("# Changelog\n\n## [Unreleased]\n"); err == nil {
 		t.Fatal("a changelog with no numbered release must be an error, not an empty version")
+	}
+}
+
+// Running or helping a command mutates the shared command tree (cobra adds its
+// help flag and merges inherited flags); the rendering must not depend on it.
+func TestLLMSTxtIgnoresCobraRuntimeState(t *testing.T) {
+	before, err := renderLLMSTxt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootCmd.SetOut(io.Discard)
+	rootCmd.SetErr(io.Discard)
+	registered := map[*cobra.Command]bool{}
+	for _, c := range rootCmd.Commands() {
+		registered[c] = true
+	}
+	t.Cleanup(func() {
+		rootCmd.SetOut(nil)
+		rootCmd.SetErr(nil)
+		rootCmd.SetArgs(nil)
+		// Executing adds cobra's own help and completion commands; take them
+		// back out so other tests still see the real tree.
+		for _, c := range rootCmd.Commands() {
+			if !registered[c] {
+				rootCmd.RemoveCommand(c)
+			}
+		}
+	})
+	for _, args := range [][]string{{"flights", "--help"}, {"hotels", "--help"}, {"airports", "--help"}, {"mcp", "--help"}} {
+		rootCmd.SetArgs(args)
+		if _, err := rootCmd.ExecuteC(); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	after, err := renderLLMSTxt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before != after {
+		t.Fatalf("rendering changed after commands ran: %s", firstDifference(before, after))
 	}
 }
 

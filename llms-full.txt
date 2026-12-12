@@ -1455,7 +1455,7 @@ Flags:
 
 ## JSON output
 
-What `--format json` and the MCP tools return. A field marked optional is left out when it has no value; absent never means false or zero.
+What `--format json` returns for flight, hotel and ground searches (other commands print their own JSON). An optional field is left out when it holds its Go zero value: empty, 0 or false. So an absent field can mean false or zero as well as not set.
 
 ### AirportInfo
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"reflect"
@@ -62,28 +63,101 @@ func llmsStructs(roots ...reflect.Type) []reflect.Type {
 	return out
 }
 
-func llmsJSONSection() string {
-	var b strings.Builder
-	b.WriteString("## JSON output\n\n")
-	b.WriteString("What `--format json` and the MCP tools return. A field marked optional is left out when it has no value; absent never means false or zero.\n\n")
-	for _, st := range llmsStructs(reflect.TypeOf(models.HotelSearchResult{}), reflect.TypeOf(models.FlightSearchResult{}), reflect.TypeOf(models.GroundSearchResult{})) {
-		fmt.Fprintf(&b, "### %s\n\n", st.Name())
-		for i := 0; i < st.NumField(); i++ {
-			f := st.Field(i)
-			tag := f.Tag.Get("json")
-			name, opts, _ := strings.Cut(tag, ",")
-			if name == "" || name == "-" {
+var jsonMarshalerType = reflect.TypeOf((*json.Marshaler)(nil)).Elem()
+
+// llmsMarshalerOK names the types with a custom MarshalJSON that keeps the keys
+// the struct tags declare (so the tags still describe the output), with why.
+// Any other custom marshaler fails generation: the tags could be wrong.
+var llmsMarshalerOK = map[string]string{
+	"ProviderStatus": "fills in reason from error; the keys are the tags",
+}
+
+// llmsFields lists the JSON fields of a struct the way encoding/json sees
+// them, flattening embedded structs, and returns an error for any shape this
+// renderer cannot describe correctly (so a model change cannot be silently
+// mis-documented).
+func llmsFields(st reflect.Type) ([]string, error) {
+	var lines []string
+	for i := 0; i < st.NumField(); i++ {
+		f := st.Field(i)
+		tag, hasTag := f.Tag.Lookup("json")
+		name, opts, _ := strings.Cut(tag, ",")
+		if name == "-" && opts == "" {
+			continue
+		}
+		if f.Anonymous && name == "" {
+			et := f.Type
+			if et.Kind() == reflect.Pointer {
+				et = et.Elem()
+			}
+			if et.Kind() == reflect.Struct {
+				inner, err := llmsFields(et)
+				if err != nil {
+					return nil, err
+				}
+				lines = append(lines, inner...)
 				continue
 			}
-			line := fmt.Sprintf("- %s: %s", name, llmsJSONKind(f.Type))
-			if strings.Contains(opts, "omitempty") {
-				line += " (optional)"
-			}
-			b.WriteString(line + "\n")
 		}
-		b.WriteString("\n")
+		if !f.IsExported() {
+			continue
+		}
+		if !hasTag || name == "" {
+			return nil, fmt.Errorf("%s.%s has no json name; llms-full.txt cannot describe it: tag it", st.Name(), f.Name)
+		}
+		for _, o := range strings.Split(opts, ",") {
+			if o == "string" {
+				return nil, fmt.Errorf("%s.%s uses the json string option, which the renderer does not describe", st.Name(), f.Name)
+			}
+		}
+		if problem := llmsTypeProblem(f.Type); problem != "" {
+			return nil, fmt.Errorf("%s.%s: %s", st.Name(), f.Name, problem)
+		}
+		line := fmt.Sprintf("- %s: %s", name, llmsJSONKind(f.Type))
+		if strings.Contains(opts, "omitempty") {
+			line += " (optional)"
+		}
+		lines = append(lines, line)
 	}
-	return b.String()
+	return lines, nil
+}
+
+// llmsTypeProblem says why a field type cannot be described, or "".
+func llmsTypeProblem(rt reflect.Type) string {
+	for {
+		switch rt.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+			if rt.Kind() == reflect.Slice && rt.Elem().Kind() == reflect.Uint8 {
+				return "byte slices encode as base64 strings; not described"
+			}
+			rt = rt.Elem()
+			continue
+		}
+		break
+	}
+	if rt.PkgPath() == "time" {
+		return ""
+	}
+	if rt.Implements(jsonMarshalerType) || reflect.PointerTo(rt).Implements(jsonMarshalerType) {
+		if _, ok := llmsMarshalerOK[rt.Name()]; !ok {
+			return fmt.Sprintf("%s has a custom MarshalJSON; its output is not described (allow it in llmsMarshalerOK once checked)", rt.Name())
+		}
+	}
+	return ""
+}
+
+func llmsJSONSection() (string, error) {
+	var b strings.Builder
+	b.WriteString("## JSON output\n\n")
+	b.WriteString("What `--format json` returns for flight, hotel and ground searches (other commands print their own JSON). An optional field is left out when it holds its Go zero value: empty, 0 or false. So an absent field can mean false or zero as well as not set.\n\n")
+	for _, st := range llmsStructs(reflect.TypeOf(models.HotelSearchResult{}), reflect.TypeOf(models.FlightSearchResult{}), reflect.TypeOf(models.GroundSearchResult{})) {
+		lines, err := llmsFields(st)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&b, "### %s\n\n%s\n\n", st.Name(), strings.Join(lines, "\n"))
+	}
+	return b.String(), nil
 }
 
 // llmsExamplesSection takes the typed json examples of docs/integrating.md, the
@@ -96,8 +170,23 @@ func llmsExamplesSection() (string, error) {
 	var b strings.Builder
 	b.WriteString("## Examples\n\n")
 	b.WriteString("Excerpts from docs/integrating.md; each decodes into the type named. Never claim \"no results\" unless completeness.state is \"complete\".\n\n")
+	known := map[string]bool{"HotelSearchResult": true, "FlightSearchResult": true, "GroundSearchResult": true}
+	seen := map[string]bool{}
 	for _, m := range llmsExampleRE.FindAllStringSubmatch(normalizeNewlines(string(raw)), -1) {
+		if !known[m[1]] {
+			return "", fmt.Errorf("docs/integrating.md has an example of unknown type %q", m[1])
+		}
+		var probe map[string]any
+		if err := json.Unmarshal([]byte(m[2]), &probe); err != nil {
+			return "", fmt.Errorf("docs/integrating.md %s example is not valid json: %w", m[1], err)
+		}
+		seen[m[1]] = true
 		fmt.Fprintf(&b, "### %s example\n\n```json\n%s```\n\n", m[1], m[2])
+	}
+	for name := range known {
+		if !seen[name] {
+			return "", fmt.Errorf("docs/integrating.md has no %s example", name)
+		}
 	}
 	return b.String(), nil
 }
@@ -123,8 +212,8 @@ func renderLLMSTxt() (string, error) {
 
 	b.WriteString("## Global flags\n\n")
 	rootCmd.PersistentFlags().VisitAll(func(f *pflagFlag) {
-		if !f.Hidden {
-			b.WriteString(llmsFlagLine(f) + "\n")
+		if !f.Hidden && !llmsSyntheticFlag(f) {
+			b.WriteString(llmsFlagLine(f, false) + "\n")
 		}
 	})
 	b.WriteString("\n## Commands\n\n")
@@ -144,15 +233,25 @@ func renderLLMSTxt() (string, error) {
 		}
 		var flags []string
 		c.LocalNonPersistentFlags().VisitAll(func(f *pflagFlag) {
-			if !f.Hidden {
-				flags = append(flags, llmsFlagLine(f))
+			if !f.Hidden && !llmsSyntheticFlag(f) {
+				flags = append(flags, llmsFlagLine(f, false))
+			}
+		})
+		// Persistent flags the command itself defines also reach its subcommands.
+		c.PersistentFlags().VisitAll(func(f *pflagFlag) {
+			if !f.Hidden && !llmsSyntheticFlag(f) {
+				flags = append(flags, llmsFlagLine(f, true))
 			}
 		})
 		if len(flags) > 0 {
 			b.WriteString("Flags:\n" + strings.Join(flags, "\n") + "\n\n")
 		}
 	}
-	b.WriteString(llmsJSONSection())
+	jsonSection, err := llmsJSONSection()
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(jsonSection)
 	ex, err := llmsExamplesSection()
 	if err != nil {
 		return "", err
