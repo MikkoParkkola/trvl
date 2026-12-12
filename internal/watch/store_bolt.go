@@ -374,6 +374,11 @@ func (s *Store) writeGenerationTx(tx *bolt.Tx) error {
 	if err := meta.Put(keySchemaVersion, []byte(boltSchemaVersion)); err != nil {
 		return err
 	}
+	// The rewrite below renumbers every retained point: start a new sequence
+	// space so a price-drop cursor from before it is recognised as stale.
+	if err := bumpEpochTx(meta); err != nil {
+		return err
+	}
 	if err := putJSON(meta, keyWatches, s.watches); err != nil {
 		return fmt.Errorf("encode watches: %w", err)
 	}
@@ -449,7 +454,7 @@ func historyBucketCountInt(bucket *bolt.Bucket) (int, error) {
 	return int(count), nil // #nosec G115 -- count is bounded by math.MaxInt above.
 }
 
-func deleteOldestFromSeries(parent, all *bolt.Bucket, series []byte) error {
+func deleteOldestFromSeries(parent, all *bolt.Bucket, series []byte, watchHistory bool) error {
 	child := parent.Bucket(series)
 	if child == nil {
 		return fmt.Errorf("history index references missing series %q", series)
@@ -464,6 +469,13 @@ func deleteOldestFromSeries(parent, all *bolt.Bucket, series []byte) error {
 		return fmt.Errorf("history index references empty series %q", series)
 	}
 	key = bytes.Clone(key)
+	if watchHistory {
+		// Price-drop events read this to tell a client that a point it never saw
+		// has been evicted (MIK-11113).
+		if err := markEvictedTx(parent.Tx(), series, decodeSequence(key)); err != nil {
+			return err
+		}
+	}
 	if err := child.Delete(key); err != nil {
 		return err
 	}
@@ -490,7 +502,7 @@ func pruneSeriesTx(parent, all *bolt.Bucket, series []byte, limit int) error {
 	}
 	excess := count - limit
 	for range excess {
-		if err := deleteOldestFromSeries(parent, all, series); err != nil {
+		if err := deleteOldestFromSeries(parent, all, series, true); err != nil {
 			return err
 		}
 	}
@@ -510,7 +522,7 @@ func pruneGlobalWatchTx(tx *bolt.Tx, limit int) error {
 			break
 		}
 		series = bytes.Clone(series)
-		if err := deleteOldestFromSeries(parent, all, series); err != nil {
+		if err := deleteOldestFromSeries(parent, all, series, true); err != nil {
 			return err
 		}
 	}
@@ -551,7 +563,7 @@ func pruneGlobalRouteTx(tx *bolt.Tx) error {
 		if len(victim) == 0 {
 			break
 		}
-		if err := deleteOldestFromSeries(parent, all, victim); err != nil {
+		if err := deleteOldestFromSeries(parent, all, victim, false); err != nil {
 			return err
 		}
 	}
