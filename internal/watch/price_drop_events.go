@@ -48,7 +48,9 @@ type PollOptions struct {
 
 // PriceDrop is one recorded observation priced lower than the one before it.
 type PriceDrop struct {
-	EventID       string
+	EventID string
+	// Cursor resumes just after this event.
+	Cursor        string
 	Seq           uint64
 	WatchID       string
 	Type          string

@@ -172,6 +172,7 @@ func dropAt(series *bolt.Bucket, key []byte, w Watch, epoch uint64) (PriceDrop, 
 	seq := decodeSequence(key)
 	return PriceDrop{
 		EventID:       fmt.Sprintf("trvl-drop-%d-%d", epoch, seq),
+		Cursor:        dropCursor{epoch: epoch, seq: seq}.String(),
 		Seq:           seq,
 		WatchID:       w.ID,
 		Type:          w.Type,

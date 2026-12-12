@@ -434,6 +434,10 @@ func (s *Server) HandleRequest(req *Request) *Response {
 		resp = s.handleDiscover(req)
 	case "subscriptions/listen":
 		resp = s.handleSubscriptionsListen(req)
+	case "events/list":
+		resp = s.handleEventsList(req)
+	case "events/poll":
+		resp = s.handleEventsPoll(req)
 	default:
 		resp = &Response{
 			JSONRPC: "2.0",
