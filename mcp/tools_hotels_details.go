@@ -101,13 +101,14 @@ func hotelDetailsSearchOutputSchema() interface{} {
 	return map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
-			"success":         schemaBool(),
-			"count":           schemaIntDesc("Hotels in this response; budget_omitted counts the hotels the 50 KB result budget left out."),
-			"total_available": schemaInt(),
-			"max_distance_km": schemaNumDesc("Distance cap applied around the city centre (25 by default; absent when none applied)."),
-			"monthly_omitted": schemaIntDesc("Monthly rentals left out: their prices are monthly rents, not nightly rates. A list for a stay of a month or more keeps those whose own minimum stay fits; the rest are counted here."),
-			"farther_omitted": schemaIntDesc("Hotels trvl left out for being farther than max_distance_km. Below 25 km Google is also asked for that radius and withholds farther hotels itself, so the count then covers only what trvl removed."),
-			"budget_omitted":  budgetOmittedSchema(),
+			"success":             schemaBool(),
+			"count":               schemaIntDesc("Hotels in this response; budget_omitted counts the hotels the 50 KB result budget left out."),
+			"total_available":     schemaInt(),
+			"max_distance_km":     schemaNumDesc("Distance cap applied around the city centre (25 by default; absent when none applied)."),
+			"monthly_omitted":     schemaIntDesc("Monthly rentals left out: their prices are monthly rents, not nightly rates. A list for a stay of a month or more keeps those whose own minimum stay fits; the rest are counted here."),
+			"farther_omitted":     schemaIntDesc("Hotels trvl left out for being farther than max_distance_km. Below 25 km Google is also asked for that radius and withholds farther hotels itself, so the count then covers only what trvl removed."),
+			"implausible_omitted": schemaIntDesc("Hotels left out for a price that is a data error: negative, or above 100000 EUR a night."),
+			"budget_omitted":      budgetOmittedSchema(),
 			"hotels": schemaArray(map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{

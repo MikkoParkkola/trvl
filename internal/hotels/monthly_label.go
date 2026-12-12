@@ -2,6 +2,7 @@ package hotels
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -42,17 +43,23 @@ func MonthlyRowsNote(hotels []models.HotelResult) string {
 // night exist and must stay.
 const MaxPlausibleNightlyPrice = 100_000
 
-// dropImplausiblePrices removes rows whose price is negative or above
-// MaxPlausibleNightlyPrice and counts them. A zero price means unpriced and
-// stays; it is shown as such elsewhere.
+// dropImplausiblePrices removes rows whose price is a data error and counts
+// them. A negative price is wrong in any currency. The ceiling applies only to
+// a known euro figure: a row in another currency has no EUR-equivalent here
+// (2,000,000 yen is a real price), so it skips the ceiling. A monthly rent is
+// judged by its per-night figure (annotateMonthlyRows sets it), never as a
+// night's price. A zero price means unpriced and stays; it is shown as such.
 func dropImplausiblePrices(in []models.HotelResult) ([]models.HotelResult, int) {
 	kept := make([]models.HotelResult, 0, len(in))
 	for _, h := range in {
-		p := h.Price
-		if h.ComparablePrice > 0 {
-			p = h.ComparablePrice
+		if h.Price < 0 {
+			continue
 		}
-		if p < 0 || p > MaxPlausibleNightlyPrice {
+		nightly := h.Price
+		if h.PerNightKey > 0 {
+			nightly = h.PerNightKey
+		}
+		if strings.EqualFold(strings.TrimSpace(h.Currency), "EUR") && nightly > MaxPlausibleNightlyPrice {
 			continue
 		}
 		kept = append(kept, h)

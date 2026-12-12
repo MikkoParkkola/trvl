@@ -310,7 +310,7 @@ func formatHotelsTable(ctx context.Context, targetCurrency, location string, res
 	if note := hotelsFartherNote(result); note != "" {
 		fmt.Println(note)
 	}
-	if note := hotelsMonthlyNote(result); note != "" {
+	if note := hotelsOmissionNotes(result); note != "" {
 		fmt.Println(note)
 	}
 	fmt.Println()
@@ -650,7 +650,7 @@ func hotelsEmptyMessage(result *models.HotelSearchResult) string {
 	if note := hotelsFartherNote(result); note != "" {
 		msg += "\n" + note
 	}
-	if note := hotelsMonthlyNote(result); note != "" {
+	if note := hotelsOmissionNotes(result); note != "" {
 		msg += "\n" + note
 	}
 	return msg
@@ -678,9 +678,10 @@ func firstNightlyHotel(result *models.HotelSearchResult) (models.HotelResult, bo
 	return models.HotelResult{}, false
 }
 
-// hotelsMonthlyNote says how many monthly rentals the list left out, or
-// explains the ones it shows; empty when neither applies.
-func hotelsMonthlyNote(result *models.HotelSearchResult) string {
+// hotelsOmissionNotes says how many monthly rentals and how many data-error
+// prices the list left out, and explains the monthly rentals it shows; empty
+// when none applies.
+func hotelsOmissionNotes(result *models.HotelSearchResult) string {
 	var parts []string
 	for _, n := range []string{hotels.MonthlyOmittedNote(result.MonthlyOmitted), hotels.ImplausibleOmittedNote(result.ImplausibleOmitted), hotels.MonthlyRowsNote(result.Hotels)} {
 		if n != "" {
