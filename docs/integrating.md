@@ -98,6 +98,23 @@ For a stay of a calendar month or more, hotel searches also list monthly rentals
 }
 ```
 
+## Ground stops: identity and position
+
+A ground stop (the departure or arrival of a route or leg) may say which stop it is and where. These fields are set only when the source supplied them; a stop never gets a guessed id or coordinate, and 0 for latitude or longitude means none.
+
+| Field | Meaning |
+|---|---|
+| id | the provider's own stop id; only meaningful together with provider |
+| provider | whose id namespace it is |
+| lat, lon | coordinates of the stop |
+
+Who supplies what today:
+
+- FlixBus: id (its station id); no coordinates, its search answer has none.
+- Transitous: id and coordinates.
+- VR (Digitransit): coordinates; no id.
+- Every other ground provider: neither.
+
 ## Flight and ground prices: provenance
 
 A flight or ground route carries `price_provenance`:

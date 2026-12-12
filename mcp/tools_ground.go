@@ -638,11 +638,15 @@ type groundLegOut struct {
 	Arrival   groundStopOut `json:"arrival"`
 }
 
-// groundStopOut is models.GroundStop with an omittable city.
+// groundStopOut is a models.GroundStop whose city may be left out; the
+// shallower City field shadows the embedded one when encoding.
 type groundStopOut struct {
-	City    string `json:"city,omitempty"`
-	Station string `json:"station,omitempty"`
-	Time    string `json:"time"`
+	models.GroundStop
+	City string `json:"city,omitempty"`
+}
+
+func newGroundStopOut(s models.GroundStop) groundStopOut {
+	return groundStopOut{GroundStop: s, City: s.City}
 }
 
 type groundConfidenceOut struct {
@@ -671,7 +675,7 @@ func compactGroundRoute(r models.GroundRoute) groundRouteOut {
 		known := func(city string) bool {
 			return city == r.Departure.City || city == r.Arrival.City || city == prevArrival
 		}
-		leg := groundLegOut{GroundLeg: l, Departure: groundStopOut(l.Departure), Arrival: groundStopOut(l.Arrival)}
+		leg := groundLegOut{GroundLeg: l, Departure: newGroundStopOut(l.Departure), Arrival: newGroundStopOut(l.Arrival)}
 		if known(l.Departure.City) {
 			leg.Departure.City = ""
 		}

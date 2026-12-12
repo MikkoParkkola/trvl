@@ -262,14 +262,18 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 					Type:     leg.MeansOfTransport,
 					Provider: "flixbus",
 					Departure: models.GroundStop{
-						City:    cityNames[leg.Departure.CityID],
-						Station: leg.Departure.StationID,
-						Time:    leg.Departure.Date,
+						City:     cityNames[leg.Departure.CityID],
+						Station:  leg.Departure.StationID,
+						Time:     leg.Departure.Date,
+						ID:       leg.Departure.StationID,
+						Provider: flixbusStopProvider(leg.Departure.StationID),
 					},
 					Arrival: models.GroundStop{
-						City:    cityNames[leg.Arrival.CityID],
-						Station: leg.Arrival.StationID,
-						Time:    leg.Arrival.Date,
+						City:     cityNames[leg.Arrival.CityID],
+						Station:  leg.Arrival.StationID,
+						Time:     leg.Arrival.Date,
+						ID:       leg.Arrival.StationID,
+						Provider: flixbusStopProvider(leg.Arrival.StationID),
 					},
 					Duration:  legDur,
 					Amenities: legAmenities,
@@ -313,12 +317,16 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 				Duration:        dur,
 				Transfers:       transfers,
 				Departure: models.GroundStop{
-					City: cityNames[r.Departure.CityID],
-					Time: r.Departure.Date,
+					City:     cityNames[r.Departure.CityID],
+					Time:     r.Departure.Date,
+					ID:       r.Departure.StationID,
+					Provider: flixbusStopProvider(r.Departure.StationID),
 				},
 				Arrival: models.GroundStop{
-					City: cityNames[r.Arrival.CityID],
-					Time: r.Arrival.Date,
+					City:     cityNames[r.Arrival.CityID],
+					Time:     r.Arrival.Date,
+					ID:       r.Arrival.StationID,
+					Provider: flixbusStopProvider(r.Arrival.StationID),
 				},
 				Legs:       legs,
 				Amenities:  amenities,
@@ -333,6 +341,15 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 		return routes[i].Price < routes[j].Price
 	})
 	return routes, nil
+}
+
+// flixbusStopProvider names FlixBus as the namespace of a station id, and
+// returns nothing when the answer carried no id.
+func flixbusStopProvider(stationID string) string {
+	if stationID == "" {
+		return ""
+	}
+	return "flixbus"
 }
 
 // collectFlixBusAmenities deduplicates amenities across legs.

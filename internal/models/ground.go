@@ -93,10 +93,19 @@ type SeaState struct {
 }
 
 // GroundStop represents a departure or arrival point.
+//
+// ID, Provider, Lat and Lon say which stop it is and where, and are set only
+// when the source supplied them (MIK-11195): ID is the provider's own stop id
+// and only means something together with Provider; Lat and Lon are the stop's
+// coordinates, where 0 means the source gave none.
 type GroundStop struct {
-	City    string `json:"city"`
-	Station string `json:"station,omitempty"`
-	Time    string `json:"time"` // ISO 8601
+	City     string  `json:"city"`
+	Station  string  `json:"station,omitempty"`
+	Time     string  `json:"time"` // ISO 8601
+	ID       string  `json:"id,omitempty"`
+	Provider string  `json:"provider,omitempty"`
+	Lat      float64 `json:"lat,omitempty"`
+	Lon      float64 `json:"lon,omitempty"`
 }
 
 // GroundLeg represents one segment of a multi-leg ground journey.

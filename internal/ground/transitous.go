@@ -151,17 +151,11 @@ func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float6
 				continue
 			}
 			groundLeg := models.GroundLeg{
-				Type:     motisModeTo(leg.Mode),
-				Provider: transitousLegProvider(leg),
-				Departure: models.GroundStop{
-					Station: leg.From.Name,
-					Time:    leg.StartTime,
-				},
-				Arrival: models.GroundStop{
-					Station: leg.To.Name,
-					Time:    leg.EndTime,
-				},
-				Duration: leg.Duration / 60,
+				Type:      motisModeTo(leg.Mode),
+				Provider:  transitousLegProvider(leg),
+				Departure: transitousStop(leg.From, leg.StartTime),
+				Arrival:   transitousStop(leg.To, leg.EndTime),
+				Duration:  leg.Duration / 60,
 			}
 			route.Legs = append(route.Legs, groundLeg)
 		}
@@ -173,6 +167,11 @@ func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float6
 			first, last := route.Legs[0], route.Legs[len(route.Legs)-1]
 			route.Departure.Station = first.Departure.Station
 			route.Arrival.Station = last.Arrival.Station
+			// Identity follows the station the summary names.
+			route.Departure.ID, route.Departure.Provider = first.Departure.ID, first.Departure.Provider
+			route.Departure.Lat, route.Departure.Lon = first.Departure.Lat, first.Departure.Lon
+			route.Arrival.ID, route.Arrival.Provider = last.Arrival.ID, last.Arrival.Provider
+			route.Arrival.Lat, route.Arrival.Lon = last.Arrival.Lat, last.Arrival.Lon
 			dep, err1 := time.Parse(time.RFC3339, first.Departure.Time)
 			arr, err2 := time.Parse(time.RFC3339, last.Arrival.Time)
 			if err1 == nil && err2 == nil && !arr.Before(dep) {
@@ -185,6 +184,16 @@ func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float6
 	}
 
 	return routes, nil
+}
+
+// transitousStop turns a MOTIS place into a ground stop. The id and coordinates
+// are the ones the feed named; a place without them yields a stop without them.
+func transitousStop(p transitousPlace, at string) models.GroundStop {
+	stop := models.GroundStop{Station: p.Name, Time: at, ID: p.StopID, Lat: p.Lat, Lon: p.Lon}
+	if stop.ID != "" || stop.Lat != 0 || stop.Lon != 0 {
+		stop.Provider = "transitous"
+	}
+	return stop
 }
 
 // isWalkOnly returns true if all legs in the itinerary are walking.
