@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"golang.org/x/time/rate"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // MIK-11195: a FlixBus search names the station and the city of every stop.
@@ -25,7 +27,14 @@ func TestFlixBusStopsCarryStationIdAndNoInventedCoordinates(t *testing.T) {
 	    "duration":{"hours":4,"minutes":0},"price":{"total":19.9,"original":19.9},"available":{"seats":10},
 	    "legs":[{"means_of_transport":"bus",
 	      "departure":{"date":"2027-06-01T08:00:00+02:00","city_id":"` + depCity + `","station_id":"station-dep-77"},
-	      "arrival":{"date":"2027-06-01T12:00:00+02:00","city_id":"` + arrCity + `","station_id":"station-arr-88"}}]}}}]}`
+	      "arrival":{"date":"2027-06-01T12:00:00+02:00","city_id":"` + arrCity + `","station_id":"station-arr-88"}}]},
+	  "r2":{"uid":"u2","status":"available","transfer_type":"Direct","provider":"flixbus",
+	    "departure":{"date":"2027-06-01T09:00:00+02:00","city_id":"` + depCity + `","station_id":""},
+	    "arrival":{"date":"2027-06-01T13:00:00+02:00","city_id":"` + arrCity + `","station_id":""},
+	    "duration":{"hours":4,"minutes":0},"price":{"total":25,"original":25},"available":{"seats":3},
+	    "legs":[{"means_of_transport":"bus",
+	      "departure":{"date":"2027-06-01T09:00:00+02:00","city_id":"` + depCity + `","station_id":""},
+	      "arrival":{"date":"2027-06-01T13:00:00+02:00","city_id":"` + arrCity + `","station_id":""}}]}}}]}`
 
 	cityAnswer := func(id, name string) string {
 		return `[{"id":"` + id + `","name":"` + name + `","country":"de","score":1,"location":{"lat":50.1,"lon":8.6},"is_flixbus_city":true}]`
@@ -56,27 +65,46 @@ func TestFlixBusStopsCarryStationIdAndNoInventedCoordinates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(found) != 1 || len(found[0].Legs) != 1 {
-		t.Fatalf("got %d routes, want one with one leg", len(found))
+	if len(found) != 2 {
+		t.Fatalf("got %d routes, want 2", len(found))
 	}
-	route, leg := found[0], found[0].Legs[0]
+	var route, bare models.GroundRoute
+	for _, r := range found {
+		if r.Price == 19.9 {
+			route = r
+		} else {
+			bare = r
+		}
+	}
+	if len(route.Legs) != 1 || len(bare.Legs) != 1 {
+		t.Fatalf("legs = %d / %d, want one each", len(route.Legs), len(bare.Legs))
+	}
+	leg := route.Legs[0]
 
 	for name, stop := range map[string]struct {
-		id       string
-		gotID    string
-		provider string
-		lat, lon float64
+		id  string
+		got models.GroundStop
 	}{
-		"route departure": {"station-dep-77", route.Departure.ID, route.Departure.Provider, route.Departure.Lat, route.Departure.Lon},
-		"route arrival":   {"station-arr-88", route.Arrival.ID, route.Arrival.Provider, route.Arrival.Lat, route.Arrival.Lon},
-		"leg departure":   {"station-dep-77", leg.Departure.ID, leg.Departure.Provider, leg.Departure.Lat, leg.Departure.Lon},
-		"leg arrival":     {"station-arr-88", leg.Arrival.ID, leg.Arrival.Provider, leg.Arrival.Lat, leg.Arrival.Lon},
+		"route departure": {"station-dep-77", route.Departure},
+		"route arrival":   {"station-arr-88", route.Arrival},
+		"leg departure":   {"station-dep-77", leg.Departure},
+		"leg arrival":     {"station-arr-88", leg.Arrival},
 	} {
-		if stop.gotID != stop.id || stop.provider != "flixbus" {
-			t.Errorf("%s: id %q provider %q, want %q from flixbus", name, stop.gotID, stop.provider, stop.id)
+		if stop.got.ID != stop.id || stop.got.Provider != "flixbus" {
+			t.Errorf("%s: id %q provider %q, want %q from flixbus", name, stop.got.ID, stop.got.Provider, stop.id)
 		}
-		if stop.lat != 0 || stop.lon != 0 {
-			t.Errorf("%s carries coordinates (%v, %v) the search answer never gave", name, stop.lat, stop.lon)
+		if !noPoint(stop.got) {
+			t.Errorf("%s carries coordinates the search answer never gave: %+v", name, stop.got)
+		}
+	}
+
+	// A stop with an empty station id is bare: no id, and no provider either.
+	for name, s := range map[string]models.GroundStop{
+		"route departure": bare.Departure, "route arrival": bare.Arrival,
+		"leg departure": bare.Legs[0].Departure, "leg arrival": bare.Legs[0].Arrival,
+	} {
+		if s.ID != "" || s.Provider != "" {
+			t.Errorf("%s with no station id = %+v, want no id and no provider", name, s)
 		}
 	}
 }

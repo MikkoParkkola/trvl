@@ -516,46 +516,46 @@ func parseDBVerbindungen(verbindungen []dbVerbindung, fromStation, toStation DBS
 			arrCity := toStation.City
 			depStation := ""
 			arrStation := ""
+			var depOrt, arrOrt *dbOrt
 
 			if len(a.Halte) > 0 {
 				if a.Halte[0].Ort != nil {
 					depStation = a.Halte[0].Ort.Name
+					depOrt = a.Halte[0].Ort
 				}
 				if a.Halte[len(a.Halte)-1].Ort != nil {
 					arrStation = a.Halte[len(a.Halte)-1].Ort.Name
+					arrOrt = a.Halte[len(a.Halte)-1].Ort
 				}
 			}
 			if a.AbgangsOrt != nil && a.AbgangsOrt.Name != "" {
 				depStation = a.AbgangsOrt.Name
+				depOrt = a.AbgangsOrt
 			}
 			if a.AnkunftsOrtObj != nil && a.AnkunftsOrtObj.Name != "" {
 				arrStation = a.AnkunftsOrtObj.Name
+				arrOrt = a.AnkunftsOrtObj
 			}
 
 			legs = append(legs, models.GroundLeg{
-				Type:     "train",
-				Provider: legName,
-				Departure: models.GroundStop{
-					City:    depCity,
-					Station: depStation,
-					Time:    legDep,
-				},
-				Arrival: models.GroundStop{
-					City:    arrCity,
-					Station: arrStation,
-					Time:    legArr,
-				},
-				Duration: computeDurationMinutes(legDep, legArr),
+				Type:      "train",
+				Provider:  legName,
+				Departure: dbStop(depCity, depStation, legDep, depOrt),
+				Arrival:   dbStop(arrCity, arrStation, legArr, arrOrt),
+				Duration:  computeDurationMinutes(legDep, legArr),
 			})
 		}
 
 		depStation := fromStation.Name
 		arrStation := toStation.Name
+		var depOrt *dbOrt
 		if len(abschnitte) > 0 && len(first.Halte) > 0 && first.Halte[0].Ort != nil {
 			depStation = first.Halte[0].Ort.Name
+			depOrt = first.Halte[0].Ort
 		}
-		if end := dbFinalHalt(abschnitte); end != nil {
-			arrStation = end.Name
+		arrOrt := dbFinalHalt(abschnitte)
+		if arrOrt != nil {
+			arrStation = arrOrt.Name
 		}
 
 		route := models.GroundRoute{
@@ -565,19 +565,11 @@ func parseDBVerbindungen(verbindungen []dbVerbindung, fromStation, toStation DBS
 			PriceProvenance: livePrice(price), // a fare DB quoted for this journey
 			Currency:        priceCurrency,
 			Duration:        duration,
-			Departure: models.GroundStop{
-				City:    fromStation.City,
-				Station: depStation,
-				Time:    depTime,
-			},
-			Arrival: models.GroundStop{
-				City:    toStation.City,
-				Station: arrStation,
-				Time:    arrTime,
-			},
-			Transfers:  transfers,
-			Legs:       legs,
-			BookingURL: buildDBBookingURL(fromStation.EVA, toStation.EVA, depTime),
+			Departure:       dbStop(fromStation.City, depStation, depTime, depOrt),
+			Arrival:         dbStop(toStation.City, arrStation, arrTime, arrOrt),
+			Transfers:       transfers,
+			Legs:            legs,
+			BookingURL:      buildDBBookingURL(fromStation.EVA, toStation.EVA, depTime),
 		}
 
 		routes = append(routes, route)
@@ -587,6 +579,15 @@ func parseDBVerbindungen(verbindungen []dbVerbindung, fromStation, toStation DBS
 
 // dbFinalHalt is the last stop of a journey's last section: the station DB
 // actually routes the traveller to. Nil when the response carries no stop.
+// dbStop is a stop that carries the EVA number DB gave for the place, if any.
+func dbStop(city, station, at string, ort *dbOrt) models.GroundStop {
+	stop := models.GroundStop{City: city, Station: station, Time: at}
+	if ort != nil && ort.EvaNr != "" {
+		stop.ID, stop.Provider = ort.EvaNr, "db"
+	}
+	return stop
+}
+
 func dbFinalHalt(abschnitte []dbAbschnitt) *dbOrt {
 	if len(abschnitte) == 0 {
 		return nil

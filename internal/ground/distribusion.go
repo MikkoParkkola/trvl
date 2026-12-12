@@ -284,10 +284,10 @@ type distribusionIncluded struct {
 // and marketing carriers).
 type distribusionIncludedAttrs struct {
 	// Station attributes
-	Name string  `json:"name"`
-	City string  `json:"city"`
-	Lat  float64 `json:"latitude,omitempty"`
-	Lon  float64 `json:"longitude,omitempty"`
+	Name string   `json:"name"`
+	City string   `json:"city"`
+	Lat  *float64 `json:"latitude,omitempty"`
+	Lon  *float64 `json:"longitude,omitempty"`
 	// Carrier attributes
 	TradeNameEn string `json:"trade_name_en,omitempty"`
 }
@@ -371,6 +371,7 @@ func SearchDistribusion(ctx context.Context, from, to, date, currency string) ([
 	// Build a lookup map from included resources (stations and carriers) so
 	// we can enrich connection data with human-readable names.
 	stationNames := make(map[string]string) // code -> city name
+	stationAttrs := make(map[string]distribusionIncludedAttrs)
 	carrierNames := make(map[string]string) // code -> trade name
 	for _, inc := range envelope.Included {
 		switch inc.Type {
@@ -380,6 +381,7 @@ func SearchDistribusion(ctx context.Context, from, to, date, currency string) ([
 				city = inc.Attributes.Name
 			}
 			stationNames[inc.ID] = city
+			stationAttrs[inc.ID] = inc.Attributes
 		case "marketing_carrier":
 			name := inc.Attributes.TradeNameEn
 			if name == "" {
@@ -431,16 +433,10 @@ func SearchDistribusion(ctx context.Context, from, to, date, currency string) ([
 			PriceProvenance: livePrice(priceFloat), // quoted per connection
 			Currency:        strings.ToUpper(a.Currency),
 			Duration:        a.DurationInMinutes,
-			Departure: models.GroundStop{
-				City: depCity,
-				Time: a.DepartureTime,
-			},
-			Arrival: models.GroundStop{
-				City: arrCity,
-				Time: a.ArrivalTime,
-			},
-			Transfers:  0,
-			BookingURL: bookingURL,
+			Departure:       distribusionStop(depCity, a.DepartureTime, a.DepartureStationCode, stationAttrs),
+			Arrival:         distribusionStop(arrCity, a.ArrivalTime, a.ArrivalStationCode, stationAttrs),
+			Transfers:       0,
+			BookingURL:      bookingURL,
 		}
 
 		if a.SeatsAvailable != nil {
@@ -456,6 +452,20 @@ func SearchDistribusion(ctx context.Context, from, to, date, currency string) ([
 
 	slog.Debug("distribusion results", "connections", len(envelope.Data), "routes", len(routes))
 	return routes, nil
+}
+
+// distribusionStop is a stop that carries the station code the connection
+// named, and the coordinates the included station resource gave, if any.
+func distribusionStop(city, at, code string, stations map[string]distribusionIncludedAttrs) models.GroundStop {
+	stop := models.GroundStop{City: city, Time: at}
+	if code == "" {
+		return stop
+	}
+	stop.ID, stop.Provider = code, "distribusion"
+	if st, ok := stations[code]; ok {
+		stop.Lat, stop.Lon = models.StopCoordinates(st.Lat, st.Lon)
+	}
+	return stop
 }
 
 // normaliseDistribusionType converts a Distribusion traffic_type string to the

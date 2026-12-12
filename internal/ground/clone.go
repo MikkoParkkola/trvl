@@ -25,10 +25,12 @@ func cloneGroundSearchResult(shared *models.GroundSearchResult) *models.GroundSe
 		cp.Routes = make([]models.GroundRoute, len(shared.Routes))
 		for i, route := range shared.Routes {
 			route.Amenities = slices.Clone(route.Amenities)
+			route.Departure, route.Arrival = cloneStop(route.Departure), cloneStop(route.Arrival)
 			if route.Legs != nil {
 				legs := make([]models.GroundLeg, len(route.Legs))
 				for j, leg := range route.Legs {
 					leg.Amenities = slices.Clone(leg.Amenities)
+					leg.Departure, leg.Arrival = cloneStop(leg.Departure), cloneStop(leg.Arrival)
 					legs[j] = leg
 				}
 				route.Legs = legs
@@ -45,6 +47,12 @@ func cloneGroundSearchResult(shared *models.GroundSearchResult) *models.GroundSe
 	cp.HackSaving = shared.HackSaving.Clone()
 	cp.Destination = shared.Destination.Clone()
 	return &cp
+}
+
+// cloneStop copies the coordinate pointers a stop holds.
+func cloneStop(s models.GroundStop) models.GroundStop {
+	s.Lat, s.Lon = clonePtr(s.Lat), clonePtr(s.Lon)
+	return s
 }
 
 // clonePtr returns a pointer to a copy of *p; nil stays nil. For pointees

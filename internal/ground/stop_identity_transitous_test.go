@@ -50,16 +50,43 @@ func TestTransitousStopsCarryIdAndCoordinates(t *testing.T) {
 	}
 	route, leg := found[0], found[0].Legs[0]
 
-	if d := route.Departure; d.ID != "nl_asd_7" || d.Provider != "transitous" || d.Lat != 52.3789 || d.Lon != 4.9003 {
+	if d := route.Departure; d.ID != "nl_asd_7" || d.Provider != "transitous" || !pointIs(d, 52.3789, 4.9003) {
 		t.Errorf("route departure = %+v, want the first station's id, provider and coordinates", d)
 	}
-	if a := route.Arrival; a.ID != "" || a.Lat != 52.5251 || a.Lon != 13.3694 {
-		t.Errorf("route arrival = %+v, want coordinates and no id: the source named none", a)
+	if a := route.Arrival; a.ID != "" || a.Provider != "" || !pointIs(a, 52.5251, 13.3694) {
+		t.Errorf("route arrival = %+v, want coordinates only: the source named no id, so no provider either", a)
 	}
-	if leg.Departure.ID != "nl_asd_7" || leg.Departure.Lat != 52.3789 {
+	if leg.Departure.ID != "nl_asd_7" || !pointIs(leg.Departure, 52.3789, 4.9003) {
 		t.Errorf("leg departure = %+v", leg.Departure)
 	}
-	if leg.Arrival.ID != "" || leg.Arrival.Lat != 52.5251 {
+	if leg.Arrival.ID != "" || leg.Arrival.Provider != "" || !pointIs(leg.Arrival, 52.5251, 13.3694) {
 		t.Errorf("leg arrival = %+v", leg.Arrival)
+	}
+}
+
+// A place that names nothing but itself yields a stop with no identity, and a
+// coordinate of 0 is kept: it is a place on the map, not a missing value.
+func TestTransitousStopWithoutIdentityOrWithZeroCoordinate(t *testing.T) {
+	answerTransitousWith(t, `{"itineraries":[{
+	  "startTime":"2027-05-04T06:10:00Z","endTime":"2027-05-04T08:00:00Z","duration":6600,"transfers":0,
+	  "legs":[
+	    {"mode":"BUS","startTime":"2027-05-04T06:10:00Z","endTime":"2027-05-04T08:00:00Z","duration":6600,
+	     "from":{"name":"Pier","stopId":""},
+	     "to":{"name":"Meridian stop","lat":51.4769,"lon":0}}
+	  ]}]}`)
+
+	found, searchErr := SearchTransitous(context.Background(), 51.0, 1.0, 51.5, 0.0, "2027-05-04")
+	if searchErr != nil {
+		t.Fatal(searchErr)
+	}
+	if len(found) != 1 || len(found[0].Legs) != 1 {
+		t.Fatalf("got %d routes, want one with one leg", len(found))
+	}
+	leg := found[0].Legs[0]
+	if d := leg.Departure; d.ID != "" || d.Provider != "" || !noPoint(d) {
+		t.Errorf("leg departure = %+v, want a bare stop", d)
+	}
+	if !pointIs(leg.Arrival, 51.4769, 0) {
+		t.Errorf("leg arrival = %+v, want the zero longitude kept", leg.Arrival)
 	}
 }

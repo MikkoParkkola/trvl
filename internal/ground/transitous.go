@@ -53,12 +53,12 @@ type transitousLeg struct {
 }
 
 type transitousPlace struct {
-	Name      string  `json:"name"`
-	Lat       float64 `json:"lat"`
-	Lon       float64 `json:"lon"`
-	StopID    string  `json:"stopId,omitempty"`
-	Departure string  `json:"departure,omitempty"`
-	Arrival   string  `json:"arrival,omitempty"`
+	Name      string   `json:"name"`
+	Lat       *float64 `json:"lat"`
+	Lon       *float64 `json:"lon"`
+	StopID    string   `json:"stopId,omitempty"`
+	Departure string   `json:"departure,omitempty"`
+	Arrival   string   `json:"arrival,omitempty"`
 }
 
 type transitousRoute struct {
@@ -189,8 +189,9 @@ func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float6
 // transitousStop turns a MOTIS place into a ground stop. The id and coordinates
 // are the ones the feed named; a place without them yields a stop without them.
 func transitousStop(p transitousPlace, at string) models.GroundStop {
-	stop := models.GroundStop{Station: p.Name, Time: at, ID: p.StopID, Lat: p.Lat, Lon: p.Lon}
-	if stop.ID != "" || stop.Lat != 0 || stop.Lon != 0 {
+	stop := models.GroundStop{Station: p.Name, Time: at, ID: p.StopID}
+	stop.Lat, stop.Lon = models.StopCoordinates(p.Lat, p.Lon)
+	if stop.ID != "" {
 		stop.Provider = "transitous"
 	}
 	return stop

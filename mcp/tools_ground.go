@@ -666,7 +666,7 @@ func compactGroundRoute(r models.GroundRoute) groundRouteOut {
 	}
 	if len(r.Legs) == 1 {
 		l := r.Legs[0]
-		if l.Type == r.Type && l.Provider == r.Provider && l.Departure == r.Departure && l.Arrival == r.Arrival {
+		if l.Type == r.Type && l.Provider == r.Provider && l.Departure.Equal(r.Departure) && l.Arrival.Equal(r.Arrival) {
 			return out
 		}
 	}

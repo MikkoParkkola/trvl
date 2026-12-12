@@ -95,17 +95,36 @@ type SeaState struct {
 // GroundStop represents a departure or arrival point.
 //
 // ID, Provider, Lat and Lon say which stop it is and where, and are set only
-// when the source supplied them (MIK-11195): ID is the provider's own stop id
-// and only means something together with Provider; Lat and Lon are the stop's
-// coordinates, where 0 means the source gave none.
+// when the source supplied them (MIK-11195). ID is the provider's own stop id
+// and Provider names whose id it is, so Provider is set only with an ID. Lat
+// and Lon come as a pair or not at all; they are pointers so a real 0 prints.
 type GroundStop struct {
-	City     string  `json:"city"`
-	Station  string  `json:"station,omitempty"`
-	Time     string  `json:"time"` // ISO 8601
-	ID       string  `json:"id,omitempty"`
-	Provider string  `json:"provider,omitempty"`
-	Lat      float64 `json:"lat,omitempty"`
-	Lon      float64 `json:"lon,omitempty"`
+	City     string   `json:"city"`
+	Station  string   `json:"station,omitempty"`
+	Time     string   `json:"time"` // ISO 8601
+	ID       string   `json:"id,omitempty"`
+	Provider string   `json:"provider,omitempty"`
+	Lat      *float64 `json:"lat,omitempty"`
+	Lon      *float64 `json:"lon,omitempty"`
+}
+
+// Equal reports whether two stops say the same thing, comparing the
+// coordinates by value (== on the struct would compare the pointers).
+func (s GroundStop) Equal(o GroundStop) bool {
+	same := func(a, b *float64) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
+	return s.City == o.City && s.Station == o.Station && s.Time == o.Time && s.ID == o.ID &&
+		s.Provider == o.Provider && same(s.Lat, o.Lat) && same(s.Lon, o.Lon)
+}
+
+// StopCoordinates returns pointers for a coordinate pair, or two nils when
+// either half is missing: a stop has both coordinates or neither. A real 0
+// (the equator or the prime meridian) survives, since only nil is omitted.
+func StopCoordinates(lat, lon *float64) (*float64, *float64) {
+	if lat == nil || lon == nil {
+		return nil, nil
+	}
+	la, lo := *lat, *lon
+	return &la, &lo
 }
 
 // GroundLeg represents one segment of a multi-leg ground journey.

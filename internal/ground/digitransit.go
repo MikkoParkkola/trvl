@@ -147,9 +147,9 @@ type digitransitLeg struct {
 }
 
 type digitransitStop struct {
-	Name string  `json:"name"`
-	Lat  float64 `json:"lat"`
-	Lon  float64 `json:"lon"`
+	Name string   `json:"name"`
+	Lat  *float64 `json:"lat"`
+	Lon  *float64 `json:"lon"`
 }
 
 // SearchDigitransit queries the Digitransit (Matka.fi) GraphQL API for rail
@@ -283,50 +283,37 @@ func parseDigitransitItineraries(
 			}
 			legDep := msToISO(leg.StartTime)
 			legArr := msToISO(leg.EndTime)
+			legDepStop := models.GroundStop{City: leg.From.Name, Station: leg.From.Name, Time: legDep}
+			legDepStop.Lat, legDepStop.Lon = models.StopCoordinates(leg.From.Lat, leg.From.Lon)
+			legArrStop := models.GroundStop{City: leg.To.Name, Station: leg.To.Name, Time: legArr}
+			legArrStop.Lat, legArrStop.Lon = models.StopCoordinates(leg.To.Lat, leg.To.Lon)
 			legs = append(legs, models.GroundLeg{
-				Type:     "train",
-				Provider: routeName,
-				Departure: models.GroundStop{
-					City:    leg.From.Name,
-					Station: leg.From.Name,
-					Time:    legDep,
-					Lat:     leg.From.Lat,
-					Lon:     leg.From.Lon,
-				},
-				Arrival: models.GroundStop{
-					City:    leg.To.Name,
-					Station: leg.To.Name,
-					Time:    legArr,
-					Lat:     leg.To.Lat,
-					Lon:     leg.To.Lon,
-				},
-				Duration: computeDurationMinutes(legDep, legArr),
+				Type:      "train",
+				Provider:  routeName,
+				Departure: legDepStop,
+				Arrival:   legArrStop,
+				Duration:  computeDurationMinutes(legDep, legArr),
 			})
 		}
 		if len(legs) > 1 {
 			transfers = len(legs) - 1
 		}
 
+		// The route names the searched station, so its coordinates are that
+		// station's own (the static table), not those of the first leg's stop.
+		routeDep := models.GroundStop{City: fromStation.Name, Station: fromStation.Name, Time: depTime}
+		routeDep.Lat, routeDep.Lon = models.StopCoordinates(&fromStation.Lat, &fromStation.Lon)
+		routeArr := models.GroundStop{City: toStation.Name, Station: toStation.Name, Time: arrTime}
+		routeArr.Lat, routeArr.Lon = models.StopCoordinates(&toStation.Lat, &toStation.Lon)
+
 		routes = append(routes, models.GroundRoute{
-			Provider: "vr",
-			Type:     "train",
-			Price:    price,
-			Currency: "EUR", // the VR fare table is in euros
-			Duration: durationMin,
-			Departure: models.GroundStop{
-				City:    fromStation.Name,
-				Station: fromStation.Name,
-				Time:    depTime,
-				Lat:     fromStation.Lat,
-				Lon:     fromStation.Lon,
-			},
-			Arrival: models.GroundStop{
-				City:    toStation.Name,
-				Station: toStation.Name,
-				Time:    arrTime,
-				Lat:     toStation.Lat,
-				Lon:     toStation.Lon,
-			},
+			Provider:   "vr",
+			Type:       "train",
+			Price:      price,
+			Currency:   "EUR", // the VR fare table is in euros
+			Duration:   durationMin,
+			Departure:  routeDep,
+			Arrival:    routeArr,
 			Transfers:  transfers,
 			Legs:       legs,
 			BookingURL: buildVRBookingURL(fromStation.Name, toStation.Name, searchDate),

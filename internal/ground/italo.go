@@ -464,18 +464,10 @@ func parseItaloSolutions(st *italoStatusResponse, from, to, bookingURL string) [
 					Currency:        "EUR",
 					PriceProvenance: livePrice(price),
 					Duration:        int(arr.Sub(dep).Minutes()),
-					Departure: models.GroundStop{
-						City:    from,
-						Station: italoStationLabel(seg.DepartureStation),
-						Time:    dep.Format(italoTimeLayout),
-					},
-					Arrival: models.GroundStop{
-						City:    to,
-						Station: italoStationLabel(seg.ArrivalStation),
-						Time:    arr.Format(italoTimeLayout),
-					},
-					Transfers:  0,
-					BookingURL: bookingURL,
+					Departure:       italoStop(from, seg.DepartureStation, dep.Format(italoTimeLayout)),
+					Arrival:         italoStop(to, seg.ArrivalStation, arr.Format(italoTimeLayout)),
+					Transfers:       0,
+					BookingURL:      bookingURL,
 				})
 			}
 		}
@@ -520,6 +512,15 @@ func italoParseTime(s string) (time.Time, bool) {
 		return t, true
 	}
 	return time.Time{}, false
+}
+
+// italoStop is a stop that carries the station code Italo named, if any.
+func italoStop(city, code, at string) models.GroundStop {
+	stop := models.GroundStop{City: city, Station: italoStationLabel(code), Time: at}
+	if code != "" {
+		stop.ID, stop.Provider = code, "italo"
+	}
+	return stop
 }
 
 // italoStationLabel maps a station code to its display name, falling back to
