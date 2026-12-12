@@ -11,7 +11,7 @@ require "yaml"
 class UpdateHomebrewFormulaTest < Minitest::Test
   SCRIPT = File.expand_path("update-homebrew-formula.rb", __dir__)
   WORKFLOW = File.expand_path("../../.github/workflows/release.yml", __dir__)
-  JOB = "goreleaser"
+  JOB = "homebrew-tap"
   FORMULA_PATH = "homebrew-tap/Formula/trvl.rb"
   TAP_PATH = "homebrew-tap"
   UPDATE_STEP = "Update Homebrew Formula"
