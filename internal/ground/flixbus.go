@@ -263,14 +263,12 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 					Provider: "flixbus",
 					Departure: models.GroundStop{
 						City:     cityNames[leg.Departure.CityID],
-						Station:  leg.Departure.StationID,
 						Time:     leg.Departure.Date,
 						ID:       leg.Departure.StationID,
 						Provider: flixbusStopProvider(leg.Departure.StationID),
 					},
 					Arrival: models.GroundStop{
 						City:     cityNames[leg.Arrival.CityID],
-						Station:  leg.Arrival.StationID,
 						Time:     leg.Arrival.Date,
 						ID:       leg.Arrival.StationID,
 						Provider: flixbusStopProvider(leg.Arrival.StationID),
