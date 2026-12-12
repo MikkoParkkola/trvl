@@ -144,6 +144,28 @@ secret_scan_image_is_digest_pinned() {
   [ -n "${action}" ] && [ "${action}" = "${image}" ]
 }
 
+# A missing HOMEBREW_TAP_TOKEN must fail the release run on the main repository
+# (MIK-11337) instead of skipping the tap update and leaving the tap behind the
+# release. Forks without the secret keep skipping, so the four tap steps keep
+# their token gate and only the main repository gets the failing step.
+release_fails_loudly_without_homebrew_tap_token() {
+  local wf=.github/workflows/release.yml step require_line checkout_line
+  [ "$(grep -cF -- '- name: Require HOMEBREW_TAP_TOKEN' "$wf")" = 1 ] || return 1
+  require_line="$(grep -nF -- '- name: Require HOMEBREW_TAP_TOKEN' "$wf" | cut -d: -f1)"
+  checkout_line="$(grep -nF -- '- name: Checkout Homebrew tap' "$wf" | cut -d: -f1)"
+  # The check runs before the tap is touched.
+  [ -n "$checkout_line" ] && [ "$require_line" -lt "$checkout_line" ] || return 1
+  # Only the step's own lines: from its name to the next step.
+  step="$(awk '/^ *- name: Require HOMEBREW_TAP_TOKEN/ { on = 1; print; next } on && /^ *- / { exit } on { print }' "$wf")"
+  printf '%s\n' "$step" | grep -qF "github.repository == 'MikkoParkkola/trvl'" &&
+    printf '%s\n' "$step" | grep -qF "env.HAS_HOMEBREW_TAP_TOKEN != 'true'" &&
+    printf '%s\n' "$step" | grep -qF '::error' &&
+    printf '%s\n' "$step" | grep -qF 'HOMEBREW_TAP_TOKEN is missing' &&
+    printf '%s\n' "$step" | grep -qF 'exit 1' &&
+    # The fork-only skip stays: each of the four tap steps keeps its gate.
+    [ "$(grep -cF "if: env.HAS_HOMEBREW_TAP_TOKEN == 'true'" "$wf")" = 4 ]
+}
+
 check "workflow action uses refs are pinned to commit SHAs" all_workflow_uses_are_sha_pinned
 check "setup-node jobs use Node 24" all_setup_node_jobs_use_node24
 check "Wizz sentinel safely recovers orphaned automation branches" scripts/ci/push-wizzair-version-branch_test.sh
@@ -158,5 +180,6 @@ check "release Docker job has an explicit timeout" release_docker_job_has_timeou
 check "release Docker buildx commands emit plain progress logs" release_docker_builds_emit_plain_progress
 check "release Docker push remains behind the Trivy HIGH/CRITICAL gate" release_docker_trivy_blocks_before_push
 check "release Homebrew distribution stays Formula-only until notarized casks are proven" release_homebrew_stays_formula_only_until_notarized
+check "release fails loudly when the Homebrew tap token is missing on the main repository" release_fails_loudly_without_homebrew_tap_token
 
 exit "$fail"
