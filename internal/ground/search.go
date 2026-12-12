@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/cache"
 	"github.com/MikkoParkkola/trvl/internal/destinations"
+	"github.com/MikkoParkkola/trvl/internal/headless"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/searchctx"
 	"golang.org/x/sync/singleflight"
@@ -719,7 +719,7 @@ func browserFallbacksEnabled(opts SearchOptions) bool {
 		return true
 	}
 
-	raw := strings.TrimSpace(os.Getenv("TRVL_ALLOW_BROWSER_FALLBACKS"))
+	raw := strings.TrimSpace(headless.Env("TRVL_ALLOW_BROWSER_FALLBACKS"))
 	if raw == "" {
 		return false
 	}

@@ -122,6 +122,14 @@ Flags:
 - --output (-o) string: Output file path (default: stdout)
 - --trip-id string: Trip ID to export
 
+### trvl capabilities
+
+Usage: trvl capabilities
+
+List this build's version, commands, flags and providers as JSON
+
+Status: current (not deprecated).
+
 ### trvl cars
 
 Usage: trvl cars PICKUP_LOCATION PICKUP_DATE DROPOFF_DATE
