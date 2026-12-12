@@ -1609,6 +1609,10 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - city: string
 - station: string (optional)
 - time: string
+- id: string (optional)
+- provider: string (optional)
+- lat: number (optional)
+- lon: number (optional)
 
 ### HackSaving
 

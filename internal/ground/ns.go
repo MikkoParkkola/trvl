@@ -102,6 +102,15 @@ type nsStop struct {
 	City            string `json:"city,omitempty"`
 }
 
+// nsStopOut is a stop named after the NS stop, with its UIC code when NS sent one.
+func nsStopOut(s nsStop, at string) models.GroundStop {
+	stop := models.GroundStop{City: s.Name, Station: s.Name, Time: at}
+	if s.UICCode != "" {
+		stop.ID, stop.Provider = s.UICCode, "ns"
+	}
+	return stop
+}
+
 type nsPrice struct {
 	TotalPriceInCents int `json:"totalPriceInCents,omitempty"`
 	PriceInCents      int `json:"priceInCents,omitempty"`
@@ -252,22 +261,18 @@ func parseNSTrips(trips []nsTrip, fromStation, toStation nsStation, currency str
 			legDep := firstNonEmpty(leg.Origin.PlannedDateTime, leg.Origin.ActualDateTime, leg.PlannedDepartureDateTime)
 			legArr := firstNonEmpty(leg.Destination.PlannedDateTime, leg.Destination.ActualDateTime, leg.PlannedArrivalDateTime)
 			legs = append(legs, models.GroundLeg{
-				Type:     "train",
-				Provider: leg.TrainCategory,
-				Departure: models.GroundStop{
-					City:    leg.Origin.Name,
-					Station: leg.Origin.Name,
-					Time:    legDep,
-				},
-				Arrival: models.GroundStop{
-					City:    leg.Destination.Name,
-					Station: leg.Destination.Name,
-					Time:    legArr,
-				},
-				Duration: computeDurationMinutes(legDep, legArr),
+				Type:      "train",
+				Provider:  leg.TrainCategory,
+				Departure: nsStopOut(leg.Origin, legDep),
+				Arrival:   nsStopOut(leg.Destination, legArr),
+				Duration:  computeDurationMinutes(legDep, legArr),
 			})
 		}
 
+		depStop := nsStopOut(first.Origin, depTime)
+		depStop.City = fromStation.City
+		arrStop := nsStopOut(last.Destination, arrTime)
+		arrStop.City = toStation.City
 		routes = append(routes, models.GroundRoute{
 			Provider:        "ns",
 			Type:            "train",
@@ -275,19 +280,11 @@ func parseNSTrips(trips []nsTrip, fromStation, toStation nsStation, currency str
 			PriceProvenance: provenance,
 			Currency:        "EUR", // API fares and the fixed-fare table are both euros
 			Duration:        duration,
-			Departure: models.GroundStop{
-				City:    fromStation.City,
-				Station: first.Origin.Name,
-				Time:    depTime,
-			},
-			Arrival: models.GroundStop{
-				City:    toStation.City,
-				Station: last.Destination.Name,
-				Time:    arrTime,
-			},
-			Transfers:  trip.Transfers,
-			Legs:       legs,
-			BookingURL: buildNSBookingURL(fromStation.Name, toStation.Name, date(depTime)),
+			Departure:       depStop,
+			Arrival:         arrStop,
+			Transfers:       trip.Transfers,
+			Legs:            legs,
+			BookingURL:      buildNSBookingURL(fromStation.Name, toStation.Name, date(depTime)),
 		})
 	}
 	return routes

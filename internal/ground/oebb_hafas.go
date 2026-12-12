@@ -259,26 +259,24 @@ func parseOebbConnections(res oebbTripRes, fromStation, toStation oebbStation, s
 			}
 
 			depName := fromStation.City
+			depID := ""
 			if sec.Dep.LocX >= 0 && sec.Dep.LocX < len(res.Common.LocL) {
 				depName = res.Common.LocL[sec.Dep.LocX].Name
+				depID = res.Common.LocL[sec.Dep.LocX].ExtID
 			}
 			arrName := toStation.City
+			arrID := ""
 			if sec.Arr.LocX >= 0 && sec.Arr.LocX < len(res.Common.LocL) {
 				arrName = res.Common.LocL[sec.Arr.LocX].Name
+				arrID = res.Common.LocL[sec.Arr.LocX].ExtID
 			}
 
 			legs = append(legs, models.GroundLeg{
-				Type:     "train",
-				Provider: legProvider,
-				Departure: models.GroundStop{
-					City: depName,
-					Time: legDep,
-				},
-				Arrival: models.GroundStop{
-					City: arrName,
-					Time: legArr,
-				},
-				Duration: computeDurationMinutes(legDep, legArr),
+				Type:      "train",
+				Provider:  legProvider,
+				Departure: hafasLegStop(depName, legDep, depID),
+				Arrival:   hafasLegStop(arrName, legArr, arrID),
+				Duration:  computeDurationMinutes(legDep, legArr),
 			})
 		}
 
@@ -305,6 +303,16 @@ func parseOebbConnections(res oebbTripRes, fromStation, toStation oebbStation, s
 	}
 
 	return routes
+}
+
+// hafasLegStop is a leg stop named by the ÖBB answer, with its external id
+// when the answer's location table gave one. The leg names a city, not a station.
+func hafasLegStop(name, at, extID string) models.GroundStop {
+	stop := models.GroundStop{City: name, Time: at}
+	if extID != "" {
+		stop.ID, stop.Provider = extID, "oebb"
+	}
+	return stop
 }
 
 // oebbAllRail reports whether con has at least one vehicle leg and every

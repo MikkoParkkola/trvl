@@ -98,6 +98,25 @@ For a stay of a calendar month or more, hotel searches also list monthly rentals
 }
 ```
 
+## Ground stops: identity and position
+
+A ground stop (the departure or arrival of a route or leg) may say which stop it is and where. These fields are set only when the source supplied them; a stop never gets a guessed id or coordinate. A coordinate of 0 is a real position; a missing one is left out, and latitude and longitude come together or not at all.
+
+| Field | Meaning |
+|---|---|
+| id | the provider's own stop id; only meaningful together with provider |
+| provider | whose id it is; present only when id is |
+| lat, lon | coordinates of the stop |
+
+Who supplies what today:
+
+- FlixBus: id (its station id). Its search response carries no station coordinates (checked 2026-12-12), so none are shown.
+- Transitous: id and coordinates, where its feed names them.
+- Distribusion: id (its station code), and coordinates when the response includes the station.
+- Deutsche Bahn (EVA number), NS (UIC code), Italo (station code) and ÖBB's timetable (external id, leg stops only): id, no coordinates.
+- VR (Digitransit): coordinates; no id.
+- Every other ground provider: neither, because its answer carries no stop id (a city or port code does not count) and no coordinates.
+
 ## Flight and ground prices: provenance
 
 A flight or ground route carries `price_provenance`:

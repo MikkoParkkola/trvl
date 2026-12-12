@@ -260,8 +260,8 @@ func TestParseDigitransitItineraries_Basic(t *testing.T) {
 					Mode:      "RAIL",
 					StartTime: depMS,
 					EndTime:   arrMS,
-					From:      digitransitStop{Name: "Helsinki asema", Lat: 60.1719, Lon: 24.9414},
-					To:        digitransitStop{Name: "Tampere asema", Lat: 61.4978, Lon: 23.7610},
+					From:      digitransitStop{Name: "Helsinki asema", Lat: floatPtr(60.1719), Lon: floatPtr(24.9414)},
+					To:        digitransitStop{Name: "Tampere asema", Lat: floatPtr(61.4978), Lon: floatPtr(23.7610)},
 					Route: &struct {
 						ShortName string `json:"shortName"`
 						LongName  string `json:"longName"`
