@@ -6,6 +6,8 @@ trvl is a single Go binary for AI assistants and terminal users. It searches fli
 
 Trust boundary for hotels: use `search_accommodations` for traveller-facing stay recommendations. `search_hotels` is a discovery search. Google Hotels-style prices can be lead-in or teaser rates and must not be treated as checkout-final. For public recommendations, ranked offers should come from criteria-matched `search_accommodations` results or from shortlisted hotels verified with `search_hotels_with_details`, `hotel_rooms`, or `trvl serpapi` and ranked on room-level `total_price`/tax-inclusive provider totals when present. trvl surfaces booking/provider links for manual booking handoff; it does not book, hold, or guarantee a rate.
 
+Full reference, generated from the command tree and the result types so it cannot drift (every command and flag with its status, every JSON field, examples, names that do not exist): llms-full.txt, next to this file. Integration rules for programs that call trvl: docs/integrating.md.
+
 ## Install
 
 curl -fsSL https://github.com/MikkoParkkola/trvl/releases/latest/download/trvl_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz | tar xz -C /usr/local/bin trvl

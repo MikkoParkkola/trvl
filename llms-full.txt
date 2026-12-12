@@ -1,0 +1,1873 @@
+# trvl
+
+> Google Flights + Hotels from your terminal. Free, no API keys.
+
+Generated for trvl 1.32.0 (the newest release in CHANGELOG.md). Do not edit by hand: it is rendered from the command tree and the JSON tags of the result types by `go test ./cmd/trvl -run LLMSTxt -update`, and a test fails when it is stale. When something was added: see CHANGELOG.md.
+
+## Global flags
+
+- --format string (default table): output format (table, json)
+- --no-cache bool: bypass response cache
+- --open bool: open the first result's booking URL in the default browser
+- --timeout duration (default 2m0s): request timeout (e.g. 30s, 2m)
+- --verbose (-v) bool: print provider warnings to stderr (or set TRVL_LOG_LEVEL); not used by the mcp server
+
+## Commands
+
+### trvl air
+
+Usage: trvl air CITY
+
+Show current air quality for a city (free, no API key)
+
+Status: current (not deprecated).
+
+### trvl airport-transfer
+
+Usage: trvl airport-transfer AIRPORT_CODE DESTINATION DATE
+
+Search airport-to-hotel or airport-to-city ground transport
+
+Status: current (not deprecated).
+
+Flags:
+- --arrival-after string: Only include routes departing at or after this local time (HH:MM)
+- --currency string: Convert prices to this currency (e.g. EUR). Empty = provider default
+- --max-price float64: Maximum price filter
+- --provider string: Restrict to providers (transitous,taxi,flixbus,regiojet,eurostar,db,sncf,trainline)
+- --type string: Filter by type (bus, train, taxi, tram, metro, mixed)
+
+### trvl airports
+
+Usage: trvl airports CITY_OR_CODE
+
+Find the airports serving a city, with coordinates
+
+Status: current (not deprecated).
+
+### trvl arbitrage-report
+
+Usage: trvl arbitrage-report <origin> <destination> <depart-date>
+
+Unified arbitrage report across currency, cabin, and hotel engines
+
+Status: current (not deprecated).
+
+Flags:
+- --cabin stringArray: cabin fare as cabin:price[:carrier] (repeatable)
+- --currency string: trip currency (default EUR)
+- --rebook stringArray: hotel re-book candidate as name:original:current[:currency] (repeatable)
+- --travelers int (default 1): number of travelers
+
+### trvl awards
+
+Usage: trvl awards ORIGIN DESTINATION
+
+Find cross-program award sweet spots (FB/Avios/Aeroplan/Virgin + transfer partners)
+
+Status: current (not deprecated).
+
+Flags:
+- --balance stringArray: Point balance: PROGRAM:AMOUNT (e.g. MR:80000, VS:20000). Omit to seed from your saved loyalty profile.
+- --cabin string: Filter by cabin class (economy/premium_economy/business/first)
+- --currency string (default EUR): Display currency for cash amounts
+- --min-cpp float64 (default 0.5): Minimum cents-per-point to show
+- --seat stringArray: Seat fixture: PROGRAM:MILES:CASH_FEES:CASH_EQUIV:DATE:CABIN (e.g. VS:50000:35.00:650.00:2026-08-15:business)
+
+### trvl baggage
+
+Usage: trvl baggage [AIRLINE_CODE]
+
+Show airline baggage allowance rules
+
+Status: current (not deprecated).
+
+Flags:
+- --all bool: List all airlines
+- --carry-on-only bool: Only show airlines with full overhead carry-on included in base fare
+
+### trvl bikes
+
+Usage: trvl bikes CITY
+
+Find bike-share stations near a city (free, no API key)
+
+Status: current (not deprecated).
+
+Flags:
+- --limit int (default 20): Max stations to show (nearest first)
+
+### trvl cabin-arb
+
+Usage: trvl cabin-arb <cabin:price[:carrier]>...
+
+Detect near-flat cabin upgrades on the same itinerary
+
+Status: current (not deprecated).
+
+Flags:
+- --threshold float64 (default 15): Upsell threshold in percent
+
+### trvl calendar
+
+Usage: trvl calendar [trip_id]
+
+Export a trip as an iCalendar (.ics) file
+
+Status: current (not deprecated).
+
+Flags:
+- --ics bool: Write to an auto-named .ics file (trip_name.ics)
+- --last bool: Export the most recent search instead of a saved trip
+- --output (-o) string: Output file path (default: stdout)
+- --trip-id string: Trip ID to export
+
+### trvl cars
+
+Usage: trvl cars PICKUP_LOCATION PICKUP_DATE DROPOFF_DATE
+
+Search rental car offers
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string: Price currency (default EUR)
+- --driver-age int: Driver age for age-sensitive offers
+- --dropoff-location string: Dropoff location (defaults to pickup location)
+- --dropoff-time string: Dropoff local time HH:MM (default 10:00)
+- --max-price float64: Maximum total rental price
+- --passengers int: Traveller count for capacity recommendations
+- --pickup-time string: Pickup local time HH:MM (default 10:00)
+- --provider string: Restrict to provider, currently skyscanner
+- --vehicle-class string: Vehicle class filter (economy, compact, SUV, van)
+
+### trvl dates
+
+Usage: trvl dates [ORIGIN] DESTINATION
+
+Find cheapest flight dates across a range
+
+Status: current (not deprecated).
+
+Flags:
+- --adults int (default 1): Number of adult passengers
+- --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
+- --duration int (default 7): Trip duration in days (for round-trip). Shorthand for --min-duration N --max-duration N
+- --format string (default table): Output format: table, json
+- --from string: Start of date range (YYYY-MM-DD); default: tomorrow
+- --legacy bool: Use legacy per-date search (slower, more requests)
+- --max-duration int: Maximum stay length in nights for a flexible-duration window (round-trip)
+- --min-duration int: Minimum stay length in nights for a flexible-duration window (round-trip)
+- --no-geo bool: Disable geo-IP origin detection (also via TRVL_NO_GEO=1)
+- --round-trip bool: Search round-trip prices
+- --to string: End of date range (YYYY-MM-DD); default: from + 30 days
+
+### trvl deals
+
+Usage: trvl deals
+
+Aggregate travel deals from free RSS feeds
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show as-is
+- --from string: Filter by origin airports/cities (comma-separated, e.g. HEL,AMS)
+- --hours int (default 48): Only show deals from last N hours
+- --max-price float64: Maximum price filter (0 = no limit)
+- --type string: Filter by deal type: error_fare, deal, flash_sale, package
+
+### trvl destination
+
+Usage: trvl destination <location>
+
+Get travel intelligence for a destination
+
+Status: current (not deprecated).
+
+Flags:
+- --dates string: Travel dates as YYYY-MM-DD,YYYY-MM-DD (optional)
+
+### trvl digest
+
+Usage: trvl digest
+
+Build and email the daily deal-radar digest
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string (default EUR): Currency code for savings amounts
+- --dry-run bool: Print the digest to stdout instead of sending
+- --install bool: Install the daily 08:00 scheduler (platform-specific)
+- --uninstall bool: Uninstall the daily scheduler (platform-specific)
+
+### trvl discover
+
+Usage: trvl discover --from DATE --until DATE --budget NNN
+
+Inverted search: best trips that fit your budget and calendar
+
+Status: current (not deprecated).
+
+Flags:
+- --budget float64: Maximum total cost in EUR (required)
+- --explain bool: Show per-factor profile match breakdown for each result
+- --format string (default table): Output format: table, json
+- --from string: Earliest departure date YYYY-MM-DD (required)
+- --max-nights int (default 4): Maximum trip length in nights
+- --min-nights int (default 2): Minimum trip length in nights
+- --origin string: Origin IATA code (default: first home_airport)
+- --top int (default 5): Number of results to show
+- --until string: Latest return date YYYY-MM-DD (required)
+
+### trvl events
+
+Usage: trvl events <location>
+
+Find local events during travel dates
+
+Status: current (not deprecated).
+
+Flags:
+- --from string: Start date (YYYY-MM-DD, required)
+- --to string: End date (YYYY-MM-DD, required)
+
+### trvl expenses
+
+Usage: trvl expenses <payer:amount[:traveller1,traveller2]>...
+
+Reconcile shared trip expenses — who owes whom
+
+Status: current (not deprecated).
+
+Flags:
+- --file string: Path to JSON file with bookings array
+
+### trvl explore
+
+Usage: trvl explore [ORIGIN]
+
+Discover cheapest destinations from an airport
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
+- --format string (default table): Output format: table, json
+- --from string: Start date (YYYY-MM-DD); default: 7 days from now
+- --no-geo bool: Disable geo-IP origin detection (also via TRVL_NO_GEO=1)
+- --stops string (default any): Stops filter: any, nonstop
+- --to string: End date (YYYY-MM-DD); default: from + 23 days
+- --type string (default round-trip): Trip type: round-trip, one-way
+
+### trvl find
+
+Usage: trvl find [ORIGIN] DESTINATION [DATE]
+
+Orchestrated flight search applying Mikko's mental model
+
+Status: current (not deprecated).
+
+Flags:
+- --cabin string (default economy): Cabin class
+- --calendar bool: Insert chosen bundle (top 1) into Google Calendar via gws CLI
+- --format string (default table): Output format: table, json
+- --hidden-city bool: Also detect hidden-city candidates
+- --layover-at stringSlice: Restrict layovers to these airports
+- --lounge-required bool (default true): Require lounge at transit airports (default on)
+- --min-layover string: Minimum layover duration (e.g. 12h)
+- --no-calendar bool: Skip Google Calendar / icalBuddy busy-interval lookup when auto-inferring the departure date.
+- --no-early-connection bool (default true): After overnight layover, require next departure at or after preferences.early_connection_floor (default 10:00) — the 'unhurried wake + breakfast' rule
+- --relax stringSlice: Pre-disable one or more filters before searching. Values: lounge, no-early-connection, layover. Example: --relax lounge,no-early-connection
+- --return string: Return date in ISO 8601 format
+- --return-nights int: Auto-compute return date as DATE + N nights. 0 = one-way (or use --return for an explicit return).
+- --top int (default 3): Number of top bundles to present
+- --within int: Sweep every Saturday in the next N days (starting from the default 14-day buffer) and merge bundles across all dates. 0 = single-date search using DATE only.
+
+### trvl flights
+
+Usage: trvl flights [ORIGIN] DESTINATION DATE
+
+Search flights between airports (supports multi-airport)
+
+Status: current (not deprecated).
+
+Flags:
+- --adults int (default 1): Number of adult passengers
+- --airline stringSlice: Filter by airline IATA code (repeatable)
+- --award bool: Search Flying Blue award availability instead of cash fares
+- --award-cookies string: KLM/Flying Blue Cookie header for --award (or set AFKL_KLM_COOKIES)
+- --cabin string (default economy): Cabin class: economy, premium_economy, business, first
+- --compare-cabins bool: Compare prices across all cabin classes (economy, premium, business, first)
+- --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
+- --deep bool: Run a budget-gated counterfactual fan-out (nearby airports, split tickets, hidden city). Issues extra provider calls, capped by a best-effort budget that never delays the primary search
+- --explain bool: Show per-factor profile match breakdown for each result
+- --format string (default table): Output format: table, json
+- --max-price int: Maximum flight price in whole currency units (0 = no limit). Overrides the saved profile budget cap when set.
+- --no-geo bool: Disable geo-IP origin detection (also honored via TRVL_NO_GEO=1). Origin then resolves only from an explicit code or your saved home airport.
+- --provider string: Flight provider, or a comma-separated list of providers (merged, each under its own timeout; not google/kiwi). Empty = default (Google Flights + Kiwi + Skiplagged merge), skiplagged = Skiplagged MCP only (hidden-city + virtual-interlining defaults), afklm = Air France-KLM Offers API only (opt-in, native round-trip fares; requires credential), ryanair|wizzair|transavia|easyjet|vueling|norwegian = a single low-cost carrier only (round-trips composed as two one-way tickets; transavia/easyjet/vueling/norwegian are opt-in and require a reachable endpoint)
+- --provider-timeout duration: Time budget per provider (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT, else 20s
+- --rail-fly bool: Expand the search to rail-connected origins (KL/AF Air&Rail), surfacing cheaper rail+fly bundles even when the origin is outside the default hub list
+- --return string: Return date for round-trip (YYYY-MM-DD)
+- --sort string: Sort by: cheapest, duration, departure, arrival
+- --stealth bool: Opt in to authorized first-party stealth access (Chrome HTTP/2 fingerprint) for the flight fetch. Default off. Scope-fenced: activates ONLY for hosts on the operator allowlist TRVL_STEALTH_ALLOWLIST (comma-separated; empty = never). Fail-safe: a non-allowlisted host runs the normal path. Using stealth against sites that prohibit automated access is the operator's responsibility.
+- --stops string (default any): Max stops: any, nonstop, one_stop, two_plus
+
+### trvl forecast
+
+Usage: trvl forecast <route>
+
+Where a quoted price sits among prices seen for the same trip
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string: Currency of --price (default: your display currency)
+- --kind string (default flight): flight or hotel
+- --price float64: Quoted price to place (required)
+- --trip-date string: Departure or check-in date, YYYY-MM-DD (required)
+
+### trvl grid
+
+Usage: trvl grid [ORIGIN] DESTINATION
+
+Show a departure x return price grid
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
+- --depart-from string: Start of departure range (YYYY-MM-DD); default: tomorrow
+- --depart-to string: End of departure range (YYYY-MM-DD); default: depart-from + 6 days
+- --format string (default table): Output format: table, json
+- --no-geo bool: Disable geo-IP origin detection (also via TRVL_NO_GEO=1)
+- --return-from string: Start of return range (YYYY-MM-DD); default: depart-to + 1 day
+- --return-to string: End of return range (YYYY-MM-DD); default: return-from + 6 days
+
+### trvl ground
+
+Usage: trvl ground FROM TO DATE
+
+Search ground routes across API-first bus, train, and ferry providers
+
+Status: current (not deprecated).
+
+Flags:
+- --allow-browser-fallbacks bool: Allow browser/curl/cookie-assisted provider fallbacks
+- --currency string: Convert prices to this currency (e.g. EUR). Empty = provider default
+- --max-price float64: Maximum price filter
+- --provider string: Restrict to providers, comma-separated: db, dfds, digitransit, distribusion, eckeroline, european_sleeper, eurostar, eurostar snap, ferryhopper, finnlines, flixbus, italo, ns, oebb, regiojet, renfe, rome2rio, snalltaget, sncf, stenaline, swiss_transport, tallink, trainline, transitous, trenitalia, vikingline, vr
+- --return string: Return date (YYYY-MM-DD) for a round-trip / return leg
+- --type string: Filter by type (bus, train, ferry)
+
+### trvl guide
+
+Usage: trvl guide <location>
+
+Get a Wikivoyage travel guide for a destination
+
+Status: current (not deprecated).
+
+### trvl hacks
+
+Usage: trvl hacks ORIGIN DESTINATION DATE
+
+Detect travel optimization hacks (throwaway, hidden city, positioning, …)
+
+Status: current (not deprecated).
+
+Flags:
+- --carry-on bool: Flag carry-on-only trips (enables hidden city suggestions)
+- --currency string (default EUR): Display currency
+- --return string: Return date for round-trip analysis (YYYY-MM-DD)
+
+### trvl hacks-accom
+
+Usage: trvl hacks-accom CITY
+
+Find cheaper hotel stays by splitting across multiple properties
+
+Status: current (not deprecated).
+
+Flags:
+- --checkin string: Check-in date (YYYY-MM-DD, required)
+- --checkout string: Check-out date (YYYY-MM-DD, required)
+- --currency string (default EUR): Display currency
+- --guests int (default 2): Number of guests
+- --max-splits int (default 3): Maximum number of properties to split across (2 or 3)
+
+### trvl hidden-city
+
+Usage: trvl hidden-city ORIGIN HUB HUB_BEYOND
+
+Find hidden-city savings (disembark at layover, skip final leg)
+
+Status: current (not deprecated).
+
+Flags:
+- --baseline float64: Cheapest known direct Origin→Hub price for savings computation
+- --carrier string: Airline IATA code (e.g. AY, KL, LH)
+- --carry-on bool: Carry-on only — safer for hidden-city (no checked bags routed to HubBeyond)
+- --currency string (default EUR): Price currency (default: EUR)
+- --date string: Departure date (YYYY-MM-DD) for booking URL
+- --layover-min int (default 120): Scheduled layover at Hub in minutes
+- --max-risk int (default 60): Drop candidates with risk score above this (0-100, default 60)
+- --price float64: Ticket price for the full Origin→HubBeyond routing (required)
+- --separate-tickets bool: Itinerary spans two PNRs (separate-ticket risk)
+- --top-k int (default 3): Maximum candidates to return
+
+### trvl hotels
+
+Usage: trvl hotels <location>
+
+Search hotels by location
+
+Status: current (not deprecated).
+
+Flags:
+- --amenities string: Filter by amenities (comma-separated, e.g. pool,wifi,breakfast)
+- --brand string: Filter by hotel brand/chain name (e.g. hilton, marriott)
+- --checkin string: Check-in date (YYYY-MM-DD, required)
+- --checkout string: Check-out date (YYYY-MM-DD, required)
+- --children int: Number of children in the party (excludes adults-only properties when > 0)
+- --currency string: Target currency (e.g. EUR, USD). Empty = API default. Passed to Google if supported, otherwise converted
+- --eco-certified bool: Only show eco-certified/sustainable hotels
+- --enrich-rooms bool (default true): Drill into top results for real room-level prices (Google/Booking/SerpAPI/Agoda); verified room rates lead the ranking. Use --enrich-rooms=false for a faster headline-only search.
+- --explain bool: Show per-factor profile match breakdown for each result
+- --free-cancellation bool: Only show hotels with free cancellation
+- --guests int (default 2): Number of guests
+- --include-sold-out bool: Include sold-out properties (Booking)
+- --instant-book bool: Only show instant-bookable listings (Airbnb)
+- --max-distance float64 (default 25): Maximum distance from city center in km (0 = no limit)
+- --max-distance-m int: Maximum distance from city center in meters (Booking)
+- --max-price float64: Maximum price per night
+- --meal-plan bool: Only show properties with breakfast/meals included (Booking)
+- --min-bathrooms int: Minimum bathrooms (Airbnb)
+- --min-bedrooms int: Minimum bedrooms (Airbnb)
+- --min-beds int: Minimum beds (Airbnb)
+- --min-price float64: Minimum price per night
+- --min-rating float64: Minimum guest rating on 0-10 scale (e.g. 8.0)
+- --property-type string: Property type: hotel, apartment, hostel, resort, bnb, villa. Filters the merged results by exact match (vacation_rental is its own type, so Airbnb listings do not match apartment); results with no inferred type pass unless --unverified drop
+- --provider string: Restrict to sources, comma-separated ids (e.g. google_hotels,booking,trivago,agoda; an unknown id lists the valid ones). Empty = every source
+- --provider-timeout duration: Time budget per source (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT if set, else 10s for the other sources with Google Hotels unbounded. A set timeout also bounds Google Hotels. A --provider list skips room enrichment
+- --room-type string: Room type: entire_home, private_room, shared_room, hotel_room (Airbnb)
+- --sort string (default cheapest): Sort by: cheapest, rating, distance, stars
+- --stars int: Minimum star rating (0=any, 2-5)
+- --stealth bool: Opt in to authorized first-party stealth access (Chrome HTTP/2 fingerprint) for the hotel fetch. Default off. Scope-fenced: activates ONLY for hosts on the operator allowlist TRVL_STEALTH_ALLOWLIST (comma-separated; empty = never). Fail-safe: a non-allowlisted host runs the normal path. Using stealth against sites that prohibit automated access is the operator's responsibility.
+- --superhost bool: Only show Superhost listings (Airbnb)
+- --sustainable bool: Only show eco/sustainable properties (Booking)
+- --unverified string (default keep): What --stars and --property-type do with results that report no star rating or no property type: keep (default) or drop. Property types match exactly (vacation_rental is its own type, so Airbnb listings do not match apartment)
+
+### trvl import-inbox
+
+Usage: trvl import-inbox FILE_OR_DIR [FILE_OR_DIR...]
+
+Import travel-confirmation emails (.eml) into a trip
+
+Status: current (not deprecated).
+
+Flags:
+- --save string: Save the import as a new trip with this name
+- --trip-id string: Merge the import into an existing saved trip
+
+### trvl los
+
+Usage: trvl los <nights:total-price>...
+
+Detect length-of-stay rate flips — stay longer, pay less
+
+Status: current (not deprecated).
+
+Flags:
+- --baseline int: Baseline nights (the stay length the user requested) — required
+
+### trvl lounges
+
+Usage: trvl lounges AIRPORT
+
+Search airport lounges and check your access
+
+Status: current (not deprecated).
+
+### trvl mcp
+
+Usage: trvl mcp
+
+Start the MCP (Model Context Protocol) server
+
+Status: current (not deprecated).
+
+Flags:
+- --host string (default 127.0.0.1): HTTP server host (only used with --http)
+- --http bool: Run as HTTP server instead of stdio
+- --oauth-audience string: Required OAuth audience claim for HTTP mode (default: TRVL_MCP_OAUTH_AUDIENCE; derived from --public-url when unset)
+- --oauth-client-id string: OAuth introspection client ID (default: TRVL_MCP_OAUTH_CLIENT_ID)
+- --oauth-client-secret string: OAuth introspection client secret (default: TRVL_MCP_OAUTH_CLIENT_SECRET)
+- --oauth-introspection-url string: OAuth 2.1 token introspection URL for HTTP mode (default: TRVL_MCP_OAUTH_INTROSPECTION_URL)
+- --oauth-issuer string: OAuth authorization server issuer URL, required with --oauth-introspection-url (default: TRVL_MCP_OAUTH_ISSUER)
+- --port int (default 8080): HTTP server port (only used with --http)
+- --public-url string: Public URL clients use to reach this server, required with --oauth-introspection-url (default: TRVL_MCP_PUBLIC_URL)
+- --read-token string: Read-only bearer token for HTTP mode (default: TRVL_MCP_READ_TOKEN)
+- --token string: Bearer token for HTTP mode (default: TRVL_MCP_TOKEN)
+- --write-token string: Read/write bearer token for HTTP mode (default: TRVL_MCP_WRITE_TOKEN)
+
+### trvl mcp install
+
+Usage: trvl mcp install
+
+Install trvl as an MCP server in your AI client's config
+
+Status: current (not deprecated).
+
+Flags:
+- --client string (default claude-desktop): MCP client: claude-desktop, cursor, claude-code, windsurf, codex, vscode, gemini, amazon-q, zed, lm-studio
+- --dry-run bool: Print the planned change without writing the file
+- --force bool: Overwrite existing trvl entry without asking
+
+### trvl multi-city
+
+Usage: trvl multi-city HOME
+
+Optimize routing order for a multi-city trip
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
+- --dates string: Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD)
+- --format string (default table): Output format: table, json
+- --visit stringSlice: Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)
+
+### trvl multidest
+
+Usage: trvl multidest
+
+Rank multi-destination city orderings by total trip cost
+
+Status: current (not deprecated).
+
+Flags:
+- --file string: Path to JSON file with orderings (default: read stdin)
+- --screen-k int (default 3): Number of orderings to keep after flight-only screen
+- --top-k int (default 3): Number of top bundles to show after drill-down
+
+### trvl multimodal
+
+Usage: trvl multimodal FROM TO DATE
+
+Compose end-to-end multimodal itineraries (Rome2Rio discovery + real per-leg pricing)
+
+Status: current (not deprecated).
+
+Flags:
+- --allow-browser-fallbacks bool: Allow browser/cookie-assisted Rome2Rio discovery + ground leg pricing
+- --currency string: Target currency for all legs (e.g. EUR, GBP); defaults to EUR. Keeps flight and ground prices comparable.
+
+### trvl nearby
+
+Usage: trvl nearby <lat> <lon>
+
+Find nearby points of interest
+
+Status: current (not deprecated).
+
+Flags:
+- --category string (default all): POI category (restaurant, cafe, bar, pharmacy, atm, museum, attraction, all)
+- --radius int (default 500): Search radius in meters (max 5000)
+
+### trvl nested
+
+Usage: trvl nested ORIGIN DESTINATION W1_DEPART W1_RETURN W2_DEPART W2_RETURN
+
+Optimize two trips between the same cities (nested/overlapping round-trips)
+
+Status: current (not deprecated).
+
+### trvl nudges
+
+Usage: trvl nudges
+
+Show grounded proactive travel nudges from your local history
+
+Status: current (not deprecated).
+
+### trvl open-jaw
+
+Usage: trvl open-jaw <flight-leg> <ground-leg>
+
+Price a flight into a city and a ground leg out of it as one total
+
+Status: current (not deprecated).
+
+### trvl opportunities
+
+Usage: trvl opportunities
+
+Manage opportunity watches (rolling window, favourite destinations)
+
+Status: current (not deprecated).
+
+### trvl opportunities create
+
+Usage: trvl opportunities create
+
+Create a new opportunity watch
+
+Status: current (not deprecated).
+
+Flags:
+- --favourites string: Comma-separated destination IATA codes (e.g. PRG,KRK,ZRH)
+- --max-nights int (default 14): Maximum trip length in nights
+- --min-nights int (default 3): Minimum trip length in nights
+- --min-score int (default 85): Minimum composite score to alert (0-100)
+- --window-from string (default next_30d): Window start (YYYY-MM-DD or next_Nd)
+- --window-to string (default next_90d): Window end (YYYY-MM-DD or next_Nd)
+
+### trvl opportunity-score
+
+Usage: trvl opportunity-score <dest:depart:return:profile:request:deal>...
+
+Rank travel opportunity candidates by weighted signal score
+
+Status: current (not deprecated).
+
+Flags:
+- --file string: Path to JSON file with candidates array
+- --min-score float64: Minimum overall score to include (0 = keep all)
+
+### trvl optimize
+
+Usage: trvl optimize ORIGIN DESTINATION
+
+Find the optimal booking strategy using all pricing primitives
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string: Display currency
+- --depart string: Departure date (YYYY-MM-DD)
+- --explain bool: Show per-factor profile match breakdown for each result
+- --flex int (default 3): Date flexibility ±N days
+- --guests int (default 1): Number of guests
+- --results int (default 5): Number of results
+- --return string: Return date (YYYY-MM-DD)
+
+### trvl plan-all
+
+Usage: trvl plan-all <origin> <destination> <depart-date>
+
+Coalesce flights, hotels, and ground into one trip plan (concurrent fan-out)
+
+Status: current (not deprecated).
+
+Flags:
+- --allow-browser-fallbacks bool: allow browser/cookie-assisted ground providers
+- --currency string (default EUR): trip currency
+- --hotel string: hotel search location (default: destination)
+- --nights int: nights for the hotel cost estimate (0 = per-night only)
+- --return string: return date (YYYY-MM-DD) for round-trip flights / hotel checkout
+- --travelers int (default 1): number of travelers
+
+### trvl plan-days
+
+Usage: trvl plan-days TRIP_ID
+
+Compose a per-day itinerary for a saved trip
+
+Status: current (not deprecated).
+
+### trvl points-value
+
+Usage: trvl points-value
+
+Calculate whether using points or paying cash is better
+
+Status: current (not deprecated).
+
+Flags:
+- --cash float64: Cash price of the flight/hotel (e.g. 450.00)
+- --currency string (default USD): Currency label for hotel points arbitrage output
+- --format string (default table): Output format: table, json
+- --list bool: List all supported programs and their valuations
+- --offer stringArray: Compare hotel points offer as program:points[:cash_fees]; repeat for multiple programs
+- --points int: Points required for the redemption (e.g. 60000)
+- --program string: Loyalty program slug (e.g. finnair-plus)
+
+### trvl prefs
+
+Usage: trvl prefs
+
+Manage personal travel preferences
+
+Status: current (not deprecated).
+
+### trvl prefs add
+
+Usage: trvl prefs add family_member <name> --relationship <rel> [--notes <text>]
+
+Add a family member for booking on their behalf
+
+Status: current (not deprecated).
+
+Flags:
+- --notes (-n) string: Free-form notes about their preferences
+- --relationship (-r) string: Relationship (e.g. father, spouse, child)
+
+### trvl prefs edit
+
+Usage: trvl prefs edit
+
+Open preferences in $EDITOR
+
+Status: current (not deprecated).
+
+### trvl prefs init
+
+Usage: trvl prefs init
+
+Interactive first-time preferences setup
+
+Status: current (not deprecated).
+
+### trvl prefs set
+
+Usage: trvl prefs set <key> <value>
+
+Set a single preference value
+
+Status: current (not deprecated).
+
+### trvl prices
+
+Usage: trvl prices <hotel_id>
+
+Look up booking prices for a specific hotel
+
+Status: current (not deprecated).
+
+Flags:
+- --checkin string: Check-in date (YYYY-MM-DD, required)
+- --checkout string: Check-out date (YYYY-MM-DD, required)
+- --currency string: Currency code (e.g. EUR, USD). Empty = API default
+- --location string: City or hotel name hint for fallback when no booking partner prices found
+
+### trvl prices hold
+
+Usage: trvl prices hold <hotel_id>
+
+Save an active hotel reservation for re-book checks
+
+Status: current (not deprecated).
+
+Flags:
+- --booking-url string: Original booking URL
+- --checkin string: Check-in date (YYYY-MM-DD, required)
+- --checkout string: Check-out date (YYYY-MM-DD, required)
+- --currency string (default USD): Currency code for the held price
+- --guests int (default 2): Number of guests
+- --location string: City or location for fallback searches
+- --name string: Hotel name (defaults to hotel_id)
+- --notes string: Free-form notes about cancellation deadline or room type
+- --price float64: Original held reservation price (required)
+- --provider string: Original booking provider
+- --refundable bool: Reservation can be cancelled/re-booked without penalty
+
+### trvl prices rebook
+
+Usage: trvl prices rebook <hold_id>
+
+Check whether an active hotel hold should be re-booked
+
+Status: current (not deprecated).
+
+Flags:
+- --booking-url string: Booking URL for the current lower-price quote
+- --currency string: Currency for --current-price; defaults to the hold currency
+- --current-price float64: Use this current price instead of fetching live prices
+- --min-savings float64: Minimum absolute savings before recommending a manual re-book
+- --provider string (default manual): Provider label for --current-price
+
+### trvl pricetrends
+
+Usage: trvl pricetrends ORIGIN DESTINATION
+
+Cheapest cached fares for a route (opt-in: Travelpayouts/Aviasales)
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string (default EUR): Currency for prices
+- --one-way bool: One-way fares only
+
+### trvl profile
+
+Usage: trvl profile
+
+View your travel profile (learned from booking history)
+
+Status: current (not deprecated).
+
+### trvl profile add
+
+Usage: trvl profile add
+
+Manually add a booking to your profile
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string (default EUR): Currency code
+- --from string: Origin (IATA code or city)
+- --nights int: Number of nights (accommodation)
+- --notes string: Notes
+- --price float64: Total price
+- --provider string: Airline, hotel, or transport company
+- --reference string: Booking reference
+- --source string (default manual): Data source
+- --stars int: Hotel stars (1-5)
+- --to string: Destination (IATA code or city)
+- --travel-date string: Travel/check-in date (YYYY-MM-DD)
+- --type string: Booking type: flight, hotel, ground, airbnb, hostel
+
+### trvl profile import-email
+
+Usage: trvl profile import-email
+
+Import bookings from email (via MCP/AI)
+
+Status: current (not deprecated).
+
+### trvl profile summary
+
+Usage: trvl profile summary
+
+One-page travel pattern summary
+
+Status: current (not deprecated).
+
+### trvl providers
+
+Usage: trvl providers
+
+Manage external data providers
+
+Status: current (not deprecated).
+
+### trvl providers disable
+
+Usage: trvl providers disable <id>
+
+Disable a reviewed provider
+
+Status: current (not deprecated).
+
+### trvl providers enable
+
+Usage: trvl providers enable <id>
+
+Enable a reviewed external provider
+
+Status: current (not deprecated).
+
+Flags:
+- --accept-tos bool: Accept terms of service without interactive prompt
+
+### trvl providers list
+
+Usage: trvl providers list
+
+List reviewed providers shipped in this binary
+
+Status: current (not deprecated).
+
+### trvl providers reset
+
+Usage: trvl providers reset <id>
+
+Clear a provider circuit breaker
+
+Status: current (not deprecated).
+
+### trvl providers status
+
+Usage: trvl providers status
+
+Show health status of all providers
+
+Status: current (not deprecated).
+
+Flags:
+- --probe bool: Run a live test request against each provider
+
+### trvl rail-pass
+
+Usage: trvl rail-pass <pass-cost> <leg-cost>...
+
+Rail-pass break-even: is the pass cheaper than point-to-point?
+
+Status: current (not deprecated).
+
+Flags:
+- --days int: Number of travel days the pass covers
+- --pass-name string (default Rail Pass): Name of the pass being evaluated
+- --res-included bool: Reservation fees already included in pass cost
+
+### trvl rate-status
+
+Usage: trvl rate-status
+
+Show rate limit status for all providers
+
+Status: current (not deprecated).
+
+### trvl restaurants
+
+Usage: trvl restaurants LAT LON
+
+Search restaurants and places nearby using Google Maps
+
+Status: current (not deprecated).
+
+Flags:
+- --limit int (default 10): Maximum number of results (1-20)
+- --query string (default restaurants): Search query (e.g., breakfast, sushi, cafes)
+
+### trvl reviews
+
+Usage: trvl reviews <hotel_id>
+
+Get hotel guest reviews
+
+Status: current (not deprecated).
+
+Flags:
+- --format string (default table): Output format: table, json
+- --limit int (default 10): Maximum number of reviews to return
+- --sort string (default newest): Sort order: newest, highest, lowest
+
+### trvl rooms
+
+Usage: trvl rooms <hotel_name_or_id>
+
+Look up room-level prices for a hotel
+
+Status: current (not deprecated).
+
+Flags:
+- --checkin string: Check-in date (YYYY-MM-DD, required)
+- --checkout string: Check-out date (YYYY-MM-DD, required)
+- --currency string (default USD): Currency code (e.g. EUR, USD)
+- --location string: City or area hint for raw hotel ID lookups (e.g. Paris)
+
+### trvl route
+
+Usage: trvl route ORIGIN DESTINATION [DATE]
+
+Multi-modal routing — flights + trains + buses + ferries
+
+Status: current (not deprecated).
+
+Flags:
+- --allow-browser-fallbacks bool: Allow browser/curl/cookie-assisted ground-provider fallbacks
+- --arrive-by string: Arrive by this time (HH:MM or ISO 8601)
+- --avoid string: Avoid mode: flight, bus, train, ferry
+- --currency string: Display currency (default: EUR)
+- --depart-after string: Depart after this time (HH:MM or ISO 8601)
+- --max-price float64: Maximum total price (0 = no limit)
+- --max-transfers int (default 3): Maximum mode changes
+- --prefer string: Preferred mode: train, bus, ferry, flight
+- --sort string (default price): Sort by: price, duration, transfers
+
+### trvl search
+
+Usage: trvl search QUERY
+
+Natural-language travel search (CLI parity with the travel MCP tool)
+
+Status: current (not deprecated).
+
+Flags:
+- --dry-run bool: Print parsed intent and exit without searching
+- --json bool: Print parsed parameters as JSON (alias for --format json)
+
+### trvl self-update
+
+Usage: trvl self-update
+
+Update trvl to the latest release
+
+Status: current (not deprecated).
+
+Flags:
+- --check bool: Only check whether an update is available; do not download or replace.
+- --force-standalone bool: Treat an unclassified install method as standalone (use only if you know the binary is a hand-extracted tarball).
+- --version string: Pin the target version (default: latest stable from GitHub).
+
+### trvl serpapi
+
+Usage: trvl serpapi <location>
+
+Search hotels via SerpAPI with detail-verified provider totals
+
+Status: current (not deprecated).
+
+Flags:
+- --adults int (default 2): Number of adult guests
+- --amenities string: Comma-separated Google Hotels amenity IDs
+- --bathrooms int: Minimum bathrooms for vacation rentals
+- --bedrooms int: Minimum bedrooms for vacation rentals
+- --brands string: Comma-separated Google Hotels brand IDs from a prior response
+- --checkin string: Check-in date (YYYY-MM-DD, required)
+- --checkout string: Check-out date (YYYY-MM-DD, required)
+- --children int: Number of children; prefer --children-ages for occupancy-aware pricing
+- --children-ages string: Comma-separated child ages, e.g. 7,9
+- --currency string (default EUR): Currency code (EUR, USD, etc.)
+- --eco-certified bool: Only show eco-certified hotel results
+- --format string: Output format: json or table
+- --free-cancellation bool: Only show hotel results offering free cancellation
+- --gl string (default us): Google country code for SerpAPI localization
+- --hl string (default en): Google UI language for SerpAPI localization
+- --hotel-class string: Comma-separated hotel classes: 2,3,4,5
+- --list-only bool: Only return Google Hotels list results; saves property-detail API calls
+- --max-details int (default 8): Maximum properties to verify through SerpAPI property details; each uncached detail can cost one API call
+- --max-price float64: Maximum Google Hotels price filter
+- --min-price float64: Minimum Google Hotels price filter
+- --min-rating float64: Minimum guest rating: 3.5, 4.0, 4.5, or raw SerpAPI code 7/8/9
+- --next-page-token string: SerpAPI next_page_token for retrieving a follow-up page
+- --no-cache bool: Bypass local and SerpAPI caches; forces fresh Google Hotels results
+- --property-types string: Comma-separated Google Hotels property type IDs
+- --sort-by string: SerpAPI sort: price/lowest_price/3, rating/highest_rating/8, reviews/most_reviewed/13
+- --special-offers bool: Only show hotel results with special offers
+- --vacation-rentals bool: Search Google Vacation Rentals instead of hotels
+
+### trvl setup
+
+Usage: trvl setup
+
+Interactive first-time setup wizard
+
+Status: current (not deprecated).
+
+Flags:
+- --cabin string: Cabin class: economy, premium_economy, business, first
+- --currency string: Preferred currency (e.g. EUR)
+- --home string: Home airport IATA code (e.g. HEL)
+- --mcp-client string (default claude-desktop): MCP client for the install step
+- --non-interactive bool: Use defaults (or flag values) without prompting
+
+### trvl share
+
+Usage: trvl share [trip_id]
+
+Generate a shareable trip summary
+
+Status: current (not deprecated).
+
+Flags:
+- --format string (default markdown): Output format: markdown (alias stdout), clipboard
+- --last bool: Share the most recent search results
+
+### trvl status
+
+Usage: trvl status
+
+Show provider health, circuit breakers, and rate-limit pressure
+
+Status: current (not deprecated).
+
+### trvl suggest
+
+Usage: trvl suggest ORIGIN DESTINATION
+
+Get smart date suggestions with pricing insights
+
+Status: current (not deprecated).
+
+Flags:
+- --around string: Target date to search around (YYYY-MM-DD); default: +1 month
+- --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
+- --duration int (default 7): Trip duration in days (for round-trip)
+- --flex int (default 7): Days of flexibility around target date
+- --format string (default table): Output format: table, json
+- --round-trip bool: Search round-trip prices
+
+### trvl sun
+
+Usage: trvl sun CITY
+
+Show sunrise, sunset & twilight for a city (free, no API key)
+
+Status: current (not deprecated).
+
+Flags:
+- --date string: Date (YYYY-MM-DD); default today
+
+### trvl tempfiles
+
+Usage: trvl tempfiles
+
+Report orphaned temp files left by interrupted writes
+
+Status: current (not deprecated).
+
+Flags:
+- --delete bool: actually delete reclaimable orphans (default: report only)
+- --dir string: store directory to scan (default ~/.trvl)
+- --min-age duration (default 1h0m0s): leave orphans younger than this alone
+
+### trvl trip
+
+Usage: trvl trip ORIGIN DESTINATION
+
+Plan a complete trip — flights + hotel in one search
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string: Convert prices to this currency (e.g. EUR). Empty = API default
+- --depart string: Departure date (YYYY-MM-DD, required)
+- --guests int (default 1): Number of guests (must be >= 1)
+- --return string: Return date (YYYY-MM-DD, required)
+
+### trvl trip-cost
+
+Usage: trvl trip-cost ORIGIN DESTINATION
+
+Estimate total trip cost (flights + hotel)
+
+Status: current (not deprecated).
+
+Flags:
+- --currency string: Convert prices to this currency (e.g. EUR). Empty = API default
+- --depart string: Departure date (YYYY-MM-DD, required)
+- --explain bool: Show per-factor profile match breakdown for the trip
+- --format string (default table): Output format: table, json
+- --guests int (default 1): Number of guests (must be >= 1)
+- --return string: Return date (YYYY-MM-DD, required)
+
+### trvl trips
+
+Usage: trvl trips
+
+Plan, save, and track your trips
+
+Status: current (not deprecated).
+
+### trvl trips add-leg
+
+Usage: trvl trips add-leg <id> <type>
+
+Add a leg to a trip
+
+Status: current (not deprecated).
+
+Flags:
+- --confirmed bool: Mark leg as confirmed/booked
+- --currency string: Currency code (e.g. EUR, GBP)
+- --end string: Arrival/check-out datetime (ISO format)
+- --from string: Origin city or location (required)
+- --price float64: Price amount
+- --provider string: Carrier or hotel name
+- --ref string: Booking reference / PNR
+- --start string: Departure/check-in datetime (ISO format, e.g. 2026-04-11T18:25)
+- --to string: Destination city or location (required)
+- --url string: Booking URL
+
+### trvl trips alerts
+
+Usage: trvl trips alerts
+
+Show trip alerts and reminders
+
+Status: current (not deprecated).
+
+Flags:
+- --mark-read bool: Mark all alerts as read
+
+### trvl trips book
+
+Usage: trvl trips book <id>
+
+Add a booking reference to a trip
+
+Status: current (not deprecated).
+
+Flags:
+- --notes string: Notes
+- --provider string: Carrier or hotel name (required)
+- --ref string: Booking reference / PNR (required)
+- --type string (default flight): Booking type (flight, hotel, other)
+- --url string: Confirmation URL
+
+### trvl trips create
+
+Usage: trvl trips create <name>
+
+Create a new trip
+
+Status: current (not deprecated).
+
+Flags:
+- --notes string: Free-form notes
+- --status string (default planning): Initial status (planning, booked)
+- --tags stringSlice: Comma-separated tags (e.g. work,family)
+
+### trvl trips delete
+
+Usage: trvl trips delete <id>
+
+Delete a trip
+
+Status: current (not deprecated).
+
+### trvl trips list
+
+Usage: trvl trips list
+
+List trips (active only by default)
+
+Status: current (not deprecated).
+
+Flags:
+- --all bool: Show all trips including completed and cancelled
+
+### trvl trips show
+
+Usage: trvl trips show <id>
+
+Show detailed view of a trip
+
+Status: current (not deprecated).
+
+### trvl trips status
+
+Usage: trvl trips status
+
+Show upcoming trips and next departure
+
+Status: current (not deprecated).
+
+### trvl upgrade
+
+Usage: trvl upgrade
+
+Run post-upgrade migrations and show what's new
+
+Status: current (not deprecated).
+
+Flags:
+- --dry-run bool: Show what would change without writing
+- --quiet bool: Suppress all output (for scripted post_install)
+
+### trvl version
+
+Usage: trvl version
+
+Print trvl version
+
+Status: current (not deprecated).
+
+Flags:
+- --json bool: Emit a structured JSON report instead of the plain version string.
+
+### trvl visa
+
+Usage: trvl visa
+
+Check visa and entry requirements for a passport→destination pair
+
+Status: current (not deprecated).
+
+Flags:
+- --destination string: Destination country code (ISO 3166-1 alpha-2, e.g. JP)
+- --list bool: List all supported country codes
+- --passport string: Passport country code (ISO 3166-1 alpha-2, e.g. FI)
+
+### trvl watch
+
+Usage: trvl watch
+
+Track flight and hotel prices, and room availability (experimental)
+
+Status: current (not deprecated).
+
+### trvl watch add
+
+Usage: trvl watch add ORIGIN DESTINATION
+
+Add a price watch
+
+Status: current (not deprecated).
+
+Flags:
+- --alert-drop float64: Proactively alert when the fare falls this percent below its baseline (default 10% if no threshold set)
+- --alert-drop-abs float64: Proactively alert when the fare falls this many currency units below its baseline
+- --below float64: Alert when price drops below this amount
+- --currency string: Currency for price alerts (e.g. EUR). Empty = API default
+- --depart string: Specific departure date (YYYY-MM-DD)
+- --from string: Date range start (YYYY-MM-DD)
+- --last-minute bool: Hotel watches: alert when sub-48h availability is materially below last seen price
+- --last-minute-drop float64 (default 25): Hotel watches: percent drop from last seen price required for last-minute alert
+- --return string: Return/check-out date (YYYY-MM-DD)
+- --to string: Date range end (YYYY-MM-DD)
+- --type string (default flight): Watch type: flight or hotel
+- --webhook string: URL to POST JSON payload on price drop
+
+### trvl watch check
+
+Usage: trvl watch check
+
+Check all watches for price and room availability changes
+
+Status: current (not deprecated).
+
+### trvl watch daemon
+
+Usage: trvl watch daemon
+
+Run watch checks on a schedule until stopped
+
+Status: current (not deprecated).
+
+Flags:
+- --every duration (default 6h0m0s): Polling interval (e.g. 30m, 6h)
+- --run-now bool (default true): Run a check immediately before waiting for the first interval
+
+### trvl watch history
+
+Usage: trvl watch history ID
+
+Show price history for a watch
+
+Status: current (not deprecated).
+
+### trvl watch list
+
+Usage: trvl watch list
+
+Show all active watches
+
+Status: current (not deprecated).
+
+### trvl watch migrate
+
+Usage: trvl watch migrate
+
+Collapse duplicate watches and compact oversized price history
+
+Status: current (not deprecated).
+
+Flags:
+- --dry-run bool: report what would change without writing
+
+### trvl watch remove
+
+Usage: trvl watch remove ID
+
+Remove a watch
+
+Status: current (not deprecated).
+
+### trvl watch rooms
+
+Usage: trvl watch rooms HOTEL_NAME
+
+Watch for room availability matching criteria
+
+Status: current (not deprecated).
+
+Flags:
+- --below float64: Alert when matching room price is below this amount
+- --checkin string: Check-in date (YYYY-MM-DD, required)
+- --checkout string: Check-out date (YYYY-MM-DD, required)
+- --currency string (default USD): Currency for price alerts
+- --keywords string: Comma-separated keywords to match (e.g. "2 bedroom,balcony,sea view")
+
+### trvl watch update
+
+Usage: trvl watch update ID
+
+Change or clear a watch's notification settings
+
+Status: current (not deprecated).
+
+Flags:
+- --alert-drop float64: Set the proactive alert threshold (percent below baseline)
+- --alert-drop-abs float64: Set the proactive alert threshold (absolute drop from baseline)
+- --below float64: Set the target price to alert below
+- --clear-alert-drop bool: Remove both alert-drop thresholds (the 10% default resumes)
+- --clear-below bool: Remove the target price, keeping the watch and its history
+- --clear-last-minute bool: Turn off last-minute mode and its threshold
+- --clear-webhook bool: Remove the webhook URL
+- --last-minute bool: Set last-minute mode (hotel watches only)
+- --last-minute-drop float64: Set the last-minute drop threshold (percent)
+- --webhook string: Set the webhook URL
+
+### trvl weather
+
+Usage: trvl weather CITY
+
+Show weather forecast for a city (free, no API key)
+
+Status: current (not deprecated).
+
+Flags:
+- --from string: Start date (YYYY-MM-DD, default: today)
+- --to string: End date (YYYY-MM-DD, default: today+6)
+
+### trvl weekend
+
+Usage: trvl weekend ORIGIN
+
+Find cheap weekend getaway destinations
+
+Status: current (not deprecated).
+
+Flags:
+- --budget float64: Maximum total budget (0 = no limit)
+- --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
+- --format string (default table): Output format: table, json
+- --month string: Month to search (e.g. july-2026, 2026-07); default: next month
+- --nights int (default 2): Number of nights (default: 2)
+
+### trvl when
+
+Usage: trvl when --to DESTINATION --from YYYY-MM-DD --until YYYY-MM-DD
+
+Find optimal travel windows within a date range
+
+Status: current (not deprecated).
+
+Flags:
+- --budget float64: Maximum estimated cost in EUR (0 = no limit)
+- --busy stringArray: Busy interval to avoid: YYYY-MM-DD:YYYY-MM-DD (repeatable)
+- --format string (default table): Output format: table, json
+- --from string: Earliest departure date YYYY-MM-DD (required)
+- --max-nights int (default 7): Maximum trip length in nights
+- --min-nights int (default 3): Minimum trip length in nights
+- --no-geo bool: Disable geo-IP origin detection (also via TRVL_NO_GEO=1)
+- --origin string: Origin IATA code (default: first home_airport from preferences)
+- --prefer stringArray: Preferred interval: YYYY-MM-DD:YYYY-MM-DD (repeatable)
+- --to string: Destination city or IATA code (required)
+- --top int (default 5): Number of windows to show
+- --until string: Latest return date YYYY-MM-DD (required)
+
+## JSON output
+
+What `--format json` and the MCP tools return. A field marked optional is left out when it has no value; absent never means false or zero.
+
+### AirportInfo
+
+- code: string
+- name: string
+
+### Completeness
+
+- state: string
+- queried: number
+- succeeded: number
+- missing: array of string (optional)
+
+### Confidence
+
+- rated: boolean
+- score: number (optional)
+- label: string
+- freshness: string (optional)
+- basis: string
+- signals: array of string (optional)
+
+### CountryInfo
+
+- name: string
+- code: string
+- capital: string
+- languages: array of string
+- currencies: array of string
+- region: string
+
+### CurrencyInfo
+
+- local_currency: string
+- exchange_rate: number
+- base_currency: string
+
+### DestinationInfo
+
+- location: string
+- country: object CountryInfo
+- weather: object WeatherInfo
+- holidays: array of object Holiday (optional)
+- safety: object SafetyInfo
+- currency: object CurrencyInfo
+- timezone: string
+
+### FlightLeg
+
+- departure_airport: object AirportInfo
+- arrival_airport: object AirportInfo
+- departure_time: string
+- arrival_time: string
+- duration: number
+- airline: string
+- airline_code: string
+- flight_number: string
+- aircraft: string (optional)
+- layover_minutes: number (optional)
+- direction: string (optional)
+
+### FlightResult
+
+- price: number
+- currency: string
+- price_provenance: string (optional)
+- duration: number
+- stops: number
+- provider: string (optional)
+- self_connect: boolean (optional)
+- fare_type: string (optional)
+- warnings: array of string (optional)
+- legs: array of object FlightLeg
+- booking_url: string (optional)
+- carry_on_included: boolean (optional)
+- checked_bags_included: number (optional)
+- emissions: number (optional)
+- sources: array of object PriceSource (optional)
+- savings: number (optional)
+- cheapest_source: string (optional)
+- comparable_price: number (optional)
+- comparable_breakdown: string (optional)
+- segment_sources: array of object PriceSource (optional)
+- book_direct: boolean (optional)
+- confidence: object Confidence (optional)
+
+### FlightSearchResult
+
+- success: boolean
+- count: number
+- trip_type: string
+- flights: array of object FlightResult
+- provider_statuses: array of object ProviderStatus (optional)
+- completeness: object Completeness (optional)
+- implausible_dropped: object (map of number) (optional)
+- hack_saving: object HackSaving (optional)
+- destination: object DestinationInfo (optional)
+- error: string (optional)
+
+### GroundLeg
+
+- type: string
+- provider: string
+- departure: object GroundStop
+- arrival: object GroundStop
+- duration_minutes: number
+- amenities: array of string (optional)
+
+### GroundRoute
+
+- provider: string
+- type: string
+- direction: string (optional)
+- price: number
+- price_max: number (optional)
+- currency: string
+- price_provenance: string (optional)
+- comparable_price: number (optional)
+- duration_minutes: number
+- departure: object GroundStop
+- arrival: object GroundStop
+- transfers: number
+- transfers_unknown: boolean (optional)
+- legs: array of object GroundLeg
+- amenities: array of string (optional)
+- seats_left: number (optional)
+- booking_url: string
+- sources: array of object PriceSource (optional)
+- savings: number (optional)
+- cheapest_source: string (optional)
+- confidence: object Confidence (optional)
+- sea_state: object SeaState (optional)
+
+### GroundSearchResult
+
+- success: boolean
+- count: number
+- routes: array of object GroundRoute
+- hack_saving: object HackSaving (optional)
+- destination: object DestinationInfo (optional)
+- provider_statuses: array of object ProviderStatus (optional)
+- completeness: object Completeness (optional)
+- error: string (optional)
+
+### GroundStop
+
+- city: string
+- station: string (optional)
+- time: string
+
+### HackSaving
+
+- type: string
+- title: string
+- description: string
+- price: number
+- naive_price: number
+- savings: number
+- savings_pct: number
+- currency: string
+- risks: array of string (optional)
+- steps: array of string (optional)
+- citations: array of string (optional)
+- candidates: array of object FlightResult (optional)
+
+### Holiday
+
+- date: string
+- name: string
+- type: string
+
+### HotelResult
+
+- name: string
+- hotel_id: string
+- rating: number
+- review_count: number
+- stars: number
+- price: number
+- currency: string
+- comparable_price: number (optional)
+- address: string
+- description: string (optional)
+- image_url: string (optional)
+- room_types: array of object Room (optional)
+- lat: number
+- lon: number
+- neighborhood: string (optional)
+- distance_km: number (optional)
+- property_type: string (optional)
+- amenities: array of string (optional)
+- booking_url: string (optional)
+- eco_certified: boolean (optional)
+- adults_only: boolean (optional)
+- sources: array of object PriceSource (optional)
+- savings: number (optional)
+- cheapest_source: string (optional)
+- price_basis: string (optional)
+- nightly_equivalent: number (optional)
+- monthly_billing: string (optional)
+- min_stay_nights: number (optional)
+- min_stay_months: number (optional)
+- price_confidence: string (optional)
+- retrieved_at: string (RFC 3339 time) (optional)
+- freshness: string (optional)
+- price_warnings: array of string (optional)
+- headline_provider: string (optional)
+- price_provenance: string (optional)
+- confidence: object Confidence (optional)
+
+### HotelSearchResult
+
+- success: boolean
+- count: number
+- total_available: number (optional)
+- hotels: array of object HotelResult
+- provider_statuses: array of object ProviderStatus (optional)
+- completeness: object Completeness (optional)
+- destination: object DestinationInfo (optional)
+- max_distance_km: number (optional)
+- farther_omitted: number (optional)
+- monthly_omitted: number (optional)
+- error: string (optional)
+
+### PriceSource
+
+- provider: string
+- seller: string (optional)
+- price: number
+- max_price: number (optional)
+- currency: string
+- price_provenance: string (optional)
+- comparable_price: number (optional)
+- room_count: number (optional)
+- booking_url: string (optional)
+- price_basis: string (optional)
+- price_confidence: string (optional)
+- retrieved_at: string (RFC 3339 time) (optional)
+- freshness: string (optional)
+
+### ProviderStatus
+
+- id: string
+- name: string
+- status: string
+- results: number (optional)
+- error: string (optional)
+- fix_hint: string (optional)
+- fix_hint_code: string (optional)
+- reason: string (optional)
+
+### Room
+
+- name: string
+- price: number (optional)
+- nightly_price: number (optional)
+- total_price: number (optional)
+- taxes_and_fees: number (optional)
+- taxes_fees_included: boolean (optional)
+- currency: string (optional)
+- provider: string (optional)
+- provider_url: string (optional)
+- rate_id: string (optional)
+- rate_plan_name: string (optional)
+- match_confidence: string (optional)
+- price_basis: string (optional)
+- price_confidence: string (optional)
+- size_m2: number (optional)
+- max_guests: number (optional)
+- bed_type: string (optional)
+- amenities: array of string (optional)
+- free_cancellation: boolean (optional)
+- refundable: boolean (optional)
+- cancellation_policy: string (optional)
+- breakfast_included: boolean (optional)
+- board: string (optional)
+- description: string (optional)
+
+### SafetyInfo
+
+- level: number
+- advisory: string
+- source: string
+- last_updated: string
+
+### SeaState
+
+- wave_height_m: number
+- swell_height_m: number (optional)
+- label: string
+
+### WeatherDay
+
+- date: string
+- temp_high_c: number
+- temp_low_c: number
+- precipitation_mm: number
+- description: string
+
+### WeatherInfo
+
+- current: object WeatherDay (optional)
+- forecast: array of object WeatherDay (optional)
+
+## Examples
+
+Excerpts from docs/integrating.md; each decodes into the type named. Never claim "no results" unless completeness.state is "complete".
+
+### HotelSearchResult example
+
+```json
+{
+  "success": true,
+  "count": 1,
+  "hotels": [
+    {"name": "Hotel Example", "hotel_id": "h1", "rating": 8.4, "review_count": 120, "stars": 4,
+     "price": 120, "currency": "EUR", "address": "1 Example Street", "lat": 41.9, "lon": 12.5}
+  ],
+  "provider_statuses": [
+    {"id": "google_hotels", "name": "Google Hotels", "status": "checked_hit", "results": 1},
+    {"id": "booking", "name": "Booking.com", "status": "timeout", "error": "auxiliary provider budget exceeded: context deadline exceeded", "reason": "timeout"}
+  ],
+  "completeness": {"state": "partial", "queried": 2, "succeeded": 1, "missing": ["booking"]}
+}
+```
+
+### HotelSearchResult example
+
+```json
+{
+  "success": true,
+  "count": 2,
+  "hotels": [
+    {"name": "Hotel Example", "hotel_id": "h1", "rating": 8.4, "review_count": 120, "stars": 4,
+     "price": 120, "currency": "EUR", "address": "1 Example Street", "lat": 41.9, "lon": 12.5,
+     "price_basis": "room_nightly", "price_confidence": "room_level", "headline_provider": "booking",
+     "price_warnings": ["mixed_source_currencies"],
+     "sources": [
+       {"provider": "booking", "price": 120, "currency": "EUR", "price_basis": "room_nightly", "price_confidence": "room_level"},
+       {"provider": "google_hotels", "price": 99, "currency": "USD", "price_basis": "lead_in", "price_confidence": "unverified"}
+     ]},
+    {"name": "Hotel Without A Quote", "hotel_id": "h2", "rating": 0, "review_count": 0, "stars": 0,
+     "price": 0, "currency": "", "address": "", "lat": 0, "lon": 0, "price_provenance": "unavailable"}
+  ],
+  "provider_statuses": [
+    {"id": "google_hotels", "name": "Google Hotels", "status": "checked_hit", "results": 2}
+  ],
+  "completeness": {"state": "complete", "queried": 1, "succeeded": 1}
+}
+```
+
+### HotelSearchResult example
+
+```json
+{
+  "success": true,
+  "count": 1,
+  "hotels": [
+    {"name": "Furnished Studio", "hotel_id": "m1", "rating": 0, "review_count": 0, "stars": 0,
+     "price": 1800, "currency": "EUR", "address": "2 Example Street", "lat": 41.9, "lon": 12.5,
+     "property_type": "apartment", "price_basis": "monthly", "monthly_billing": "prorated_daily",
+     "nightly_equivalent": 59.18, "min_stay_nights": 28, "min_stay_months": 1}
+  ],
+  "completeness": {"state": "complete", "queried": 1, "succeeded": 1},
+  "monthly_omitted": 0
+}
+```
+
+### FlightSearchResult example
+
+```json
+{
+  "success": true,
+  "count": 1,
+  "trip_type": "one_way",
+  "flights": [
+    {"price": 0, "currency": "EUR", "price_provenance": "unavailable", "duration": 195, "stops": 0}
+  ],
+  "provider_statuses": [
+    {"id": "google_flights", "name": "Google Flights", "status": "checked_hit", "results": 1}
+  ],
+  "completeness": {"state": "complete", "queried": 1, "succeeded": 1}
+}
+```
+
+### GroundSearchResult example
+
+```json
+{
+  "success": true,
+  "count": 3,
+  "routes": [
+    {"provider": "flixbus", "type": "bus", "price": 19.9, "currency": "EUR", "price_provenance": "live", "duration_minutes": 240, "transfers": 0},
+    {"provider": "db", "type": "train", "price": 29, "currency": "EUR", "price_provenance": "estimated", "duration_minutes": 200, "transfers": 1},
+    {"provider": "ferry", "type": "ferry", "price": 0, "currency": "EUR", "price_provenance": "unavailable", "duration_minutes": 90, "transfers": 0}
+  ],
+  "provider_statuses": [
+    {"id": "flixbus", "name": "FlixBus", "status": "checked_hit", "results": 1},
+    {"id": "db", "name": "Deutsche Bahn", "status": "checked_hit", "results": 1},
+    {"id": "ferry", "name": "Ferry", "status": "checked_hit", "results": 1}
+  ],
+  "completeness": {"state": "complete", "queried": 3, "succeeded": 3}
+}
+```
+
+## Names that do not exist
+
+Agents often invent these. Use the real name.
+
+- `trvl flights --providers` does not exist: use `trvl flights --provider` (one flag; give a comma-separated list)
+- `trvl hotels --providers` does not exist: use `trvl hotels --provider` (one flag; give a comma-separated list of source ids)
+- `trvl flights --airlines` does not exist: use `trvl flights --airline` (repeatable: --airline AY --airline AF)
+- `trvl hotel` does not exist: use `trvl hotels` (the hotel search command is plural)
+- `trvl hotels --property` does not exist: use `trvl hotels --property-type` (hotel, apartment, hostel, resort, bnb or villa)
+- `trvl hotels --strict-stars` does not exist: use `trvl hotels --unverified` (--unverified drop removes results with no star rating)
