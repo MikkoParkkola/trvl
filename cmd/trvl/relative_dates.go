@@ -84,23 +84,15 @@ func usageArgs(use string) []usageArg {
 	return out
 }
 
-// hasPositionalDate reports whether a usage line names a date among its
-// positional arguments.
-func hasPositionalDate(use string) bool {
-	for _, a := range usageArgs(use) {
-		if a.Date {
-			return true
-		}
-	}
-	return false
-}
-
 // dateSlots returns the indexes of the n actual arguments that can be the date
 // arguments the usage line names. With fewer arguments than the line names, the
 // missing ones are optional; which ones is not always decidable ([ORIGIN]
 // DESTINATION [DATE] with two arguments), so every possible assignment counts.
 // An argument is only rewritten when it is exactly today or tomorrow, which
-// never is a place, so the union is safe.
+// never is a place, so the union is safe. Only single-token optional arguments
+// are understood ([ORIGIN]); TestDateInputsCarryTheMarker fails for a usage line
+// with a date next to a variadic argument or a multi-token bracket group, so an
+// unsupported shape cannot slip in unnoticed.
 func dateSlots(use string, n int) []int {
 	toks := usageArgs(use)
 	slot := map[int]bool{}
@@ -110,12 +102,6 @@ func dateSlots(use string, n int) []int {
 				break
 			}
 			if a.Date {
-				slot[i] = true
-			}
-		}
-		// A variadic last token covers every remaining argument.
-		if len(kept) > 0 && kept[len(kept)-1].Variadic && kept[len(kept)-1].Date {
-			for i := len(kept) - 1; i < n; i++ {
 				slot[i] = true
 			}
 		}

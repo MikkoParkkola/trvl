@@ -39,6 +39,55 @@ var notADatePositional = map[string]string{
 	"trvl opportunity-score dest:depart:return:profile:request:deal": "one colon-separated record; the dates inside it are not rewritten",
 }
 
+// unsupportedDateShape names a usage-line shape that dateSlots does not
+// understand, next to a date: a variadic argument, or a bracket group that
+// spans several tokens ([ORIGIN DESTINATION]). "" means the line is fine. No
+// real command has either shape today; this makes adding one fail loudly
+// instead of silently skipping the rewrite.
+func unsupportedDateShape(use string) string {
+	args := usageArgs(use)
+	hasDate := false
+	for _, a := range args {
+		hasDate = hasDate || a.Date
+	}
+	if !hasDate {
+		return ""
+	}
+	for _, a := range args {
+		if a.Variadic {
+			return fmt.Sprintf("usage %q has a variadic argument next to a date; dateSlots does not support that shape", use)
+		}
+	}
+	open := false
+	for _, tok := range strings.Fields(use) {
+		isFlag := strings.HasPrefix(strings.Trim(tok, "[]"), "-")
+		if strings.HasPrefix(tok, "[") && !strings.HasSuffix(tok, "]") && !isFlag {
+			open = true
+			continue
+		}
+		if open && strings.HasSuffix(tok, "]") {
+			return fmt.Sprintf("usage %q has a multi-token optional group next to a date; dateSlots does not support that shape", use)
+		}
+	}
+	return ""
+}
+
+func TestUnsupportedDateShapeIsDetected(t *testing.T) {
+	for use, wantProblem := range map[string]bool{
+		"flights [ORIGIN] DESTINATION DATE":   false,
+		"disc [--from DATE] [--until DATE]":   false,
+		"x PLACE DATE...":                     true,
+		"x [ORIGIN] DATE...":                  true,
+		"x [ORIGIN DESTINATION] DATE":         true,
+		"rail-pass <pass-cost> <leg-cost>...": false,
+		"x PLACE...":                          false,
+	} {
+		if got := unsupportedDateShape(use) != ""; got != wantProblem {
+			t.Errorf("unsupportedDateShape(%q) problem = %v, want %v", use, got, wantProblem)
+		}
+	}
+}
+
 // TestDateInputsCarryTheMarker is the drift test for relative dates: it uses a
 // second signal, independent of the marker that triggers the rewrite. Every
 // string flag whose NAME looks like a date must carry the marker in its help
@@ -83,6 +132,9 @@ func TestDateInputsCarryTheMarker(t *testing.T) {
 	var walkUse func(c *cobra.Command)
 	walkUse = func(c *cobra.Command) {
 		for _, ch := range c.Commands() {
+			if msg := unsupportedDateShape(ch.Use); msg != "" {
+				problems = append(problems, ch.CommandPath()+": "+msg)
+			}
 			for _, a := range usageArgs(ch.Use) {
 				if a.Date || !dateLikeName.MatchString(a.Token) {
 					continue

@@ -26,9 +26,7 @@ func relativeDateTree() *cobra.Command {
 	disc.Flags().String("from", "", "Start (YYYY-MM-DD)")
 	// Optional leading argument: with two arguments the date is the second.
 	fl := &cobra.Command{Use: "fl [ORIGIN] DESTINATION DATE", Run: run}
-	// Variadic dates.
-	many := &cobra.Command{Use: "many NAME DATE...", Run: run}
-	root.AddCommand(trip, note, disc, fl, many)
+	root.AddCommand(trip, note, disc, fl)
 	return root
 }
 
@@ -90,13 +88,6 @@ func TestResolveCLIDatesRewritesDateInputsOnly(t *testing.T) {
 	resolveCLIDates(fl, triple, now)
 	if want := []string{"today", "Tallinn", "2026-12-12"}; !reflect.DeepEqual(triple, want) {
 		t.Errorf("fl args = %v, want %v", triple, want)
-	}
-
-	many, _, _ := root.Find([]string{"many"})
-	rest := []string{"today", "today", "tomorrow"}
-	resolveCLIDates(many, rest, now)
-	if want := []string{"today", "2026-12-12", "2026-12-13"}; !reflect.DeepEqual(rest, want) {
-		t.Errorf("variadic args = %v, want %v", rest, want)
 	}
 
 	// A date flag the user did not pass is left alone, Changed included.
