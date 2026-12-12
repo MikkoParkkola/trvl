@@ -145,8 +145,9 @@ func TestLLMSTxtIsDeterministic(t *testing.T) {
 	for _, c := range llmsCommands(rootCmd) {
 		c.InitDefaultHelpFlag()
 	}
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	after, err := renderLLMSTxt()
 	if err != nil {
 		t.Fatal(err)

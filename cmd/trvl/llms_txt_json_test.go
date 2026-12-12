@@ -130,10 +130,10 @@ func llmsFields(st reflect.Type) ([]string, error) {
 // always; omitempty for everything except a struct value (which it never omits).
 func llmsOptional(rt reflect.Type, opts string) bool {
 	for _, o := range strings.Split(opts, ",") {
-		switch {
-		case o == "omitzero":
+		switch o {
+		case "omitzero":
 			return true
-		case o == "omitempty":
+		case "omitempty":
 			if rt.Kind() == reflect.Struct {
 				continue
 			}
