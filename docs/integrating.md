@@ -176,7 +176,7 @@ Providers are listed with a category and a kind: built-in ones (flights, hotels,
 
 ## Headless and automated runs
 
-One switch covers a packaged deployment: `TRVL_HEADLESS=1` (any value except empty, `0`, `false` or `no`) stands in for all of these at once: `TRVL_NO_TELEMETRY`, `NO_TELEMETRY`, `DO_NOT_TRACK`, `TRVL_DISABLE_UPDATE_CHECK`, `TRVL_NO_BROWSER_COOKIES`, `TRVL_NO_TIER2_CDP`, `TRVL_ALLOW_BROWSER_FALLBACKS=false` and `CI=1`. It does not export any of them: child processes see only what you set. A value you set yourself always wins, so `TRVL_HEADLESS=1` with `TRVL_ALLOW_BROWSER_FALLBACKS=true` keeps the fallbacks on. `trvl capabilities` reports whether headless mode is on.
+One switch covers a packaged deployment: `TRVL_HEADLESS=1` (any value except empty, `0`, `false` or `no`) stands in for all of these at once: `TRVL_NO_TELEMETRY`, `NO_TELEMETRY`, `DO_NOT_TRACK`, `TRVL_DISABLE_UPDATE_CHECK`, `TRVL_NO_BROWSER_COOKIES`, `TRVL_NO_TIER2_CDP`, `TRVL_ALLOW_BROWSER_FALLBACKS=false` and `CI=1`. It does not export any of them: child processes see only what you set. As `CI=1` does, it also turns off the automatic IP-based location lookup. A value you set yourself always wins, so `TRVL_HEADLESS=1` with `TRVL_ALLOW_BROWSER_FALLBACKS=true` keeps the fallbacks on. `trvl capabilities` reports whether headless mode is on.
 
 The same settings, one by one: trvl makes two background network calls beyond your searches. Switch them off in servers, containers and tests:
 

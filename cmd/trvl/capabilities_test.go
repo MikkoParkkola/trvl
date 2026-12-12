@@ -23,19 +23,33 @@ func sampleTree() *cobra.Command {
 	_ = find.Flags().MarkHidden("secret")
 	find.Flags().String("cache", "/home/someone/.demo/cache", "cache path")
 	find.PersistentFlags().Bool("fast", false, "go fast")
+	find.PersistentFlags().Bool("trace", false, "trace calls")
 	child := &cobra.Command{Use: "sub", Short: "A child", Run: run}
+	// The child's own flag shadows the parent's persistent one of the same name.
+	child.Flags().String("fast", "x", "own")
 	find.AddCommand(child)
 
 	old := &cobra.Command{Use: "old", Short: "gone", Hidden: true, Run: run}
 	root.AddCommand(find, old)
+
+	// Cobra adds these when a command runs. Add them here so the exclusions
+	// below are really exercised.
+	root.InitDefaultHelpCmd()
+	root.InitDefaultCompletionCmd()
+	for _, c := range []*cobra.Command{root, find, child, old} {
+		c.InitDefaultHelpFlag()
+	}
 	return root
 }
 
 func TestCapabilitiesReportShape(t *testing.T) {
-	t.Setenv("HOME", "/home/someone")
-	t.Setenv("USERPROFILE", "/home/someone")
+	home := "/home/someone"
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("TRVL_HEADLESS", "")
+	disabled := false
 	report := buildCapabilities(sampleTree(), "9.9.9", []capProvider{
+		{ID: "beta", Category: "hotels", Kind: "optional", Enabled: &disabled},
 		{ID: "alpha", Category: "ground", Kind: "builtin"},
 	})
 
@@ -77,6 +91,12 @@ func TestCapabilitiesReportShape(t *testing.T) {
           "type": "int",
           "default": "5",
           "usage": "how many"
+        },
+        {
+          "name": "trace",
+          "type": "bool",
+          "default": "false",
+          "usage": "trace calls"
         }
       ]
     },
@@ -86,9 +106,15 @@ func TestCapabilitiesReportShape(t *testing.T) {
       "flags": [
         {
           "name": "fast",
+          "type": "string",
+          "default": "x",
+          "usage": "own"
+        },
+        {
+          "name": "trace",
           "type": "bool",
           "default": "false",
-          "usage": "go fast",
+          "usage": "trace calls",
           "inherited": true
         }
       ]
@@ -99,6 +125,12 @@ func TestCapabilitiesReportShape(t *testing.T) {
       "id": "alpha",
       "category": "ground",
       "kind": "builtin"
+    },
+    {
+      "id": "beta",
+      "category": "hotels",
+      "kind": "optional",
+      "enabled": false
     }
   ]
 }`
@@ -141,59 +173,115 @@ func TestCapabilitiesCommandOnTheProductionRoot(t *testing.T) {
 	if c, _, err := rootCmd.Find([]string{"capabilities"}); err != nil || c.Name() != "capabilities" {
 		t.Fatalf("capabilities is not registered on the root: %v", err)
 	}
-	for _, args := range []string{"production tree"} {
-		raw, err := json.Marshal(buildCapabilities(rootCmd, Version, capabilityProviders()))
-		if err != nil {
-			t.Fatal(err)
+	provs, err := capabilityProviders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(buildCapabilities(rootCmd, Version, provs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(raw)
+	var rep capabilitiesReport
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if rep.SchemaVersion != 1 || rep.Version == "" {
+		t.Errorf("schema_version %d, version %q", rep.SchemaVersion, rep.Version)
+	}
+	names := map[string]capCommand{}
+	for _, c := range rep.Commands {
+		names[c.Name] = c
+	}
+	flights, ok := names["flights"]
+	if !ok {
+		t.Fatalf("no flights command in %d commands", len(rep.Commands))
+	}
+	hasFlag := false
+	for _, f := range flights.Flags {
+		hasFlag = hasFlag || f.Name == "provider"
+		if f.Name == "help" {
+			t.Errorf("the help flag is listed on flights")
 		}
-		out := string(raw)
-		var rep capabilitiesReport
-		if err := json.Unmarshal([]byte(out), &rep); err != nil {
-			t.Fatalf("%v: not JSON: %v\n%s", args, err, out)
+	}
+	if !hasFlag {
+		t.Error("flights has no provider flag")
+	}
+	for name := range names {
+		if strings.HasPrefix(name, "help") || strings.HasPrefix(name, "completion") {
+			t.Errorf("generated command %q listed", name)
 		}
-		if rep.SchemaVersion != 1 || rep.Version == "" {
-			t.Errorf("%v: schema_version %d, version %q", args, rep.SchemaVersion, rep.Version)
+	}
+	if _, hidden := names["hunt"]; hidden {
+		t.Error("hidden command hunt is listed")
+	}
+	globals := map[string]bool{}
+	for _, f := range rep.GlobalFlags {
+		globals[f.Name] = true
+	}
+	if !globals["format"] || !globals["timeout"] || globals["help"] {
+		t.Errorf("global flags = %v", globals)
+	}
+	kinds := map[string]bool{}
+	for _, p := range rep.Providers {
+		kinds[p.Category+"/"+p.ID+"/"+p.Kind] = true
+	}
+	for _, want := range []string{"ground/flixbus/builtin", "flights/ryanair/builtin", "hotels/booking/builtin"} {
+		if !kinds[want] {
+			t.Errorf("provider %s missing", want)
 		}
-		names := map[string]capCommand{}
-		for _, c := range rep.Commands {
-			names[c.Name] = c
+	}
+	optional := 0
+	for _, p := range rep.Providers {
+		if p.Kind == "optional" && p.Enabled != nil {
+			optional++
 		}
-		flights, ok := names["flights"]
-		if !ok {
-			t.Fatalf("%v: no flights command in %d commands", args, len(rep.Commands))
+	}
+	if optional == 0 {
+		t.Error("no optional provider with an enabled state listed")
+	}
+	for i := 1; i < len(rep.Providers); i++ {
+		a, b := rep.Providers[i-1], rep.Providers[i]
+		if a.Category+a.ID+a.Kind > b.Category+b.ID+b.Kind {
+			t.Errorf("providers are not sorted at %d: %v then %v", i, a, b)
+			break
 		}
-		hasFlag := false
-		for _, f := range flights.Flags {
-			hasFlag = hasFlag || f.Name == "provider"
-			if f.Name == "help" {
-				t.Errorf("the help flag is listed on flights")
-			}
-		}
-		if !hasFlag {
-			t.Error("flights has no provider flag")
-		}
-		for name := range names {
-			if strings.HasPrefix(name, "help") || strings.HasPrefix(name, "completion") {
-				t.Errorf("generated command %q listed", name)
-			}
-		}
-		if _, hidden := names["hunt"]; hidden {
-			t.Error("hidden command hunt is listed")
-		}
-		globals := map[string]bool{}
-		for _, f := range rep.GlobalFlags {
-			globals[f.Name] = true
-		}
-		if !globals["format"] || !globals["timeout"] || globals["help"] {
-			t.Errorf("global flags = %v", globals)
-		}
-		kinds := map[string]bool{}
-		for _, p := range rep.Providers {
-			kinds[p.Category+"/"+p.ID+"/"+p.Kind] = true
-		}
-		for _, want := range []string{"ground/flixbus/builtin", "flights/ryanair/builtin", "hotels/booking/builtin"} {
-			if !kinds[want] {
-				t.Errorf("provider %s missing", want)
+	}
+}
+
+// A default under the home directory shows as ~; a sibling directory, a path
+// that only mentions the home path and an unrelated path stay as they are. A
+// home that is a filesystem root, or ends in a separator, does not corrupt
+// anything.
+func TestTildePathsReplacesOnlyALeadingHomeSegment(t *testing.T) {
+	for home, cases := range map[string]map[string]string{
+		"/home/someone": {
+			"/home/someone":              "~",
+			"/home/someone/.demo/cache":  "~/.demo/cache",
+			"/home/someone2/.demo/cache": "/home/someone2/.demo/cache",
+			"/srv/data/home/someone/x":   "/srv/data/home/someone/x",
+			"prefix:/home/someone/.demo": "prefix:/home/someone/.demo",
+			"table":                      "table",
+			"":                           "",
+		},
+		"/home/someone/": {
+			"/home/someone/.demo": "~/.demo",
+			"/home/someone":       "~",
+		},
+		"/": {
+			"/tmp/cache": "/tmp/cache",
+			"/":          "/",
+			"table":      "table",
+		},
+		"": {
+			"/tmp/cache": "/tmp/cache",
+		},
+	} {
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		for in, want := range cases {
+			if got := tildePaths(in); got != want {
+				t.Errorf("HOME=%q: tildePaths(%q) = %q, want %q", home, in, got, want)
 			}
 		}
 	}

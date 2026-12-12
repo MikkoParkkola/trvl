@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -70,7 +71,11 @@ Examples:
   trvl capabilities`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return models.FormatJSON(cmd.OutOrStdout(), buildCapabilities(cmd.Root(), Version, capabilityProviders()))
+			provs, err := capabilityProviders()
+			if err != nil {
+				return fmt.Errorf("capabilities: %w", err)
+			}
+			return models.FormatJSON(cmd.OutOrStdout(), buildCapabilities(cmd.Root(), Version, provs))
 		},
 	}
 }
@@ -81,8 +86,9 @@ func init() {
 
 // capabilityProviders is every provider this binary ships: the built-in flight,
 // hotel and ground sources, then the reviewed optional definitions with their
-// enabled state.
-func capabilityProviders() []capProvider {
+// enabled state. A registry that cannot be loaded is an error, never a shorter
+// list passed off as complete.
+func capabilityProviders() ([]capProvider, error) {
 	var out []capProvider
 	for _, id := range flights.ProviderNames() {
 		out = append(out, capProvider{ID: id, Category: "flights", Kind: "builtin"})
@@ -93,17 +99,19 @@ func capabilityProviders() []capProvider {
 	for _, id := range ground.MarketedProviderNames() {
 		out = append(out, capProvider{ID: id, Category: "ground", Kind: "builtin"})
 	}
-	if reg, err := providers.NewRegistry(); err == nil {
-		configs := reg.List()
-		if reg.IsSourceOnly() {
-			configs = reg.ListShipped()
-		}
-		for _, v := range providers.CredentialFreeViews(configs) {
-			enabled := reg.IsEnabled(v.ID)
-			out = append(out, capProvider{ID: v.ID, Category: v.Category, Kind: "optional", Enabled: &enabled})
-		}
+	reg, err := providers.NewRegistry()
+	if err != nil {
+		return nil, fmt.Errorf("load the optional provider registry: %w", err)
 	}
-	return out
+	configs := reg.List()
+	if reg.IsSourceOnly() {
+		configs = reg.ListShipped()
+	}
+	for _, v := range providers.CredentialFreeViews(configs) {
+		enabled := reg.IsEnabled(v.ID)
+		out = append(out, capProvider{ID: v.ID, Category: v.Category, Kind: "optional", Enabled: &enabled})
+	}
+	return out, nil
 }
 
 // buildCapabilities walks the command tree under root. Hidden commands and
@@ -123,17 +131,31 @@ func buildCapabilities(root *cobra.Command, version string, provs []capProvider)
 	if report.Providers == nil {
 		report.Providers = []capProvider{}
 	}
+	slices.SortStableFunc(report.Providers, func(a, b capProvider) int {
+		return strings.Compare(a.Category+"\x00"+a.ID+"\x00"+a.Kind, b.Category+"\x00"+b.ID+"\x00"+b.Kind)
+	})
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
 		for _, child := range c.Commands() {
 			if child.Hidden || child.Name() == "help" || child.Name() == "completion" {
 				continue
 			}
+			// The closest definition of a flag wins: the command's own, then each
+			// ancestor's, nearest first.
 			flags := flagList(child.LocalNonPersistentFlags(), false)
 			flags = append(flags, flagList(child.PersistentFlags(), false)...)
 			for a := child.Parent(); a != nil && a != root; a = a.Parent() {
 				flags = append(flags, flagList(a.PersistentFlags(), true)...)
 			}
+			seen := map[string]bool{}
+			unique := flags[:0]
+			for _, f := range flags {
+				if !seen[f.Name] {
+					seen[f.Name] = true
+					unique = append(unique, f)
+				}
+			}
+			flags = unique
 			slices.SortFunc(flags, func(a, b capFlag) int { return strings.Compare(a.Name, b.Name) })
 			report.Commands = append(report.Commands, capCommand{
 				Name:  strings.TrimPrefix(child.CommandPath(), root.Name()+" "),
@@ -164,12 +186,25 @@ func flagList(set *pflag.FlagSet, inherited bool) []capFlag {
 	return out
 }
 
-// tildePaths shows the user's home directory as ~, so a default that embeds a
-// path reads the same on every machine.
+// tildePaths shows the user's home directory as ~, so a default that is a path
+// under it reads the same on every machine. Only a leading home-directory
+// segment is replaced, at a path boundary: /home/someone/x becomes ~/x, while
+// /home/someone2/x and a mid-string mention are left alone.
 func tildePaths(s string) string {
 	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	if err != nil {
 		return s
 	}
-	return strings.ReplaceAll(s, home, "~")
+	home = strings.TrimRight(home, `/\`)
+	if home == "" || strings.HasSuffix(home, ":") {
+		// Empty, or a filesystem root (/ or C:\): every path is "under" it.
+		return s
+	}
+	if s == home {
+		return "~"
+	}
+	if len(s) > len(home) && s[:len(home)] == home && (s[len(home)] == '/' || s[len(home)] == '\\') {
+		return "~" + s[len(home):]
+	}
+	return s
 }
