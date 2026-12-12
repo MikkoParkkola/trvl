@@ -413,7 +413,15 @@ func hotelFartherNote(omitted int, capKm float64, statuses []models.ProviderStat
 }
 
 func hotelSummary(result *models.HotelSearchResult, location string) string {
-	return hotelSummaryText(result, location) + hotelMonthlyNote(result.MonthlyOmitted, result.Hotels)
+	return hotelSummaryText(result, location) + hotelMonthlyNote(result.MonthlyOmitted, result.Hotels) + hotelImplausibleNote(result.ImplausibleOmitted)
+}
+
+// hotelImplausibleNote says how many hotels a data-error price left out.
+func hotelImplausibleNote(n int) string {
+	if note := hotels.ImplausibleOmittedNote(n); note != "" {
+		return " " + note
+	}
+	return ""
 }
 
 // hotelMonthlyNote says how many monthly rentals the list left out, or

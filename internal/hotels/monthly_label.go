@@ -37,6 +37,42 @@ func MonthlyRowsNote(hotels []models.HotelResult) string {
 	return ""
 }
 
+// MaxPlausibleNightlyPrice is the EUR-equivalent price above which a row is a
+// data error. It targets errors, not luxury: real suites above 10,000 EUR a
+// night exist and must stay.
+const MaxPlausibleNightlyPrice = 100_000
+
+// dropImplausiblePrices removes rows whose price is negative or above
+// MaxPlausibleNightlyPrice and counts them. A zero price means unpriced and
+// stays; it is shown as such elsewhere.
+func dropImplausiblePrices(in []models.HotelResult) ([]models.HotelResult, int) {
+	kept := make([]models.HotelResult, 0, len(in))
+	for _, h := range in {
+		p := h.Price
+		if h.ComparablePrice > 0 {
+			p = h.ComparablePrice
+		}
+		if p < 0 || p > MaxPlausibleNightlyPrice {
+			continue
+		}
+		kept = append(kept, h)
+	}
+	return kept, len(in) - len(kept)
+}
+
+// ImplausibleOmittedNote says how many hotels a list left out for a price that
+// is a data error; empty when none.
+func ImplausibleOmittedNote(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	noun := "hotels"
+	if n == 1 {
+		noun = "hotel"
+	}
+	return fmt.Sprintf("Left out %d %s with an implausible price (negative or above %d EUR a night), which is a data error.", n, noun, MaxPlausibleNightlyPrice)
+}
+
 // MonthlyOmittedNote says how many monthly rentals a hotel list left out and
 // why; empty when none.
 func MonthlyOmittedNote(n int) string {

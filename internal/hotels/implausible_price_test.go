@@ -15,7 +15,7 @@ func priced(name string, price float64) models.HotelResult {
 	return models.HotelResult{Name: name, HotelID: name, Price: price, Currency: "EUR"}
 }
 
-func names(in []models.HotelResult) []string {
+func rowNames(in []models.HotelResult) []string {
 	var out []string
 	for _, h := range in {
 		out = append(out, h.Name)
@@ -35,7 +35,7 @@ func TestDropImplausiblePrices_Boundary(t *testing.T) {
 	if dropped != 2 {
 		t.Fatalf("dropped = %d, want 2 (over-ceiling and negative)", dropped)
 	}
-	if got := strings.Join(names(kept), ","); got != "casa-gracia,suite,at-ceiling" {
+	if got := strings.Join(rowNames(kept), ","); got != "casa-gracia,suite,at-ceiling" {
 		t.Fatalf("kept = %s", got)
 	}
 }
@@ -70,14 +70,14 @@ func TestBarcelonaCaptureRows(t *testing.T) {
 	kept, monthly := applyStayTerm(rows, stayOpts(StayAuto, "2027-02-12", "2027-02-15"))
 	kept, dropped := dropImplausiblePrices(kept)
 	if monthly != 3 || dropped != 0 || len(kept) != 1 || kept[0].Name != "Casa Gràcia" {
-		t.Fatalf("short stay: monthly=%d dropped=%d kept=%v", monthly, dropped, names(kept))
+		t.Fatalf("short stay: monthly=%d dropped=%d kept=%v", monthly, dropped, rowNames(kept))
 	}
 
 	// A month-long stay lists the rentals, but the 17M rent is a data error.
 	kept, monthly = applyStayTerm(rows, stayOpts(StayAuto, "2027-02-12", "2027-03-14"))
 	kept, dropped = dropImplausiblePrices(kept)
 	if monthly != 0 || dropped != 1 || len(kept) != 3 {
-		t.Fatalf("long stay: monthly=%d dropped=%d kept=%v", monthly, dropped, names(kept))
+		t.Fatalf("long stay: monthly=%d dropped=%d kept=%v", monthly, dropped, rowNames(kept))
 	}
 	for _, h := range kept {
 		if h.Price > MaxPlausibleNightlyPrice {
