@@ -5,9 +5,12 @@
 # which combined with com.apple.quarantine causes Gatekeeper to SIGKILL the
 # binary with exit code 137 on end-user Macs).
 #
-# Optional secrets:
+# Secrets:
 #   HOMEBREW_TAP_TOKEN — PAT with `contents: write` on
 #     MikkoParkkola/homebrew-tap, enabling the post-release Formula update.
+#     Required on the main repository: without it the release run fails at
+#     the "Require HOMEBREW_TAP_TOKEN" step. Optional on forks, where the tap
+#     steps are skipped.
 #     Casks stay disabled until notarization is proven.
 name: Release
 
@@ -195,6 +198,17 @@ jobs:
           path: dist/checksums.txt
           if-no-files-found: error
           retention-days: 7
+
+      # The tap steps below are gated on the token so a fork without the secret
+      # still releases. On the main repository a missing token is a failure, not
+      # a skip: a skipped tap update leaves the Homebrew formula behind the
+      # release with a green run (MIK-11337). This runs after GoReleaser has
+      # published, so a missing token cannot block shipping the binaries.
+      - name: Require HOMEBREW_TAP_TOKEN
+        if: github.repository == 'MikkoParkkola/trvl' && env.HAS_HOMEBREW_TAP_TOKEN != 'true'
+        run: |
+          echo "::error title=Homebrew tap not updated::HOMEBREW_TAP_TOKEN is missing or empty, so the Homebrew formula was not updated for ${RELEASE_TAG}. Restore the secret and re-run the release." >&2
+          exit 1
 
       - name: Checkout Homebrew tap
         if: env.HAS_HOMEBREW_TAP_TOKEN == 'true'
