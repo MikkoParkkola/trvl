@@ -99,6 +99,107 @@ func TestResolveCLIDatesRewritesDateInputsOnly(t *testing.T) {
 	}
 }
 
+// find and hunt: with two arguments the second is the DESTINATION (ORIGIN
+// DESTINATION); only a third argument is a date. A destination called "today"
+// must stay a destination.
+func TestFindAndHuntOnlyRewriteTheThirdArgument(t *testing.T) {
+	now := time.Date(2026, 12, 12, 18, 30, 0, 0, time.UTC)
+	for _, cmd := range []*cobra.Command{findCmd(), huntCmd()} {
+		for _, c := range []struct{ in, want []string }{
+			{[]string{"today"}, []string{"today"}},
+			{[]string{"AMS", "today"}, []string{"AMS", "today"}},
+			{[]string{"home", "PRG", "tomorrow"}, []string{"home", "PRG", "2026-12-13"}},
+			{[]string{"today", "today", "today"}, []string{"today", "today", "2026-12-12"}},
+		} {
+			args := append([]string(nil), c.in...)
+			resolveCLIDates(cmd, args, now)
+			if !reflect.DeepEqual(args, c.want) {
+				t.Errorf("%s %v -> %v, want %v", cmd.Name(), c.in, args, c.want)
+			}
+		}
+	}
+}
+
+// A value that packs several dates is resolved part by part with the same
+// clock: a travel window written as two words, a candidate record whose date
+// fields sit between other fields. Fields that are not dates stay as typed.
+func TestResolveCLIDatesCompositeInputs(t *testing.T) {
+	now := time.Date(2026, 12, 12, 18, 30, 0, 0, time.UTC)
+	for _, name := range []string{"destination", "multi-city"} {
+		cmd, _, err := rootCmd.Find([]string{name})
+		if err != nil || cmd == rootCmd {
+			t.Fatalf("no %s command: %v", name, err)
+		}
+		if err := cmd.Flags().Set("dates", "today, tomorrow"); err != nil {
+			t.Fatal(err)
+		}
+		resolveCLIDates(cmd, nil, now)
+		if got, _ := cmd.Flags().GetString("dates"); got != "2026-12-12, 2026-12-13" {
+			t.Errorf("%s --dates = %q, want both words resolved", name, got)
+		}
+		_ = cmd.Flags().Set("dates", "")
+	}
+
+	score, _, _ := rootCmd.Find([]string{"opportunity-score"})
+	args := []string{"today:today:tomorrow:90:70:95", "ROM:2026-07-01:2026-07-08:60:80:75"}
+	resolveCLIDates(score, args, now)
+	want := []string{"today:2026-12-12:2026-12-13:90:70:95", "ROM:2026-07-01:2026-07-08:60:80:75"}
+	if !reflect.DeepEqual(args, want) {
+		t.Errorf("opportunity-score args = %v, want %v", args, want)
+	}
+}
+
+// A boolean flag in a usage line takes no value, so the word after it is the
+// next positional argument, not the flag's value.
+func TestUsageLineBooleanFlagTakesNoValue(t *testing.T) {
+	now := time.Date(2026, 12, 12, 18, 30, 0, 0, time.UTC)
+	cmd := &cobra.Command{Use: "x --verbose DATE", Run: func(*cobra.Command, []string) {}}
+	cmd.Flags().Bool("verbose", false, "chatty")
+	args := []string{"today"}
+	resolveCLIDates(cmd, args, now)
+	if args[0] != "2026-12-12" {
+		t.Errorf("DATE after a boolean flag = %q, want 2026-12-12", args[0])
+	}
+	valued := &cobra.Command{Use: "y --from DATE", Run: func(*cobra.Command, []string) {}}
+	valued.Flags().String("from", "", "Start (YYYY-MM-DD)")
+	words := []string{"today"}
+	resolveCLIDates(valued, words, now)
+	if words[0] != "today" {
+		t.Errorf("a value flag's DATE was read as positional: %v", words)
+	}
+}
+
+// One timestamp serves resolution and validation for the whole invocation.
+func TestCLIValidationUsesTheInvocationClock(t *testing.T) {
+	t.Cleanup(func() { setCLIClock(time.Time{}) })
+	setCLIClock(time.Date(2030, 6, 15, 12, 0, 0, 0, time.UTC))
+	if err := validateCLIDate("2030-06-14"); err == nil {
+		t.Error("a date past at the invocation clock was accepted")
+	}
+	if err := validateCLIDate("2030-06-15"); err != nil {
+		t.Errorf("the invocation clock's own day was rejected: %v", err)
+	}
+	if err := validateCLIDateRange("2030-06-15", "2030-06-14"); err == nil {
+		t.Error("an end before the start was accepted")
+	}
+
+	// The root takes the clock once, before the command runs.
+	setCLIClock(time.Time{})
+	before := time.Now()
+	probe := &cobra.Command{Use: "probe", Run: func(*cobra.Command, []string) {}}
+	root := &cobra.Command{Use: "demo", SilenceUsage: true, SilenceErrors: true}
+	root.PersistentPreRun = rootCmd.PersistentPreRun
+	root.AddCommand(probe)
+	root.SetArgs([]string{"probe"})
+	if _, err := root.ExecuteC(); err != nil {
+		t.Fatal(err)
+	}
+	got := cliNow()
+	if got.Before(before) || got.After(time.Now()) {
+		t.Errorf("cliNow() = %v, want an instant taken by the root's PersistentPreRun", got)
+	}
+}
+
 func TestUsageArgsParsing(t *testing.T) {
 	for use, want := range map[string][]string{
 		"flights [ORIGIN] DESTINATION DATE":                     {"ORIGIN", "DESTINATION", "DATE"},

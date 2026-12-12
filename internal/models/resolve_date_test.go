@@ -82,6 +82,59 @@ func TestValidateDateAtAcceptsLocalToday(t *testing.T) {
 	}
 }
 
+// Tomorrow rolls over month and year ends, and the autumn clock change (a
+// 25-hour day) neither repeats nor skips a calendar day.
+func TestResolveDateTomorrowAtCalendarEdges(t *testing.T) {
+	ams := mustLoc(t, "Europe/Amsterdam")
+	for _, c := range []struct {
+		now  time.Time
+		want string
+	}{
+		{time.Date(2026, 11, 30, 23, 59, 0, 0, time.UTC), "2026-12-01"},
+		{time.Date(2026, 12, 31, 23, 59, 0, 0, time.UTC), "2027-01-01"},
+		{time.Date(2028, 2, 28, 12, 0, 0, 0, time.UTC), "2028-02-29"},
+		{time.Date(2026, 10, 24, 23, 30, 0, 0, ams), "2026-10-25"},
+		{time.Date(2026, 10, 25, 12, 0, 0, 0, ams), "2026-10-26"},
+	} {
+		if got := ResolveDate("tomorrow", c.now); got != c.want {
+			t.Errorf("tomorrow at %s = %q, want %q", c.now, got, c.want)
+		}
+	}
+}
+
+// The UTC-12 cutoff on a fixed clock: at 12:00 UTC the earliest calendar date on
+// Earth turns over, one second earlier it has not.
+func TestValidateDateAtCutoffOnAFixedClock(t *testing.T) {
+	at := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	if err := ValidateDateAt("2026-12-12", at); err != nil {
+		t.Errorf("12 Dec at 12:00 UTC rejected: %v", err)
+	}
+	if err := ValidateDateAt("2026-12-11", at); err == nil {
+		t.Error("11 Dec accepted at 12:00 UTC, when it is over everywhere")
+	}
+	before := at.Add(-time.Second)
+	if err := ValidateDateAt("2026-12-11", before); err != nil {
+		t.Errorf("11 Dec at 11:59:59 UTC rejected, it is still today at UTC-12: %v", err)
+	}
+}
+
+// A list input such as a travel window is resolved part by part with the one
+// clock; anything that is not a word is left exactly as typed.
+func TestResolveDateListResolvesEveryPart(t *testing.T) {
+	now := time.Date(2026, 12, 12, 18, 30, 0, 0, time.UTC)
+	for in, want := range map[string]string{
+		"today,tomorrow":        "2026-12-12,2026-12-13",
+		"today, 2026-12-20":     "2026-12-12, 2026-12-20",
+		"2026-12-20,2026-12-25": "2026-12-20,2026-12-25",
+		"":                      "",
+		"tomorrow":              "2026-12-13",
+	} {
+		if got := ResolveDateList(in, ",", now); got != want {
+			t.Errorf("ResolveDateList(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestValidateDateRangeAtUsesOneClock(t *testing.T) {
 	la := mustLoc(t, "America/Los_Angeles")
 	now := time.Date(2026, 12, 13, 2, 30, 0, 0, time.UTC).In(la)

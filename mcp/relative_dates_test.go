@@ -25,7 +25,7 @@ func TestResolveDateArgsRewritesOnlyDateProperties(t *testing.T) {
 	now := time.Date(2026, 12, 12, 18, 30, 0, 0, time.UTC)
 	in := map[string]any{"check_in": " Tomorrow", "city": "today", "nights": 3, "extra": "today"}
 
-	out := resolveDateArgs(def, in, now)
+	out, _ := resolveDateArgs(def, in, now)
 	if out["check_in"] != "2026-12-13" {
 		t.Errorf("check_in = %v, want 2026-12-13", out["check_in"])
 	}
@@ -40,6 +40,7 @@ func TestResolveDateArgsRewritesOnlyDateProperties(t *testing.T) {
 // Through the real dispatch: tools/call on a server, and the travel router.
 func TestRelativeDatesReachTheHandlerAsISOThroughDispatch(t *testing.T) {
 	s := NewServer()
+	s.clock = fixedClock
 	var seen map[string]any
 	s.toolDefs["zz_date_probe"] = ToolDef{
 		Name: "zz_date_probe",
@@ -64,18 +65,16 @@ func TestRelativeDatesReachTheHandlerAsISOThroughDispatch(t *testing.T) {
 	}
 
 	call("zz_date_probe", map[string]any{"departure_date": "today", "label": "tomorrow"})
-	want := time.Now().Format("2006-01-02")
-	if seen["departure_date"] != want {
-		t.Errorf("direct call: departure_date = %v, want %s", seen["departure_date"], want)
+	if seen["departure_date"] != "2026-12-12" {
+		t.Errorf("direct call: departure_date = %v, want 2026-12-12", seen["departure_date"])
 	}
 	if seen["label"] != "tomorrow" {
 		t.Errorf("direct call: label = %v, must stay as typed", seen["label"])
 	}
 
 	call("travel", map[string]any{"intent": "zz_date_probe", "params": map[string]any{"departure_date": "tomorrow"}})
-	wantTomorrow := time.Now().AddDate(0, 0, 1).Format("2006-01-02")
-	if seen == nil || seen["departure_date"] != wantTomorrow {
-		t.Errorf("via the travel router: %v, want departure_date %s", seen, wantTomorrow)
+	if seen == nil || seen["departure_date"] != "2026-12-13" {
+		t.Errorf("via the travel router: %v, want departure_date 2026-12-13", seen)
 	}
 }
 

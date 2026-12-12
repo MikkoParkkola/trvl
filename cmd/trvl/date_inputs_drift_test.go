@@ -44,8 +44,11 @@ var notADatePositional = map[string]string{
 // spans several tokens ([ORIGIN DESTINATION]). "" means the line is fine. No
 // real command has either shape today; this makes adding one fail loudly
 // instead of silently skipping the rewrite.
-func unsupportedDateShape(use string) string {
-	args := usageArgs(use)
+func unsupportedDateShape(c *cobra.Command) string {
+	return unsupportedShapeOf(c.Use, usageArgsOf(c))
+}
+
+func unsupportedShapeOf(use string, args []usageArg) string {
 	hasDate := false
 	for _, a := range args {
 		hasDate = hasDate || a.Date
@@ -82,8 +85,8 @@ func TestUnsupportedDateShapeIsDetected(t *testing.T) {
 		"rail-pass <pass-cost> <leg-cost>...": false,
 		"x PLACE...":                          false,
 	} {
-		if got := unsupportedDateShape(use) != ""; got != wantProblem {
-			t.Errorf("unsupportedDateShape(%q) problem = %v, want %v", use, got, wantProblem)
+		if got := unsupportedShapeOf(use, usageArgs(use)) != ""; got != wantProblem {
+			t.Errorf("unsupportedShapeOf(%q) problem = %v, want %v", use, got, wantProblem)
 		}
 	}
 }
@@ -132,10 +135,10 @@ func TestDateInputsCarryTheMarker(t *testing.T) {
 	var walkUse func(c *cobra.Command)
 	walkUse = func(c *cobra.Command) {
 		for _, ch := range c.Commands() {
-			if msg := unsupportedDateShape(ch.Use); msg != "" {
+			if msg := unsupportedDateShape(ch); msg != "" {
 				problems = append(problems, ch.CommandPath()+": "+msg)
 			}
-			for _, a := range usageArgs(ch.Use) {
+			for _, a := range usageArgsOf(ch) {
 				if a.Date || !dateLikeName.MatchString(a.Token) {
 					continue
 				}
