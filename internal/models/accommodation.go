@@ -68,13 +68,15 @@ type AccommodationNeed struct {
 // AccommodationNeed. Final ranking should use this type rather than raw
 // property-level lead-in prices.
 type AccommodationOffer struct {
-	PropertyName             string               `json:"property_name,omitempty"`
-	PropertyID               string               `json:"property_id,omitempty"`
-	OfferID                  string               `json:"offer_id,omitempty"`
-	AccommodationType        string               `json:"accommodation_type,omitempty"`
-	RoomName                 string               `json:"room_name,omitempty"`
-	Provider                 string               `json:"provider,omitempty"`
-	ProviderURL              string               `json:"provider_url,omitempty"`
+	PropertyName      string `json:"property_name,omitempty"`
+	PropertyID        string `json:"property_id,omitempty"`
+	OfferID           string `json:"offer_id,omitempty"`
+	AccommodationType string `json:"accommodation_type,omitempty"`
+	RoomName          string `json:"room_name,omitempty"`
+	Provider          string `json:"provider,omitempty"`
+	ProviderURL       string `json:"provider_url,omitempty"`
+	// BookingURLKind says what ProviderURL opens; absent without a link.
+	BookingURLKind           BookingURLKind       `json:"booking_url_kind,omitempty"`
 	OccupancyAdults          int                  `json:"occupancy_adults,omitempty"`
 	OccupancyChildren        []int                `json:"occupancy_children,omitempty"`
 	Rooms                    int                  `json:"rooms,omitempty"`

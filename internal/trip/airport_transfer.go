@@ -279,6 +279,7 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 
 	result.ExactMatches, result.CityMatches = countAirportTransferMatches(routes)
 	result.Routes = unwrapAirportTransferRoutes(routes)
+	models.AnnotateGroundBookingURLKinds(result.Routes)
 	result.Count = len(result.Routes)
 	result.Success = result.Count > 0
 	if !result.Success {

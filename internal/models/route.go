@@ -18,6 +18,8 @@ type RouteLeg struct {
 	// not known (see GroundRoute.TransfersUnknown).
 	TransfersUnknown bool   `json:"transfers_unknown,omitempty"`
 	BookingURL       string `json:"booking_url,omitempty"`
+	// BookingURLKind says what BookingURL opens; absent without a link.
+	BookingURLKind BookingURLKind `json:"booking_url_kind,omitempty"`
 }
 
 // RouteItinerary is a complete multi-modal journey from origin to destination.

@@ -63,6 +63,7 @@ func accommodationOffersFromRooms(hotel models.HotelResult, rooms []hotels.RoomT
 			InventoryOptions:      group.quotes,
 		}
 		offer = normalizeOfferCurrency(offer, need.Currency)
+		offer.BookingURLKind = models.ClassifyBookingURL(offer.Provider, offer.ProviderURL)
 		offers = append(offers, models.EvaluateAccommodationOffer(need, offer, checkedAt))
 	}
 	return offers
