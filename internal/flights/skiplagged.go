@@ -492,6 +492,10 @@ func extractSkiplaggedContent(rpc skiplaggedRPCResponse) (json.RawMessage, error
 // When skiplaggedEnabled is false (test mode), returns an empty
 // result rather than nil so callers can rely on a non-nil pointer.
 func SearchSkiplagged(ctx context.Context, origin, destination, departureDate string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	return labelFlightLinks(searchSkiplagged(ctx, origin, destination, departureDate, opts))
+}
+
+func searchSkiplagged(ctx context.Context, origin, destination, departureDate string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	if !skiplaggedEnabled {
 		return &models.FlightSearchResult{Success: true, TripType: "one-way", Flights: nil}, nil
 	}

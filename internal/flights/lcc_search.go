@@ -38,7 +38,16 @@ func SearchLowCostCarrier(ctx context.Context, provider, origin, destination, da
 	if !ok {
 		return nil, fmt.Errorf("unrecognised low-cost carrier provider %q", provider)
 	}
-	return searchSingleLCC(ctx, entry.name, entry.search, origin, destination, date, opts)
+	return labelFlightLinks(searchSingleLCC(ctx, entry.name, entry.search, origin, destination, date, opts))
+}
+
+// labelFlightLinks labels the booking links of a result on its way out of a
+// public search (MIK-11197). Idempotent; a nil result is passed through.
+func labelFlightLinks(res *models.FlightSearchResult, err error) (*models.FlightSearchResult, error) {
+	if res != nil {
+		models.AnnotateFlightBookingURLKinds(res.Flights)
+	}
+	return res, err
 }
 
 // searchSingleLCC exposes one low-cost carrier as an explicitly selectable

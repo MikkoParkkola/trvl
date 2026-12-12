@@ -20,6 +20,10 @@ import (
 // `--provider afklm` request surfaces a clear, actionable error when no
 // credential is configured rather than returning an empty result.
 func SearchAFKLM(ctx context.Context, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	return labelFlightLinks(searchAFKLM(ctx, origin, destination, date, opts))
+}
+
+func searchAFKLM(ctx context.Context, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	// PolicyExternal: the user asked for AF-KLM by name, so consulting the
 	// Keychain (and 1Password, when AFKLM_OP_REF names the item) is expected
 	// rather than a surprise. Each backend is individually bounded and detached

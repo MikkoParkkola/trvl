@@ -61,13 +61,14 @@ type FlightResult struct {
 	//                     no return discount and no through-protection.
 	// Empty for a one-way result. A composed itinerary is always FareSplitTickets;
 	// it is NOT a substitute for a native round-trip fare, which can be cheaper.
-	FareType            FareType    `json:"fare_type,omitempty"`
-	Warnings            []string    `json:"warnings,omitempty"`
-	Legs                []FlightLeg `json:"legs"`
-	BookingURL          string      `json:"booking_url,omitempty"`
-	CarryOnIncluded     *bool       `json:"carry_on_included,omitempty"`     // true if carry-on bag is included in price
-	CheckedBagsIncluded *int        `json:"checked_bags_included,omitempty"` // 0=not included, 1=one bag, 2=two bags
-	Emissions           int         `json:"emissions,omitempty"`             // estimated CO2 in grams; 0 if unavailable
+	FareType            FareType       `json:"fare_type,omitempty"`
+	Warnings            []string       `json:"warnings,omitempty"`
+	Legs                []FlightLeg    `json:"legs"`
+	BookingURL          string         `json:"booking_url,omitempty"`
+	BookingURLKind      BookingURLKind `json:"booking_url_kind,omitempty"`      // offer|search|unknown; absent without a link
+	CarryOnIncluded     *bool          `json:"carry_on_included,omitempty"`     // true if carry-on bag is included in price
+	CheckedBagsIncluded *int           `json:"checked_bags_included,omitempty"` // 0=not included, 1=one bag, 2=two bags
+	Emissions           int            `json:"emissions,omitempty"`             // estimated CO2 in grams; 0 if unavailable
 	// Sources lists every provider that returned this same physical itinerary
 	// (mirrors HotelResult). Populated by ResolveFlightSources. Headline Price
 	// is the cheapest across sources.

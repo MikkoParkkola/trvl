@@ -20,6 +20,7 @@ var integratingEnums = map[string][]string{
 	"monthly_billing":  {MonthlyBillingProratedDaily, MonthlyBillingPerListing, MonthlyBillingNotStated},
 	"price_confidence": {PriceConfidenceUnverified, PriceConfidenceRoomLevel, PriceConfidenceVerified},
 	"price_provenance": {string(PriceLive), string(PriceEstimated), string(PriceUnavailable)},
+	"booking_url_kind": {string(BookingURLOffer), string(BookingURLSearch), string(BookingURLUnknown)},
 	"price_warnings": {PriceWarningMixedSourceCurrencies, PriceWarningCurrencyNotConverted,
 		PriceWarningMinStayUnknown, PriceWarningFirstMonthRent},
 }

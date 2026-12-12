@@ -160,7 +160,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 	outcomes := runProviderTasks(ctx, tasks, providerConcurrencyLimit, EffectiveProviderTimeout(opts.ProviderTimeout))
 
 	if len(outcomes) == 1 && outcomes[0].result != nil {
-		return outcomes[0].result, nil
+		return labelFlightLinks(outcomes[0].result, nil)
 	}
 
 	// Fares come back in each provider's native currency; convert them to one
@@ -205,5 +205,5 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 		}
 		return result, fmt.Errorf("every provider failed: %w", firstErr)
 	}
-	return result, nil
+	return labelFlightLinks(result, nil)
 }

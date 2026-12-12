@@ -57,11 +57,12 @@ type GroundRoute struct {
 	Transfers       int        `json:"transfers"`
 	// TransfersUnknown marks a route whose provider sent no change data:
 	// Transfers is then 0 for "not known", never for "direct".
-	TransfersUnknown bool        `json:"transfers_unknown,omitempty"`
-	Legs             []GroundLeg `json:"legs"`
-	Amenities        []string    `json:"amenities,omitempty"`
-	SeatsLeft        *int        `json:"seats_left,omitempty"`
-	BookingURL       string      `json:"booking_url"`
+	TransfersUnknown bool           `json:"transfers_unknown,omitempty"`
+	Legs             []GroundLeg    `json:"legs"`
+	Amenities        []string       `json:"amenities,omitempty"`
+	SeatsLeft        *int           `json:"seats_left,omitempty"`
+	BookingURL       string         `json:"booking_url"`
+	BookingURLKind   BookingURLKind `json:"booking_url_kind,omitempty"` // offer|search|unknown; absent without a link
 	// Sources lists every provider that returned this same physical connection
 	// (mirrors HotelResult). Populated by ResolveGroundSources. Headline Price
 	// is the cheapest across sources.
