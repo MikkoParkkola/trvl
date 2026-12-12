@@ -53,6 +53,8 @@ A hotel's headline `price` is the most trusted quote among its `sources`, named 
      "price": 120, "currency": "EUR", "address": "1 Example Street", "lat": 41.9, "lon": 12.5,
      "price_basis": "room_nightly", "price_confidence": "room_level", "headline_provider": "booking",
      "price_warnings": ["mixed_source_currencies"],
+     "booking_url": "https://www.booking.com/hotel/it/hotel-example.html?checkin=2027-03-01&checkout=2027-03-03&group_adults=2",
+     "booking_url_kind": "offer",
      "sources": [
        {"provider": "booking", "price": 120, "currency": "EUR", "price_basis": "room_nightly", "price_confidence": "room_level"},
        {"provider": "google_hotels", "price": 99, "currency": "USD", "price_basis": "lead_in", "price_confidence": "unverified"}
@@ -66,6 +68,16 @@ A hotel's headline `price` is the most trusted quote among its `sources`, named 
   "completeness": {"state": "complete", "queried": 1, "succeeded": 1}
 }
 ```
+
+## Booking links: offer, search or unknown
+
+Every result, and every entry of its `sources`, that has a `booking_url` also has a `booking_url_kind`, so a client can label the button honestly:
+
+- `offer`: the link reproduces this result at this price. It carries the result's identity and the query that sets the price (for a hotel, the stay dates and guests). Safe to label "book this offer".
+- `search`: the link opens a list of results for the query (a Google Travel page, or an airline or operator page prefilled with the route and date). Label it "see offers", not "book this price".
+- `unknown`: not verified. trvl never guesses `offer`: a provider whose links have not been checked reports `unknown`.
+
+A result without a link has neither field.
 
 ## Monthly rentals for long stays
 

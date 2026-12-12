@@ -189,6 +189,7 @@ func SearchHotelsByName(ctx context.Context, name, location, checkIn, checkOut, 
 	// headline is the selected quote converted into the caller's currency.
 	models.FinalizeHotelPriceTrust(merged, currency, time.Now(), trustConverter(ctx))
 	ensureComparableInTargetCurrency(merged, currency)
+	models.AnnotateHotelBookingURLKinds(merged)
 	// Zero candidates is a failed or empty search, not a name miss: nothing
 	// was matched against, so report the provider outcome instead.
 	if len(merged) == 0 {

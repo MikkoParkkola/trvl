@@ -24,6 +24,11 @@ import (
 // result; the time-of-day and bag adjustments still apply. This matches the
 // CLI's long-standing behavior and brings the MCP surface into line with it.
 func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferences.Preferences, skipBudgetPref bool) {
+	// Every surface runs this step, so every flight link is labelled here,
+	// whatever the preferences say (MIK-11197).
+	if result != nil {
+		models.AnnotateFlightBookingURLKinds(result.Flights)
+	}
 	if prefs == nil || result == nil || !result.Success {
 		return
 	}

@@ -56,6 +56,10 @@ func defaultSearchBooking(ctx context.Context, location string, opts HotelSearch
 	if perr != nil {
 		return nil, perr
 	}
+	// A property page reproduces the quote only with the stay it was priced for.
+	for i := range hotels {
+		hotels[i].BookingURL = withBookingStay(hotels[i].BookingURL, opts.CheckIn, opts.CheckOut, opts.Guests)
+	}
 
 	// Apply client-side filters.
 	var filtered []models.HotelResult
@@ -237,6 +241,27 @@ func extractBookingApolloBlob(page string) string {
 		return ""
 	}
 	return strings.TrimSpace(page[start : start+end])
+}
+
+// withBookingStay puts the stay dates (and guests) on a Booking.com property
+// link, so it opens that hotel for the priced stay. A link without a URL or
+// without both dates is returned unchanged.
+func withBookingStay(rawURL, checkIn, checkOut string, guests int) string {
+	if rawURL == "" || checkIn == "" || checkOut == "" {
+		return rawURL
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	q := u.Query()
+	q.Set("checkin", checkIn)
+	q.Set("checkout", checkOut)
+	if guests > 0 {
+		q.Set("group_adults", strconv.Itoa(guests))
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 // parseBookingApollo parses the Apollo store JSON and returns hotel results.

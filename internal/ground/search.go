@@ -676,6 +676,7 @@ func searchByNameCore(ctx context.Context, from, to, date string, opts SearchOpt
 	sortGroundRoutes(allRoutes)
 
 	annotateGroundConfidence(allRoutes, time.Now())
+	models.AnnotateGroundBookingURLKinds(allRoutes)
 
 	result := &models.GroundSearchResult{
 		Success:          len(allRoutes) > 0,

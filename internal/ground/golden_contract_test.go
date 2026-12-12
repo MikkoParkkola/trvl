@@ -49,6 +49,7 @@ const goldenGroundSearchResult = `{
         "time": "2026-07-15T18:15:00+03:00"
       },
       "booking_url": "https://www.ferryhopper.com/en/booking/results?golden=1",
+      "booking_url_kind": "unknown",
       "cheapest_source": "fast ferries",
       "comparable_price": 48,
       "confidence": {
@@ -76,6 +77,7 @@ const goldenGroundSearchResult = `{
       "sources": [
         {
           "booking_url": "https://www.ferryhopper.com/en/booking/results?golden=1",
+          "booking_url_kind": "unknown",
           "comparable_price": 48,
           "currency": "EUR",
           "freshness": "live",

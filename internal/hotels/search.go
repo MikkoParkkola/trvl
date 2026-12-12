@@ -664,6 +664,8 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 			hotels[i].BookingURL = buildHotelBookingURL(googleLocation, opts.CheckIn, opts.CheckOut)
 		}
 	}
+	// Label every link, the Google fallback included, as offer, search or unknown.
+	models.AnnotateHotelBookingURLKinds(hotels)
 
 	// Mark adults-only properties so renderers and child-aware filters can act
 	// on them. Detection is centralised here so every provider path benefits.
