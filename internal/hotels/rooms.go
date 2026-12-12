@@ -22,6 +22,8 @@ type RoomType struct {
 	Currency          string  `json:"currency"`
 	Provider          string  `json:"provider,omitempty"`
 	ProviderURL       string  `json:"provider_url,omitempty"`
+	// BookingURLKind is filled when the room is marshalled; see MarshalJSON.
+	BookingURLKind models.BookingURLKind `json:"booking_url_kind,omitempty"`
 	// Source is the trvl provider that fetched this room; Provider is the
 	// seller it reported. Internal only.
 	Source          string `json:"-"`

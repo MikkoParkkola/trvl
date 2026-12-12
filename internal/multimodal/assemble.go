@@ -75,6 +75,10 @@ func legSpecsForRoute(route models.GroundRoute, from, to, date string) []LegSpec
 func assembleItinerary(ctx context.Context, convert CurrencyConverter, route models.GroundRoute, from, to, date string, legs []PricedLeg) (Itinerary, bool) {
 	currency := headlineCurrency(legs, route.Currency)
 
+	for i := range legs {
+		legs[i].BookingURLKind = models.ClassifyBookingURL(legs[i].Provider, legs[i].BookingURL)
+	}
+
 	realSum := 0.0
 	unpriced := 0
 	converted := false
@@ -192,8 +196,11 @@ func assembleItinerary(ctx context.Context, convert CurrencyConverter, route mod
 		Estimated:   estimated,
 		Source:      "rome2rio",
 		BookingURL:  route.BookingURL,
-		Warnings:    warnings,
-		Risks:       risks,
+		// The itinerary link is the discovery route's, so it is judged as the
+		// discovery provider's link.
+		BookingURLKind: models.ClassifyBookingURL("rome2rio", route.BookingURL),
+		Warnings:       warnings,
+		Risks:          risks,
 	}, true
 }
 

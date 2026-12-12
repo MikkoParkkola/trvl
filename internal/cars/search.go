@@ -357,6 +357,7 @@ func normalizeCarOffer(m map[string]any, opts SearchOptions) (models.CarOffer, b
 	if v, ok := firstBool(m, "unlimitedMileage", "unlimited_mileage", "mileage.unlimited"); ok {
 		offer.UnlimitedMileage = &v
 	}
+	offer.BookingURLKind = models.ClassifyBookingURL(offer.Provider, offer.BookingURL)
 	return offer, true
 }
 

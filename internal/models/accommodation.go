@@ -119,31 +119,33 @@ type RoomInventoryQuote struct {
 	Provider string `json:"provider,omitempty"`
 	// Source is the trvl provider that fetched this quote; Provider is the
 	// seller. Internal only, like Room.Source.
-	Source             string    `json:"-"`
-	ProviderRoomName   string    `json:"provider_room_name,omitempty"`
-	ProviderRateName   string    `json:"provider_rate_name,omitempty"`
-	ProviderURL        string    `json:"provider_url,omitempty"`
-	RateID             string    `json:"rate_id,omitempty"`
-	MatchConfidence    string    `json:"match_confidence,omitempty"`
-	NightlyPrice       float64   `json:"nightly_price,omitempty"`
-	TotalPrice         float64   `json:"total_price,omitempty"`
-	TaxesAndFees       float64   `json:"taxes_and_fees,omitempty"`
-	TaxesFeesIncluded  *bool     `json:"taxes_fees_included,omitempty"`
-	Currency           string    `json:"currency,omitempty"`
-	Refundable         *bool     `json:"refundable,omitempty"`
-	FreeCancellation   *bool     `json:"free_cancellation,omitempty"`
-	CancellationPolicy string    `json:"cancellation_policy,omitempty"`
-	Board              string    `json:"board,omitempty"`
-	BreakfastIncluded  *bool     `json:"breakfast_included,omitempty"`
-	OccupancyAdults    int       `json:"occupancy_adults,omitempty"`
-	OccupancyChildren  []int     `json:"occupancy_children,omitempty"`
-	Rooms              int       `json:"rooms,omitempty"`
-	PriceBasis         string    `json:"price_basis,omitempty"`
-	PriceConfidence    string    `json:"price_confidence,omitempty"`
-	CheckedAt          time.Time `json:"checked_at,omitempty"`
-	ExpiresAt          time.Time `json:"expires_at,omitempty"`
-	Freshness          string    `json:"freshness,omitempty"`
-	Warnings           []string  `json:"warnings,omitempty"`
+	Source           string `json:"-"`
+	ProviderRoomName string `json:"provider_room_name,omitempty"`
+	ProviderRateName string `json:"provider_rate_name,omitempty"`
+	ProviderURL      string `json:"provider_url,omitempty"`
+	// BookingURLKind is filled when the quote is marshalled; see MarshalJSON.
+	BookingURLKind     BookingURLKind `json:"booking_url_kind,omitempty"`
+	RateID             string         `json:"rate_id,omitempty"`
+	MatchConfidence    string         `json:"match_confidence,omitempty"`
+	NightlyPrice       float64        `json:"nightly_price,omitempty"`
+	TotalPrice         float64        `json:"total_price,omitempty"`
+	TaxesAndFees       float64        `json:"taxes_and_fees,omitempty"`
+	TaxesFeesIncluded  *bool          `json:"taxes_fees_included,omitempty"`
+	Currency           string         `json:"currency,omitempty"`
+	Refundable         *bool          `json:"refundable,omitempty"`
+	FreeCancellation   *bool          `json:"free_cancellation,omitempty"`
+	CancellationPolicy string         `json:"cancellation_policy,omitempty"`
+	Board              string         `json:"board,omitempty"`
+	BreakfastIncluded  *bool          `json:"breakfast_included,omitempty"`
+	OccupancyAdults    int            `json:"occupancy_adults,omitempty"`
+	OccupancyChildren  []int          `json:"occupancy_children,omitempty"`
+	Rooms              int            `json:"rooms,omitempty"`
+	PriceBasis         string         `json:"price_basis,omitempty"`
+	PriceConfidence    string         `json:"price_confidence,omitempty"`
+	CheckedAt          time.Time      `json:"checked_at,omitempty"`
+	ExpiresAt          time.Time      `json:"expires_at,omitempty"`
+	Freshness          string         `json:"freshness,omitempty"`
+	Warnings           []string       `json:"warnings,omitempty"`
 }
 
 // AccommodationEvidence records the machine-readable proof behind an

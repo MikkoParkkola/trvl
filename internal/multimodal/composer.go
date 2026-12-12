@@ -79,7 +79,9 @@ type PricedLeg struct {
 	Estimated  bool   `json:"estimated"`
 	Provider   string `json:"provider"`
 	BookingURL string `json:"booking_url,omitempty"`
-	Detail     string `json:"detail,omitempty"`
+	// BookingURLKind says what BookingURL opens; absent without a link.
+	BookingURLKind models.BookingURLKind `json:"booking_url_kind,omitempty"`
+	Detail         string                `json:"detail,omitempty"`
 	// OriginalPrice and OriginalCurrency preserve a foreign leg's own fare when
 	// the assembler converts it into the itinerary's headline currency at a
 	// reference rate. They are zero/empty unless a conversion happened, so the
@@ -91,21 +93,23 @@ type PricedLeg struct {
 
 // Itinerary is an end-to-end multimodal journey with a single true total.
 type Itinerary struct {
-	From        string             `json:"from"`
-	To          string             `json:"to"`
-	Date        string             `json:"date"`
-	Legs        []PricedLeg        `json:"legs"`
-	TotalPrice  float64            `json:"total_price"`
-	Currency    string             `json:"currency"`
-	DurationMin int                `json:"duration_minutes,omitempty"`
-	Transfers   int                `json:"transfers"`
-	ModeChain   string             `json:"mode_chain"` // e.g. "ferry → fly"
-	Estimated   bool               `json:"estimated"`  // any leg estimated
-	Source      string             `json:"source"`     // discovery provider
-	BookingURL  string             `json:"booking_url,omitempty"`
-	HackSaving  *models.HackSaving `json:"hack_saving,omitempty"`
-	Warnings    []string           `json:"warnings,omitempty"`
-	Risks       []string           `json:"risks,omitempty"`
+	From        string      `json:"from"`
+	To          string      `json:"to"`
+	Date        string      `json:"date"`
+	Legs        []PricedLeg `json:"legs"`
+	TotalPrice  float64     `json:"total_price"`
+	Currency    string      `json:"currency"`
+	DurationMin int         `json:"duration_minutes,omitempty"`
+	Transfers   int         `json:"transfers"`
+	ModeChain   string      `json:"mode_chain"` // e.g. "ferry → fly"
+	Estimated   bool        `json:"estimated"`  // any leg estimated
+	Source      string      `json:"source"`     // discovery provider
+	BookingURL  string      `json:"booking_url,omitempty"`
+	// BookingURLKind says what BookingURL opens; absent without a link.
+	BookingURLKind models.BookingURLKind `json:"booking_url_kind,omitempty"`
+	HackSaving     *models.HackSaving    `json:"hack_saving,omitempty"`
+	Warnings       []string              `json:"warnings,omitempty"`
+	Risks          []string              `json:"risks,omitempty"`
 }
 
 // Plan is the full result of composing a from→to→date query.

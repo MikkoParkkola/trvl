@@ -73,6 +73,8 @@ type Room struct {
 	Currency          string  `json:"currency,omitempty"`
 	Provider          string  `json:"provider,omitempty"`
 	ProviderURL       string  `json:"provider_url,omitempty"`
+	// BookingURLKind is filled when the room is marshalled; see MarshalJSON.
+	BookingURLKind BookingURLKind `json:"booking_url_kind,omitempty"`
 	// Source is the trvl provider that fetched this room ("google_hotels",
 	// "agoda", ...); Provider is the seller it reported. Internal only.
 	Source             string   `json:"-"`
@@ -194,14 +196,16 @@ type HotelSearchResult struct {
 
 // ProviderPrice represents a single booking provider's price for a hotel.
 type ProviderPrice struct {
-	Provider        string  `json:"provider"`
-	Price           float64 `json:"price"`
-	Currency        string  `json:"currency"`
-	NightlyPrice    float64 `json:"nightly_price,omitempty"`
-	TotalPrice      float64 `json:"total_price,omitempty"`
-	ProviderURL     string  `json:"provider_url,omitempty"`
-	PriceBasis      string  `json:"price_basis,omitempty"`
-	PriceConfidence string  `json:"price_confidence,omitempty"`
+	Provider     string  `json:"provider"`
+	Price        float64 `json:"price"`
+	Currency     string  `json:"currency"`
+	NightlyPrice float64 `json:"nightly_price,omitempty"`
+	TotalPrice   float64 `json:"total_price,omitempty"`
+	ProviderURL  string  `json:"provider_url,omitempty"`
+	// BookingURLKind is filled when the price is marshalled; see MarshalJSON.
+	BookingURLKind  BookingURLKind `json:"booking_url_kind,omitempty"`
+	PriceBasis      string         `json:"price_basis,omitempty"`
+	PriceConfidence string         `json:"price_confidence,omitempty"`
 	// Official is a positive-only upstream fact: the source explicitly marked
 	// this seller as the property's official site. False means only that no such
 	// signal was supplied; trvl never renders it as "not official" and never

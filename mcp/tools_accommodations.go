@@ -37,24 +37,25 @@ type accommodationSearchResponse struct {
 }
 
 type accommodationCandidate struct {
-	Name                   string             `json:"name"`
-	HotelID                string             `json:"hotel_id,omitempty"`
-	Rating                 float64            `json:"rating,omitempty"`
-	ReviewCount            int                `json:"review_count,omitempty"`
-	Stars                  int                `json:"stars,omitempty"`
-	LeadInPrice            float64            `json:"lead_in_price,omitempty"`
-	Currency               string             `json:"currency,omitempty"`
-	Address                string             `json:"address,omitempty"`
-	PropertyType           string             `json:"property_type,omitempty"`
-	BookingURL             string             `json:"booking_url,omitempty"`
-	PriceBasis             string             `json:"price_basis,omitempty"`
-	PriceConfidence        string             `json:"price_confidence,omitempty"`
-	Freshness              string             `json:"freshness,omitempty"`
-	PriceWarnings          []string           `json:"price_warnings,omitempty"`
-	OfferCount             int                `json:"offer_count"`
-	MatchingOfferCount     int                `json:"matching_offer_count"`
-	BookingReadyOfferCount int                `json:"booking_ready_offer_count"`
-	DetailErrors           []hotelDetailError `json:"detail_errors,omitempty"`
+	Name                   string                `json:"name"`
+	HotelID                string                `json:"hotel_id,omitempty"`
+	Rating                 float64               `json:"rating,omitempty"`
+	ReviewCount            int                   `json:"review_count,omitempty"`
+	Stars                  int                   `json:"stars,omitempty"`
+	LeadInPrice            float64               `json:"lead_in_price,omitempty"`
+	Currency               string                `json:"currency,omitempty"`
+	Address                string                `json:"address,omitempty"`
+	PropertyType           string                `json:"property_type,omitempty"`
+	BookingURL             string                `json:"booking_url,omitempty"`
+	BookingURLKind         models.BookingURLKind `json:"booking_url_kind,omitempty"`
+	PriceBasis             string                `json:"price_basis,omitempty"`
+	PriceConfidence        string                `json:"price_confidence,omitempty"`
+	Freshness              string                `json:"freshness,omitempty"`
+	PriceWarnings          []string              `json:"price_warnings,omitempty"`
+	OfferCount             int                   `json:"offer_count"`
+	MatchingOfferCount     int                   `json:"matching_offer_count"`
+	BookingReadyOfferCount int                   `json:"booking_ready_offer_count"`
+	DetailErrors           []hotelDetailError    `json:"detail_errors,omitempty"`
 }
 
 var (

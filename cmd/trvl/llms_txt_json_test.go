@@ -83,7 +83,11 @@ var (
 // Keys are import path plus type name. Any other custom marshaler fails
 // generation: the tags could be wrong.
 var llmsMarshalerOK = map[string]string{
-	"github.com/MikkoParkkola/trvl/internal/models.ProviderStatus": "fills in reason from error; the keys are the tags",
+	"github.com/MikkoParkkola/trvl/internal/models.ProviderStatus":     "fills in reason from error; the keys are the tags",
+	"github.com/MikkoParkkola/trvl/internal/models.Room":               "fills booking_url_kind from the provider link; the keys are the tags",
+	"github.com/MikkoParkkola/trvl/internal/models.ProviderPrice":      "fills booking_url_kind from the provider link; the keys are the tags",
+	"github.com/MikkoParkkola/trvl/internal/models.RoomInventoryQuote": "fills booking_url_kind from the provider link; the keys are the tags",
+	"github.com/MikkoParkkola/trvl/internal/hotels.RoomType":           "fills booking_url_kind from the provider link; the keys are the tags",
 	"time.Time": "RFC 3339 string, described as such",
 }
 

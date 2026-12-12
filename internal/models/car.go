@@ -29,7 +29,9 @@ type CarOffer struct {
 	FreeCancellation *bool       `json:"free_cancellation,omitempty"`
 	UnlimitedMileage *bool       `json:"unlimited_mileage,omitempty"`
 	BookingURL       string      `json:"booking_url,omitempty"`
-	Freshness        string      `json:"freshness,omitempty"`
+	// BookingURLKind says what BookingURL opens; absent without a link.
+	BookingURLKind BookingURLKind `json:"booking_url_kind,omitempty"`
+	Freshness      string         `json:"freshness,omitempty"`
 }
 
 // CarEndpoint describes a pickup or dropoff point and time.

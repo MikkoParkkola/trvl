@@ -27,24 +27,25 @@ type hotelWithDetails struct {
 }
 
 type hotelVerifiedRate struct {
-	Provider           string    `json:"provider,omitempty"`
-	RoomName           string    `json:"room_name,omitempty"`
-	Price              float64   `json:"price"`
-	NightlyPrice       float64   `json:"nightly_price,omitempty"`
-	TotalPrice         float64   `json:"total_price,omitempty"`
-	TaxesAndFees       float64   `json:"taxes_and_fees,omitempty"`
-	TaxesFeesIncluded  *bool     `json:"taxes_fees_included,omitempty"`
-	Currency           string    `json:"currency"`
-	BookingURL         string    `json:"booking_url,omitempty"`
-	PriceBasis         string    `json:"price_basis"`
-	PriceConfidence    string    `json:"price_confidence"`
-	RetrievedAt        time.Time `json:"retrieved_at"`
-	Freshness          string    `json:"freshness"`
-	CancellationPolicy string    `json:"cancellation_policy,omitempty"`
-	Board              string    `json:"board,omitempty"`
-	BreakfastIncluded  *bool     `json:"breakfast_included,omitempty"`
-	Refundable         *bool     `json:"refundable,omitempty"`
-	FreeCancellation   *bool     `json:"free_cancellation,omitempty"`
+	Provider           string                `json:"provider,omitempty"`
+	RoomName           string                `json:"room_name,omitempty"`
+	Price              float64               `json:"price"`
+	NightlyPrice       float64               `json:"nightly_price,omitempty"`
+	TotalPrice         float64               `json:"total_price,omitempty"`
+	TaxesAndFees       float64               `json:"taxes_and_fees,omitempty"`
+	TaxesFeesIncluded  *bool                 `json:"taxes_fees_included,omitempty"`
+	Currency           string                `json:"currency"`
+	BookingURL         string                `json:"booking_url,omitempty"`
+	BookingURLKind     models.BookingURLKind `json:"booking_url_kind,omitempty"`
+	PriceBasis         string                `json:"price_basis"`
+	PriceConfidence    string                `json:"price_confidence"`
+	RetrievedAt        time.Time             `json:"retrieved_at"`
+	Freshness          string                `json:"freshness"`
+	CancellationPolicy string                `json:"cancellation_policy,omitempty"`
+	Board              string                `json:"board,omitempty"`
+	BreakfastIncluded  *bool                 `json:"breakfast_included,omitempty"`
+	Refundable         *bool                 `json:"refundable,omitempty"`
+	FreeCancellation   *bool                 `json:"free_cancellation,omitempty"`
 }
 
 type hotelDetailError struct {
