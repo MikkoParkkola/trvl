@@ -10,6 +10,10 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
 
+// googleDealSource is the source key of a Google Explore deal. It is the key,
+// not the display name: SourceNames maps keys to names.
+const googleDealSource = "google"
+
 // fetchGoogleExploreFunc is the live Google source, swappable so tests stay
 // offline (MIK-8095).
 var fetchGoogleExploreFunc = fetchGoogleExplore
@@ -61,7 +65,7 @@ func fetchGoogleExplore(ctx context.Context, origins []string) ([]Deal, error) {
 				Airline:     dest.AirlineName,
 				Stops:       stopLabel(dest.Stops),
 				Type:        "deal",
-				Source:      "Google Flights",
+				Source:      googleDealSource,
 				URL:         fmt.Sprintf("https://www.google.com/travel/flights?q=flights+from+%s+to+%s", origin, dest.AirportCode),
 				Published:   now,
 			})

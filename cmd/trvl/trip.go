@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MikkoParkkola/trvl/internal/deals"
 	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/trip"
@@ -111,21 +110,17 @@ func printTripPlan(ctx context.Context, targetCurrency string, result *trip.Plan
 	originName := models.LookupAirportName(result.Origin)
 	destName := models.LookupAirportName(result.Destination)
 
-	// Check for matching deals.
+	// The banner states the trip. Matched feed deals are other searches: they
+	// print below it, labelled as feed items (MIK-11342).
 	bannerLines := []string{
 		fmt.Sprintf("%s -> %s · %d nights · %d guest(s)", originName, destName, result.Nights, result.Guests),
 	}
-	matchedDeals := deals.MatchDeals(ctx, result.Origin, result.Destination)
-	for _, d := range matchedDeals {
-		dealLine := fmt.Sprintf("🔥 %s", d.Title)
-		titleRunes := []rune(dealLine)
-		if len(titleRunes) > 65 {
-			dealLine = string(titleRunes[:62]) + "..."
-		}
-		bannerLines = append(bannerLines, dealLine)
-	}
+	matchedDeals := flightsMatchDeals(ctx, result.Origin, result.Destination)
 
 	models.Banner(os.Stdout, "🧳", "Trip Plan", bannerLines...)
+	for _, d := range matchedDeals {
+		fmt.Println(dealFeedLine(d))
+	}
 	fmt.Println()
 
 	// Outbound flights.

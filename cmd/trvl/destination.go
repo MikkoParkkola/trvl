@@ -70,7 +70,7 @@ func runDestination(cmd *cobra.Command, args []string) error {
 // failed lookup prints nothing, so search commands call it unconditionally on
 // their human-readable output path.
 func showDestinationFooter(ctx context.Context, location string, dates models.DateRange) {
-	printDestinationFooter(enrichArrival(ctx, location, dates))
+	printDestinationFooter(enrichArrival(ctx, location, dates), dates)
 }
 
 // enrichArrival returns best-effort destination intelligence for an arrival
@@ -81,13 +81,28 @@ func enrichArrival(ctx context.Context, location string, dates models.DateRange)
 	return destinations.EnrichBestEffort(ctx, location, dates)
 }
 
+// holidayFooterLabel names the days the holiday line covers: the stay when
+// there is a return date, the fixed window after departure when there is not,
+// and nothing more than "Holidays" when the trip has no dates at all.
+func holidayFooterLabel(dates models.DateRange) string {
+	start, end, openEnded, ok := destinations.HolidayWindow(dates.CheckIn, dates.CheckOut)
+	switch {
+	case !ok:
+		return "Holidays"
+	case openEnded:
+		return fmt.Sprintf("Holidays %s to %s (no return date)", start, end)
+	default:
+		return "Holidays during stay"
+	}
+}
+
 // printDestinationFooter renders a compact one-block destination summary
 // beneath search results (hotels, flights, ground). Unlike formatDestinationCard
 // — the full card behind `trvl destination` — this is a tight footer: current
 // weather, safety level, holidays falling during the stay, and the currency
 // rate, each printed only when present. A nil info prints nothing, so callers
 // can pass best-effort enrichment straight through without guarding.
-func printDestinationFooter(info *models.DestinationInfo) {
+func printDestinationFooter(info *models.DestinationInfo, dates models.DateRange) {
 	if info == nil {
 		return
 	}
@@ -103,7 +118,7 @@ func printDestinationFooter(info *models.DestinationInfo) {
 		for _, h := range info.Holidays {
 			names = append(names, fmt.Sprintf("%s (%s)", h.Name, h.Date))
 		}
-		lines = append(lines, "Holidays during stay: "+strings.Join(names, ", "))
+		lines = append(lines, holidayFooterLabel(dates)+": "+strings.Join(names, ", "))
 	}
 	if info.Currency.LocalCurrency != "" && info.Currency.ExchangeRate > 0 {
 		lines = append(lines, fmt.Sprintf("Currency: 1 %s = %.2f %s",
