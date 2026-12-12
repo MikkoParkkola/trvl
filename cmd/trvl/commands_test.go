@@ -44,7 +44,9 @@ func TestRootCmd_SubcommandCount(t *testing.T) {
 // productCommands lists the subcommands trvl registers. Cobra adds its own help
 // and completion commands the first time anything executes the root, so a count
 // of rootCmd.Commands() changes with test order (MIK-11332); these two are left
-// out, which is also what the generated command listings do.
+// out, which is also what the generated command listings do. trvl must
+// therefore not register a command of its own named help or completion;
+// TestTrvlRegistersNoCommandNamedLikeACobraDefault enforces that.
 func productCommands(root *cobra.Command) []*cobra.Command {
 	var own []*cobra.Command
 	for _, c := range root.Commands() {
