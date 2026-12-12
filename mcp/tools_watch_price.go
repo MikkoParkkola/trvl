@@ -32,7 +32,7 @@ func watchPriceTool() ToolDef {
 				"destination":          {Type: "string", Description: "Destination airport IATA code (flights only, e.g. BCN)"},
 				"location":             {Type: "string", Description: "City or location name (hotels only, e.g. Barcelona)"},
 				"date":                 {Type: "string", Description: "Departure date YYYY-MM-DD (flights) or check-in date (hotels, use check_in instead)"},
-				"depart_date":          {Type: "string", Description: "Deprecated alias of date (YYYY-MM-DD); date wins when both are given"},
+				"depart_date":          {Type: "string", Description: "Deprecated, flights only: departure date (YYYY-MM-DD) read when date is empty. Hotel watches use check_in."},
 				"return_date":          {Type: "string", Description: "Return date YYYY-MM-DD for round-trip flights (optional)"},
 				"check_in":             {Type: "string", Description: "Hotel check-in date YYYY-MM-DD (hotels only)"},
 				"check_out":            {Type: "string", Description: "Hotel check-out date YYYY-MM-DD (hotels only)"},

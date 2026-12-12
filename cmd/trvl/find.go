@@ -37,11 +37,15 @@ import (
 // findCmd returns the primary `trvl find` command (Mikko's orchestrated
 // search). findCmdWith takes a cobra Use template so both `find` and the
 // hidden `hunt` alias can share the implementation.
-func findCmd() *cobra.Command { return findCmdWith("find [ORIGIN] DESTINATION [DATE]", false) }
+func findCmd() *cobra.Command {
+	return findCmdWith("find DESTINATION | find ORIGIN DESTINATION [DATE]", false)
+}
 
 // huntCmd returns the hidden back-compat alias `trvl hunt`. Delegates to
 // findCmd's implementation so behavior stays identical.
-func huntCmd() *cobra.Command { return findCmdWith("hunt [ORIGIN] DESTINATION [DATE]", true) }
+func huntCmd() *cobra.Command {
+	return findCmdWith("hunt DESTINATION | hunt ORIGIN DESTINATION [DATE]", true)
+}
 
 func findCmdWith(use string, hidden bool) *cobra.Command {
 	var (

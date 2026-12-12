@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,31 @@ func TestReplyStatesTheResolvedDate(t *testing.T) {
 	iso := callText(t, s, "zz_clock_probe", map[string]any{"stay_date": "2026-12-20"})
 	if strings.Contains(iso, "time zone") {
 		t.Errorf("a reply to an ISO date mentions resolution:\n%s", iso)
+	}
+}
+
+// A call that fails after resolving a relative date still says what the word
+// became, so the caller can see which day was tried.
+func TestErrorReplyStatesTheResolvedDate(t *testing.T) {
+	s := clockProbeServer()
+	s.handlers["zz_clock_probe"] = func(context.Context, map[string]any, ElicitFunc, SamplingFunc, ProgressFunc) ([]ContentBlock, interface{}, error) {
+		return nil, nil, errors.New("provider unavailable")
+	}
+	raw, _ := json.Marshal(map[string]any{"name": "zz_clock_probe", "arguments": map[string]any{"stay_date": "tomorrow"}})
+	resp := s.handleToolsCall(&Request{JSONRPC: "2.0", ID: 9, Method: "tools/call", Params: raw})
+	res, ok := resp.Result.(ToolCallResult)
+	if !ok || !res.IsError {
+		t.Fatalf("expected an error result, got %#v", resp.Result)
+	}
+	var texts []string
+	for _, block := range res.Content {
+		texts = append(texts, block.Text)
+	}
+	all := strings.Join(texts, "\n")
+	for _, want := range []string{"provider unavailable", "stay_date", "2026-12-13"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("error reply lacks %q:\n%s", want, all)
+		}
 	}
 }
 

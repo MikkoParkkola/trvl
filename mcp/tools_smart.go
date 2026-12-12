@@ -250,8 +250,8 @@ func applyParamAliases(target string, def ToolDef, params map[string]any) []stri
 }
 
 // unrecognizedParams returns params the target does not declare. They are
-// still forwarded: some handlers read undeclared arguments (watch_price reads
-// depart_date), so "not declared" must never be reported as "ignored".
+// still forwarded: a handler may read an argument its schema omits, so "not
+// declared" must never be reported as "ignored".
 func unrecognizedParams(def ToolDef, params map[string]any) []string {
 	var out []string
 	for k := range params {

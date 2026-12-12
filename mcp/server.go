@@ -575,11 +575,15 @@ func (s *Server) handleToolsCall(req *Request) *Response {
 		content = sanitizeContent(content)
 	}
 	if err != nil {
+		errBlocks := []ContentBlock{{Type: "text", Text: sanitizeRequired(err.Error())}}
+		if note := dateNotes.note(callNow); note != "" {
+			errBlocks = append(errBlocks, ContentBlock{Type: "text", Text: note})
+		}
 		return &Response{
 			JSONRPC: "2.0",
 			ID:      req.ID,
 			Result: ToolCallResult{
-				Content: []ContentBlock{{Type: "text", Text: sanitizeRequired(err.Error())}},
+				Content: errBlocks,
 				IsError: true,
 			},
 		}

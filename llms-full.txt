@@ -271,7 +271,7 @@ Flags:
 
 ### trvl find
 
-Usage: trvl find [ORIGIN] DESTINATION [DATE]
+Usage: trvl find DESTINATION | find ORIGIN DESTINATION [DATE]
 
 Orchestrated flight search applying Mikko's mental model
 

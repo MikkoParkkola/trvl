@@ -36,7 +36,7 @@ var notADate = map[string]string{
 // notADatePositional is the same list for usage-line tokens. Key: command path
 // + " " + the token as written.
 var notADatePositional = map[string]string{
-	"trvl opportunity-score dest:depart:return:profile:request:deal": "one colon-separated record; the dates inside it are not rewritten",
+	"trvl opportunity-score dest:depart:return:profile:request:deal": "one colon-separated record; its depart and return fields are rewritten, the rest stay as typed",
 }
 
 // unsupportedDateShape names a usage-line shape that dateSlots does not

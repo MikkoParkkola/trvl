@@ -102,7 +102,7 @@ func resolveDateArgs(def ToolDef, args map[string]any, now time.Time) (map[strin
 	var out map[string]any
 	var done []dateResolution
 	for name, prop := range def.InputSchema.Properties {
-		if prop.Type != "string" || !strings.Contains(prop.Description, isoDateText) {
+		if !isDateProperty(prop) {
 			continue
 		}
 		raw, ok := args[name].(string)
@@ -145,10 +145,16 @@ func (s *Server) resolveToolDates(ctx context.Context, name string, args map[str
 // that takes a date.
 const relativeDateNote = " Dates also accept today and tomorrow, read in the server's time zone."
 
+// isDateProperty is the one test for a date input: a string property whose
+// description carries the ISO marker.
+func isDateProperty(p Property) bool {
+	return p.Type == "string" && strings.Contains(p.Description, isoDateText)
+}
+
 // withRelativeDateNote adds relativeDateNote to a tool that has a date property.
 func withRelativeDateNote(def ToolDef) ToolDef {
 	for _, p := range def.InputSchema.Properties {
-		if p.Type == "string" && strings.Contains(p.Description, isoDateText) {
+		if isDateProperty(p) {
 			def.Description += relativeDateNote
 			return def
 		}
