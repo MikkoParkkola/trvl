@@ -161,4 +161,3 @@ func withRelativeDateNote(def ToolDef) ToolDef {
 	}
 	return def
 }
-

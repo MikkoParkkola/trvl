@@ -70,7 +70,7 @@ func findCmdWith(use string, hidden bool) *cobra.Command {
 		Hidden: hidden,
 		// Two arguments are ORIGIN and DESTINATION; a date only ever comes third.
 		Annotations: map[string]string{dateLayoutAnnotation: "3:2"},
-		Short:  "Orchestrated flight search applying Mikko's mental model",
+		Short:       "Orchestrated flight search applying Mikko's mental model",
 		Long: `Run Mikko's full 7-step flight search algorithm end-to-end:
 
 1. Multi-airport origin spread (home + nearby from preferences)
