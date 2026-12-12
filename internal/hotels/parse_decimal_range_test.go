@@ -13,6 +13,8 @@ func TestParseDecimalReadsRangeAsLowEnd(t *testing.T) {
 		"1703-3665":   1703,
 		"1785-3469":   1785,
 		"1,400-1,500": 1400,
+		"3665-1703":   1703, // written high to low
+		"3665–1703":   1703,
 		"1703–3665":   1703, // en dash
 		"1703—3665":   1703, // em dash
 		"1703 - 3665": 1703,
