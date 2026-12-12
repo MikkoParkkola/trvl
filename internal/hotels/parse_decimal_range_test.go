@@ -13,6 +13,11 @@ func TestParseDecimalReadsRangeAsLowEnd(t *testing.T) {
 		"1703-3665":   1703,
 		"1785-3469":   1785,
 		"1,400-1,500": 1400,
+		"1703–3665":   1703, // en dash
+		"1703—3665":   1703, // em dash
+		"1703 - 3665": 1703,
+		"-1550":       -1550, // a leading minus is a sign, not a range
+		"EUR -5":      -5,
 		"1550":        1550,
 		"EUR 61.5":    61.5,
 		"":            0,
