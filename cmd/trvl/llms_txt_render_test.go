@@ -49,7 +49,7 @@ func llmsNameExists(name string) bool {
 		return true
 	}
 	flag := strings.TrimLeft(parts[i], "-")
-	return cmd.Flags().Lookup(flag) != nil || cmd.InheritedFlags().Lookup(flag) != nil
+	return cmd.Flags().Lookup(flag) != nil || cmd.PersistentFlags().Lookup(flag) != nil || cmd.InheritedFlags().Lookup(flag) != nil
 }
 
 var changelogVersionRE = regexp.MustCompile(`(?m)^## \[(\d+\.\d+\.\d+[^\]]*)\]`)
@@ -94,6 +94,12 @@ func llmsCommands(root *cobra.Command) []*cobra.Command {
 	return out
 }
 
+// llmsShowFlag reports whether a flag belongs in the reference. pflag marks a
+// deprecated flag hidden too, but an agent must still be told it is deprecated.
+func llmsShowFlag(f *pflag.Flag) bool {
+	return (!f.Hidden || f.Deprecated != "") && !llmsSyntheticFlag(f)
+}
+
 // llmsSyntheticFlag reports cobra's own help flag, which appears on a command
 // only after a test has run or helped it.
 func llmsSyntheticFlag(f *pflag.Flag) bool {
@@ -134,8 +140,11 @@ func llmsDefault(s string) string {
 // llmsScrub keeps machine-specific paths out of the generated text, and path
 // separators the same on every OS.
 func llmsScrub(s string) string {
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		s = strings.ReplaceAll(s, home, "~")
+	if home, err := os.UserHomeDir(); err == nil {
+		// HOME=/ in a container trims to nothing; replacing "" would mangle the text.
+		if home = strings.TrimRight(home, `/\`); home != "" {
+			s = strings.ReplaceAll(s, home, "~")
+		}
 	}
 	return strings.ReplaceAll(s, `\`, "/")
 }

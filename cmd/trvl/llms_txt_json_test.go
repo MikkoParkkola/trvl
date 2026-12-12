@@ -12,7 +12,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-var llmsExampleRE = regexp.MustCompile("(?s)```json ([A-Za-z]+)\n(.*?)```")
+var llmsExampleRE = regexp.MustCompile("(?s)```json ([A-Za-z]+)[ \t]*\n(.*?)```")
 
 // llmsJSONKind names a Go type the way a JSON reader sees it.
 func llmsJSONKind(rt reflect.Type) string {
@@ -53,13 +53,22 @@ func llmsStructs(roots ...reflect.Type) []reflect.Type {
 		seen[rt] = true
 		out = append(out, rt)
 		for i := 0; i < rt.NumField(); i++ {
-			visit(rt.Field(i).Type)
+			f := rt.Field(i)
+			if tag := f.Tag.Get("json"); tag == "-" || (!f.IsExported() && !f.Anonymous) {
+				continue // encoding/json never writes these
+			}
+			visit(f.Type)
 		}
 	}
 	for _, rt := range roots {
 		visit(rt)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Name() != out[j].Name() {
+			return out[i].Name() < out[j].Name()
+		}
+		return out[i].PkgPath() < out[j].PkgPath()
+	})
 	return out
 }
 
@@ -114,8 +123,11 @@ func llmsFields(st reflect.Type) ([]string, error) {
 			return nil, fmt.Errorf("%s.%s: %s", st.Name(), f.Name, problem)
 		}
 		line := fmt.Sprintf("- %s: %s", name, llmsJSONKind(f.Type))
-		if strings.Contains(opts, "omitempty") {
-			line += " (optional)"
+		for _, o := range strings.Split(opts, ",") {
+			if o == "omitempty" || o == "omitzero" {
+				line += " (optional)"
+				break
+			}
 		}
 		lines = append(lines, line)
 	}
@@ -212,7 +224,7 @@ func renderLLMSTxt() (string, error) {
 
 	b.WriteString("## Global flags\n\n")
 	rootCmd.PersistentFlags().VisitAll(func(f *pflagFlag) {
-		if !f.Hidden && !llmsSyntheticFlag(f) {
+		if llmsShowFlag(f) {
 			b.WriteString(llmsFlagLine(f, false) + "\n")
 		}
 	})
@@ -233,13 +245,13 @@ func renderLLMSTxt() (string, error) {
 		}
 		var flags []string
 		c.LocalNonPersistentFlags().VisitAll(func(f *pflagFlag) {
-			if !f.Hidden && !llmsSyntheticFlag(f) {
+			if llmsShowFlag(f) {
 				flags = append(flags, llmsFlagLine(f, false))
 			}
 		})
 		// Persistent flags the command itself defines also reach its subcommands.
 		c.PersistentFlags().VisitAll(func(f *pflagFlag) {
-			if !f.Hidden && !llmsSyntheticFlag(f) {
+			if llmsShowFlag(f) {
 				flags = append(flags, llmsFlagLine(f, true))
 			}
 		})

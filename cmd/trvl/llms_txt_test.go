@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // llms-full.txt is the machine-readable map of trvl for agents. It is generated,
@@ -91,6 +92,48 @@ func TestLLMSTxtIgnoresCobraRuntimeState(t *testing.T) {
 	}
 }
 
+func TestLLMSTxtShowsDeprecatedFlagsAndHidesHiddenOnes(t *testing.T) {
+	fs := pflag.NewFlagSet("t", pflag.ContinueOnError)
+	fs.String("old", "", "an old flag")
+	fs.String("secret", "", "internal")
+	fs.String("plain", "", "a plain flag")
+	if err := fs.MarkDeprecated("old", "use --plain"); err != nil {
+		t.Fatal(err)
+	}
+	if err := fs.MarkHidden("secret"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"old": true, "secret": false, "plain": true} {
+		if got := llmsShowFlag(fs.Lookup(name)); got != want {
+			t.Errorf("llmsShowFlag(%s) = %v, want %v", name, got, want)
+		}
+	}
+	if line := llmsFlagLine(fs.Lookup("old"), false); !strings.Contains(line, "[deprecated: use --plain]") {
+		t.Errorf("deprecated flag line = %q", line)
+	}
+}
+
+// The output must not depend on the machine: not on cobra's lazily added help
+// flags, and not on HOME.
+func TestLLMSTxtIsDeterministic(t *testing.T) {
+	before, err := renderLLMSTxt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range llmsCommands(rootCmd) {
+		c.InitDefaultHelpFlag()
+	}
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	after, err := renderLLMSTxt()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before != after {
+		t.Fatalf("rendering depends on the environment: %s", firstDifference(before, after))
+	}
+}
+
 func TestLLMSTxtIsCurrent(t *testing.T) {
 	want, err := renderLLMSTxt()
 	if err != nil {
@@ -137,7 +180,9 @@ func TestLLMSTxtCoversTheSurface(t *testing.T) {
 		// JSON fields, from the model tags
 		"provider_statuses", "completeness", "price_provenance", "price_basis", "monthly_billing",
 		// examples shared with docs/integrating.md
-		"## Examples", "HotelSearchResult",
+		"## Examples", "### HotelSearchResult example", "### FlightSearchResult example", "### GroundSearchResult example",
+		// a deprecated flag is listed with its deprecation (pflag hides it)
+		"[deprecated: ",
 		// the does-not-exist list
 		"## Names that do not exist",
 	} {
