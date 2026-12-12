@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/headless"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
@@ -58,7 +59,7 @@ func geoDisabledByEnv() bool {
 		return true
 	}
 	for _, name := range []string{"CI", "GITHUB_ACTIONS", "GITLAB_CI"} {
-		if v := os.Getenv(name); v != "" && v != "0" && v != "false" {
+		if v := headless.Env(name); v != "" && v != "0" && v != "false" {
 			return true
 		}
 	}

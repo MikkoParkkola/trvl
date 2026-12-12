@@ -41,6 +41,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/atomicjson"
 	"github.com/MikkoParkkola/trvl/internal/filelock"
+	"github.com/MikkoParkkola/trvl/internal/headless"
 	"github.com/MikkoParkkola/trvl/internal/selfupdate"
 )
 
@@ -144,7 +145,7 @@ func suppressedExceptTest(version string) bool {
 		return true
 	}
 	for _, k := range optOutEnvs {
-		if v := os.Getenv(k); v != "" && v != "0" && v != "false" {
+		if v := headless.Env(k); v != "" && v != "0" && v != "false" {
 			return true
 		}
 	}

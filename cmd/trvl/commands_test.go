@@ -29,7 +29,8 @@ func TestRootCmd_SubcommandCount(t *testing.T) {
 	// interrupted atomic writes, and delete only provably dead owners).
 	// 74 -> 75 with `open-jaw` (one flight plus one ground leg).
 	// 75 -> 76 with `airports` (city or code to airports with coordinates).
-	const want = 76
+	// 76 -> 77 with `capabilities` (version, commands, flags and providers as JSON).
+	const want = 77
 	got := len(rootCmd.Commands())
 	if got != want {
 		names := make([]string, 0, got)
