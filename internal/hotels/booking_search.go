@@ -247,7 +247,7 @@ func extractBookingApolloBlob(page string) string {
 // link, so it opens that hotel for the priced stay. A link without a URL or
 // without both dates is returned unchanged.
 func withBookingStay(rawURL, checkIn, checkOut string, guests int) string {
-	if rawURL == "" || checkIn == "" || checkOut == "" {
+	if rawURL == "" || checkIn == "" || checkOut == "" || !models.IsBookingPropertyURL(rawURL) {
 		return rawURL
 	}
 	u, err := url.Parse(rawURL)

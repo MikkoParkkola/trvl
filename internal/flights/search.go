@@ -221,12 +221,14 @@ func searchFlightsWithClient(ctx context.Context, client *batchexec.Client, orig
 	// Google path is queried inside searchRoundTripComposed; the composition leg
 	// sub-searches re-enter this function with ReturnDate cleared (one-way path).
 	if opts.ReturnDate != "" {
-		return searchRoundTripComposed(ctx, client, origin, destination, date, opts)
+		return labelFlightLinks(searchRoundTripComposed(ctx, client, origin, destination, date, opts))
 	}
 
 	key := flightQueryKey(ctx, client, origin, destination, date, opts)
 	result, err := doFlightSearchSingleflight(ctx, key, func(sharedCtx context.Context) (*models.FlightSearchResult, error) {
-		return searchFlightsCore(sharedCtx, client, origin, destination, date, opts)
+		// Labelled before the result is shared, so every caller gets the links
+		// already labelled and nothing writes to a shared result later.
+		return labelFlightLinks(searchFlightsCore(sharedCtx, client, origin, destination, date, opts))
 	})
 
 	// Speculative prefetch: warm the cache for the likely next query (return leg

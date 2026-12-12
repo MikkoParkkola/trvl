@@ -14,6 +14,10 @@ import (
 // Runs all origin×destination combinations in parallel (max 5 concurrent) and merges
 // results sorted by price. Each flight already contains departure/arrival airport codes.
 func SearchMultiAirport(ctx context.Context, origins, destinations []string, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	return labelFlightLinks(searchMultiAirport(ctx, origins, destinations, date, opts))
+}
+
+func searchMultiAirport(ctx context.Context, origins, destinations []string, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	client := DefaultClient()
 	opts.defaults()
 

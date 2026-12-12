@@ -71,13 +71,13 @@ A hotel's headline `price` is the most trusted quote among its `sources`, named 
 
 ## Booking links: offer, search or unknown
 
-Every result, and every entry of its `sources`, that has a `booking_url` also has a `booking_url_kind`, so a client can label the button honestly:
+Every hotel, flight and ground search result, and every entry of its `sources`, that has a `booking_url` also has a `booking_url_kind`, so a client can label the button honestly. Other commands that build their own links (airport transfers, route planning, accommodation offers) do not carry the field yet.
 
-- `offer`: the link reproduces this result at this price. It carries the result's identity and the query that sets the price (for a hotel, the stay dates and guests). Safe to label "book this offer".
+- `offer`: the link reproduces this result at this price. It carries the result's identity and the stay dates that set the price (today only a Booking.com property page with valid check-in and check-out dates qualifies). Safe to label "book this offer".
 - `search`: the link opens a list of results for the query (a Google Travel page, or an airline or operator page prefilled with the route and date). Label it "see offers", not "book this price".
 - `unknown`: not verified. trvl never guesses `offer`: a provider whose links have not been checked reports `unknown`.
 
-A result without a link has neither field.
+A result without a link has no `booking_url_kind`. A ground route always prints `booking_url`, as an empty string when it has no link.
 
 ## Monthly rentals for long stays
 

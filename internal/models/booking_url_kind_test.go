@@ -15,13 +15,28 @@ func TestClassifyBookingURL(t *testing.T) {
 		{"no link, no kind", "booking", "", ""},
 		{"google hotels results page", "google_hotels", "https://www.google.com/travel/hotels/Rome?q=Rome+hotels&dates=2027-03-01,2027-03-03", BookingURLSearch},
 		{"google hotels entity page is not verified", "google_hotels", "https://www.google.com/travel/hotels/entity/abc123?dates=2027-03-01,2027-03-03", BookingURLUnknown},
+		{"google hotels entity page under a location", "google_hotels", "https://www.google.com/travel/hotels/Rome/entity/abc123?dates=2027-03-01,2027-03-03", BookingURLUnknown},
+		{"booking.com index page with dates", "booking", "https://www.booking.com/hotel/it/index.html?checkin=2027-03-01&checkout=2027-03-03", BookingURLUnknown},
+		{"booking.com bare country page", "booking", "https://www.booking.com/hotel/it.html?checkin=2027-03-01&checkout=2027-03-03", BookingURLUnknown},
+		{"non-http scheme is unknown", "booking", "ftp://www.booking.com/hotel/it/hotel-roma.html?checkin=2027-03-01&checkout=2027-03-03", BookingURLUnknown},
+		{"provider name case does not matter", "Ryanair", "https://www.ryanair.com/gb/en/trip/flights/select?dateOut=2027-03-01", BookingURLSearch},
 		{"google flights results page", "", "https://www.google.com/travel/flights?q=Flights+to+BCN+from+HEL+on+2027-03-01", BookingURLSearch},
 		{"booking.com property with both dates is this result at this price", "booking", "https://www.booking.com/hotel/it/hotel-roma.html?checkin=2027-03-01&checkout=2027-03-03&group_adults=2", BookingURLOffer},
 		{"booking.com property without dates is not verified", "booking", "https://www.booking.com/hotel/it/hotel-roma.html", BookingURLUnknown},
 		{"booking.com property with one date is not verified", "booking", "https://www.booking.com/hotel/it/hotel-roma.html?checkin=2027-03-01", BookingURLUnknown},
+		{"booking.com not a date", "booking", "https://www.booking.com/hotel/it/hotel-roma.html?checkin=soon&checkout=later", BookingURLUnknown},
+		{"booking.com impossible date", "booking", "https://www.booking.com/hotel/it/hotel-roma.html?checkin=2027-02-30&checkout=2027-03-03", BookingURLUnknown},
+		{"booking.com reversed dates", "booking", "https://www.booking.com/hotel/it/hotel-roma.html?checkin=2027-03-03&checkout=2027-03-01", BookingURLUnknown},
+		{"booking.com same-day stay", "booking", "https://www.booking.com/hotel/it/hotel-roma.html?checkin=2027-03-01&checkout=2027-03-01", BookingURLUnknown},
+		{"booking.com not a property path", "booking", "https://www.booking.com/hotel/index.html?checkin=2027-03-01&checkout=2027-03-03", BookingURLUnknown},
+		{"booking.com other section with dates", "booking", "https://www.booking.com/searchresults.html?checkin=2027-03-01&checkout=2027-03-03", BookingURLUnknown},
+		{"booking.com property path traversal is cleaned", "booking", "https://www.booking.com/hotel/it/../../x/y.html?checkin=2027-03-01&checkout=2027-03-03", BookingURLUnknown},
+		{"lookalike host is not booking.com", "booking", "https://www.booking.com.evil.example/hotel/it/hotel-roma.html?checkin=2027-03-01&checkout=2027-03-03", BookingURLUnknown},
+		{"google path boundary: not a google flights page", "", "https://www.google.com/travel/flightsX?q=1", BookingURLUnknown},
+		{"ryanair link on the wrong host is not verified", "ryanair", "https://evil.example/trip/flights/select?dateOut=2027-03-01", BookingURLUnknown},
 		{"booking.com search results page", "booking", "https://www.booking.com/searchresults.html?ss=Rome", BookingURLUnknown},
 		{"ryanair route and date page", "ryanair", "https://www.ryanair.com/gb/en/trip/flights/select?adults=1&dateOut=2027-03-01&originIata=HEL&destinationIata=BCN", BookingURLSearch},
-		{"wizzair route and date page", "wizzair", "https://wizzair.com/en-gb/booking/select-flight/HEL/BCN/2027-03-01/null/1/0/0/null", BookingURLSearch},
+		{"wizzair route and date page", "wizzair", "https://www.wizzair.com/en-gb/flights/select?departureDate=2027-03-01&origin=HEL", BookingURLSearch},
 		{"flixbus search page", "flixbus", "https://shop.flixbus.com/search?departureCity=a&arrivalCity=b&rideDate=2027-03-01", BookingURLSearch},
 		{"regiojet results page", "regiojet", "https://www.regiojet.com/en/results/1/2/2027-03-01", BookingURLSearch},
 		{"an unverified provider is unknown, never offer", "skiplagged", "https://skiplagged.com/flights/HEL/BCN/2027-03-01", BookingURLUnknown},
@@ -69,6 +84,15 @@ func TestAnnotateFlightAndGroundBookingURLKinds(t *testing.T) {
 	AnnotateFlightBookingURLKinds(flights)
 	if flights[0].BookingURLKind != BookingURLSearch || flights[1].BookingURLKind != BookingURLUnknown || flights[2].BookingURLKind != "" {
 		t.Errorf("flight kinds = %q, %q, %q", flights[0].BookingURLKind, flights[1].BookingURLKind, flights[2].BookingURLKind)
+	}
+	// Per-leg price sources of a split itinerary are labelled too.
+	segs := []FlightResult{{Provider: "ryanair", SegmentSources: []PriceSource{
+		{Provider: "ryanair", BookingURL: "https://www.ryanair.com/gb/en/trip/flights/select?dateOut=2027-03-01"},
+		{Provider: "kiwi"},
+	}}}
+	AnnotateFlightBookingURLKinds(segs)
+	if segs[0].SegmentSources[0].BookingURLKind != BookingURLSearch || segs[0].SegmentSources[1].BookingURLKind != "" {
+		t.Errorf("segment source kinds = %q, %q", segs[0].SegmentSources[0].BookingURLKind, segs[0].SegmentSources[1].BookingURLKind)
 	}
 	routes := []GroundRoute{
 		{Provider: "flixbus", BookingURL: "https://shop.flixbus.com/search?departureCity=a&arrivalCity=b&rideDate=2027-03-01",
