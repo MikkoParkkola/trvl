@@ -399,6 +399,9 @@ func (s *Server) handleTravel(ctx context.Context, args map[string]any, elicit E
 		}
 	}
 	notes := routerNotes(def, renamed, unrecognized)
+	// The target's own date properties accept today and tomorrow, as they do
+	// when the tool is called directly.
+	params = s.resolveToolDates(target, params)
 
 	content, structured, err := handler(ctx, params, elicit, sampling, progress)
 	result := travelSmartResult{

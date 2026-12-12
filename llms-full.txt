@@ -280,7 +280,7 @@ Flags:
 - --no-calendar bool: Skip Google Calendar / icalBuddy busy-interval lookup when auto-inferring the departure date.
 - --no-early-connection bool (default true): After overnight layover, require next departure at or after preferences.early_connection_floor (default 10:00) — the 'unhurried wake + breakfast' rule
 - --relax stringSlice: Pre-disable one or more filters before searching. Values: lounge, no-early-connection, layover. Example: --relax lounge,no-early-connection
-- --return string: Return date in ISO 8601 format
+- --return string: Return date (YYYY-MM-DD)
 - --return-nights int: Auto-compute return date as DATE + N nights. 0 = one-way (or use --return for an explicit return).
 - --top int (default 3): Number of top bundles to present
 - --within int: Sweep every Saturday in the next N days (starting from the default 14-day buffer) and merge bundles across all dates. 0 = single-date search using DATE only.

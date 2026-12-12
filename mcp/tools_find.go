@@ -345,8 +345,8 @@ func findInputSchema() InputSchema {
 		Properties: map[string]Property{
 			"origin":              {Type: "string", Description: "Origin IATA code(s), comma-separated, or 'home' to expand from preferences.home_airports"},
 			"destination":         {Type: "string", Description: "Destination IATA code(s), comma-separated"},
-			"departure_date":      {Type: "string", Description: "ISO 8601 calendar date, e.g. 2026-04-23"},
-			"return_date":         {Type: "string", Description: "ISO 8601 calendar date for return (empty = one-way)"},
+			"departure_date":      {Type: "string", Description: "ISO 8601 calendar date (YYYY-MM-DD), e.g. 2026-04-23"},
+			"return_date":         {Type: "string", Description: "ISO 8601 calendar date (YYYY-MM-DD) for return (empty = one-way)"},
 			"cabin":               {Type: "string", Description: "Cabin class: economy, premium_economy, business, first"},
 			"min_layover_minutes": {Type: "integer", Description: "Only keep flights with a layover of at least N minutes (0 = no duration constraint)"},
 			"layover_at":          {Type: "array", Items: &Property{Type: "string"}, Description: "Restrict qualifying layovers to these IATA codes (empty = any airport)"},

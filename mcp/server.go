@@ -557,7 +557,7 @@ func (s *Server) handleToolsCall(req *Request) *Response {
 		})
 	}
 
-	content, structured, err := handler(ctx, params.Arguments, elicit, sampling, progress)
+	content, structured, err := handler(ctx, s.resolveToolDates(params.Name, params.Arguments), elicit, sampling, progress)
 	if err == nil {
 		// Single exit for every tool reply: provider text is cleaned here
 		// once (#917), and structured content that cannot be encoded turns

@@ -107,7 +107,7 @@ Example:
 		},
 	}
 
-	cmd.Flags().StringVar(&returnDate, "return", "", "Return date in ISO 8601 format")
+	cmd.Flags().StringVar(&returnDate, "return", "", "Return date (YYYY-MM-DD)")
 	cmd.Flags().StringVar(&cabin, "cabin", "economy", "Cabin class")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")
 	cmd.Flags().StringVar(&minLayoverStr, "min-layover", "", "Minimum layover duration (e.g. 12h)")

@@ -168,6 +168,12 @@ TRVL_MCP_READ_TOKEN="$READ_TOKEN" TRVL_MCP_WRITE_TOKEN="$WRITE_TOKEN" trvl mcp -
 
 Pass the tokens through the environment, as above, rather than as `--read-token` and `--write-token` arguments: arguments show up in process listings. `--read-token` (or `TRVL_MCP_READ_TOKEN`) authorises only the read scope: tools marked read-only, which covers searching. `--write-token` (or `TRVL_MCP_WRITE_TOKEN`) adds the tools that change state. `--token` (or `TRVL_MCP_TOKEN`) is one all-access token, and OAuth 2.1 token introspection is available for remote use (see `docs/REMOTE-MCP-OAUTH.md`).
 
+## Relative dates
+
+Any date input accepts `today` and `tomorrow` (any case) in place of a YYYY-MM-DD date: command-line date arguments and date flags, and the date arguments of the MCP tools, including through the `travel` tool. They are turned into ISO dates once, before the command or tool runs, so every reply shows the ISO date. The day is the user's own: the zone of the machine trvl runs on (the `TZ` setting is honoured). Over stdio, which is how an AI client starts trvl, that is the user's zone; an HTTP server uses its own. Nothing else is understood: no weekday names and no offsets such as `today+3`.
+
+A date is accepted when it is today or later anywhere on Earth, so your local today is never refused, whatever your zone.
+
 ## Headless and automated runs
 
 trvl makes two background network calls beyond your searches. Switch them off in servers, containers and tests:
