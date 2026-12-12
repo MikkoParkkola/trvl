@@ -111,16 +111,13 @@ func printTripPlan(ctx context.Context, targetCurrency string, result *trip.Plan
 	destName := models.LookupAirportName(result.Destination)
 
 	// The banner states the trip. Matched feed deals are other searches: they
-	// print below it, labelled as feed items (MIK-11342).
+	// print after the whole plan, labelled as feed items (MIK-11342).
 	bannerLines := []string{
 		fmt.Sprintf("%s -> %s · %d nights · %d guest(s)", originName, destName, result.Nights, result.Guests),
 	}
-	matchedDeals := flightsMatchDeals(ctx, result.Origin, result.Destination)
+	defer printDealFeed(matchRouteDeals(ctx, result.Origin, result.Destination))
 
 	models.Banner(os.Stdout, "🧳", "Trip Plan", bannerLines...)
-	for _, d := range matchedDeals {
-		fmt.Println(dealFeedLine(d))
-	}
 	fmt.Println()
 
 	// Outbound flights.

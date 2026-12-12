@@ -7,6 +7,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/explore"
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
 
@@ -41,38 +42,44 @@ func fetchGoogleExplore(ctx context.Context, origins []string) ([]Deal, error) {
 		if err != nil {
 			continue // best-effort: skip failing origins
 		}
-
-		now := time.Now()
-		for _, dest := range result.Destinations {
-			if dest.Price <= 0 {
-				continue
-			}
-			title := fmt.Sprintf("Cheapest to %s", dest.CityName)
-			if dest.AirlineName != "" {
-				title = fmt.Sprintf("%s %s to %s", dest.AirlineName, flightType(dest.Stops), dest.CityName)
-			}
-			if dest.Country != "" {
-				title += ", " + dest.Country
-			}
-			title += fmt.Sprintf(" from €%.0f", dest.Price)
-
-			allDeals = append(allDeals, Deal{
-				Title:       title,
-				Price:       dest.Price,
-				Currency:    "EUR",
-				Origin:      origin,
-				Destination: dest.AirportCode,
-				Airline:     dest.AirlineName,
-				Stops:       stopLabel(dest.Stops),
-				Type:        "deal",
-				Source:      googleDealSource,
-				URL:         fmt.Sprintf("https://www.google.com/travel/flights?q=flights+from+%s+to+%s", origin, dest.AirportCode),
-				Published:   now,
-			})
-		}
+		allDeals = append(allDeals, googleDealsFrom(origin, result.Destinations, time.Now())...)
 	}
 
 	return allDeals, nil
+}
+
+// googleDealsFrom converts one origin's Explore destinations to deals. A
+// destination with no price makes no deal.
+func googleDealsFrom(origin string, dests []models.ExploreDestination, now time.Time) []Deal {
+	var out []Deal
+	for _, dest := range dests {
+		if dest.Price <= 0 {
+			continue
+		}
+		title := fmt.Sprintf("Cheapest to %s", dest.CityName)
+		if dest.AirlineName != "" {
+			title = fmt.Sprintf("%s %s to %s", dest.AirlineName, flightType(dest.Stops), dest.CityName)
+		}
+		if dest.Country != "" {
+			title += ", " + dest.Country
+		}
+		title += fmt.Sprintf(" from €%.0f", dest.Price)
+
+		out = append(out, Deal{
+			Title:       title,
+			Price:       dest.Price,
+			Currency:    "EUR",
+			Origin:      origin,
+			Destination: dest.AirportCode,
+			Airline:     dest.AirlineName,
+			Stops:       stopLabel(dest.Stops),
+			Type:        "deal",
+			Source:      googleDealSource,
+			URL:         fmt.Sprintf("https://www.google.com/travel/flights?q=flights+from+%s+to+%s", origin, dest.AirportCode),
+			Published:   now,
+		})
+	}
+	return out
 }
 
 func flightType(stops int) string {

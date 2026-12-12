@@ -81,18 +81,18 @@ func enrichArrival(ctx context.Context, location string, dates models.DateRange)
 	return destinations.EnrichBestEffort(ctx, location, dates)
 }
 
-// holidayFooterLabel names the days the holiday line covers: the stay when
-// there is a return date, the fixed window after departure when there is not,
-// and nothing more than "Holidays" when the trip has no dates at all.
+// holidayFooterLabel names the days the holiday line covers, dates included:
+// the stay, the fixed window after departure when there is no return date, or
+// every available date when the trip has none.
 func holidayFooterLabel(dates models.DateRange) string {
-	start, end, openEnded, ok := destinations.HolidayWindow(dates.CheckIn, dates.CheckOut)
+	start, end, openEnded, err := destinations.HolidayWindow(dates.CheckIn, dates.CheckOut)
 	switch {
-	case !ok:
-		return "Holidays"
+	case err != nil || start == "":
+		return "Holidays (all available dates)"
 	case openEnded:
 		return fmt.Sprintf("Holidays %s to %s (no return date)", start, end)
 	default:
-		return "Holidays during stay"
+		return fmt.Sprintf("Holidays %s to %s", start, end)
 	}
 }
 

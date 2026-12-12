@@ -354,8 +354,20 @@ Examples:
 	return cmd
 }
 
-// flightsMatchDeals finds feed deals for a route; a test swaps it to stay offline.
-var flightsMatchDeals = deals.MatchDeals
+// matchRouteDeals finds feed deals for a route; a test swaps it to stay offline.
+var matchRouteDeals = deals.MatchDeals
+
+// printDealFeed prints matched deals as what they are: feed items, not results
+// of this search. Callers print it after the last section of their output.
+func printDealFeed(matched []deals.Deal) {
+	if len(matched) == 0 {
+		return
+	}
+	fmt.Println()
+	for _, d := range matched {
+		fmt.Println(dealFeedLine(d))
+	}
+}
 
 // dealFeedLine prints a matched deal as what it is: a feed item, not a result
 // of this search. A source key with no display name prints as the key.
@@ -387,7 +399,7 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 	// from the RSS and Explore feeds are other searches: they print as labelled
 	// lines below the table (MIK-11342).
 	bannerLines := []string{fmt.Sprintf("Found %d flights", result.Count)}
-	matchedDeals := flightsMatchDeals(ctx, origin, destination)
+	matchedDeals := matchRouteDeals(ctx, origin, destination)
 	models.Banner(os.Stdout, "✈️", fmt.Sprintf("Flights · %s", result.TripType), bannerLines...)
 	fmt.Println()
 	// Some providers failed: say so above the table, so the list and the
@@ -554,12 +566,7 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 	}
 
 	// Deal-feed matches (cached, non-blocking), kept apart from the results.
-	if len(matchedDeals) > 0 {
-		fmt.Println()
-		for _, d := range matchedDeals {
-			fmt.Println(dealFeedLine(d))
-		}
-	}
+	printDealFeed(matchedDeals)
 
 	// --explain: per-flight profile match breakdown.
 	if explain {
