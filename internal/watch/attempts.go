@@ -23,7 +23,7 @@ import (
 // maxAttemptRecords caps the attempts kept: about six weeks of 30-minute rounds
 // over roughly 100 watches (106 x 48 x 42 = 213,696). A variable so a test can
 // shrink it.
-var maxAttemptRecords = 250000
+var maxAttemptRecords uint64 = 250000
 
 // Attempt is one finished check of one watch.
 type Attempt struct {
@@ -100,7 +100,7 @@ func (s *Store) RecordAttempt(a Attempt) error {
 			return err
 		}
 		c := b.Cursor()
-		for k, _ := c.First(); k != nil && seq-decodeSequence(k) >= uint64(maxAttemptRecords); k, _ = c.First() {
+		for k, _ := c.First(); k != nil && seq-decodeSequence(k) >= maxAttemptRecords; k, _ = c.First() {
 			if err := c.Delete(); err != nil {
 				return err
 			}
