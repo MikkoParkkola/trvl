@@ -23,8 +23,17 @@ const (
 	// eventsPollIdleMs follows the watch checker's 30-minute cadence: a price can
 	// not change faster than it is recorded.
 	eventsPollIdleMs = 30 * 60 * 1000
-	// eventsPollBacklogMs is how soon to ask again when the page was full.
+	// eventsPollBacklogMs is how soon to ask again when the page was full
+	// (hasMore is true; SEP-3415 tells such a client to poll again at once).
 	eventsPollBacklogMs = 1000
+
+	// codeEventsNotFound is SEP-3415's NotFound: an event name the server lacks.
+	// The extension calls the code provisional until it is accepted.
+	codeEventsNotFound = -32023
+
+	// eventsMaxAgeCapMs bounds maxAgeMs to ten years so the conversion to a
+	// duration cannot overflow.
+	eventsMaxAgeCapMs = 10 * 365 * 24 * 60 * 60 * 1000.0
 )
 
 // eventsPageLimit is how many occurrences one poll returns at most.
@@ -105,28 +114,57 @@ func (s *Server) handleEventsPoll(req *Request) *Response {
 		Name      string         `json:"name"`
 		Arguments map[string]any `json:"arguments"`
 		Cursor    *string        `json:"cursor"`
-		MaxAgeMs  int64          `json:"maxAgeMs"`
+		MaxAgeMs  *float64       `json:"maxAgeMs"`
+		MaxEvents *float64       `json:"maxEvents"`
 	}
 	if err := json.Unmarshal(req.Params, &params); err != nil {
 		return invalidParams(req, "invalid events/poll parameters")
 	}
 	if params.Name != priceDropEventName {
-		return invalidParams(req, "unknown event name")
+		return &Response{JSONRPC: "2.0", ID: req.ID, Error: &Error{
+			Code: codeEventsNotFound, Message: "unknown event: " + params.Name, Data: map[string]any{"kind": "event"},
+		}}
 	}
-	watchID, _ := params.Arguments["watch_id"].(string)
+	// A null or absent cursor starts from now; an empty string is not a cursor.
 	cursor := ""
 	if params.Cursor != nil {
+		if *params.Cursor == "" {
+			return invalidParams(req, "invalid cursor")
+		}
 		cursor = *params.Cursor
+	}
+	watchID := ""
+	if raw, present := params.Arguments["watch_id"]; present {
+		id, ok := raw.(string)
+		if !ok || id == "" {
+			return invalidParams(req, "watch_id must be a non-empty string")
+		}
+		watchID = id
+	}
+	var maxAge time.Duration
+	if params.MaxAgeMs != nil {
+		ms := *params.MaxAgeMs
+		if ms < 0 || ms > eventsMaxAgeCapMs || ms != float64(int64(ms)) {
+			return invalidParams(req, "maxAgeMs is out of range")
+		}
+		maxAge = time.Duration(int64(ms)) * time.Millisecond
+	}
+	limit := eventsPageLimit
+	if params.MaxEvents != nil {
+		n := *params.MaxEvents
+		if n < 1 || n != float64(int64(n)) {
+			return invalidParams(req, "maxEvents must be a positive integer")
+		}
+		if int(n) < limit {
+			limit = int(n)
+		}
 	}
 
 	store, err := watch.DefaultStore()
 	if err != nil {
 		return &Response{JSONRPC: "2.0", ID: req.ID, Error: &Error{Code: -32603, Message: "watch store unavailable"}}
 	}
-	page, err := store.PollPriceDrops(watchID, cursor, watch.PollOptions{
-		Limit:  eventsPageLimit,
-		MaxAge: time.Duration(params.MaxAgeMs) * time.Millisecond,
-	})
+	page, err := store.PollPriceDrops(watchID, cursor, watch.PollOptions{Limit: limit, MaxAge: maxAge})
 	switch {
 	case errors.Is(err, watch.ErrBadCursor):
 		return invalidParams(req, "invalid cursor")
@@ -142,7 +180,6 @@ func (s *Server) handleEventsPoll(req *Request) *Response {
 			"eventId":   d.EventID,
 			"name":      priceDropEventName,
 			"timestamp": d.ObservedAt.UTC().Format(time.RFC3339Nano),
-			"cursor":    d.Cursor,
 			"data": map[string]any{
 				"watch_id":       d.WatchID,
 				"type":           d.Type,
@@ -160,9 +197,12 @@ func (s *Server) handleEventsPoll(req *Request) *Response {
 	if page.More {
 		next = eventsPollBacklogMs
 	}
-	result := map[string]any{"events": occurrences, "cursor": page.Cursor, "nextPollMs": next}
-	if page.Truncated {
-		result["truncated"] = true
+	result := map[string]any{
+		"events":     occurrences,
+		"cursor":     page.Cursor,
+		"truncated":  page.Truncated,
+		"hasMore":    page.More,
+		"nextPollMs": next,
 	}
 	return &Response{JSONRPC: "2.0", ID: req.ID, Result: result}
 }

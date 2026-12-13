@@ -449,7 +449,7 @@ func mcpNameSource(req *Request) (string, bool) {
 		return "", false
 	}
 	switch req.Method {
-	case "tools/call", "prompts/get":
+	case "tools/call", "prompts/get", "events/poll":
 		var params struct {
 			Name string `json:"name"`
 		}
