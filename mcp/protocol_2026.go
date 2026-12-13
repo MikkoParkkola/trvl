@@ -196,6 +196,8 @@ func (s *Server) handleDiscover(req *Request) *Response {
 				"tools":     map[string]any{"listChanged": false},
 				"prompts":   map[string]any{"listChanged": false},
 				"resources": map[string]any{"listChanged": true},
+				// Beta extension, poll delivery only (events.go).
+				"extensions": map[string]any{eventsExtensionID: map[string]any{}},
 			},
 			"instructions": "trvl searches flights, hotels, ground transport, and trip state. " +
 				"Prefer the travel tool. 2025 clients keep using initialize.",
@@ -447,7 +449,7 @@ func mcpNameSource(req *Request) (string, bool) {
 		return "", false
 	}
 	switch req.Method {
-	case "tools/call", "prompts/get":
+	case "tools/call", "prompts/get", "events/poll":
 		var params struct {
 			Name string `json:"name"`
 		}

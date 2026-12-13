@@ -160,5 +160,6 @@ When the tool's own reply would reach 48,000 bytes (2 KB under the 50 KB cap, le
 | **Tool description orchestration** | `find_trip_window` instructs the LLM to fetch calendar data first, then pass busy intervals in — works on every MCP client. See [MCP-ORCHESTRATION.md](MCP-ORCHESTRATION.md) |
 | **Progress notifications** | Long-running searches stream progress tokens to the client |
 | **Resource subscriptions** | 2026 clients opt in with `subscriptions/listen`. 2025 clients still use `resources/subscribe`. Price-watch resources notify subscribers on price changes |
+| **Price-drop events** | 2026 clients that declare `io.modelcontextprotocol/events` (Beta) can `events/list` and `events/poll` the `price_drop` event. Poll only, no public URL; a drop appears once a watch check has recorded it |
 | **Progressive disclosure** | Suggestions for follow-up searches in every response |
 | **Booking links** | Direct Google Flights/Hotels links in results |

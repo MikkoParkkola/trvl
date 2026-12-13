@@ -336,6 +336,16 @@ type PricePoint struct {
 	Price     float64   `json:"price"`
 	Currency  string    `json:"currency"`
 	Timestamp time.Time `json:"timestamp"`
+	// DropFrom is the previous price when this observation was recorded as a
+	// drop against it (more than the duplicate epsilon, same currency). It is
+	// written with the point so a later eviction of the previous point cannot
+	// erase the drop (MIK-11113).
+	DropFrom float64 `json:"drop_from,omitempty"`
+
+	// seq is the key the point is stored under in the bbolt history: its
+	// identity across rewrites. Set when the point is loaded, never serialized,
+	// zero for a point that has not been stored yet.
+	seq uint64
 }
 
 // RouteKey builds the canonical history key for an ad-hoc observation. The key

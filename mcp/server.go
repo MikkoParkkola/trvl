@@ -434,14 +434,23 @@ func (s *Server) HandleRequest(req *Request) *Response {
 		resp = s.handleDiscover(req)
 	case "subscriptions/listen":
 		resp = s.handleSubscriptionsListen(req)
+	case "events/list":
+		resp = s.handleEventsList(req)
+	case "events/poll":
+		resp = s.handleEventsPoll(req)
 	default:
-		resp = &Response{
-			JSONRPC: "2.0",
-			ID:      req.ID,
-			Error:   &Error{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)},
-		}
+		resp = methodNotFound(req)
 	}
 	return s.finish(req, resp)
+}
+
+// methodNotFound is the answer to a method this server does not serve.
+func methodNotFound(req *Request) *Response {
+	return &Response{
+		JSONRPC: "2.0",
+		ID:      req.ID,
+		Error:   &Error{Code: -32601, Message: fmt.Sprintf("method not found: %s", req.Method)},
+	}
 }
 
 func (s *Server) handleInitialize(req *Request) *Response {

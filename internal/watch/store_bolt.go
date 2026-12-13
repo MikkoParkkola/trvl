@@ -30,7 +30,15 @@ var (
 	keySchemaVersion   = []byte("schema-version")
 )
 
-const boltSchemaVersion = "2"
+// boltSchemaVersion 3 adds the price-drop metadata (an epoch, the epoch's start
+// sequence and a per-watch eviction watermark) that the pruning and rewrite
+// paths maintain. A build that knows only schema 2 refuses a schema 3 database,
+// so a watch checker and an MCP server that polls price drops always run builds
+// that both maintain it: upgrade them together.
+const boltSchemaVersion = "3"
+
+// boltSchemaPrevious is the schema this build still reads and upgrades in place.
+const boltSchemaPrevious = "2"
 
 func (s *Store) databasePath() string { return filepathJoin(s.dir, "watch.db") }
 
@@ -109,6 +117,14 @@ func (s *Store) withBoltMutation(apply func(tx *bolt.Tx, watches *[]Watch) (hist
 			return err
 		}
 		if err := validateBoltSchema(tx.Bucket(bucketMeta)); err != nil {
+			return err
+		}
+		// Any build that writes here maintains the schema-3 metadata, so the
+		// database says so and older builds stop touching it.
+		if err := tx.Bucket(bucketMeta).Put(keySchemaVersion, []byte(boltSchemaVersion)); err != nil {
+			return err
+		}
+		if err := ensureInstanceTx(tx.Bucket(bucketMeta)); err != nil {
 			return err
 		}
 		watches, err := decodeWatches(tx.Bucket(bucketMeta))
@@ -195,7 +211,7 @@ func validateBoltSchema(meta *bolt.Bucket) error {
 		return fmt.Errorf("watch database has no metadata bucket")
 	}
 	version := string(meta.Get(keySchemaVersion))
-	if version != boltSchemaVersion {
+	if version != boltSchemaVersion && version != boltSchemaPrevious {
 		return fmt.Errorf("watch database schema %q is not supported by this binary (want %s)", version, boltSchemaVersion)
 	}
 	return nil
@@ -248,6 +264,7 @@ func loadBoltStateTx(tx *bolt.Tx) ([]Watch, []PricePoint, error) {
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].sequence < rows[j].sequence })
 	history := make([]PricePoint, 0, len(rows))
 	for _, row := range rows {
+		row.point.seq = row.sequence
 		history = append(history, row.point)
 	}
 	return watches, history, nil
@@ -346,7 +363,13 @@ func (s *Store) persistBoltLocked() error {
 		// Assemble somewhere else and rename. Once watch.db exists at its real
 		// path the legacy JSON is never read again, so a half-written one is
 		// indistinguishable from a finished one to every later load.
-		return s.publishFirstGenerationLocked()
+		if err := s.publishFirstGenerationLocked(); err != nil {
+			return err
+		}
+		// Re-read the history so its points carry the keys they were stored
+		// under; a later Save with no reload would otherwise renumber them.
+		s.historyStale = true
+		return s.refreshHistoryLocked()
 	}
 
 	db, err := s.openBolt(false)
@@ -355,18 +378,23 @@ func (s *Store) persistBoltLocked() error {
 	}
 	defer func() { _ = db.Close() }()
 	err = db.Update(func(tx *bolt.Tx) error {
-		return s.writeGenerationTx(tx)
+		return s.writeGenerationTx(tx, false)
 	})
 	if err == nil {
+		s.adoptAppendedKeys()
 		s.historyStale = false
+	} else {
+		s.appendedSeq = nil
 	}
 	return err
 }
 
 // writeGenerationTx writes the whole in-memory generation into an open
-// transaction. Shared by the steady-state rewrite and the first publish so the
-// two cannot drift.
-func (s *Store) writeGenerationTx(tx *bolt.Tx) error {
+// transaction. fresh is true for the first publish into a new database: the
+// history buckets are built from scratch and a new epoch starts. Otherwise the
+// history is synchronised in place, so every retained point keeps its sequence
+// number and price-drop cursors stay valid across a watch being added or removed.
+func (s *Store) writeGenerationTx(tx *bolt.Tx, fresh bool) error {
 	if err := ensureBoltBuckets(tx); err != nil {
 		return err
 	}
@@ -374,8 +402,18 @@ func (s *Store) writeGenerationTx(tx *bolt.Tx) error {
 	if err := meta.Put(keySchemaVersion, []byte(boltSchemaVersion)); err != nil {
 		return err
 	}
+	if err := ensureInstanceTx(meta); err != nil {
+		return err
+	}
 	if err := putJSON(meta, keyWatches, s.watches); err != nil {
 		return fmt.Errorf("encode watches: %w", err)
+	}
+	if !fresh {
+		return s.syncHistoryTx(tx)
+	}
+	// A new database starts a new sequence space for price-drop cursors.
+	if err := bumpEpochTx(meta); err != nil {
+		return err
 	}
 	for _, name := range [][]byte{bucketWatchHistory, bucketRouteHistory, bucketWatchAll, bucketRouteAll} {
 		if _, err := resetBucket(tx, name); err != nil {
@@ -387,7 +425,9 @@ func (s *Store) writeGenerationTx(tx *bolt.Tx) error {
 			return err
 		}
 	}
-	return nil
+	// Everything at or below this sequence belongs to this first generation; a
+	// stale price-drop cursor resumes just after it.
+	return meta.Put(keyEpochStart, encodeSequence(meta.Sequence()))
 }
 
 func appendHistoryPointTx(tx *bolt.Tx, point PricePoint) ([]byte, error) {
@@ -412,6 +452,16 @@ func appendHistoryPointTx(tx *bolt.Tx, point PricePoint) ([]byte, error) {
 	childCount := historyBucketCount(child)
 	all := tx.Bucket(allName)
 	allCount := historyBucketCount(all)
+	if point.WatchID != "" && point.DropFrom == 0 {
+		// Record the drop now, against the point that is the newest in this
+		// watch's series at commit time.
+		if pk, praw := child.Cursor().Last(); pk != nil {
+			var prev PricePoint
+			if err := json.Unmarshal(praw, &prev); err == nil && isDrop(prev, point) {
+				point.DropFrom = prev.Price
+			}
+		}
+	}
 	if err := putJSON(child, key, point); err != nil {
 		return nil, err
 	}
@@ -449,7 +499,23 @@ func historyBucketCountInt(bucket *bolt.Bucket) (int, error) {
 	return int(count), nil // #nosec G115 -- count is bounded by math.MaxInt above.
 }
 
-func deleteOldestFromSeries(parent, all *bolt.Bucket, series []byte) error {
+func deleteOldestFromSeries(parent, all *bolt.Bucket, series []byte, watchHistory bool) error {
+	child := parent.Bucket(series)
+	if child == nil {
+		return fmt.Errorf("history index references missing series %q", series)
+	}
+	key, _ := child.Cursor().First()
+	if key == nil {
+		return fmt.Errorf("history index references empty series %q", series)
+	}
+	return deleteKeyFromSeries(parent, all, series, bytes.Clone(key), watchHistory)
+}
+
+// deleteKeyFromSeries removes one point from a series and from the global
+// index, keeping the bucket counts the history code stores as bucket sequences.
+// A watch's point is recorded in the eviction watermark first, so a price-drop
+// client that never read it is told (MIK-11113).
+func deleteKeyFromSeries(parent, all *bolt.Bucket, series, key []byte, watchHistory bool) error {
 	child := parent.Bucket(series)
 	if child == nil {
 		return fmt.Errorf("history index references missing series %q", series)
@@ -459,11 +525,11 @@ func deleteOldestFromSeries(parent, all *bolt.Bucket, series []byte) error {
 	if childCount == 0 || allCount == 0 {
 		return fmt.Errorf("history index references empty series %q", series)
 	}
-	key, _ := child.Cursor().First()
-	if key == nil {
-		return fmt.Errorf("history index references empty series %q", series)
+	if watchHistory {
+		if err := markEvictedTx(parent.Tx(), series, decodeSequence(key)); err != nil {
+			return err
+		}
 	}
-	key = bytes.Clone(key)
 	if err := child.Delete(key); err != nil {
 		return err
 	}
@@ -490,7 +556,7 @@ func pruneSeriesTx(parent, all *bolt.Bucket, series []byte, limit int) error {
 	}
 	excess := count - limit
 	for range excess {
-		if err := deleteOldestFromSeries(parent, all, series); err != nil {
+		if err := deleteOldestFromSeries(parent, all, series, true); err != nil {
 			return err
 		}
 	}
@@ -510,7 +576,7 @@ func pruneGlobalWatchTx(tx *bolt.Tx, limit int) error {
 			break
 		}
 		series = bytes.Clone(series)
-		if err := deleteOldestFromSeries(parent, all, series); err != nil {
+		if err := deleteOldestFromSeries(parent, all, series, true); err != nil {
 			return err
 		}
 	}
@@ -551,7 +617,7 @@ func pruneGlobalRouteTx(tx *bolt.Tx) error {
 		if len(victim) == 0 {
 			break
 		}
-		if err := deleteOldestFromSeries(parent, all, victim); err != nil {
+		if err := deleteOldestFromSeries(parent, all, victim, false); err != nil {
 			return err
 		}
 	}
@@ -570,6 +636,13 @@ func purgeWatchHistoryTx(tx *bolt.Tx, watchID string) error {
 		return nil
 	}); err != nil {
 		return err
+	}
+	if n := len(keys); n > 0 {
+		// A purge drops points a price-drop client may not have read (a
+		// confirmed currency change does this inside its own transaction).
+		if err := markEvictedTx(tx, []byte(watchID), decodeSequence(keys[n-1])); err != nil {
+			return err
+		}
 	}
 	for _, key := range keys {
 		if err := all.Delete(key); err != nil {

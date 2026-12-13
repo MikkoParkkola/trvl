@@ -67,6 +67,9 @@ type Store struct {
 	// scheduler hot path independent of total history size (#575).
 	historyStale bool
 
+	// appendedSeq holds the keys a rewrite in flight gave to history points that
+	// had none, by index, until the transaction commits (see adoptAppendedKeys).
+	appendedSeq map[int]uint64
 	// retention holds this store's eviction limits. Zero-valued until Load
 	// reads them, which is deliberate: an invalid override must stop the store
 	// from loading rather than be discovered later during an eviction
