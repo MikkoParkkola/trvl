@@ -2,6 +2,8 @@ package watch
 
 import (
 	"testing"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 // MIK-11113: truncation follows real evictions, and a second process sees the
@@ -49,6 +51,7 @@ func TestPollPriceDrops_TotalCapEvictionCountsForTheEvictedWatch(t *testing.T) {
 	s.retention = retentionConfig{MaxPointsPerWatch: 50, MaxPointsTotal: 4, RouteTTL: defaultRetention().RouteTTL}
 	record(t, s, a, 300)
 	start, _ := s.PollPriceDrops(a, "", PollOptions{})
+	startB, _ := s.PollPriceDrops(b, "", PollOptions{}) // both cursors predate the eviction
 	record(t, s, a, 290)
 	record(t, s, b, 500, 490, 480, 470) // the total cap evicts watch a's oldest points
 
@@ -59,9 +62,9 @@ func TestPollPriceDrops_TotalCapEvictionCountsForTheEvictedWatch(t *testing.T) {
 	if !page.Truncated {
 		t.Fatalf("a total-cap eviction of watch a's points must report truncated for a: %+v", page)
 	}
-	other, err := s.PollPriceDrops(b, "", PollOptions{})
+	other, err := s.PollPriceDrops(b, startB.Cursor, PollOptions{})
 	if err != nil || other.Truncated {
-		t.Fatalf("watch b was not evicted: %+v, err = %v", other, err)
+		t.Fatalf("watch b lost nothing it had not seen: %+v, err = %v", other, err)
 	}
 }
 
@@ -72,6 +75,7 @@ func TestPollPriceDrops_RewriteInvalidatesTheSequenceSpace(t *testing.T) {
 	if err := s.Save(); err != nil { // a full rewrite renumbers the history
 		t.Fatal(err)
 	}
+	record(t, s, id, 280) // committed after the rewrite: must not be skipped
 	page, err := s.PollPriceDrops("", cursor.Cursor, PollOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -79,8 +83,31 @@ func TestPollPriceDrops_RewriteInvalidatesTheSequenceSpace(t *testing.T) {
 	if !page.Truncated {
 		t.Fatalf("a cursor from before a full rewrite must report truncated: %+v", page)
 	}
+	if len(page.Drops) != 1 || page.Drops[0].Price != 280 {
+		t.Fatalf("drops after the rewrite = %+v, want the one committed after it (290 -> 280)", page.Drops)
+	}
 	if page.Cursor == "" || page.Cursor == cursor.Cursor {
 		t.Fatalf("truncated poll must hand back a fresh cursor: %+v", page)
+	}
+}
+
+// A currency change purges the watch's history; a client that had not read it
+// is told.
+func TestPollPriceDrops_PurgedHistoryIsTruncation(t *testing.T) {
+	s, id := newDropStore(t)
+	record(t, s, id, 300)
+	start, _ := s.PollPriceDrops("", "", PollOptions{})
+	record(t, s, id, 290)
+	// The purge a confirmed currency change makes inside its own transaction.
+	err := s.withBoltMutation(func(tx *bolt.Tx, _ *[]Watch) (bool, error) {
+		return true, purgeWatchHistoryTx(tx, id)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := s.PollPriceDrops("", start.Cursor, PollOptions{})
+	if err != nil || !page.Truncated {
+		t.Fatalf("page = %+v, err = %v; want truncated after a purge of unread points", page, err)
 	}
 }
 
