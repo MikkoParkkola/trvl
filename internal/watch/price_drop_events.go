@@ -26,7 +26,8 @@ var (
 	// ErrUnknownWatch is returned for a watch id the store does not hold.
 	ErrUnknownWatch = errors.New("watch not found")
 
-	keyEpoch = []byte("epoch")
+	keyEpoch      = []byte("epoch")
+	keyEpochStart = []byte("epoch-start")
 )
 
 const (
@@ -130,6 +131,14 @@ func readEpoch(meta *bolt.Bucket) uint64 {
 	return 0
 }
 
+// readEpochStart is the highest sequence the latest rewrite assigned.
+func readEpochStart(meta *bolt.Bucket) uint64 {
+	if v := meta.Get(keyEpochStart); len(v) == 8 {
+		return binary.BigEndian.Uint64(v)
+	}
+	return 0
+}
+
 // bumpEpochTx starts a new sequence space. A full rewrite of the history
 // renumbers every retained point, so cursors from before it mean nothing.
 func bumpEpochTx(meta *bolt.Bucket) error {
@@ -137,7 +146,7 @@ func bumpEpochTx(meta *bolt.Bucket) error {
 }
 
 func isDrop(prev, cur PricePoint) bool {
-	if prev.Price <= 0 || cur.Price <= 0 || !strings.EqualFold(prev.Currency, cur.Currency) {
+	if prev.Price <= 0 || cur.Price <= 0 || !stringsEqualFoldTrimmed(prev.Currency, cur.Currency) {
 		return false
 	}
 	return cur.Price < prev.Price*(1-dropEpsilonPct)

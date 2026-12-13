@@ -22,6 +22,9 @@ import (
 // sequence space the store has since rewritten. The returned cursor is then a
 // fresh one at the high-water mark.
 func (s *Store) PollPriceDrops(watchID, cursor string, opts PollOptions) (DropPage, error) {
+	if err := s.upgradeSchemaForEvents(); err != nil {
+		return DropPage{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -40,10 +43,7 @@ func (s *Store) PollPriceDrops(watchID, cursor string, opts PollOptions) (DropPa
 	}
 
 	if _, err := os.Stat(s.databasePath()); errors.Is(err, os.ErrNotExist) {
-		if watchID != "" {
-			return DropPage{}, ErrUnknownWatch
-		}
-		return DropPage{Cursor: dropCursor{}.String()}, nil
+		return s.pollBeforeFirstPublishLocked(watchID, hasCursor)
 	}
 	db, err := s.openBolt(true)
 	if err != nil {
@@ -60,13 +60,68 @@ func (s *Store) PollPriceDrops(watchID, cursor string, opts PollOptions) (DropPa
 	return page, err
 }
 
+// pollBeforeFirstPublishLocked answers a poll when the bbolt database does not
+// exist yet. Watches may still live only in the legacy JSON file; there is no
+// history, so there are no events, and a cursor from a later epoch is a cursor
+// this store never issued.
+func (s *Store) pollBeforeFirstPublishLocked(watchID string, hasCursor bool) (DropPage, error) {
+	if hasCursor {
+		return DropPage{}, ErrBadCursor
+	}
+	if watchID != "" {
+		var legacy []Watch
+		if err := loadJSON(s.watchesPath(), &legacy); err != nil {
+			return DropPage{}, err
+		}
+		known := false
+		for _, w := range legacy {
+			known = known || w.ID == watchID
+		}
+		if !known {
+			return DropPage{}, ErrUnknownWatch
+		}
+	}
+	return DropPage{Cursor: dropCursor{}.String()}, nil
+}
+
+// upgradeSchemaForEvents moves a schema-2 database to the current schema before
+// the first poll, so a checker that predates the price-drop metadata refuses it
+// from then on instead of silently pruning without the watermark.
+func (s *Store) upgradeSchemaForEvents() error {
+	if _, err := os.Stat(s.databasePath()); err != nil {
+		return nil
+	}
+	db, err := s.openBolt(true)
+	if err != nil {
+		return err
+	}
+	old := false
+	_ = db.View(func(tx *bolt.Tx) error {
+		if meta := tx.Bucket(bucketMeta); meta != nil {
+			old = string(meta.Get(keySchemaVersion)) == boltSchemaPrevious
+		}
+		return nil
+	})
+	_ = db.Close()
+	if !old {
+		return nil
+	}
+	return s.withBoltMutation(func(*bolt.Tx, *[]Watch) (bool, error) { return false, nil })
+}
+
 func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, limit int, maxAge time.Duration) (DropPage, error) {
 	meta := tx.Bucket(bucketMeta)
 	if meta == nil {
+		if hasCursor {
+			return DropPage{}, ErrBadCursor
+		}
 		if watchID != "" {
 			return DropPage{}, ErrUnknownWatch
 		}
 		return DropPage{Cursor: dropCursor{}.String()}, nil
+	}
+	if err := validateBoltSchema(meta); err != nil {
+		return DropPage{}, err
 	}
 	watches, err := decodeWatches(meta)
 	if err != nil {
@@ -90,11 +145,21 @@ func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, l
 	if !hasCursor {
 		return DropPage{Cursor: now.String()}, nil
 	}
-	if from.epoch != now.epoch {
-		return DropPage{Cursor: now.String(), Truncated: true}, nil
+	page := DropPage{}
+	switch {
+	case from.epoch > now.epoch:
+		return DropPage{}, ErrBadCursor
+	case from.epoch < now.epoch:
+		// A rewrite renumbered the history after this cursor was issued. What
+		// came before the rewrite cannot be told apart, so say so, and resume
+		// right after it: drops committed since are still delivered.
+		page.Truncated = true
+		from = dropCursor{epoch: now.epoch, seq: readEpochStart(meta)}
+	}
+	if from.seq > now.seq {
+		return DropPage{}, ErrBadCursor
 	}
 
-	page := DropPage{}
 	for id := range byID {
 		if selected(id) && evictedSeq(meta, []byte(id)) > from.seq {
 			page.Truncated = true

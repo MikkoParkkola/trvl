@@ -30,7 +30,15 @@ var (
 	keySchemaVersion   = []byte("schema-version")
 )
 
-const boltSchemaVersion = "2"
+// boltSchemaVersion 3 adds the price-drop metadata (an epoch, the epoch's start
+// sequence and a per-watch eviction watermark) that the pruning and rewrite
+// paths maintain. A build that knows only schema 2 refuses a schema 3 database,
+// so a watch checker and an MCP server that polls price drops always run builds
+// that both maintain it: upgrade them together.
+const boltSchemaVersion = "3"
+
+// boltSchemaPrevious is the schema this build still reads and upgrades in place.
+const boltSchemaPrevious = "2"
 
 func (s *Store) databasePath() string { return filepathJoin(s.dir, "watch.db") }
 
@@ -109,6 +117,11 @@ func (s *Store) withBoltMutation(apply func(tx *bolt.Tx, watches *[]Watch) (hist
 			return err
 		}
 		if err := validateBoltSchema(tx.Bucket(bucketMeta)); err != nil {
+			return err
+		}
+		// Any build that writes here maintains the schema-3 metadata, so the
+		// database says so and older builds stop touching it.
+		if err := tx.Bucket(bucketMeta).Put(keySchemaVersion, []byte(boltSchemaVersion)); err != nil {
 			return err
 		}
 		watches, err := decodeWatches(tx.Bucket(bucketMeta))
@@ -195,7 +208,7 @@ func validateBoltSchema(meta *bolt.Bucket) error {
 		return fmt.Errorf("watch database has no metadata bucket")
 	}
 	version := string(meta.Get(keySchemaVersion))
-	if version != boltSchemaVersion {
+	if version != boltSchemaVersion && version != boltSchemaPrevious {
 		return fmt.Errorf("watch database schema %q is not supported by this binary (want %s)", version, boltSchemaVersion)
 	}
 	return nil
@@ -392,7 +405,9 @@ func (s *Store) writeGenerationTx(tx *bolt.Tx) error {
 			return err
 		}
 	}
-	return nil
+	// Everything at or below this sequence was renumbered by this rewrite; a
+	// stale price-drop cursor resumes just after it.
+	return meta.Put(keyEpochStart, encodeSequence(meta.Sequence()))
 }
 
 func appendHistoryPointTx(tx *bolt.Tx, point PricePoint) ([]byte, error) {
@@ -582,6 +597,13 @@ func purgeWatchHistoryTx(tx *bolt.Tx, watchID string) error {
 		return nil
 	}); err != nil {
 		return err
+	}
+	if n := len(keys); n > 0 {
+		// A purge drops points a price-drop client may not have read (a
+		// confirmed currency change does this inside its own transaction).
+		if err := markEvictedTx(tx, []byte(watchID), decodeSequence(keys[n-1])); err != nil {
+			return err
+		}
 	}
 	for _, key := range keys {
 		if err := all.Delete(key); err != nil {
