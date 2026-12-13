@@ -68,11 +68,19 @@ func TestPollPriceDrops_TotalCapEvictionCountsForTheEvictedWatch(t *testing.T) {
 	}
 }
 
-func TestPollPriceDrops_RewriteInvalidatesTheSequenceSpace(t *testing.T) {
+func TestPollPriceDrops_RebuiltHistoryInvalidatesTheSequenceSpace(t *testing.T) {
 	s, id := newDropStore(t)
 	record(t, s, id, 300, 290)
 	cursor, _ := s.PollPriceDrops("", "", PollOptions{})
-	if err := s.Save(); err != nil { // a full rewrite renumbers the history
+	// What recovery from a corrupt database does: history rebuilt, a new epoch.
+	err := s.withBoltMutation(func(tx *bolt.Tx, _ *[]Watch) (bool, error) {
+		meta := tx.Bucket(bucketMeta)
+		if err := bumpEpochTx(meta); err != nil {
+			return false, err
+		}
+		return true, meta.Put(keyEpochStart, encodeSequence(meta.Sequence()))
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	record(t, s, id, 280) // committed after the rewrite: must not be skipped
