@@ -1,0 +1,50 @@
+f01-AMS-LHR	flights AMS LHR 2027-02-10
+f02-HEL-BCN	flights HEL BCN 2027-02-10
+f03-HEL-LHR	flights HEL LHR 2027-02-12 --return 2027-02-16
+f04-AMS-BCN	flights AMS BCN 2027-03-05
+f05-FRA-JFK	flights FRA JFK 2027-03-10 --return 2027-03-17
+f06-LHR-JFK	flights LHR JFK 2027-02-20
+f07-CDG-FCO	flights CDG FCO 2027-03-02
+f08-HEL-ARN	flights HEL ARN 2027-02-15
+f09-HEL-TLL	flights HEL TLL 2027-02-18
+f10-MAD-LIS	flights MAD LIS 2027-03-08
+f11-ZRH-VIE	flights ZRH VIE 2027-02-25
+f12-BER-ATH	flights BER ATH 2027-03-12 --return 2027-03-19
+f13-HEL-BKK	flights HEL BKK 2027-03-01
+f14-AMS-NRT	flights AMS NRT 2027-03-15
+f15-LHR-DXB	flights LHR DXB 2027-02-22
+h01-Helsinki	hotels Helsinki --checkin 2027-02-10 --checkout 2027-02-12
+h02-Barcelona	hotels Barcelona --checkin 2027-03-05 --checkout 2027-03-08
+h03-Paris	hotels Paris --checkin 2027-03-02 --checkout 2027-03-05
+h04-Tokyo	hotels Tokyo --checkin 2027-03-15 --checkout 2027-03-19
+h05-Amsterdam	hotels Amsterdam --checkin 2027-02-20 --checkout 2027-02-22
+h06-Berlin	hotels Berlin --checkin 2027-03-12 --checkout 2027-03-14
+h07-Lisbon	hotels Lisbon --checkin 2027-03-08 --checkout 2027-03-11
+h08-Rome	hotels Rome --checkin 2027-03-20 --checkout 2027-03-23
+h09-Prague	hotels Prague --checkin 2027-02-25 --checkout 2027-02-27
+h10-Vienna	hotels Vienna --checkin 2027-02-25 --checkout 2027-02-28
+h11-London	hotels London --checkin 2027-02-12 --checkout 2027-02-16
+h12-Edinburgh	hotels Edinburgh --checkin 2027-03-10 --checkout 2027-03-14
+h13-Dubrovnik	hotels Dubrovnik --checkin 2027-04-10 --checkout 2027-04-13
+h14-Athens	hotels Athens --checkin 2027-03-12 --checkout 2027-03-15
+h15-Split	hotels Split --checkin 2027-04-10 --checkout 2027-04-12
+g01-Amsterdam-Paris	ground Amsterdam Paris 2027-02-10
+g02-Prague-Vienna	ground Prague Vienna 2027-02-25
+g03-Berlin-Prague	ground Berlin Prague 2027-03-12
+g04-Munich-Vienna	ground Munich Vienna 2027-03-02
+g05-Paris-London	ground Paris London 2027-02-12
+g06-Madrid-Barcelona	ground Madrid Barcelona 2027-03-05
+g07-Rome-Florence	ground Rome Florence 2027-03-20
+g08-Helsinki-Tallinn	ground Helsinki Tallinn 2027-02-18
+g09-Zurich-Milan	ground Zurich Milan 2027-02-25
+g10-Brussels-Amsterdam	ground Brussels Amsterdam 2027-02-20
+g11-Vienna-Budapest	ground Vienna Budapest 2027-03-08
+g12-Warsaw-Krakow	ground Warsaw Krakow 2027-03-10
+g13-Lisbon-Porto	ground Lisbon Porto 2027-03-08
+g14-Split-Hvar	ground Split Hvar 2027-04-10
+g15-Stockholm-Oslo	ground Stockholm Oslo 2027-02-15
+o01-destination-Lisbon	destination Lisbon
+o02-weekend-AMS	weekend AMS --month 2027-03
+o03-route-AMS-PRG	route AMS PRG 2027-03-12
+o04-deals	deals
+o05-explore-HEL	explore HEL
