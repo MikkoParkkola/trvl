@@ -174,7 +174,7 @@ func checkWatchesWithRoomsAndWebhookContext(checkCtx, webhookCtx context.Context
 
 	for i, w := range watches {
 		if checkCtx.Err() != nil {
-			return results // out of time: nothing more is dispatched
+			return unreached(results, watches[i:], checkCtx.Err()) // out of time
 		}
 		r, ran := checkOnce(checkCtx, webhookCtx, store, checker, roomChecker, w)
 		if ran {
@@ -186,7 +186,7 @@ func checkWatchesWithRoomsAndWebhookContext(checkCtx, webhookCtx context.Context
 		if i < len(watches)-1 {
 			select {
 			case <-checkCtx.Done():
-				return results
+				return unreached(results, watches[i+1:], checkCtx.Err())
 			case <-time.After(3 * time.Second):
 			}
 		}
@@ -274,17 +274,9 @@ func CheckAllBounded(ctx context.Context, store *Store, checker PriceChecker, ro
 			// the per-watch search deadline; the check context is bounded.
 			checkCtx, cancel := context.WithTimeout(ctx, perWatch)
 			defer cancel()
-			dispatched := true
-			switch {
-			case w.IsRoomWatch() && roomChecker != nil:
-				results[i] = checkRoomWithWebhookContext(checkCtx, ctx, store, roomChecker, w)
-			case w.IsRoomWatch():
-				results[i] = CheckResult{Watch: w, Error: fmt.Errorf("room checker not configured")}
-				dispatched = false
-			default:
-				results[i] = checkOneWithWebhookContext(checkCtx, ctx, store, checker, w)
-			}
-			if dispatched && !opts.OwnerScoped {
+			var ran bool
+			results[i], ran = checkOnce(checkCtx, ctx, store, checker, roomChecker, w)
+			if ran && !opts.OwnerScoped {
 				// A round over one owner's watches is not the watcher's round: it
 				// must not hide a gap in everyone else's coverage.
 				results[i].AttemptError = recordAttempt(store, results[i])

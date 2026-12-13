@@ -1,14 +1,17 @@
 package watch
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"slices"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/logredact"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -108,7 +111,20 @@ func (s *Store) RecordAttempt(a Attempt) error {
 
 // Attempts returns the recorded attempts, oldest first. A store that has not
 // recorded one yet has none.
-func (s *Store) Attempts() ([]Attempt, error) {
+func (s *Store) Attempts() ([]Attempt, error) { return s.scanAttempts("") }
+
+// scanAttempts reads the attempts, of one watch when watchID is set. The raw
+// record is matched on the watch id before it is decoded, so a reader of one
+// watch does not decode the whole bucket.
+func (s *Store) scanAttempts(watchID string) ([]Attempt, error) {
+	var needle []byte
+	if watchID != "" {
+		quoted, err := json.Marshal(watchID)
+		if err != nil {
+			return nil, err
+		}
+		needle = append([]byte(`"w":`), quoted...)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, err := os.Stat(s.databasePath()); errors.Is(err, os.ErrNotExist) {
@@ -126,6 +142,9 @@ func (s *Store) Attempts() ([]Attempt, error) {
 			return nil
 		}
 		return b.ForEach(func(_, v []byte) error {
+			if needle != nil && !bytes.Contains(v, needle) {
+				return nil
+			}
 			var a Attempt
 			if err := json.Unmarshal(v, &a); err != nil {
 				return fmt.Errorf("decode attempt: %w", err)
@@ -148,7 +167,7 @@ func (s *Store) CoverageGaps(watchID string, from, to time.Time, maxGap time.Dur
 	if !to.After(from) {
 		return nil, nil // an empty or reversed window has no spans, with or without attempts
 	}
-	all, err := s.Attempts()
+	all, err := s.scanAttempts(watchID)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +181,7 @@ func (s *Store) CoverageGaps(watchID string, from, to time.Time, maxGap time.Dur
 	if len(times) == 0 {
 		return []Span{{From: from, To: to, State: Unknown}}, nil
 	}
-	raw := []Span{{From: from.Add(-1 << 62), To: times[0], State: Unknown}}
+	raw := []Span{{From: from, To: times[0], State: Unknown}}
 	for i, t := range times {
 		end := to
 		if i+1 < len(times) {
@@ -230,5 +249,18 @@ func attemptFor(r CheckResult, at time.Time) Attempt {
 // error, kept apart from the provider outcome in the result: a failure to
 // record must never fail the check.
 func recordAttempt(store *Store, r CheckResult) error {
-	return store.RecordAttempt(attemptFor(r, time.Now()))
+	err := store.RecordAttempt(attemptFor(r, time.Now()))
+	if err != nil {
+		slog.Warn("watch: attempt record not written", "watch_id", r.Watch.ID, "err", logredact.Err(err))
+	}
+	return err
+}
+
+// unreached marks the watches a cut-short round never dispatched: one result
+// each, carrying the context error, and no attempt.
+func unreached(results []CheckResult, rest []Watch, err error) []CheckResult {
+	for _, w := range rest {
+		results = append(results, CheckResult{Watch: w, Error: err})
+	}
+	return results
 }
