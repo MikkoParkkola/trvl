@@ -21,6 +21,8 @@ func httpWatchHandler(t *testing.T) *HTTPServer {
 			_, _ = fmt.Fprint(w, `{"active":true,"sub":"alice","aud":"trvl-mcp","scope":"trvl:read trvl:write"}`)
 		case "tok-bob":
 			_, _ = fmt.Fprint(w, `{"active":true,"sub":"bob","aud":"trvl-mcp","scope":"trvl:read trvl:write"}`)
+		case "tok-nosub":
+			_, _ = fmt.Fprint(w, `{"active":true,"aud":"trvl-mcp","scope":"trvl:read trvl:write"}`)
 		default:
 			_, _ = fmt.Fprint(w, `{"active":false}`)
 		}
