@@ -1,6 +1,9 @@
 package watch
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -33,17 +36,17 @@ func TestPollPriceDrops_EvictedPredecessorKeepsTheRecordedDrop(t *testing.T) {
 // committed between that publish and the next poll.
 func TestPollPriceDrops_FirstCursorSurvivesTheFirstPublish(t *testing.T) {
 	dir := t.TempDir()
+	raw, _ := json.Marshal([]Watch{{ID: "legacy1", Type: "flight", Origin: "HEL", Destination: "BCN", BelowPrice: 100, Currency: "EUR"}})
+	if err := os.WriteFile(filepath.Join(dir, "watches.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	reader := NewStore(dir)
-	first, err := reader.PollPriceDrops("", "", PollOptions{})
+	first, err := reader.PollPriceDrops("", "", PollOptions{}) // publishes the database
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer := NewStore(dir)
-	id, _, err := writer.Add(Watch{Type: "flight", Origin: "HEL", Destination: "BCN", BelowPrice: 100, Currency: "EUR"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	record(t, writer, id, 300, 250)
+	writer := NewStore(dir) // the watch checker, in another process
+	record(t, writer, "legacy1", 300, 250)
 	page, err := reader.PollPriceDrops("", first.Cursor, PollOptions{})
 	if err != nil {
 		t.Fatal(err)

@@ -47,8 +47,11 @@ const (
 type PollOptions struct {
 	// Limit caps the events returned; zero means defaultDropPage.
 	Limit int
-	// MaxAge, when positive, skips events observed longer ago than this.
-	MaxAge time.Duration
+	// MaxAge skips events observed longer ago than this, when HasMaxAge is set.
+	// A supplied zero is an age (nothing older than now), not "no limit"; a
+	// poll whose cutoff skips an event reports Truncated.
+	MaxAge    time.Duration
+	HasMaxAge bool
 }
 
 // PriceDrop is one recorded observation priced lower than the one before it.

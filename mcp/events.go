@@ -58,13 +58,14 @@ func clientOptedIntoEvents(req *Request) bool {
 }
 
 // eventsRefused is the answer to an events/* request the server does not
-// serve: not a 2026-07-28 request, or the client did not opt in.
+// serve (not a 2026-07-28 request, or the client did not opt in): the same
+// method-not-found every other unserved method gets.
 func eventsRefused(req *Request) *Response {
 	version, err := protocolOf(req)
 	if err == nil && isProtocol2026(version) && clientOptedIntoEvents(req) {
 		return nil
 	}
-	return &Response{JSONRPC: "2.0", ID: req.ID, Error: &Error{Code: -32601, Message: "method not found: " + req.Method}}
+	return methodNotFound(req)
 }
 
 func priceDropEventType() map[string]any {
@@ -74,7 +75,7 @@ func priceDropEventType() map[string]any {
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"watch_id": map[string]any{"type": "string", "description": "Only this watch. Omit for every watch."},
+				"watch_id": map[string]any{"type": "string", "minLength": 1, "description": "Only this watch. Omit for every watch."},
 			},
 		},
 		"payloadSchema": map[string]any{
@@ -164,7 +165,7 @@ func (s *Server) handleEventsPoll(req *Request) *Response {
 	if err != nil {
 		return &Response{JSONRPC: "2.0", ID: req.ID, Error: &Error{Code: -32603, Message: "watch store unavailable"}}
 	}
-	page, err := store.PollPriceDrops(watchID, cursor, watch.PollOptions{Limit: limit, MaxAge: maxAge})
+	page, err := store.PollPriceDrops(watchID, cursor, watch.PollOptions{Limit: limit, MaxAge: maxAge, HasMaxAge: params.MaxAgeMs != nil})
 	switch {
 	case errors.Is(err, watch.ErrBadCursor):
 		return invalidParams(req, "invalid cursor")

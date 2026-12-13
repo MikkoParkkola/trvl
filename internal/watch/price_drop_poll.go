@@ -18,11 +18,18 @@ import (
 // ErrBadCursor; an unknown watchID is ErrUnknownWatch, whatever the reason.
 //
 // Truncated is set when a point the cursor never covered has been evicted from
-// a selected watch (per-watch cap or total cap), or when the cursor belongs to a
-// sequence space the store has since rewritten. The returned cursor is then a
-// fresh one at the high-water mark.
+// a selected watch (per-watch cap or total cap), when a history purge dropped
+// points, when the age limit skipped an event, when the cursor was issued by
+// another database, or when the store was rewritten since (a watch added or
+// removed renumbers the history).
+//
+// The returned cursor depends on the page. A page that reached the end of the
+// history carries a cursor at the current high-water mark, which also covers
+// everything that was truncated. A page cut short by the limit (More) carries a
+// cursor just after its last event, so the next poll continues from there, and
+// Truncated is repeated or not by what that next poll finds.
 func (s *Store) PollPriceDrops(watchID, cursor string, opts PollOptions) (DropPage, error) {
-	if err := s.upgradeSchemaForEvents(); err != nil {
+	if err := s.upgradeSchemaForEvents(cursor == ""); err != nil {
 		return DropPage{}, err
 	}
 	s.mu.Lock()
@@ -57,7 +64,7 @@ func (s *Store) PollPriceDrops(watchID, cursor string, opts PollOptions) (DropPa
 	var page DropPage
 	err = db.View(func(tx *bolt.Tx) error {
 		var verr error
-		page, verr = pollDropsTx(tx, watchID, want, hasCursor, limit, opts.MaxAge)
+		page, verr = pollDropsTx(tx, watchID, want, hasCursor, limit, opts)
 		return verr
 	})
 	return page, err
@@ -87,8 +94,14 @@ func (s *Store) pollBeforeFirstPublishLocked(watchID string, hasCursor bool) (Dr
 // upgradeSchemaForEvents moves a schema-2 database to the current schema before
 // the first poll, so a checker that predates the price-drop metadata refuses it
 // from then on instead of silently pruning without the watermark.
-func (s *Store) upgradeSchemaForEvents() error {
+func (s *Store) upgradeSchemaForEvents(publishIfMissing bool) error {
 	if _, err := os.Stat(s.databasePath()); err != nil {
+		if publishIfMissing && errors.Is(err, os.ErrNotExist) {
+			// A first cursor must come from a published database, or drops
+			// committed between the first publish and the next poll would sit
+			// behind a cursor that names no database.
+			return s.withBoltMutation(func(*bolt.Tx, *[]Watch) (bool, error) { return false, nil })
+		}
 		return nil
 	}
 	db, err := s.openBolt(true)
@@ -109,7 +122,7 @@ func (s *Store) upgradeSchemaForEvents() error {
 	return s.withBoltMutation(func(*bolt.Tx, *[]Watch) (bool, error) { return false, nil })
 }
 
-func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, limit int, maxAge time.Duration) (DropPage, error) {
+func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, limit int, opts PollOptions) (DropPage, error) {
 	meta := tx.Bucket(bucketMeta)
 	if meta == nil {
 		if watchID != "" {
@@ -173,9 +186,9 @@ func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, l
 		page.Cursor = now.String()
 		return page, nil
 	}
-	cutoff := time.Time{}
-	if maxAge > 0 {
-		cutoff = time.Now().Add(-maxAge)
+	var cutoff time.Time
+	if opts.HasMaxAge {
+		cutoff = time.Now().Add(-opts.MaxAge)
 	}
 
 	last := from.seq
@@ -185,11 +198,15 @@ func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, l
 		if !selected(series) {
 			continue
 		}
-		drop, ok, err := dropAt(parent.Bucket(v), k, byID[series], now.epoch)
+		drop, ok, err := dropAt(parent.Bucket(v), k, byID[series], now.instance, now.epoch)
 		if err != nil {
 			return DropPage{}, err
 		}
-		if !ok || (!cutoff.IsZero() && drop.ObservedAt.Before(cutoff)) {
+		if !ok {
+			continue
+		}
+		if opts.HasMaxAge && drop.ObservedAt.Before(cutoff) {
+			page.Truncated = true // the age limit skipped an event the client has not seen
 			continue
 		}
 		if len(page.Drops) == limit {
@@ -207,10 +224,11 @@ func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, l
 	return page, nil
 }
 
-// dropAt reports whether the point at key is a drop against the point before it
-// in the same watch's history. A point with no retained predecessor is never a
-// provable drop.
-func dropAt(series *bolt.Bucket, key []byte, w Watch, epoch uint64) (PriceDrop, bool, error) {
+// dropAt reports whether the point at key was recorded as a drop. The drop
+// was decided when the point was committed (PricePoint.DropFrom), so evicting
+// the point before it later changes nothing; a point written by an older build
+// carries no such record and is never an event.
+func dropAt(series *bolt.Bucket, key []byte, w Watch, instance string, epoch uint64) (PriceDrop, bool, error) {
 	if series == nil {
 		return PriceDrop{}, false, nil
 	}
@@ -222,28 +240,18 @@ func dropAt(series *bolt.Bucket, key []byte, w Watch, epoch uint64) (PriceDrop, 
 	if err := json.Unmarshal(raw, &cur); err != nil {
 		return PriceDrop{}, false, fmt.Errorf("decode history point: %w", err)
 	}
-	c := series.Cursor()
-	c.Seek(key)
-	pk, praw := c.Prev()
-	if pk == nil {
-		return PriceDrop{}, false, nil
-	}
-	var prev PricePoint
-	if err := json.Unmarshal(praw, &prev); err != nil {
-		return PriceDrop{}, false, fmt.Errorf("decode history point: %w", err)
-	}
-	if !isDrop(prev, cur) {
+	if cur.DropFrom <= 0 || cur.Price <= 0 {
 		return PriceDrop{}, false, nil
 	}
 	seq := decodeSequence(key)
 	return PriceDrop{
-		EventID:       fmt.Sprintf("trvl-drop-%d-%d", epoch, seq),
+		EventID:       fmt.Sprintf("trvl-drop-%s-%d-%d", instance, epoch, seq),
 		Seq:           seq,
 		WatchID:       w.ID,
 		Type:          w.Type,
 		Origin:        w.Origin,
 		Destination:   w.Destination,
-		PreviousPrice: prev.Price,
+		PreviousPrice: cur.DropFrom,
 		Price:         cur.Price,
 		Currency:      cur.Currency,
 		BelowGoal:     w.BelowPrice > 0 && cur.Price < w.BelowPrice && stringsEqualFoldTrimmed(w.Currency, cur.Currency),

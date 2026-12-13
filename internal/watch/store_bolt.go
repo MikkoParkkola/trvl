@@ -438,6 +438,16 @@ func appendHistoryPointTx(tx *bolt.Tx, point PricePoint) ([]byte, error) {
 	childCount := historyBucketCount(child)
 	all := tx.Bucket(allName)
 	allCount := historyBucketCount(all)
+	if point.WatchID != "" && point.DropFrom == 0 {
+		// Record the drop now, against the point that is the newest in this
+		// watch's series at commit time.
+		if pk, praw := child.Cursor().Last(); pk != nil {
+			var prev PricePoint
+			if err := json.Unmarshal(praw, &prev); err == nil && isDrop(prev, point) {
+				point.DropFrom = prev.Price
+			}
+		}
+	}
 	if err := putJSON(child, key, point); err != nil {
 		return nil, err
 	}
