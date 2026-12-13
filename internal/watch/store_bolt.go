@@ -264,6 +264,7 @@ func loadBoltStateTx(tx *bolt.Tx) ([]Watch, []PricePoint, error) {
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].sequence < rows[j].sequence })
 	history := make([]PricePoint, 0, len(rows))
 	for _, row := range rows {
+		row.point.seq = row.sequence
 		history = append(history, row.point)
 	}
 	return watches, history, nil
