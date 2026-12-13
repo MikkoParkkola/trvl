@@ -276,6 +276,9 @@ func (s *Scheduler) runOnce(ctx context.Context) {
 
 	triggered := 0
 	for _, r := range results {
+		if r.AttemptError != nil {
+			slog.Warn("scheduler: attempt record not written", "watch_id", r.Watch.ID, "err", logredact.Err(r.AttemptError))
+		}
 		if r.Error != nil {
 			slog.Warn("scheduler: check error",
 				"watch_id", r.Watch.ID,

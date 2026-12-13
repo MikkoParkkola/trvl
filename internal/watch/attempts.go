@@ -1,6 +1,7 @@
 package watch
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,7 +37,9 @@ type Coverage string
 const (
 	// Covered: attempts followed each other no further apart than maxGap.
 	Covered Coverage = "covered"
-	// Gap: no attempt for longer than maxGap; the watcher was not running.
+	// Gap: a period without a retained attempt for the watch, longer than
+	// maxGap. The watcher may have been off, or running and not reaching the
+	// watch (a round cut short, a skipped watch); the records cannot tell which.
 	Gap Coverage = "gap"
 	// Unknown: before the oldest retained attempt of the watch, so nothing is
 	// known, in particular not that the watcher was down.
@@ -141,6 +144,10 @@ func (s *Store) Attempts() ([]Attempt, error) {
 // longer silence is a Gap. An attempt that got no price still counts: the
 // watcher was running.
 func (s *Store) CoverageGaps(watchID string, from, to time.Time, maxGap time.Duration) ([]Span, error) {
+	from, to = from.UTC(), to.UTC()
+	if !to.After(from) {
+		return nil, nil // an empty or reversed window has no spans, with or without attempts
+	}
 	all, err := s.Attempts()
 	if err != nil {
 		return nil, err
@@ -152,7 +159,6 @@ func (s *Store) CoverageGaps(watchID string, from, to time.Time, maxGap time.Dur
 		}
 	}
 	slices.SortFunc(times, func(a, b time.Time) int { return a.Compare(b) })
-	from, to = from.UTC(), to.UTC()
 	if len(times) == 0 {
 		return []Span{{From: from, To: to, State: Unknown}}, nil
 	}
@@ -197,15 +203,32 @@ func earlierOf(a, b time.Time) time.Time {
 	return b
 }
 
-// attemptFor is the attempt a finished check leaves.
-func attemptFor(CheckResult, time.Time) Attempt { return Attempt{} }
+var errNoRoomChecker = errors.New("room checker not configured")
 
-// recordAttempt leaves the record of one finished check. It is best effort: a
-// failure to record must never fail the check.
-func recordAttempt(store *Store, r CheckResult) {
-	_ = store.RecordAttempt(Attempt{
-		WatchID:  r.Watch.ID,
-		At:       time.Now().UTC(),
-		GotPrice: r.Error == nil && !r.Stale && r.NewPrice > 0,
-	})
+// checkOnce runs the check that fits w. ran is false when nothing was
+// dispatched (a room watch with no room checker), and a check that never ran
+// leaves no attempt.
+func checkOnce(checkCtx, webhookCtx context.Context, store *Store, checker PriceChecker, rooms RoomChecker, w Watch) (r CheckResult, ran bool) {
+	switch {
+	case !w.IsRoomWatch():
+		return checkOneWithWebhookContext(checkCtx, webhookCtx, store, checker, w), true
+	case rooms == nil:
+		return CheckResult{Watch: w, Error: errNoRoomChecker}, false
+	default:
+		return checkRoomWithWebhookContext(checkCtx, webhookCtx, store, rooms, w), true
+	}
+}
+
+// attemptFor is the attempt a finished check leaves. A usable price is a usable
+// price whatever happened after it (a failed history write, say), so it does not
+// depend on the result's Error; a stale answer was discarded and does not count.
+func attemptFor(r CheckResult, at time.Time) Attempt {
+	return Attempt{WatchID: r.Watch.ID, At: at.UTC(), GotPrice: r.NewPrice > 0 && !r.Stale}
+}
+
+// recordAttempt leaves the record of one finished check and returns the write
+// error, kept apart from the provider outcome in the result: a failure to
+// record must never fail the check.
+func recordAttempt(store *Store, r CheckResult) error {
+	return store.RecordAttempt(attemptFor(r, time.Now()))
 }
