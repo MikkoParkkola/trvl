@@ -97,6 +97,8 @@ func (w Watch) targetKey(withCurrency bool) string {
 		strconv.Itoa(w.MinScore),
 		strconv.Itoa(w.MinNights),
 		strconv.Itoa(w.MaxNights),
+		// Two subjects watching the same route are two watches.
+		strings.TrimSpace(w.Owner),
 	}, keySep)
 }
 

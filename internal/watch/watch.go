@@ -33,8 +33,13 @@ const currencyChangeConfirmPolls = 2
 //   - Date range: DepartFrom + DepartTo set → checks cheapest across range
 //   - Route watch: no dates at all → checks next 60 days for cheapest on any date
 type Watch struct {
-	ID           string    `json:"id"`
-	Type         string    `json:"type"` // "flight", "hotel", or "room"
+	ID   string `json:"id"`
+	Type string `json:"type"` // "flight", "hotel", or "room"
+	// Owner is the subject that created the watch. Empty is the local subject:
+	// the operator, stdio, the CLI, and every watch stored before owners existed.
+	// An OAuth caller's owner is "oauth:" plus its subject. The checker and the
+	// CLI read every watch; the MCP read and write paths see only the caller's.
+	Owner        string    `json:"owner,omitempty"`
 	Origin       string    `json:"origin"`
 	Destination  string    `json:"destination"`
 	DepartDate   string    `json:"depart_date,omitempty"`

@@ -474,6 +474,35 @@ func (s *Store) List() []Watch {
 	return out
 }
 
+// ListFor returns the active watches owned by owner ("" is the local subject).
+func (s *Store) ListFor(owner string) []Watch {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	out := make([]Watch, 0, len(s.watches))
+	for _, w := range s.watches {
+		if w.Owner == owner {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// GetFor is Get for one owner: another owner's watch is not found.
+func (s *Store) GetFor(owner, id string) (Watch, bool) {
+	w, ok := s.Get(id)
+	if !ok || w.Owner != owner {
+		return Watch{}, false
+	}
+	return w, true
+}
+
+// RemoveFor is Remove for one owner: another owner's watch is not found, the
+// same answer as an id that does not exist.
+func (s *Store) RemoveFor(owner, id string) (bool, error) {
+	return s.remove(id, owner, true)
+}
+
 // Get returns a single watch by ID, or false if not found.
 func (s *Store) Get(id string) (Watch, bool) {
 	s.mu.Lock()
@@ -489,10 +518,16 @@ func (s *Store) Get(id string) (Watch, bool) {
 
 // Remove deletes a watch by ID. Returns true if found and removed.
 func (s *Store) Remove(id string) (bool, error) {
+	return s.remove(id, "", false)
+}
+
+// remove deletes a watch by ID. When scoped, only a watch owned by owner
+// matches; the check runs inside the transaction, against what is on disk.
+func (s *Store) remove(id, owner string, scoped bool) (bool, error) {
 	found := false
 	err := s.withTxn(func() error {
 		for i, w := range s.watches {
-			if w.ID == id {
+			if w.ID == id && (!scoped || w.Owner == owner) {
 				s.watches = append(s.watches[:i], s.watches[i+1:]...)
 				// Drop this watch's history with it. Removing only the row left
 				// the points behind, and the global cap counts EVERY

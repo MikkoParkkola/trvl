@@ -52,6 +52,11 @@ type PollOptions struct {
 	// poll whose cutoff skips an event reports Truncated.
 	MaxAge    time.Duration
 	HasMaxAge bool
+	// Owner limits the poll to one owner's watches ("" is the local subject)
+	// when OwnerScoped is set. Without it every watch is visible, which is what
+	// the checker and other internal callers want.
+	Owner       string
+	OwnerScoped bool
 }
 
 // PriceDrop is one recorded observation priced lower than the one before it.
@@ -114,9 +119,14 @@ func parseDropCursor(s string) (dropCursor, error) {
 	return dropCursor{instance: parts[1], epoch: epoch, seq: seq, filter: parts[4]}, nil
 }
 
-// filterTag is a short fingerprint of the watch filter a cursor was issued for.
-func filterTag(watchID string) string {
-	sum := sha256.Sum256([]byte(watchID))
+// filterTag is a short fingerprint of the watch filter a cursor was issued for:
+// the watch id and, when the poll is scoped, the owner.
+func filterTag(watchID string, opts PollOptions) string {
+	scope := "*"
+	if opts.OwnerScoped {
+		scope = "o:" + opts.Owner
+	}
+	sum := sha256.Sum256([]byte(watchID + "\x00" + scope))
 	return hex.EncodeToString(sum[:4])
 }
 
