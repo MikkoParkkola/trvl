@@ -103,7 +103,8 @@ func TestAttempts_NoWatchesLeavesNoRecord(t *testing.T) {
 	}
 }
 
-// Two processes (two stores on one directory) recording at once lose nothing.
+// Two stores in one process recording at once lose nothing. The file lock
+// across real processes is shown in attempts_process_test.go.
 func TestAttempts_ConcurrentStoresLoseNoAttempt(t *testing.T) {
 	dir := t.TempDir()
 	var wg sync.WaitGroup

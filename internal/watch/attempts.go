@@ -197,6 +197,9 @@ func earlierOf(a, b time.Time) time.Time {
 	return b
 }
 
+// attemptFor is the attempt a finished check leaves.
+func attemptFor(CheckResult, time.Time) Attempt { return Attempt{} }
+
 // recordAttempt leaves the record of one finished check. It is best effort: a
 // failure to record must never fail the check.
 func recordAttempt(store *Store, r CheckResult) {
