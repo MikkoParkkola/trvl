@@ -29,10 +29,10 @@ func TestPollPriceDrops_TruncatedOnlyWhenSelectedHistoryWasEvicted(t *testing.T)
 	if !stale.Truncated {
 		t.Fatalf("a cursor older than evicted points must report truncated: %+v", stale)
 	}
-	// 270 is the oldest retained point: its predecessor is gone, so only 260 and
-	// 250 are provable drops.
+	// 270 is the oldest retained point and its predecessor is gone, but the drop
+	// was recorded when it was committed: all three retained drops are delivered.
 	fresh, _ := s.PollPriceDrops("", page.Cursor, PollOptions{})
-	if fresh.Truncated || len(fresh.Drops) != 2 {
+	if fresh.Truncated || len(fresh.Drops) != 3 {
 		t.Fatalf("a cursor at the newest seen point lost nothing: %+v", fresh)
 	}
 	current, _ := s.PollPriceDrops("", "", PollOptions{})
