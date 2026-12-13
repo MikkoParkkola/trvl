@@ -58,12 +58,29 @@ func (s *Store) syncHistoryTx(tx *bolt.Tx) error {
 		}
 	}
 
-	for _, point := range s.history {
-		if point.seq == 0 {
-			if _, err := appendHistoryPointTx(tx, point); err != nil {
-				return err
-			}
+	s.appendedSeq = map[int]uint64{}
+	for i := range s.history {
+		if s.history[i].seq != 0 {
+			continue
 		}
+		key, err := appendHistoryPointTx(tx, s.history[i])
+		if err != nil {
+			return err
+		}
+		s.appendedSeq[i] = decodeSequence(key)
 	}
 	return nil
+}
+
+// adoptAppendedKeys carries the keys of points a committed rewrite appended
+// into the in-memory history, so a Save with no reload in between does not take
+// them for new again. Called only after the transaction commits: a rolled-back
+// rewrite stored nothing, and its points must stay new.
+func (s *Store) adoptAppendedKeys() {
+	for i, seq := range s.appendedSeq {
+		if i < len(s.history) {
+			s.history[i].seq = seq
+		}
+	}
+	s.appendedSeq = nil
 }

@@ -363,7 +363,13 @@ func (s *Store) persistBoltLocked() error {
 		// Assemble somewhere else and rename. Once watch.db exists at its real
 		// path the legacy JSON is never read again, so a half-written one is
 		// indistinguishable from a finished one to every later load.
-		return s.publishFirstGenerationLocked()
+		if err := s.publishFirstGenerationLocked(); err != nil {
+			return err
+		}
+		// Re-read the history so its points carry the keys they were stored
+		// under; a later Save with no reload would otherwise renumber them.
+		s.historyStale = true
+		return s.refreshHistoryLocked()
 	}
 
 	db, err := s.openBolt(false)
@@ -375,7 +381,10 @@ func (s *Store) persistBoltLocked() error {
 		return s.writeGenerationTx(tx, false)
 	})
 	if err == nil {
+		s.adoptAppendedKeys()
 		s.historyStale = false
+	} else {
+		s.appendedSeq = nil
 	}
 	return err
 }
