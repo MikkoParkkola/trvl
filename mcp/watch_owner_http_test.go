@@ -21,6 +21,10 @@ func httpWatchHandler(t *testing.T) *HTTPServer {
 			_, _ = fmt.Fprint(w, `{"active":true,"sub":"alice","aud":"trvl-mcp","scope":"trvl:read trvl:write"}`)
 		case "tok-bob":
 			_, _ = fmt.Fprint(w, `{"active":true,"sub":"bob","aud":"trvl-mcp","scope":"trvl:read trvl:write"}`)
+		case "tok-sub-x":
+			_, _ = fmt.Fprint(w, `{"active":true,"sub":"x","aud":"trvl-mcp","scope":"trvl:read trvl:write"}`)
+		case "tok-client-x":
+			_, _ = fmt.Fprint(w, `{"active":true,"client_id":"x","aud":"trvl-mcp","scope":"trvl:read trvl:write"}`)
 		case "tok-nosub":
 			_, _ = fmt.Fprint(w, `{"active":true,"aud":"trvl-mcp","scope":"trvl:read trvl:write"}`)
 		default:
@@ -90,11 +94,12 @@ func TestOwnerOfAccess(t *testing.T) {
 		access RequestAccess
 		want   string
 	}{
-		"oauth subject": {RequestAccess{Subject: "alice", Source: "oauth"}, "oauth:alice"},
+		"oauth subject": {RequestAccess{Subject: "alice", SubjectKind: "sub", Source: "oauth"}, "oauth:sub:alice"},
+		"oauth user":    {RequestAccess{Subject: "alice", SubjectKind: "user", Source: "oauth"}, "oauth:user:alice"},
+		"oauth client":  {RequestAccess{Subject: "alice", SubjectKind: "client", Source: "oauth"}, "oauth:client:alice"},
 		"static token":  {FullAccess("local-token", "static"), ""},
 		"read token":    {ReadAccess("read-token", "static"), ""},
 		"no auth":       {FullAccess("anonymous", "disabled"), ""},
-		"oauth no sub":  {RequestAccess{Subject: "", Source: "oauth"}, "oauth:"},
 	} {
 		if got := ownerOfAccess(c.access); got != c.want {
 			t.Errorf("%s: ownerOfAccess = %q, want %q", name, got, c.want)

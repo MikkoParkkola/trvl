@@ -13,6 +13,23 @@ import (
 
 // MIK-11359 round 1.
 
+// A sub, a username and a client_id with the same value are three different
+// subjects: the owner names the claim it came from.
+func TestHTTPSameValueInDifferentClaimsIsADifferentOwner(t *testing.T) {
+	hs := httpWatchHandler(t)
+	for _, token := range []string{"tok-sub-x", "tok-client-x"} {
+		if _, status := postHTTPToolCall(t, hs, token, "watch_price", watchPriceArgs("BCN")); status != http.StatusOK {
+			t.Fatalf("%s: status %d", token, status)
+		}
+	}
+	for _, token := range []string{"tok-sub-x", "tok-client-x"} {
+		resp, _ := postHTTPToolCall(t, hs, token, "list_watches", nil)
+		if ids := listedIDsFromStructured(httpStructured(t, resp)); len(ids) != 1 {
+			t.Fatalf("%s sees %v, want only its own watch", token, ids)
+		}
+	}
+}
+
 // A token that names nobody (no sub, username or client_id) cannot own watches:
 // it is refused before any request reaches a handler.
 func TestHTTPOAuthTokenWithoutASubjectIsRefused(t *testing.T) {
