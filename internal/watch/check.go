@@ -166,6 +166,7 @@ func checkWatchesWithRoomsAndWebhookContext(checkCtx, webhookCtx context.Context
 	checker = newRoundCache(checker)
 
 	results := make([]CheckResult, 0, len(watches))
+	defer func() { recordRound(store, watches, results) }()
 
 	for i, w := range watches {
 		var r CheckResult
@@ -277,6 +278,11 @@ func CheckAllBounded(ctx context.Context, store *Store, checker PriceChecker, ro
 	}
 
 	wg.Wait()
+	if !opts.OwnerScoped {
+		// A round over one owner's watches is not the watcher's round: it must
+		// not hide a gap in everyone else's coverage.
+		recordRound(store, watches, results)
+	}
 	return results
 }
 

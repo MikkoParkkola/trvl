@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 )
@@ -161,4 +162,29 @@ type checkerFunc func(context.Context, Watch) (float64, string, string, error)
 
 func (f checkerFunc) CheckPrice(ctx context.Context, w Watch) (float64, string, string, error) {
 	return f(ctx, w)
+}
+
+// Two processes (two stores on one directory) recording rounds at once lose
+// none: the file lock serialises them.
+func TestCycles_ConcurrentStoresLoseNoRound(t *testing.T) {
+	dir := t.TempDir()
+	var wg sync.WaitGroup
+	for p := 0; p < 2; p++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s := NewStore(dir)
+			for i := 0; i < 10; i++ {
+				if err := s.RecordCycle(CycleRecord{At: time.Now(), Checked: 1}); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	got, err := NewStore(dir).Cycles()
+	if err != nil || len(got) != 20 {
+		t.Fatalf("cycles = %d (err %v), want 20", len(got), err)
+	}
 }
