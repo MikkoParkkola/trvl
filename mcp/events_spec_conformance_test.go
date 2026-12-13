@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -126,7 +128,9 @@ func TestEventsPollTruncatedIsAResultNotAnError(t *testing.T) {
 	s, store, id := eventsServer(t)
 	recordPrices(t, id, store, 200, 190)
 	start := pollResult(t, s, specParams(t, specPollRequest))
-	if err := store.Save(); err != nil { // renumbers the history
+	// The database the cursor was issued by is gone: the client may have missed
+	// events, which the result says, with a fresh cursor.
+	if err := os.Remove(filepath.Join(store.Dir(), "watch.db")); err != nil {
 		t.Fatal(err)
 	}
 	req := specParams(t, specPollRequest)

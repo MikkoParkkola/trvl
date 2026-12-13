@@ -20,8 +20,9 @@ import (
 // Truncated is set when a point the cursor never covered has been evicted from
 // a selected watch (per-watch cap or total cap), when a history purge dropped
 // points, when the age limit skipped an event, when the cursor was issued by
-// another database, or when the store was rewritten since (a watch added or
-// removed renumbers the history).
+// another database, or when the history was rebuilt since (a new epoch). Adding
+// or removing a watch does not do that: such a rewrite keeps every retained
+// point's sequence number.
 //
 // The returned cursor depends on the page. A page that reached the end of the
 // history carries a cursor at the current high-water mark, which also covers

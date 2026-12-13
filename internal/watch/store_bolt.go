@@ -371,7 +371,7 @@ func (s *Store) persistBoltLocked() error {
 	}
 	defer func() { _ = db.Close() }()
 	err = db.Update(func(tx *bolt.Tx) error {
-		return s.writeGenerationTx(tx)
+		return s.writeGenerationTx(tx, false)
 	})
 	if err == nil {
 		s.historyStale = false
@@ -380,9 +380,11 @@ func (s *Store) persistBoltLocked() error {
 }
 
 // writeGenerationTx writes the whole in-memory generation into an open
-// transaction. Shared by the steady-state rewrite and the first publish so the
-// two cannot drift.
-func (s *Store) writeGenerationTx(tx *bolt.Tx) error {
+// transaction. fresh is true for the first publish into a new database: the
+// history buckets are built from scratch and a new epoch starts. Otherwise the
+// history is synchronised in place, so every retained point keeps its sequence
+// number and price-drop cursors stay valid across a watch being added or removed.
+func (s *Store) writeGenerationTx(tx *bolt.Tx, fresh bool) error {
 	if err := ensureBoltBuckets(tx); err != nil {
 		return err
 	}
@@ -390,16 +392,18 @@ func (s *Store) writeGenerationTx(tx *bolt.Tx) error {
 	if err := meta.Put(keySchemaVersion, []byte(boltSchemaVersion)); err != nil {
 		return err
 	}
-	// The rewrite below renumbers every retained point: start a new sequence
-	// space so a price-drop cursor from before it is recognised as stale.
-	if err := bumpEpochTx(meta); err != nil {
-		return err
-	}
 	if err := ensureInstanceTx(meta); err != nil {
 		return err
 	}
 	if err := putJSON(meta, keyWatches, s.watches); err != nil {
 		return fmt.Errorf("encode watches: %w", err)
+	}
+	if !fresh {
+		return s.syncHistoryTx(tx)
+	}
+	// A new database starts a new sequence space for price-drop cursors.
+	if err := bumpEpochTx(meta); err != nil {
+		return err
 	}
 	for _, name := range [][]byte{bucketWatchHistory, bucketRouteHistory, bucketWatchAll, bucketRouteAll} {
 		if _, err := resetBucket(tx, name); err != nil {
@@ -411,7 +415,7 @@ func (s *Store) writeGenerationTx(tx *bolt.Tx) error {
 			return err
 		}
 	}
-	// Everything at or below this sequence was renumbered by this rewrite; a
+	// Everything at or below this sequence belongs to this first generation; a
 	// stale price-drop cursor resumes just after it.
 	return meta.Put(keyEpochStart, encodeSequence(meta.Sequence()))
 }
@@ -490,19 +494,28 @@ func deleteOldestFromSeries(parent, all *bolt.Bucket, series []byte, watchHistor
 	if child == nil {
 		return fmt.Errorf("history index references missing series %q", series)
 	}
+	key, _ := child.Cursor().First()
+	if key == nil {
+		return fmt.Errorf("history index references empty series %q", series)
+	}
+	return deleteKeyFromSeries(parent, all, series, bytes.Clone(key), watchHistory)
+}
+
+// deleteKeyFromSeries removes one point from a series and from the global
+// index, keeping the bucket counts the history code stores as bucket sequences.
+// A watch's point is recorded in the eviction watermark first, so a price-drop
+// client that never read it is told (MIK-11113).
+func deleteKeyFromSeries(parent, all *bolt.Bucket, series, key []byte, watchHistory bool) error {
+	child := parent.Bucket(series)
+	if child == nil {
+		return fmt.Errorf("history index references missing series %q", series)
+	}
 	childCount := historyBucketCount(child)
 	allCount := historyBucketCount(all)
 	if childCount == 0 || allCount == 0 {
 		return fmt.Errorf("history index references empty series %q", series)
 	}
-	key, _ := child.Cursor().First()
-	if key == nil {
-		return fmt.Errorf("history index references empty series %q", series)
-	}
-	key = bytes.Clone(key)
 	if watchHistory {
-		// Price-drop events read this to tell a client that a point it never saw
-		// has been evicted (MIK-11113).
 		if err := markEvictedTx(parent.Tx(), series, decodeSequence(key)); err != nil {
 			return err
 		}

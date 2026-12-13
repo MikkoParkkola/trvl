@@ -216,7 +216,7 @@ func (s *Store) publishFirstGenerationLocked() error {
 		return err
 	}
 	if err := db.Update(func(tx *bolt.Tx) error {
-		return s.writeGenerationTx(tx)
+		return s.writeGenerationTx(tx, true)
 	}); err != nil {
 		_ = db.Close()
 		_ = os.Remove(creating)
