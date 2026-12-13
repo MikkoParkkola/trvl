@@ -177,6 +177,7 @@ func checkWatchesWithRoomsAndWebhookContext(checkCtx, webhookCtx context.Context
 			r = checkOneWithWebhookContext(checkCtx, webhookCtx, store, checker, w)
 		}
 		results = append(results, r)
+		recordAttempt(store, r)
 
 		// Pause between checks to respect rate limits (skip after last).
 		if i < len(watches)-1 {
@@ -272,6 +273,11 @@ func CheckAllBounded(ctx context.Context, store *Store, checker PriceChecker, ro
 				results[i] = CheckResult{Watch: w, Error: fmt.Errorf("room checker not configured")}
 			default:
 				results[i] = checkOneWithWebhookContext(checkCtx, ctx, store, checker, w)
+			}
+			if !opts.OwnerScoped {
+				// A round over one owner's watches is not the watcher's round: it
+				// must not hide a gap in everyone else's coverage.
+				recordAttempt(store, results[i])
 			}
 		}(i, w)
 	}
