@@ -50,7 +50,7 @@ func watchOpportunitiesTool() ToolDef {
 	}
 }
 
-func handleWatchOpportunities(_ context.Context, args map[string]any, _ ElicitFunc, _ SamplingFunc, _ ProgressFunc) ([]ContentBlock, interface{}, error) {
+func handleWatchOpportunities(ctx context.Context, args map[string]any, _ ElicitFunc, _ SamplingFunc, _ ProgressFunc) ([]ContentBlock, interface{}, error) {
 	var favourites []string
 	for _, v := range argStringSlice(args, "favourites") {
 		code := strings.ToUpper(strings.TrimSpace(v))
@@ -90,6 +90,7 @@ func handleWatchOpportunities(_ context.Context, args map[string]any, _ ElicitFu
 		return nil, nil, fmt.Errorf("load watch store: %w", err)
 	}
 
+	w.Owner = ownerFrom(ctx)
 	id, created, err := store.Add(w)
 	if err != nil {
 		return nil, nil, fmt.Errorf("add opportunity watch: %w", err)
@@ -181,7 +182,7 @@ func listOpportunityWatchesTool() ToolDef {
 	}
 }
 
-func handleListOpportunityWatches(_ context.Context, _ map[string]any, _ ElicitFunc, _ SamplingFunc, _ ProgressFunc) ([]ContentBlock, interface{}, error) {
+func handleListOpportunityWatches(ctx context.Context, _ map[string]any, _ ElicitFunc, _ SamplingFunc, _ ProgressFunc) ([]ContentBlock, interface{}, error) {
 	store, err := watch.DefaultStore()
 	if err != nil {
 		return nil, nil, fmt.Errorf("open watch store: %w", err)
@@ -202,7 +203,7 @@ func handleListOpportunityWatches(_ context.Context, _ map[string]any, _ ElicitF
 	}
 
 	var summaries []oppWatchSummary
-	for _, w := range store.List() {
+	for _, w := range store.ListFor(ownerFrom(ctx)) {
 		if !w.IsOpportunityWatch() {
 			continue
 		}

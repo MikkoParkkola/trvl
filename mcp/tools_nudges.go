@@ -68,7 +68,7 @@ func travelNudgesTool() ToolDef {
 // and returns its grounded nudges. Missing or unreadable preference/trip stores
 // degrade to defaults/empty rather than failing, matching the CLI's tolerance:
 // quiet stores simply yield zero nudges, not a hard error.
-func handleTravelNudges(_ context.Context, _ map[string]any, _ ElicitFunc, _ SamplingFunc, _ ProgressFunc) ([]ContentBlock, interface{}, error) {
+func handleTravelNudges(ctx context.Context, _ map[string]any, _ ElicitFunc, _ SamplingFunc, _ ProgressFunc) ([]ContentBlock, interface{}, error) {
 	store, err := watch.DefaultStore()
 	if err != nil {
 		return nil, nil, fmt.Errorf("open watch store: %w", err)
@@ -76,7 +76,7 @@ func handleTravelNudges(_ context.Context, _ map[string]any, _ ElicitFunc, _ Sam
 	if err := store.Load(); err != nil {
 		return nil, nil, fmt.Errorf("load watches: %w", err)
 	}
-	ws := store.List()
+	ws := store.ListFor(ownerFrom(ctx))
 
 	// AllHistory returns every price point — both watch-keyed and route-keyed —
 	// so historicLowNudge evaluates the full corpus (matches cmd/trvl/nudges.go).

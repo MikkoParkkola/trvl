@@ -12,7 +12,7 @@ import (
 
 func httpWatchHandler(t *testing.T) *HTTPServer {
 	t.Helper()
-	eventsServer(t) // temp HOME, empty watch store
+	emptyWatchHome(t)
 	introspection := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		w.Header().Set("Content-Type", "application/json")
@@ -88,11 +88,11 @@ func TestOwnerOfAccess(t *testing.T) {
 		access RequestAccess
 		want   string
 	}{
-		"oauth subject":  {RequestAccess{Subject: "alice", Source: "oauth"}, "oauth:alice"},
-		"static token":   {FullAccess("local-token", "static"), ""},
-		"read token":     {ReadAccess("read-token", "static"), ""},
-		"no auth":        {FullAccess("anonymous", "disabled"), ""},
-		"oauth no sub":   {RequestAccess{Subject: "", Source: "oauth"}, "oauth:"},
+		"oauth subject": {RequestAccess{Subject: "alice", Source: "oauth"}, "oauth:alice"},
+		"static token":  {FullAccess("local-token", "static"), ""},
+		"read token":    {ReadAccess("read-token", "static"), ""},
+		"no auth":       {FullAccess("anonymous", "disabled"), ""},
+		"oauth no sub":  {RequestAccess{Subject: "", Source: "oauth"}, "oauth:"},
 	} {
 		if got := ownerOfAccess(c.access); got != c.want {
 			t.Errorf("%s: ownerOfAccess = %q, want %q", name, got, c.want)

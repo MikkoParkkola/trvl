@@ -201,6 +201,10 @@ type BoundedOptions struct {
 	// is reported with an explicit timeout Error rather than a fabricated price.
 	// Defaults to DefaultBoundedPerWatchTimeout when <= 0.
 	PerWatchTimeout time.Duration
+	// OwnerScoped limits the round to the watches Owner created (MIK-11359).
+	// Unscoped, every watch is checked, as the CLI and the scheduler do.
+	Owner       string
+	OwnerScoped bool
 }
 
 const (
@@ -231,6 +235,9 @@ func CheckAllBounded(ctx context.Context, store *Store, checker PriceChecker, ro
 	}
 
 	watches := store.List()
+	if opts.OwnerScoped {
+		watches = store.ListFor(opts.Owner)
+	}
 	results := make([]CheckResult, len(watches))
 	sem := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup

@@ -594,7 +594,7 @@ func TestReadWatchByID_WithEntry(t *testing.T) {
 	}
 
 	s.watchStore = store
-	result, err := s.readWatchByID(id)
+	result, err := s.readWatchByID("", id)
 	if err != nil {
 		t.Fatalf("readWatchByID error: %v", err)
 	}
@@ -618,7 +618,7 @@ func TestReadWatchByID_NotFound(t *testing.T) {
 	tmpDir := t.TempDir()
 	s.watchStore = watch.NewStore(tmpDir)
 
-	_, err := s.readWatchByID("nonexistent")
+	_, err := s.readWatchByID("", "nonexistent")
 	if err == nil || !contains(err.Error(), "not found") {
 		t.Errorf("expected not found, got: %v", err)
 	}
@@ -627,7 +627,7 @@ func TestReadWatchByID_NotFound(t *testing.T) {
 func TestReadWatchByID_NilStore(t *testing.T) {
 	s := NewServer()
 	s.watchStore = nil
-	_, err := s.readWatchByID("abc")
+	_, err := s.readWatchByID("", "abc")
 	if err == nil || !contains(err.Error(), "not available") {
 		t.Errorf("expected not available, got: %v", err)
 	}
@@ -657,7 +657,7 @@ func TestReadWatchesList_WithEntries(t *testing.T) {
 	}
 
 	s.watchStore = store
-	result, err := s.readWatchesList()
+	result, err := s.readWatchesList("")
 	if err != nil {
 		t.Fatalf("readWatchesList error: %v", err)
 	}
@@ -690,7 +690,7 @@ func TestReadWatchResource_WatchStoreID(t *testing.T) {
 	}
 
 	s.watchStore = store
-	result, err := s.readWatchResource("trvl://watch/" + id)
+	result, err := s.readWatchResource("", "trvl://watch/"+id)
 	if err != nil {
 		t.Fatalf("readWatchResource error: %v", err)
 	}
@@ -720,7 +720,7 @@ func TestReadWatchesList_WithWatches(t *testing.T) {
 	s := NewServer()
 	// The watchStore may be nil or empty depending on disk state.
 	// Exercise the readWatchesList code path regardless.
-	result, err := s.readWatchesList()
+	result, err := s.readWatchesList("")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

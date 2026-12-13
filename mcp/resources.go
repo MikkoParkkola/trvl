@@ -80,6 +80,11 @@ func registerResources(s *Server) {
 // listResources returns the static resources plus any dynamic watch resources
 // created from flight searches in the session.
 func (s *Server) listResources() []ResourceDef {
+	return s.listResourcesFor("")
+}
+
+// listResourcesFor lists the resources visible to one watch owner (MIK-11359).
+func (s *Server) listResourcesFor(owner string) []ResourceDef {
 	// Start with static resources.
 	resources := make([]ResourceDef, len(s.resources))
 	copy(resources, s.resources)
@@ -106,7 +111,7 @@ func (s *Server) listResources() []ResourceDef {
 
 	// Add dynamic watch resources from the watch store.
 	if s.watchStore != nil {
-		for _, w := range s.watchStore.List() {
+		for _, w := range s.watchStore.ListFor(owner) {
 			route := fmt.Sprintf("%s -> %s", w.Origin, w.Destination)
 			priceInfo := ""
 			if w.LastPrice > 0 {
@@ -164,6 +169,11 @@ func watchURIFromQuery(query string) string {
 
 // readResource returns the content for a resource URI, including dynamic resources.
 func (s *Server) readResource(uri string) (*ResourcesReadResult, error) {
+	return s.readResourceFor("", uri)
+}
+
+// readResourceFor reads a resource as the given watch owner (MIK-11359).
+func (s *Server) readResourceFor(owner, uri string) (*ResourcesReadResult, error) {
 	switch {
 	case uri == "trvl://onboarding":
 		return readOnboarding()
@@ -194,9 +204,9 @@ func (s *Server) readResource(uri string) (*ResourcesReadResult, error) {
 	case uri == "trvl://trip/summary":
 		return s.readTripSummary()
 	case uri == "trvl://watches":
-		return s.readWatchesList()
+		return s.readWatchesList(owner)
 	case strings.HasPrefix(uri, "trvl://watch/"):
-		return s.readWatchResource(uri)
+		return s.readWatchResource(owner, uri)
 	case uri == "trvl://trips":
 		return s.readTripsList()
 	case strings.HasPrefix(uri, "trvl://trips/") && uri != "trvl://trips/upcoming" && uri != "trvl://trips/alerts":
@@ -298,7 +308,7 @@ func (s *Server) readTripSummary() (*ResourcesReadResult, error) {
 }
 
 // readWatchesList returns a formatted list of all active watches.
-func (s *Server) readWatchesList() (*ResourcesReadResult, error) {
+func (s *Server) readWatchesList(owner string) (*ResourcesReadResult, error) {
 	if s.watchStore == nil {
 		return &ResourcesReadResult{
 			Contents: []ResourceContent{{
@@ -309,7 +319,7 @@ func (s *Server) readWatchesList() (*ResourcesReadResult, error) {
 		}, nil
 	}
 
-	watches := s.watchStore.List()
+	watches := s.watchStore.ListFor(owner)
 	if len(watches) == 0 {
 		return &ResourcesReadResult{
 			Contents: []ResourceContent{{
@@ -358,12 +368,12 @@ func (s *Server) readWatchesList() (*ResourcesReadResult, error) {
 }
 
 // readWatchByID returns details and price history for a single watch.
-func (s *Server) readWatchByID(id string) (*ResourcesReadResult, error) {
+func (s *Server) readWatchByID(owner, id string) (*ResourcesReadResult, error) {
 	if s.watchStore == nil {
 		return nil, fmt.Errorf("watch store not available")
 	}
 
-	w, ok := s.watchStore.Get(id)
+	w, ok := s.watchStore.GetFor(owner, id)
 	if !ok {
 		return nil, fmt.Errorf("watch %s not found", id)
 	}
@@ -420,13 +430,13 @@ func (s *Server) readWatchByID(id string) (*ResourcesReadResult, error) {
 // readWatchResource handles trvl://watch/{id} URIs.
 // First checks the watch store for an ID match, then falls back to
 // the legacy trvl://watch/{origin}-{dest}-{date} flight price format.
-func (s *Server) readWatchResource(uri string) (*ResourcesReadResult, error) {
+func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, error) {
 	path := strings.TrimPrefix(uri, "trvl://watch/")
 
 	// Try watch store lookup first (8-char hex IDs).
 	if s.watchStore != nil {
-		if _, ok := s.watchStore.Get(path); ok {
-			return s.readWatchByID(path)
+		if _, ok := s.watchStore.GetFor(owner, path); ok {
+			return s.readWatchByID(owner, path)
 		}
 	}
 

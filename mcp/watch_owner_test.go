@@ -64,8 +64,15 @@ func listedIDs(t *testing.T, c asCall) []string {
 	return ids
 }
 
+func emptyWatchHome(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+}
+
 func TestTwoSubjectsNeverSeeEachOthersWatches(t *testing.T) {
-	_, _, _ = eventsServer(t) // a temp HOME with an empty store
+	emptyWatchHome(t)
 	s := NewServer()
 
 	a := callAs(t, s, subjectAlice, "watch_price", watchPriceArgs("BCN"))

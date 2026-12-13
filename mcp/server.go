@@ -546,6 +546,7 @@ func (s *Server) handleToolsCall(req *Request) *Response {
 	// handler's date checks read it back. What was resolved is noted on the reply.
 	callNow := s.clockNow()
 	ctx = withInvocationNow(ctx, callNow)
+	ctx = withOwner(ctx, req.subject)
 	ctx, dateNotes := withDateRecorder(ctx)
 	// Thread elicitation into the provider runtime context so Tier 4 WAF
 	// recovery can prompt the user instead of silently timing out.
@@ -644,7 +645,7 @@ func (s *Server) handlePromptsGet(req *Request) *Response {
 
 func (s *Server) handleResourcesList(req *Request) *Response {
 	// Combine static resources with dynamic ones from trip state.
-	resources := s.listResources()
+	resources := s.listResourcesFor(req.subject)
 	return &Response{
 		JSONRPC: "2.0",
 		ID:      req.ID,
@@ -662,7 +663,7 @@ func (s *Server) handleResourcesRead(req *Request) *Response {
 		}
 	}
 
-	result, err := s.readResource(params.URI)
+	result, err := s.readResourceFor(req.subject, params.URI)
 	if err != nil {
 		return &Response{
 			JSONRPC: "2.0",

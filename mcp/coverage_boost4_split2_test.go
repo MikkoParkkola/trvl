@@ -214,7 +214,7 @@ func TestReadWatchResource_InvalidLegacyURI(t *testing.T) {
 	s.watchStore = newWatchStore(t)
 
 	// No dashes, so not ORIGIN-DEST-DATE: rejected before any search runs.
-	_, err := s.readWatchResource("trvl://watch/onlyonepart")
+	_, err := s.readWatchResource("", "trvl://watch/onlyonepart")
 	if err == nil || !strings.Contains(err.Error(), "invalid watch URI") {
 		t.Fatalf("err = %v, want an invalid watch URI error", err)
 	}
@@ -246,7 +246,7 @@ func TestReadWatchResource_IDLookup(t *testing.T) {
 	}
 
 	// readWatchResource should resolve the ID via the store.
-	result, err := s.readWatchResource("trvl://watch/" + id)
+	result, err := s.readWatchResource("", "trvl://watch/"+id)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

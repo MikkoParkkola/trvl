@@ -165,7 +165,7 @@ func (s *Server) handleEventsPoll(req *Request) *Response {
 	if err != nil {
 		return &Response{JSONRPC: "2.0", ID: req.ID, Error: &Error{Code: -32603, Message: "watch store unavailable"}}
 	}
-	page, err := store.PollPriceDrops(watchID, cursor, watch.PollOptions{Limit: limit, MaxAge: maxAge, HasMaxAge: params.MaxAgeMs != nil})
+	page, err := store.PollPriceDrops(watchID, cursor, watch.PollOptions{Limit: limit, MaxAge: maxAge, HasMaxAge: params.MaxAgeMs != nil, Owner: req.subject, OwnerScoped: true})
 	switch {
 	case errors.Is(err, watch.ErrBadCursor):
 		return invalidParams(req, "invalid cursor")
