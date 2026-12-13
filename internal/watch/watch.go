@@ -37,7 +37,7 @@ type Watch struct {
 	Type string `json:"type"` // "flight", "hotel", or "room"
 	// Owner is the subject that created the watch. Empty is the local subject:
 	// the operator, stdio, the CLI, and every watch stored before owners existed.
-	// An OAuth caller's owner is "oauth:" plus its subject. The checker and the
+	// An OAuth caller's owner is "oauth:", the claim kind and its value. The checker and the
 	// CLI read every watch; the MCP read and write paths see only the caller's.
 	Owner        string    `json:"owner,omitempty"`
 	Origin       string    `json:"origin"`

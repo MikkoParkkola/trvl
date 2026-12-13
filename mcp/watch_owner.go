@@ -8,15 +8,15 @@ import "context"
 //
 // The local subject is the empty owner: stdio, the CLI, the operator's static
 // tokens (--token, --read-token, --write-token), the no-auth loopback mode, and
-// every watch stored before owners existed. An OAuth caller is "oauth:" plus the
-// subject its token carries.
+// every watch stored before owners existed. An OAuth caller is "oauth:", the
+// claim its identity came from (sub, user or client) and its value.
 
 type ownerKey struct{}
 
 // ownerOfAccess maps an authenticated request to the owner of its watches.
 func ownerOfAccess(access RequestAccess) string {
 	if access.Source == "oauth" {
-		return "oauth:" + access.Subject
+		return "oauth:" + access.SubjectKind + ":" + access.Subject
 	}
 	return ""
 }
