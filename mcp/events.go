@@ -11,8 +11,8 @@ import (
 // Price drops as MCP events (io.modelcontextprotocol/events, Beta, SEP-3415),
 // poll delivery only. An event exists after a watch checker has recorded a
 // lower price in the user's watch store; serving it runs no search and needs no
-// public URL. The store holds one user's watches: events show every watch to a
-// caller with read scope, the same boundary list_watches has.
+// public URL. Events show the caller's own watches, the same boundary
+// list_watches has (MIK-11359).
 
 const (
 	eventsExtensionID  = "io.modelcontextprotocol/events"
@@ -75,7 +75,7 @@ func priceDropEventType() map[string]any {
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"watch_id": map[string]any{"type": "string", "minLength": 1, "description": "Only this watch. Omit for every watch."},
+				"watch_id": map[string]any{"type": "string", "minLength": 1, "description": "Only this watch. Omit for all of the caller's watches."},
 			},
 		},
 		"payloadSchema": map[string]any{

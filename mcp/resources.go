@@ -3,10 +3,12 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
+	"github.com/MikkoParkkola/trvl/internal/logredact"
 	"github.com/MikkoParkkola/trvl/internal/trips"
 )
 
@@ -46,7 +48,7 @@ func registerResources(s *Server) {
 		{
 			URI:         "trvl://watches",
 			Name:        "Price Watches",
-			Description: "List all active price watches with current prices",
+			Description: "List the caller's active price watches with current prices",
 			MimeType:    "text/plain",
 		},
 		{
@@ -85,6 +87,7 @@ func (s *Server) listResources() []ResourceDef {
 
 // listResourcesFor lists the resources visible to one watch owner (MIK-11359).
 func (s *Server) listResourcesFor(owner string) []ResourceDef {
+	s.refreshWatchStore()
 	// Start with static resources.
 	resources := make([]ResourceDef, len(s.resources))
 	copy(resources, s.resources)
@@ -93,7 +96,7 @@ func (s *Server) listResourcesFor(owner string) []ResourceDef {
 	s.tripState.mu.Lock()
 	seen := make(map[string]bool)
 	for _, sr := range s.tripState.Searches {
-		if sr.Type == "flight" {
+		if sr.Type == "flight" && sr.Owner == owner {
 			// Extract origin-dest-date from query like "HEL->BCN 2026-07-01".
 			uri := watchURIFromQuery(sr.Query)
 			if uri != "" && !seen[uri] {
@@ -167,6 +170,24 @@ func watchURIFromQuery(query string) string {
 	return fmt.Sprintf("trvl://watch/%s-%s-%s", origin, dest, date)
 }
 
+// refreshWatchStore re-reads the watch store the resources use. The tools write
+// through store instances of their own, so a snapshot taken at start-up goes
+// stale; each request loads a current one and uses it for the owner check and
+// the response alike. A failed load keeps the last snapshot.
+func (s *Server) refreshWatchStore() {
+	if s.watchStore == nil {
+		return
+	}
+	if err := s.watchStore.Load(); err != nil {
+		slog.Warn("mcp watch resources: reload failed", "error", logredact.Err(err))
+	}
+}
+
+// watchCacheKey keys the watch price cache: the route and date, per owner.
+func watchCacheKey(owner, origin, dest, date string) string {
+	return fmt.Sprintf("%s|%s-%s-%s", owner, origin, dest, date)
+}
+
 // readResource returns the content for a resource URI, including dynamic resources.
 func (s *Server) readResource(uri string) (*ResourcesReadResult, error) {
 	return s.readResourceFor("", uri)
@@ -174,6 +195,7 @@ func (s *Server) readResource(uri string) (*ResourcesReadResult, error) {
 
 // readResourceFor reads a resource as the given watch owner (MIK-11359).
 func (s *Server) readResourceFor(owner, uri string) (*ResourcesReadResult, error) {
+	s.refreshWatchStore()
 	switch {
 	case uri == "trvl://onboarding":
 		return readOnboarding()
@@ -202,7 +224,7 @@ func (s *Server) readResourceFor(owner, uri string) (*ResourcesReadResult, error
 			}},
 		}, nil
 	case uri == "trvl://trip/summary":
-		return s.readTripSummary()
+		return s.readTripSummaryFor(owner)
 	case uri == "trvl://watches":
 		return s.readWatchesList(owner)
 	case strings.HasPrefix(uri, "trvl://watch/"):
@@ -231,9 +253,18 @@ func (s *Server) readResourceFor(owner, uri string) (*ResourcesReadResult, error
 
 // readTripSummary returns a formatted summary of all searches in the session.
 func (s *Server) readTripSummary() (*ResourcesReadResult, error) {
+	return s.readTripSummaryFor("")
+}
+
+// readTripSummaryFor summarises the searches one watch owner ran.
+func (s *Server) readTripSummaryFor(owner string) (*ResourcesReadResult, error) {
 	s.tripState.mu.Lock()
-	searches := make([]SearchRecord, len(s.tripState.Searches))
-	copy(searches, s.tripState.Searches)
+	searches := make([]SearchRecord, 0, len(s.tripState.Searches))
+	for _, sr := range s.tripState.Searches {
+		if sr.Owner == owner {
+			searches = append(searches, sr)
+		}
+	}
 	s.tripState.mu.Unlock()
 
 	if len(searches) == 0 {
@@ -459,7 +490,7 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 		return nil, fmt.Errorf("watch search failed: %w", err)
 	}
 
-	cacheKey := fmt.Sprintf("%s-%s-%s", origin, dest, date)
+	cacheKey := watchCacheKey(owner, origin, dest, date)
 
 	if !result.Success || result.Count == 0 {
 		return &ResourcesReadResult{

@@ -63,6 +63,21 @@ func travelNudgesTool() ToolDef {
 	}
 }
 
+// historyOfWatches keeps the points recorded for the given watches.
+func historyOfWatches(history []watch.PricePoint, ws []watch.Watch) []watch.PricePoint {
+	mine := make(map[string]bool, len(ws))
+	for _, w := range ws {
+		mine[w.ID] = true
+	}
+	var out []watch.PricePoint
+	for _, p := range history {
+		if p.WatchID != "" && mine[p.WatchID] {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // handleTravelNudges builds the personal travel graph from the same local stores
 // as the `trvl nudges` CLI command (watch store + AllHistory, preferences, trips)
 // and returns its grounded nudges. Missing or unreadable preference/trip stores
@@ -78,9 +93,9 @@ func handleTravelNudges(ctx context.Context, _ map[string]any, _ ElicitFunc, _ S
 	}
 	ws := store.ListFor(ownerFrom(ctx))
 
-	// AllHistory returns every price point — both watch-keyed and route-keyed —
-	// so historicLowNudge evaluates the full corpus (matches cmd/trvl/nudges.go).
-	history := store.AllHistory()
+	// The caller's own observations only: another owner's watch points, and the
+	// route-keyed corpus of everyone's ad-hoc searches, stay out of the graph.
+	history := historyOfWatches(store.AllHistory(), ws)
 
 	prefs, err := preferences.Load()
 	if err != nil {

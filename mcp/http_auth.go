@@ -191,6 +191,12 @@ func (a *HTTPAuth) authenticateOAuth(ctx context.Context, token string) (Request
 	if subject == "" {
 		subject = claimString(claims, "client_id")
 	}
+	if subject == "" {
+		// A token that names nobody cannot own watches, and must not share the
+		// owner of every other nameless token.
+		slog.Warn("mcp oauth token carries no subject")
+		return RequestAccess{}, false
+	}
 	return RequestAccess{Subject: subject, Source: "oauth", Scopes: scopes}, true
 }
 

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -348,7 +349,11 @@ func (s *Store) Add(w Watch) (string, bool, error) {
 			id = s.watches[i].ID
 			return nil
 		}
-		w.ID = shortID()
+		w.ID = newWatchID()
+		for slices.ContainsFunc(s.watches, func(o Watch) bool { return o.ID == w.ID }) {
+			// An id is the key of the watch's history, whoever owns it.
+			w.ID = newWatchID()
+		}
 		w.CreatedAt = time.Now()
 		w.RenewedAt = w.CreatedAt
 		s.watches = append(s.watches, w)
@@ -698,7 +703,7 @@ func (s *Store) RecordPrice(watchID string, price float64, currency string) erro
 		if err := pruneSeriesTx(tx.Bucket(bucketWatchHistory), tx.Bucket(bucketWatchAll), []byte(watchID), s.retentionOrDefault().MaxPointsPerWatch); err != nil {
 			return false, err
 		}
-		if err := pruneGlobalWatchTx(tx, s.retentionOrDefault().MaxPointsTotal); err != nil {
+		if err := pruneGlobalWatchTx(tx, s.retentionOrDefault().MaxPointsTotal, ownerSeries(*watches, watchID)); err != nil {
 			return false, err
 		}
 		return true, nil
@@ -784,6 +789,10 @@ func (s *Store) refreshHistoryLocked() error {
 }
 
 // shortID generates a 4-byte hex string (8 characters).
+// newWatchID makes the id of a new watch; a variable so a test can force a
+// collision.
+var newWatchID = shortID
+
 func shortID() string {
 	b := make([]byte, 4)
 	if _, err := rand.Read(b); err != nil {

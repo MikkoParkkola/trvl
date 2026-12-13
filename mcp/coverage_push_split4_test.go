@@ -393,7 +393,7 @@ func TestRecordSearchFromArgs_FlightRoundTrip(t *testing.T) {
 		}},
 	)
 	// Check price was cached
-	price, ok := s.priceCache.get("HEL-BCN-2026-06-15")
+	price, ok := s.priceCache.get(watchCacheKey("", "HEL", "BCN", "2026-06-15"))
 	if !ok {
 		t.Error("expected price to be cached")
 	}

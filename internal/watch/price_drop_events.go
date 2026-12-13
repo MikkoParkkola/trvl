@@ -119,6 +119,12 @@ func parseDropCursor(s string) (dropCursor, error) {
 	return dropCursor{instance: parts[1], epoch: epoch, seq: seq, filter: parts[4]}, nil
 }
 
+// legacyFilterTag is the fingerprint cursors carried before owners existed.
+func legacyFilterTag(watchID string) string {
+	sum := sha256.Sum256([]byte(watchID))
+	return hex.EncodeToString(sum[:4])
+}
+
 // filterTag is a short fingerprint of the watch filter a cursor was issued for:
 // the watch id and, when the poll is scoped, the owner.
 func filterTag(watchID string, opts PollOptions) string {

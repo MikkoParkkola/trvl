@@ -393,6 +393,7 @@ type SearchRecord struct {
 	BestPrice float64   `json:"best_price"` // cheapest result price
 	Currency  string    `json:"currency"`
 	Time      time.Time `json:"time"`
+	Owner     string    `json:"-"` // the watch owner that ran it; see ownerOfAccess
 }
 
 // ShortlistItem tracks a user-interesting result.

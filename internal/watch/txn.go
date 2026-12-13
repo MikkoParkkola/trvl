@@ -222,7 +222,7 @@ func (s *Store) MutateAndRecordPrice(id string, expectPollKey string, price floa
 			if err := pruneSeriesTx(tx.Bucket(bucketWatchHistory), tx.Bucket(bucketWatchAll), []byte(id), s.retentionOrDefault().MaxPointsPerWatch); err != nil {
 				return false, err
 			}
-			if err := pruneGlobalWatchTx(tx, s.retentionOrDefault().MaxPointsTotal); err != nil {
+			if err := pruneGlobalWatchTx(tx, s.retentionOrDefault().MaxPointsTotal, ownerSeries(*watches, id)); err != nil {
 				return false, err
 			}
 		}

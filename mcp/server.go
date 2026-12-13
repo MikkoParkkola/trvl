@@ -230,6 +230,12 @@ const maxTripStateSearches = 1000
 // records are evicted FIFO once the cap is reached. The eviction reuses the
 // underlying array storage to avoid repeated allocations.
 func (s *Server) recordSearch(typ, query string, bestPrice float64, currency string) {
+	s.recordSearchFor("", typ, query, bestPrice, currency)
+}
+
+// recordSearchFor records a search for one watch owner: searches, the trip
+// summary and the price cache are partitioned like the watches (MIK-11359).
+func (s *Server) recordSearchFor(owner, typ, query string, bestPrice float64, currency string) {
 	s.tripState.mu.Lock()
 	defer s.tripState.mu.Unlock()
 	rec := SearchRecord{
@@ -238,6 +244,7 @@ func (s *Server) recordSearch(typ, query string, bestPrice float64, currency str
 		BestPrice: bestPrice,
 		Currency:  currency,
 		Time:      time.Now(),
+		Owner:     owner,
 	}
 	if len(s.tripState.Searches) >= maxTripStateSearches {
 		// Drop the oldest entry by shifting in place. copy is faster than

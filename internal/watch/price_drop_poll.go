@@ -47,7 +47,10 @@ func (s *Store) PollPriceDrops(watchID, cursor string, opts PollOptions) (DropPa
 		if err != nil {
 			return DropPage{}, err
 		}
-		if c.filter != filterTag(watchID, opts) {
+		// A cursor from before owners existed is the local subject's; the page
+		// it earns carries a current one.
+		legacyOK := opts.OwnerScoped && opts.Owner == "" && c.filter == legacyFilterTag(watchID)
+		if c.filter != filterTag(watchID, opts) && !legacyOK {
 			return DropPage{}, ErrBadCursor // issued for another watch filter
 		}
 		want = c

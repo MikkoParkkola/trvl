@@ -297,7 +297,7 @@ func listWatchesTool() ToolDef {
 	return ToolDef{
 		Name:        "list_watches",
 		Title:       "List Price Watches",
-		Description: "List all active price watches stored in ~/.trvl/watches.json. Shows each watch with its route, target price, last known price, and price history sparkline.",
+		Description: "List the caller's active price watches stored in ~/.trvl/watches.json. Shows each watch with its route, target price, last known price, and price history sparkline.",
 		InputSchema: InputSchema{
 			Type:       "object",
 			Properties: map[string]Property{},
@@ -419,7 +419,7 @@ func checkWatchesTool() ToolDef {
 	return ToolDef{
 		Name:  "check_watches",
 		Title: "Check Price Watches",
-		Description: "Re-check all active price watches against current live prices. " +
+		Description: "Re-check the caller's active price watches against current live prices. " +
 			"For each watch, fetches the current best price and compares it to the target. " +
 			"Returns which watches have dropped below their target price. " +
 			"Note: this makes live network requests and may take 10-30 seconds for many watches.",
