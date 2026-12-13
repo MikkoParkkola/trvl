@@ -142,6 +142,37 @@ func TestSyncHistory_AbortRollsPointsAndWatermarkBackTogether(t *testing.T) {
 	}
 }
 
+// Two saves in a row, with no reload between them: the first stores the new
+// points, the second must see them as stored, not as new.
+func TestSyncHistory_ConsecutiveSavesDoNotRenumber(t *testing.T) {
+	s, id := newDropStore(t)
+	start, _ := s.PollPriceDrops("", "", PollOptions{})
+	at := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	s.history = append(s.history,
+		PricePoint{WatchID: id, Price: 300, Currency: "EUR", Timestamp: at},
+		PricePoint{WatchID: id, Price: 250, Currency: "EUR", Timestamp: at.Add(time.Minute)},
+	)
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	afterFirst := storedSeqs(t, s, id)
+	first, err := s.PollPriceDrops("", start.Cursor, PollOptions{})
+	if err != nil || len(first.Drops) != 1 {
+		t.Fatalf("first = %+v, err = %v; want the one drop", first, err)
+	}
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	afterSecond := storedSeqs(t, s, id)
+	if len(afterSecond) != len(afterFirst) || afterSecond[0] != afterFirst[0] || afterSecond[1] != afterFirst[1] {
+		t.Fatalf("keys changed across a second save: %v -> %v", afterFirst, afterSecond)
+	}
+	second, err := s.PollPriceDrops("", start.Cursor, PollOptions{})
+	if err != nil || second.Truncated || len(second.Drops) != 1 || second.Drops[0].EventID != first.Drops[0].EventID {
+		t.Fatalf("second = %+v, err = %v; want the same drop and id, not truncated", second, err)
+	}
+}
+
 // Another process rewrites the store; this one keeps its cursor and the ids it
 // has already seen.
 func TestSyncHistory_AnotherProcessRewriteKeepsMyCursor(t *testing.T) {
