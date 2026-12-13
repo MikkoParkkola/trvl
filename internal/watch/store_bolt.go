@@ -563,7 +563,11 @@ func pruneSeriesTx(parent, all *bolt.Bucket, series []byte, limit int) error {
 	return nil
 }
 
-func pruneGlobalWatchTx(tx *bolt.Tx, limit int) error {
+// pruneGlobalWatchTx evicts watch points beyond the total cap, oldest first.
+// owns, when set, names the inserting owner's watches: their oldest points go
+// first, so one owner's inserts cannot push another owner's history out. With
+// no points of its own to give, the globally oldest goes.
+func pruneGlobalWatchTx(tx *bolt.Tx, limit int, owns func(series []byte) bool) error {
 	parent, all := tx.Bucket(bucketWatchHistory), tx.Bucket(bucketWatchAll)
 	count, err := historyBucketCountInt(all)
 	if err != nil {
@@ -576,11 +580,37 @@ func pruneGlobalWatchTx(tx *bolt.Tx, limit int) error {
 			break
 		}
 		series = bytes.Clone(series)
+		if owns != nil {
+			c := all.Cursor()
+			for k, v := c.First(); k != nil; k, v = c.Next() {
+				if owns(v) {
+					series = bytes.Clone(v)
+					break
+				}
+			}
+		}
 		if err := deleteOldestFromSeries(parent, all, series, true); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// ownerSeries reports which history series belong to the owner of watch id.
+func ownerSeries(watches []Watch, id string) func([]byte) bool {
+	var owner string
+	for _, w := range watches {
+		if w.ID == id {
+			owner = w.Owner
+		}
+	}
+	mine := map[string]bool{}
+	for _, w := range watches {
+		if w.Owner == owner {
+			mine[w.ID] = true
+		}
+	}
+	return func(series []byte) bool { return mine[string(series)] }
 }
 
 func pruneGlobalRouteTx(tx *bolt.Tx) error {

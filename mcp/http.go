@@ -384,6 +384,9 @@ func (h *HTTPServer) handleMCP(w http.ResponseWriter, r *http.Request) {
 
 	h.audit.allowed.Add(1)
 	slogHTTPAuthDecision("allow", req.Method, scopeSummary(access), access.Subject)
+	// A subject arriving in the body is never trusted: the one the token earned
+	// replaces whatever the decoder left (it cannot, the field is unexported).
+	req.subject = ownerOfAccess(access)
 
 	if errResp := headerContractError(r.Header.Get("MCP-Protocol-Version"), r.Header.Get("Mcp-Method"), r.Header.Get("Mcp-Name"), &req); errResp != nil {
 		w.Header().Set("Content-Type", "application/json")

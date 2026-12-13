@@ -112,6 +112,7 @@ func handleWatchRoomAvailability(ctx context.Context, args map[string]any, elici
 		Currency:     currency,
 	}
 
+	w.Owner = ownerFrom(ctx)
 	id, created, err := store.Add(w)
 	if err != nil {
 		return nil, nil, fmt.Errorf("add room watch: %w", err)

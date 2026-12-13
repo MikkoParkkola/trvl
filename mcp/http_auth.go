@@ -22,8 +22,11 @@ const (
 // RequestAccess is the authenticated scope set for one HTTP MCP request.
 type RequestAccess struct {
 	Subject string
-	Source  string
-	Scopes  map[string]bool
+	// SubjectKind names the claim Subject came from ("sub", "user", "client"),
+	// so equal values from different claims are different owners.
+	SubjectKind string
+	Source      string
+	Scopes      map[string]bool
 }
 
 // HTTPAuth validates local bearer tokens or OAuth access tokens.
@@ -184,14 +187,20 @@ func (a *HTTPAuth) authenticateOAuth(ctx context.Context, token string) (Request
 	if !scopes[scopeRead] && !scopes[scopeWrite] {
 		return RequestAccess{}, false
 	}
-	subject := claimString(claims, "sub")
+	subject, kind := claimString(claims, "sub"), "sub"
 	if subject == "" {
-		subject = claimString(claims, "username")
+		subject, kind = claimString(claims, "username"), "user"
 	}
 	if subject == "" {
-		subject = claimString(claims, "client_id")
+		subject, kind = claimString(claims, "client_id"), "client"
 	}
-	return RequestAccess{Subject: subject, Source: "oauth", Scopes: scopes}, true
+	if subject == "" {
+		// A token that names nobody cannot own watches, and must not share the
+		// owner of every other nameless token.
+		slog.Warn("mcp oauth token carries no subject")
+		return RequestAccess{}, false
+	}
+	return RequestAccess{Subject: subject, SubjectKind: kind, Source: "oauth", Scopes: scopes}, true
 }
 
 func normalizedScopes(values ...any) map[string]bool {

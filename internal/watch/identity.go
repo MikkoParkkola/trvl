@@ -126,7 +126,10 @@ func (w Watch) targetKey(withCurrency bool) string {
 // part of the identity either. applyIntent decides what a re-watch may
 // overwrite; notably a re-watch that OMITS a setting must not delete it.
 func (w Watch) dedupeKey() string {
-	return w.targetKey(false)
+	// Two subjects watching the same route are two watches, so the owner is part
+	// of the identity, compared exactly as authorization compares it. It is not
+	// part of pollKey: both watches are one provider call.
+	return w.targetKey(false) + keySep + w.Owner
 }
 
 // findByDedupeKeyIndex returns the index of the first watch sharing key, or -1.

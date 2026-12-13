@@ -14,6 +14,10 @@ type Request struct {
 	ID      any             `json:"id,omitempty"`
 	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params,omitempty"`
+
+	// subject is who the HTTP layer authenticated the request as, in the form
+	// watch owners use (see ownerOfAccess). It is never read from the wire.
+	subject string
 }
 
 // Response is a JSON-RPC 2.0 response.
@@ -389,6 +393,7 @@ type SearchRecord struct {
 	BestPrice float64   `json:"best_price"` // cheapest result price
 	Currency  string    `json:"currency"`
 	Time      time.Time `json:"time"`
+	Owner     string    `json:"-"` // the watch owner that ran it; see ownerOfAccess
 }
 
 // ShortlistItem tracks a user-interesting result.

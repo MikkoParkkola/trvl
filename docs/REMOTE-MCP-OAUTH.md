@@ -171,7 +171,10 @@ for per-decision detail.
 - Keep the default loopback bind unless you genuinely need remote access.
 - Never expose a remote host without auth; trvl refuses this by design.
 - Use OAuth introspection (with `--oauth-issuer` and `--public-url`, which
-  are required) over static tokens for multi-user deployments.
+  are required) over static tokens for multi-user deployments. Each OAuth
+  subject has its own watches; static tokens act as the local operator and
+  own the watches made on the machine. Preferences and trips are not
+  partitioned yet.
 - Hand out `trvl:read` by default; grant `trvl:write` only to clients that must
   mutate `~/.trvl` state.
 - Terminate TLS at a reverse proxy/load balancer in front of trvl.

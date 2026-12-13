@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -348,7 +349,11 @@ func (s *Store) Add(w Watch) (string, bool, error) {
 			id = s.watches[i].ID
 			return nil
 		}
-		w.ID = shortID()
+		w.ID = newWatchID()
+		for slices.ContainsFunc(s.watches, func(o Watch) bool { return o.ID == w.ID }) {
+			// An id is the key of the watch's history, whoever owns it.
+			w.ID = newWatchID()
+		}
 		w.CreatedAt = time.Now()
 		w.RenewedAt = w.CreatedAt
 		s.watches = append(s.watches, w)
@@ -489,10 +494,16 @@ func (s *Store) Get(id string) (Watch, bool) {
 
 // Remove deletes a watch by ID. Returns true if found and removed.
 func (s *Store) Remove(id string) (bool, error) {
+	return s.remove(id, "", false)
+}
+
+// remove deletes a watch by ID. When scoped, only a watch owned by owner
+// matches; the check runs inside the transaction, against what is on disk.
+func (s *Store) remove(id, owner string, scoped bool) (bool, error) {
 	found := false
 	err := s.withTxn(func() error {
 		for i, w := range s.watches {
-			if w.ID == id {
+			if w.ID == id && (!scoped || w.Owner == owner) {
 				s.watches = append(s.watches[:i], s.watches[i+1:]...)
 				// Drop this watch's history with it. Removing only the row left
 				// the points behind, and the global cap counts EVERY
@@ -663,7 +674,7 @@ func (s *Store) RecordPrice(watchID string, price float64, currency string) erro
 		if err := pruneSeriesTx(tx.Bucket(bucketWatchHistory), tx.Bucket(bucketWatchAll), []byte(watchID), s.retentionOrDefault().MaxPointsPerWatch); err != nil {
 			return false, err
 		}
-		if err := pruneGlobalWatchTx(tx, s.retentionOrDefault().MaxPointsTotal); err != nil {
+		if err := pruneGlobalWatchTx(tx, s.retentionOrDefault().MaxPointsTotal, ownerSeries(*watches, watchID)); err != nil {
 			return false, err
 		}
 		return true, nil
@@ -749,6 +760,10 @@ func (s *Store) refreshHistoryLocked() error {
 }
 
 // shortID generates a 4-byte hex string (8 characters).
+// newWatchID makes the id of a new watch; a variable so a test can force a
+// collision.
+var newWatchID = shortID
+
 func shortID() string {
 	b := make([]byte, 4)
 	if _, err := rand.Read(b); err != nil {

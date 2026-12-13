@@ -274,7 +274,7 @@ func (s *Server) wrapHandler(name string, inner ToolHandler) ToolHandler {
 
 		// Post-process: add resource links and record searches based on args.
 		content = s.addResourceLinks(content, args)
-		s.recordSearchFromArgs(args, structured)
+		s.recordSearchFromArgsFor(ownerFrom(ctx), args, structured)
 
 		// Notify subscribers when trip-mutating tools complete.
 		s.notifyTripUpdate(args)
@@ -528,6 +528,11 @@ func (s *Server) addResourceLinks(content []ContentBlock, args map[string]any) [
 // recordSearchFromArgs inspects the structured result and args to record the
 // search in the trip state for the session summary resource.
 func (s *Server) recordSearchFromArgs(args map[string]any, structured interface{}) {
+	s.recordSearchFromArgsFor("", args, structured)
+}
+
+// recordSearchFromArgsFor is recordSearchFromArgs for one watch owner.
+func (s *Server) recordSearchFromArgsFor(owner string, args map[string]any, structured interface{}) {
 	if structured == nil || args == nil {
 		return
 	}
@@ -557,12 +562,11 @@ func (s *Server) recordSearchFromArgs(args map[string]any, structured interface{
 		if retDate != "" {
 			query += fmt.Sprintf(" (round-trip return %s)", retDate)
 		}
-		s.recordSearch("flight", query, bestPrice, currency)
+		s.recordSearchFor(owner, "flight", query, bestPrice, currency)
 
 		// Cache the price for watch resources.
 		if bestPrice > 0 {
-			cacheKey := fmt.Sprintf("%s-%s-%s", origin, dest, date)
-			s.priceCache.set(cacheKey, bestPrice)
+			s.priceCache.set(watchCacheKey(owner, origin, dest, date), bestPrice)
 		}
 
 	case location != "":
@@ -573,11 +577,11 @@ func (s *Server) recordSearchFromArgs(args map[string]any, structured interface{
 			// Hotel search.
 			bestPrice, currency := extractBestHotelPrice(m)
 			query := fmt.Sprintf("%s %s to %s", location, checkIn, checkOut)
-			s.recordSearch("hotel", query, bestPrice, currency)
+			s.recordSearchFor(owner, "hotel", query, bestPrice, currency)
 		} else {
 			// Destination info.
 			query := location
-			s.recordSearch("destination", query, 0, "")
+			s.recordSearchFor(owner, "destination", query, 0, "")
 		}
 	}
 }

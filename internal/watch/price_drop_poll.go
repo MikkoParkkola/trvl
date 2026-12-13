@@ -47,14 +47,17 @@ func (s *Store) PollPriceDrops(watchID, cursor string, opts PollOptions) (DropPa
 		if err != nil {
 			return DropPage{}, err
 		}
-		if c.filter != filterTag(watchID) {
+		// A cursor from before owners existed is the local subject's; the page
+		// it earns carries a current one.
+		legacyOK := opts.OwnerScoped && opts.Owner == "" && c.filter == legacyFilterTag(watchID)
+		if c.filter != filterTag(watchID, opts) && !legacyOK {
 			return DropPage{}, ErrBadCursor // issued for another watch filter
 		}
 		want = c
 	}
 
 	if _, err := os.Stat(s.databasePath()); errors.Is(err, os.ErrNotExist) {
-		return s.pollBeforeFirstPublishLocked(watchID, hasCursor)
+		return s.pollBeforeFirstPublishLocked(watchID, hasCursor, opts)
 	}
 	db, err := s.openBolt(true)
 	if err != nil {
@@ -75,7 +78,7 @@ func (s *Store) PollPriceDrops(watchID, cursor string, opts PollOptions) (DropPa
 // exist yet. Watches may still live only in the legacy JSON file; there is no
 // history, so there are no events. A cursor presented now was issued by a
 // database that is gone: the client may have missed events.
-func (s *Store) pollBeforeFirstPublishLocked(watchID string, hasCursor bool) (DropPage, error) {
+func (s *Store) pollBeforeFirstPublishLocked(watchID string, hasCursor bool, opts PollOptions) (DropPage, error) {
 	if watchID != "" {
 		var legacy []Watch
 		if err := loadJSON(s.watchesPath(), &legacy); err != nil {
@@ -83,13 +86,13 @@ func (s *Store) pollBeforeFirstPublishLocked(watchID string, hasCursor bool) (Dr
 		}
 		known := false
 		for _, w := range legacy {
-			known = known || w.ID == watchID
+			known = known || (w.ID == watchID && (!opts.OwnerScoped || w.Owner == opts.Owner))
 		}
 		if !known {
 			return DropPage{}, ErrUnknownWatch
 		}
 	}
-	return DropPage{Cursor: dropCursor{filter: filterTag(watchID)}.String(), Truncated: hasCursor}, nil
+	return DropPage{Cursor: dropCursor{filter: filterTag(watchID, opts)}.String(), Truncated: hasCursor}, nil
 }
 
 // upgradeSchemaForEvents moves a schema-2 database to the current schema before
@@ -129,7 +132,7 @@ func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, l
 		if watchID != "" {
 			return DropPage{}, ErrUnknownWatch
 		}
-		return DropPage{Cursor: dropCursor{filter: filterTag(watchID)}.String(), Truncated: hasCursor}, nil
+		return DropPage{Cursor: dropCursor{filter: filterTag(watchID, opts)}.String(), Truncated: hasCursor}, nil
 	}
 	if err := validateBoltSchema(meta); err != nil {
 		return DropPage{}, err
@@ -140,6 +143,9 @@ func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, l
 	}
 	byID := make(map[string]Watch, len(watches))
 	for _, w := range watches {
+		if opts.OwnerScoped && w.Owner != opts.Owner {
+			continue // another subject's watch is not there for this poll
+		}
 		byID[w.ID] = w
 	}
 	if watchID != "" {
@@ -152,7 +158,7 @@ func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, l
 		return known && (watchID == "" || id == watchID)
 	}
 
-	now := dropCursor{instance: readInstance(meta), epoch: readEpoch(meta), seq: meta.Sequence(), filter: filterTag(watchID)}
+	now := dropCursor{instance: readInstance(meta), epoch: readEpoch(meta), seq: meta.Sequence(), filter: filterTag(watchID, opts)}
 	if !hasCursor {
 		return DropPage{Cursor: now.String()}, nil
 	}

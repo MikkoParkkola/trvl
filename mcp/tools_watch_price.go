@@ -73,7 +73,7 @@ func watchPriceTool() ToolDef {
 	}
 }
 
-func handleWatchPrice(_ context.Context, args map[string]any, _ ElicitFunc, _ SamplingFunc, _ ProgressFunc) ([]ContentBlock, interface{}, error) {
+func handleWatchPrice(ctx context.Context, args map[string]any, _ ElicitFunc, _ SamplingFunc, _ ProgressFunc) ([]ContentBlock, interface{}, error) {
 	watchType := argString(args, "type")
 	if watchType != "flight" && watchType != "hotel" {
 		return nil, nil, fmt.Errorf("type must be \"flight\" or \"hotel\"")
@@ -197,6 +197,7 @@ func handleWatchPrice(_ context.Context, args map[string]any, _ ElicitFunc, _ Sa
 		return nil, nil, fmt.Errorf("load watch store: %w", err)
 	}
 
+	w.Owner = ownerFrom(ctx)
 	id, created, err := store.Add(w)
 	if err != nil {
 		return nil, nil, fmt.Errorf("add watch: %w", err)
@@ -296,7 +297,7 @@ func listWatchesTool() ToolDef {
 	return ToolDef{
 		Name:        "list_watches",
 		Title:       "List Price Watches",
-		Description: "List all active price watches stored in ~/.trvl/watches.json. Shows each watch with its route, target price, last known price, and price history sparkline.",
+		Description: "List the caller's active price watches stored in ~/.trvl/watches.json. Shows each watch with its route, target price, last known price, and price history sparkline.",
 		InputSchema: InputSchema{
 			Type:       "object",
 			Properties: map[string]Property{},
@@ -332,7 +333,7 @@ func listWatchesTool() ToolDef {
 	}
 }
 
-func handleListWatches(_ context.Context, _ map[string]any, _ ElicitFunc, _ SamplingFunc, _ ProgressFunc) ([]ContentBlock, interface{}, error) {
+func handleListWatches(ctx context.Context, _ map[string]any, _ ElicitFunc, _ SamplingFunc, _ ProgressFunc) ([]ContentBlock, interface{}, error) {
 	store, err := watch.DefaultStore()
 	if err != nil {
 		return nil, nil, fmt.Errorf("open watch store: %w", err)
@@ -341,7 +342,7 @@ func handleListWatches(_ context.Context, _ map[string]any, _ ElicitFunc, _ Samp
 		return nil, nil, fmt.Errorf("load watch store: %w", err)
 	}
 
-	watches := store.List()
+	watches := store.ListFor(ownerFrom(ctx))
 
 	type watchSummary struct {
 		ID          string  `json:"id"`
@@ -418,7 +419,7 @@ func checkWatchesTool() ToolDef {
 	return ToolDef{
 		Name:  "check_watches",
 		Title: "Check Price Watches",
-		Description: "Re-check all active price watches against current live prices. " +
+		Description: "Re-check the caller's active price watches against current live prices. " +
 			"For each watch, fetches the current best price and compares it to the target. " +
 			"Returns which watches have dropped below their target price. " +
 			"Note: this makes live network requests and may take 10-30 seconds for many watches.",
@@ -483,7 +484,8 @@ func handleCheckWatches(ctx context.Context, _ map[string]any, _ ElicitFunc, _ S
 		return nil, nil, fmt.Errorf("load watch store: %w", err)
 	}
 
-	watches := store.List()
+	owner := ownerFrom(ctx)
+	watches := store.ListFor(owner)
 	if len(watches) == 0 {
 		type emptyResponse struct {
 			Checked   int `json:"checked"`
@@ -501,7 +503,7 @@ func handleCheckWatches(ctx context.Context, _ map[string]any, _ ElicitFunc, _ S
 	// call cannot block indefinitely. checkWatchesChecker is a package var so
 	// tests can inject a deterministic checker. Room watches are reported with an
 	// honest "not checked" error until the room checker is wired (no fake price).
-	results := watch.CheckAllBounded(ctx, store, checkWatchesChecker, nil, watch.BoundedOptions{})
+	results := watch.CheckAllBounded(ctx, store, checkWatchesChecker, nil, watch.BoundedOptions{Owner: owner, OwnerScoped: true})
 
 	type resultItem struct {
 		ID           string  `json:"id"`
