@@ -1,8 +1,11 @@
 package watch
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -28,6 +31,7 @@ var (
 
 	keyEpoch      = []byte("epoch")
 	keyEpochStart = []byte("epoch-start")
+	keyInstance   = []byte("instance")
 )
 
 const (
@@ -49,9 +53,7 @@ type PollOptions struct {
 
 // PriceDrop is one recorded observation priced lower than the one before it.
 type PriceDrop struct {
-	EventID string
-	// Cursor resumes just after this event.
-	Cursor        string
+	EventID       string
 	Seq           uint64
 	WatchID       string
 	Type          string
@@ -76,13 +78,19 @@ type DropPage struct {
 	More bool
 }
 
+// dropCursor is the position a poll resumes from. It names the database it was
+// issued by (instance), the sequence space within it (epoch), the position
+// (seq) and the watch filter it was issued for (filter), so a cursor can be
+// refused or called stale when any of those do not match.
 type dropCursor struct {
-	epoch uint64
-	seq   uint64
+	instance string
+	epoch    uint64
+	seq      uint64
+	filter   string
 }
 
 func (c dropCursor) String() string {
-	raw := fmt.Sprintf("%s.%d.%d", cursorPrefix, c.epoch, c.seq)
+	raw := fmt.Sprintf("%s.%s.%d.%d.%s", cursorPrefix, c.instance, c.epoch, c.seq, c.filter)
 	return base64.RawURLEncoding.EncodeToString([]byte(raw))
 }
 
@@ -92,15 +100,39 @@ func parseDropCursor(s string) (dropCursor, error) {
 		return dropCursor{}, ErrBadCursor
 	}
 	parts := strings.Split(string(raw), ".")
-	if len(parts) != 3 || parts[0] != cursorPrefix {
+	if len(parts) != 5 || parts[0] != cursorPrefix {
 		return dropCursor{}, ErrBadCursor
 	}
-	epoch, err1 := strconv.ParseUint(parts[1], 10, 64)
-	seq, err2 := strconv.ParseUint(parts[2], 10, 64)
+	epoch, err1 := strconv.ParseUint(parts[2], 10, 64)
+	seq, err2 := strconv.ParseUint(parts[3], 10, 64)
 	if err1 != nil || err2 != nil {
 		return dropCursor{}, ErrBadCursor
 	}
-	return dropCursor{epoch: epoch, seq: seq}, nil
+	return dropCursor{instance: parts[1], epoch: epoch, seq: seq, filter: parts[4]}, nil
+}
+
+// filterTag is a short fingerprint of the watch filter a cursor was issued for.
+func filterTag(watchID string) string {
+	sum := sha256.Sum256([]byte(watchID))
+	return hex.EncodeToString(sum[:4])
+}
+
+// readInstance is the random id created with the database.
+func readInstance(meta *bolt.Bucket) string {
+	return string(meta.Get(keyInstance))
+}
+
+// ensureInstanceTx gives the database an id the first time a build that knows
+// about price-drop cursors writes to it.
+func ensureInstanceTx(meta *bolt.Bucket) error {
+	if len(meta.Get(keyInstance)) > 0 {
+		return nil
+	}
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return err
+	}
+	return meta.Put(keyInstance, []byte(hex.EncodeToString(buf)))
 }
 
 func evictKey(series []byte) []byte { return append([]byte("evict:"), series...) }

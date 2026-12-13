@@ -124,6 +124,9 @@ func (s *Store) withBoltMutation(apply func(tx *bolt.Tx, watches *[]Watch) (hist
 		if err := tx.Bucket(bucketMeta).Put(keySchemaVersion, []byte(boltSchemaVersion)); err != nil {
 			return err
 		}
+		if err := ensureInstanceTx(tx.Bucket(bucketMeta)); err != nil {
+			return err
+		}
 		watches, err := decodeWatches(tx.Bucket(bucketMeta))
 		if err != nil {
 			return err
@@ -390,6 +393,9 @@ func (s *Store) writeGenerationTx(tx *bolt.Tx) error {
 	// The rewrite below renumbers every retained point: start a new sequence
 	// space so a price-drop cursor from before it is recognised as stale.
 	if err := bumpEpochTx(meta); err != nil {
+		return err
+	}
+	if err := ensureInstanceTx(meta); err != nil {
 		return err
 	}
 	if err := putJSON(meta, keyWatches, s.watches); err != nil {

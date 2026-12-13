@@ -39,6 +39,9 @@ func (s *Store) PollPriceDrops(watchID, cursor string, opts PollOptions) (DropPa
 		if err != nil {
 			return DropPage{}, err
 		}
+		if c.filter != filterTag(watchID) {
+			return DropPage{}, ErrBadCursor // issued for another watch filter
+		}
 		want = c
 	}
 
@@ -62,12 +65,9 @@ func (s *Store) PollPriceDrops(watchID, cursor string, opts PollOptions) (DropPa
 
 // pollBeforeFirstPublishLocked answers a poll when the bbolt database does not
 // exist yet. Watches may still live only in the legacy JSON file; there is no
-// history, so there are no events, and a cursor from a later epoch is a cursor
-// this store never issued.
+// history, so there are no events. A cursor presented now was issued by a
+// database that is gone: the client may have missed events.
 func (s *Store) pollBeforeFirstPublishLocked(watchID string, hasCursor bool) (DropPage, error) {
-	if hasCursor {
-		return DropPage{}, ErrBadCursor
-	}
 	if watchID != "" {
 		var legacy []Watch
 		if err := loadJSON(s.watchesPath(), &legacy); err != nil {
@@ -81,7 +81,7 @@ func (s *Store) pollBeforeFirstPublishLocked(watchID string, hasCursor bool) (Dr
 			return DropPage{}, ErrUnknownWatch
 		}
 	}
-	return DropPage{Cursor: dropCursor{}.String()}, nil
+	return DropPage{Cursor: dropCursor{filter: filterTag(watchID)}.String(), Truncated: hasCursor}, nil
 }
 
 // upgradeSchemaForEvents moves a schema-2 database to the current schema before
@@ -112,13 +112,10 @@ func (s *Store) upgradeSchemaForEvents() error {
 func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, limit int, maxAge time.Duration) (DropPage, error) {
 	meta := tx.Bucket(bucketMeta)
 	if meta == nil {
-		if hasCursor {
-			return DropPage{}, ErrBadCursor
-		}
 		if watchID != "" {
 			return DropPage{}, ErrUnknownWatch
 		}
-		return DropPage{Cursor: dropCursor{}.String()}, nil
+		return DropPage{Cursor: dropCursor{filter: filterTag(watchID)}.String(), Truncated: hasCursor}, nil
 	}
 	if err := validateBoltSchema(meta); err != nil {
 		return DropPage{}, err
@@ -141,9 +138,13 @@ func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, l
 		return known && (watchID == "" || id == watchID)
 	}
 
-	now := dropCursor{epoch: readEpoch(meta), seq: meta.Sequence()}
+	now := dropCursor{instance: readInstance(meta), epoch: readEpoch(meta), seq: meta.Sequence(), filter: filterTag(watchID)}
 	if !hasCursor {
 		return DropPage{Cursor: now.String()}, nil
+	}
+	if from.instance != now.instance {
+		// Issued by another database: its positions mean nothing here.
+		return DropPage{Cursor: now.String(), Truncated: true}, nil
 	}
 	page := DropPage{}
 	switch {
@@ -154,7 +155,7 @@ func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, l
 		// came before the rewrite cannot be told apart, so say so, and resume
 		// right after it: drops committed since are still delivered.
 		page.Truncated = true
-		from = dropCursor{epoch: now.epoch, seq: readEpochStart(meta)}
+		from.epoch, from.seq = now.epoch, readEpochStart(meta)
 	}
 	if from.seq > now.seq {
 		return DropPage{}, ErrBadCursor
@@ -199,7 +200,7 @@ func pollDropsTx(tx *bolt.Tx, watchID string, from dropCursor, hasCursor bool, l
 		last = drop.Seq
 	}
 	if page.More {
-		page.Cursor = dropCursor{epoch: now.epoch, seq: last}.String()
+		page.Cursor = dropCursor{instance: now.instance, epoch: now.epoch, seq: last, filter: now.filter}.String()
 	} else {
 		page.Cursor = now.String()
 	}
@@ -237,7 +238,6 @@ func dropAt(series *bolt.Bucket, key []byte, w Watch, epoch uint64) (PriceDrop, 
 	seq := decodeSequence(key)
 	return PriceDrop{
 		EventID:       fmt.Sprintf("trvl-drop-%d-%d", epoch, seq),
-		Cursor:        dropCursor{epoch: epoch, seq: seq}.String(),
 		Seq:           seq,
 		WatchID:       w.ID,
 		Type:          w.Type,
