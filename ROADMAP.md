@@ -4,7 +4,8 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Shipped
 
-- **v1.32.0** (2026-12-07): current release line. `trvl route` finds itineraries again (each leg search gets 60 s, not 10 s) and marks a trip total unavailable when a leg has no fare or the fares are in different currencies; flights without a fare, euro deal prices and failed `--format json` commands report honestly; the Claude plugin starts trvl from the pinned npm package, so a fresh install works without a separate binary (it needs Node.js for `npx`). See [CHANGELOG.md](CHANGELOG.md).
+- **v1.33.0** (2026-12-14): current release line. Price drops arrive as MCP events; each OAuth subject sees only its own watches; an MCP server counts tool use and sends the counts with the daily heartbeat; `trvl airports` and `trvl capabilities` are new; ground stops carry provider ids and coordinates; flight, hotel and deal results drop entries that cannot be real. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.32.0** (2026-12-07): `trvl route` finds itineraries again (each leg search gets 60 s, not 10 s) and marks a trip total unavailable when a leg has no fare or the fares are in different currencies; flights without a fare, euro deal prices and failed `--format json` commands report honestly; the Claude plugin starts trvl from the pinned npm package, so a fresh install works without a separate binary (it needs Node.js for `npx`). See [CHANGELOG.md](CHANGELOG.md).
 - **v1.31.0** (2026-12-05): `trvl forecast` places a quote among the prices recorded for the same trip instead of printing an unfounded drop probability (breaking for scripts: `--trip-date` is required and the JSON shape changed); round-trip searches keep their own price history; when every recorded price is the same, a quote at that price reads as typical, not low. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.30.1** (2026-12-04): Two trvl processes running at once, such as the MCP server and a terminal, no longer overwrite each other's provider settings; after upgrading, restart a running MCP server. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.30.0** (2026-12-04): The first hotel search offers Airbnb once, with the user's consent: a terminal prompt on the command line, and the assistant app's question form (MCP elicitation) where the app supports it, otherwise a note asking the assistant to check with the user; month-long stays list monthly rentals with how each bills a part-month; Paris–Lyon and other long-distance trains appear weeks ahead; CLI output drops provider warnings unless `-v` or `TRVL_LOG_LEVEL` asks for them; SNCF reports blocked; 17 train, bus and ferry clients refuse redirects to private addresses; MCP replies strip hidden characters from provider text. See [CHANGELOG.md](CHANGELOG.md).
@@ -40,7 +41,7 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Next
 
-v1.32.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
+v1.33.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
 
 ## Meta
 
