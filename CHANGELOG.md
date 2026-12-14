@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-14
+
 ### Security
 
 - Price watches belong to the OAuth subject that created them. Over HTTP with OAuth, `list_watches`, `check_watches`, the watch resources (`trvl://watches`, `trvl://watch/<id>`) and `events/poll` now show and act on the caller's own watches only; before, every caller with read scope saw every watch. Two subjects watching the same route get two watches. Static tokens, no-auth loopback, stdio and the CLI are the local operator and keep seeing the local watches; an OAuth subject never sees them. Existing watches stay with the local operator, with no data change. Per-user preferences and trips are still shared. Flight searches, the trip summary and the resource price cache are kept per owner too. An OAuth token that carries no `sub`, `username` or `client_id` is now refused (401), since it names no owner.
@@ -30,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Hotel search drops a price that cannot be real: a negative price, and a price above 100,000 per night in euros. A range such as "1703-3665" now reads as its lower end instead of the number 17033665. What was dropped is counted in the `implausible_omitted` field and named in a note (#981).
+- Flight and trip banners describe only their own results: lines from the deal feeds print after the results, deals found through Google carry the source `google`, and the holiday footer covers the trip window (14 days for a one-way trip) across a year end, with dates (#982).
 - Flight search drops merged results that contradict themselves: a leg whose arrival and duration disagree by more than any time-zone shift, a return that leaves before the outbound lands or not on the requested return date, a nonstop journey over 20 hours, an outbound that flies the wrong way, and a stop count of 0 beside a "multi-stop" warning or a multi-segment journey. The count of dropped results per reason is in `implausible_dropped` in the JSON output; `count` and `flights` exclude them.
 - Flight search also drops a result in which a flight departs before the previous flight of the same journey (the outbound, or the return) has landed (`leg_departs_before_previous_arrival` in `implausible_dropped`). Times with a UTC offset compare as instants. For printed local times, which carry no offset, the two flights must meet at the same airport and the departure must be more than 90 minutes before the arrival, so a daylight-saving shift cannot trigger the rule.
 - FlixBus city lookup ignores a rail or bus terminal label ("Leipzig Hbf", "Hamburg Hauptbahnhof", "Praha ZOB", "Berlin (FlixTrain)") and looks up the city. FlixBus lists such a label as a non-city stop, so the first plain hit was an unrelated city: live, "Leipzig Hbf" and "Hamburg Hbf" both returned Berlin. Callers no longer need to strip these labels first.
@@ -1676,7 +1680,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.32.0...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.33.0...HEAD
+[1.33.0]: https://github.com/MikkoParkkola/trvl/compare/v1.32.0...v1.33.0
 [1.32.0]: https://github.com/MikkoParkkola/trvl/compare/v1.31.0...v1.32.0
 [1.31.0]: https://github.com/MikkoParkkola/trvl/compare/v1.30.1...v1.31.0
 [1.30.1]: https://github.com/MikkoParkkola/trvl/compare/v1.30.0...v1.30.1
