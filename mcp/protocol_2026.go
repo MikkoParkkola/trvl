@@ -136,7 +136,7 @@ func cacheHintFor(method string) *cacheHint {
 	switch method {
 	case "server/discover":
 		return &cacheHint{ttlMs: cacheTTLDiscover, scope: "public"}
-	case "tools/list", "prompts/list", "resources/templates/list":
+	case "tools/list", "prompts/list", "resources/templates/list", "skills/list", "skills/get":
 		return &cacheHint{ttlMs: cacheTTLStaticMs, scope: "public"}
 	case "resources/list", "resources/read":
 		// resources/list mixes session searches and the local watch store into
@@ -197,7 +197,7 @@ func (s *Server) handleDiscover(req *Request) *Response {
 				"prompts":   map[string]any{"listChanged": false},
 				"resources": map[string]any{"listChanged": true},
 				// Beta extension, poll delivery only (events.go).
-				"extensions": map[string]any{eventsExtensionID: map[string]any{}},
+				"extensions": map[string]any{eventsExtensionID: map[string]any{}, skillsExtensionID: map[string]any{}},
 			},
 			"instructions": "trvl searches flights, hotels, ground transport, and trip state. " +
 				"Prefer the travel tool. 2025 clients keep using initialize.",
