@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/providers"
@@ -14,21 +15,37 @@ import (
 // The shop refuses Go's TLS handshake, so no shop call may go through the
 // plain client (live probe TestLiveProbe_OebbShopClientSignature, #959).
 func init() {
-	// Existing tests stand in for the shop through oebbClient.
+	// Fixture tests stand in for the shop through oebbClient; the live probe
+	// and the tests below set oebbShopTier1 themselves.
 	oebbShopTier1 = nil
 }
 
+// oebbStubFetcher answers each shop endpoint with its own body and records
+// the path and User-Agent of every request.
 type oebbStubFetcher struct {
-	uas  []string
-	body string
+	mu    sync.Mutex
+	paths []string
+	uas   []string
 }
 
 func (f *oebbStubFetcher) Do(req *http.Request) (*http.Response, error) {
+	f.mu.Lock()
+	f.paths = append(f.paths, req.URL.Path)
 	f.uas = append(f.uas, req.Header.Get("User-Agent"))
+	f.mu.Unlock()
+	body := "{}"
+	switch req.URL.Path {
+	case "/api/domain/v1/anonymousToken":
+		body = `{"access_token":"tok"}`
+	case "/api/hafas/v4/timetable":
+		body = `{"connections":[]}`
+	case "/api/offer/v1/prices":
+		body = `{"offers":[]}`
+	}
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{},
-		Body:       io.NopCloser(strings.NewReader(f.body)),
+		Body:       io.NopCloser(strings.NewReader(body)),
 		Request:    req,
 	}, nil
 }
@@ -42,27 +59,64 @@ func (r oebbForbiddenTransport) RoundTrip(req *http.Request) (*http.Response, er
 	return nil, errors.New("plain client used")
 }
 
-func TestOebbShopCallsUseBrowserTLSClient(t *testing.T) {
+// oebbForbidPlainClient makes any shop call through oebbClient fail the test
+// and resets the shop client cache around the test.
+func oebbForbidPlainClient(t *testing.T) {
+	t.Helper()
 	origClient, origTier1 := oebbClient, oebbShopTier1
 	t.Cleanup(func() { oebbClient, oebbShopTier1, oebbShopFetcher = origClient, origTier1, nil })
 	oebbShopFetcher = nil
 	oebbClient = &http.Client{Transport: oebbForbiddenTransport{t}}
-	stub := &oebbStubFetcher{body: `{"access_token":"tok"}`}
-	oebbShopTier1 = func() (providers.Fetcher, error) { return stub, nil }
+}
 
-	token, err := oebbShopGetToken(context.Background())
+func TestOebbShopCallsUseBrowserTLSClient(t *testing.T) {
+	oebbForbidPlainClient(t)
+	stub := &oebbStubFetcher{}
+	builds := 0
+	oebbShopTier1 = func() (providers.Fetcher, error) { builds++; return stub, nil }
+
+	ctx := context.Background()
+	token, err := oebbShopGetToken(ctx)
 	if err != nil || token != "tok" {
 		t.Fatalf("oebbShopGetToken = %q, %v; want tok, nil", token, err)
 	}
-	if err := oebbShopInitUserData(context.Background(), token); err != nil {
+	if err := oebbShopInitUserData(ctx, token); err != nil {
 		t.Fatalf("oebbShopInitUserData: %v", err)
 	}
-	if len(stub.uas) != 2 {
-		t.Fatalf("browser client carried %d shop calls, want 2", len(stub.uas))
+	st := oebbStation{Name: "Wien Hbf", Number: 1}
+	if _, err := oebbShopSearchTimetable(ctx, token, st, st, "2027-01-15T08:00:00"); err != nil {
+		t.Fatalf("oebbShopSearchTimetable: %v", err)
+	}
+	if _, err := oebbShopGetPrices(ctx, token, []string{"c1"}); err != nil {
+		t.Fatalf("oebbShopGetPrices: %v", err)
+	}
+
+	want := []string{
+		"/api/domain/v1/anonymousToken", "/api/domain/v1/initUserData",
+		"/api/hafas/v4/timetable", "/api/offer/v1/prices",
+	}
+	if strings.Join(stub.paths, ",") != strings.Join(want, ",") {
+		t.Errorf("browser client carried %v, want %v", stub.paths, want)
 	}
 	for _, ua := range stub.uas {
 		if ua != oebbBrowserUA {
 			t.Errorf("User-Agent = %q, want the browser one", ua)
 		}
+	}
+	if builds != 1 {
+		t.Errorf("browser client built %d times, want once so session cookies persist", builds)
+	}
+}
+
+// A browser client that cannot be built must surface as an error: a silent
+// retry over Go's TLS would bring back the shop's 403 with no clue why.
+func TestOebbShopBuildFailureIsNotSilent(t *testing.T) {
+	oebbForbidPlainClient(t)
+	buildErr := errors.New("tls-client boom")
+	oebbShopTier1 = func() (providers.Fetcher, error) { return nil, buildErr }
+
+	_, err := oebbShopGetToken(context.Background())
+	if !errors.Is(err, buildErr) {
+		t.Fatalf("oebbShopGetToken err = %v, want it to wrap the build error", err)
 	}
 }

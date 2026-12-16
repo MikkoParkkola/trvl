@@ -34,7 +34,9 @@ var oebbClient = newGuardedHTTPClient()
 // call: since 2026-12 the shop's bot rule refuses Go's TLS handshake whatever
 // the User-Agent (live probe TestLiveProbe_OebbShopClientSignature). A nil
 // value sends shop calls through oebbClient; tests set it nil by default.
-var oebbShopTier1 = func() (providers.Fetcher, error) { return providers.NewTier1Client() }
+var oebbShopTier1 = newOebbShopTier1
+
+func newOebbShopTier1() (providers.Fetcher, error) { return providers.NewTier1Client() }
 
 var (
 	oebbShopMu      sync.Mutex

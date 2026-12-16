@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/providers"
 	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
@@ -18,7 +21,8 @@ var probeTitle = regexp.MustCompile(`<title>([^<]*)</title>`)
 
 // TestLiveProbe_OebbShopClientSignature asks the shop token endpoint once per
 // client signature in one run, so every arm sees the same IP and minute. The
-// shop's bot rule decides which signature SearchOebb has to send.
+// required arm is production's own token helper (the Chrome-fingerprint
+// client); the other three are controls that show why it is needed.
 func TestLiveProbe_OebbShopClientSignature(t *testing.T) {
 	testutil.RequireLiveProbe(t)
 	tier1, err := providers.NewTier1Client()
@@ -26,7 +30,7 @@ func TestLiveProbe_OebbShopClientSignature(t *testing.T) {
 		t.Fatalf("tier1 client: %v", err)
 	}
 	goClient := &http.Client{Timeout: 30 * time.Second}
-	arms := []struct {
+	controls := []struct {
 		name string
 		do   func(*http.Request) (*http.Response, error)
 		ua   string
@@ -34,10 +38,10 @@ func TestLiveProbe_OebbShopClientSignature(t *testing.T) {
 		{"go-default-ua", goClient.Do, ""},
 		{"go-browser-ua", goClient.Do, oebbBrowserUA},
 		{"tls-client-no-ua", tier1.Do, ""},
-		{"tls-client-browser-ua", tier1.Do, oebbBrowserUA},
 	}
-	got := map[string]bool{} // arm -> obtained a token
-	for _, arm := range arms {
+	gotToken := map[string]bool{}
+	blockPage := map[string]bool{} // arm -> answered with the shop's 403 block page
+	for _, arm := range controls {
 		req, err := http.NewRequest(http.MethodGet, oebbShopBase+"/api/domain/v1/anonymousToken", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -61,24 +65,41 @@ func TestLiveProbe_OebbShopClientSignature(t *testing.T) {
 		if m := probeTitle.FindSubmatch(body); m != nil {
 			title = string(m[1])
 		}
-		hasToken := bytes.Contains(body, []byte(`"access_token"`))
+		var tok oebbShopAnonymousTokenResponse
+		hasToken := resp.StatusCode == http.StatusOK && json.Unmarshal(body, &tok) == nil && tok.AccessToken != ""
 		t.Logf("arm=%s at=%s status=%d token=%v title=%q", arm.name, time.Now().UTC().Format(time.TimeOnly), resp.StatusCode, hasToken, title)
-		got[arm.name] = resp.StatusCode == http.StatusOK && hasToken
+		gotToken[arm.name] = hasToken
+		blockPage[arm.name] = resp.StatusCode == http.StatusForbidden && title != ""
 		time.Sleep(2 * time.Second)
 	}
-	// SearchOebb sends Chrome TLS with a browser User-Agent: that arm must pass.
-	// When every arm is refused the runner network itself is blocked, which is
-	// an edge block (a skip), not a changed client signature.
-	if !got["tls-client-browser-ua"] && !got["go-browser-ua"] && !got["tls-client-no-ua"] && !got["go-default-ua"] {
-		t.Skip("shop refused every client signature: runner network blocked, not drift")
-	}
-	if !got["tls-client-browser-ua"] {
-		t.Error("tls-client-browser-ua (what SearchOebb sends) obtained no shop token")
+
+	// Required arm: the production token helper with the production client
+	// factory (the package init disables it for the fixture tests).
+	origTier1 := oebbShopTier1
+	t.Cleanup(func() { oebbShopTier1, oebbShopFetcher = origTier1, nil })
+	oebbShopTier1, oebbShopFetcher = newOebbShopTier1, nil
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_, prodErr := oebbShopGetToken(ctx)
+	t.Logf("arm=production-tls-client at=%s err=%v", time.Now().UTC().Format(time.TimeOnly), prodErr)
+	if prodErr != nil {
+		testutil.SkipIfTransient(t, prodErr) // a timeout is not drift
+		blockedEverywhere := errors.Is(prodErr, models.ErrRateLimited) && strings.Contains(prodErr.Error(), "HTTP 403")
+		for _, c := range controls {
+			blockedEverywhere = blockedEverywhere && blockPage[c.name]
+		}
+		if blockedEverywhere {
+			t.Skipf("SKIPPED, NOT PASSED: the shop answered every arm, the production client included, with its 403 block page (%v). Either this runner's network is blocked or the Chrome fingerprint is now refused; this probe cannot tell which. Check the shop by hand.", prodErr)
+		}
+		t.Errorf("production shop client obtained no token: %v", prodErr)
 	}
 	// The Go-default control must stay refused, or the run proves nothing
-	// about why the browser client is needed.
-	if got["go-default-ua"] {
+	// about why a browser client is needed.
+	if gotToken["go-default-ua"] {
 		t.Error("go-default-ua control obtained a token: the shop no longer keys on User-Agent")
+	}
+	if gotToken["go-browser-ua"] {
+		t.Log("UPSTREAM CHANGE: plain Go TLS with the browser User-Agent also gets a token here; the Chrome-fingerprint client may no longer be required (it can still be needed on other networks).")
 	}
 }
 
