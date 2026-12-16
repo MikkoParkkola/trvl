@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"sort"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -29,34 +30,72 @@ type flixbusStationItem struct {
 	} `json:"location"`
 }
 
-// flixbusStationCoords asks the stations autocomplete about each city name and
-// returns the coordinates of every station it lists, keyed by station id. The
-// search answer carries ids only, so this is the one source of station
-// coordinates. It is optional: a failed query is logged and skipped, so a
-// search never fails for want of coordinates, and a station the autocomplete
-// does not list or lists without a location stays bare.
-func flixbusStationCoords(ctx context.Context, cityNames map[string]string) map[string][2]float64 {
-	coords := map[string][2]float64{}
-	asked := map[string]bool{}
-	for _, name := range cityNames {
-		if name == "" || asked[name] {
-			continue
+// flixbusGroundStop builds a stop from a search answer's endpoint: the station
+// id and whose id it is. Coordinates are added later, if the lookup finds them.
+func flixbusGroundStop(city, when, stationID string) models.GroundStop {
+	return models.GroundStop{City: city, Time: when, ID: stationID, Provider: flixbusStopProvider(stationID)}
+}
+
+// flixbusAddStationCoordinates puts coordinates on the stops of the routes it
+// is given. The search answer carries station ids only, so the stations
+// autocomplete is the one source. Only cities of id-bearing stops are asked, one
+// query each, in turn, inside flixbusEnrichBudget. It is optional: a failed or
+// late query is logged and skipped, so a search never fails for want of
+// coordinates, and a station that is not listed, or is listed without both
+// coordinates, stays bare.
+func flixbusAddStationCoordinates(ctx context.Context, routes []models.GroundRoute) {
+	cities := map[string]bool{}
+	forEachStop(routes, func(s *models.GroundStop) {
+		if s.ID != "" && s.City != "" {
+			cities[s.City] = true
 		}
-		asked[name] = true
+	})
+	if len(cities) == 0 {
+		return
+	}
+	names := make([]string, 0, len(cities))
+	for name := range cities {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	ctx, cancel := context.WithTimeout(ctx, flixbusEnrichBudget)
+	defer cancel()
+	coords := map[string][2]float64{}
+	for _, name := range names {
 		items, err := flixbusStationsFor(ctx, name)
 		if err != nil {
 			slog.Debug("flixbus station coordinates skipped", "city", name, "err", err)
+			if ctx.Err() != nil {
+				break
+			}
 			continue
 		}
 		for _, it := range items {
 			id := flixbusStationID(it.ID)
-			if id == "" || it.Location == nil || it.Location.Lat == nil || it.Location.Lon == nil {
-				continue
+			if id != "" && it.Location != nil && it.Location.Lat != nil && it.Location.Lon != nil {
+				coords[id] = [2]float64{*it.Location.Lat, *it.Location.Lon}
 			}
-			coords[id] = [2]float64{*it.Location.Lat, *it.Location.Lon}
 		}
 	}
-	return coords
+	forEachStop(routes, func(s *models.GroundStop) {
+		if c, ok := coords[s.ID]; ok && s.ID != "" {
+			lat, lon := c[0], c[1]
+			s.Lat, s.Lon = models.StopCoordinates(&lat, &lon)
+		}
+	})
+}
+
+// forEachStop visits the departure and arrival of every route and of every leg.
+func forEachStop(routes []models.GroundRoute, visit func(*models.GroundStop)) {
+	for i := range routes {
+		visit(&routes[i].Departure)
+		visit(&routes[i].Arrival)
+		for j := range routes[i].Legs {
+			visit(&routes[i].Legs[j].Departure)
+			visit(&routes[i].Legs[j].Arrival)
+		}
+	}
 }
 
 // flixbusStationsFor lists the stations FlixBus's autocomplete matches to text.
@@ -96,15 +135,4 @@ func flixbusStationID(raw json.RawMessage) string {
 		return n.String()
 	}
 	return ""
-}
-
-// flixbusGroundStop builds a stop from a search answer's endpoint: the station id,
-// its provider, and the coordinates when the stations lookup knew them.
-func flixbusGroundStop(city, when, stationID string, coords map[string][2]float64) models.GroundStop {
-	stop := models.GroundStop{City: city, Time: when, ID: stationID, Provider: flixbusStopProvider(stationID)}
-	if c, ok := coords[stationID]; ok && stationID != "" {
-		lat, lon := c[0], c[1]
-		stop.Lat, stop.Lon = models.StopCoordinates(&lat, &lon)
-	}
-	return stop
 }

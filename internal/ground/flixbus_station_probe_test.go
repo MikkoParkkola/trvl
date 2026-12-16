@@ -10,10 +10,12 @@ import (
 )
 
 // TestLiveProbe_FlixBusStationCoordinates runs a real Berlin to Prague FlixBus
-// search and checks that stations the search names come back with coordinates
-// from the stations autocomplete (MIK-11195 AC2). If it fails with ids but no
-// coordinates, the stations answer differs from the synthetic fixture in
-// flixbus_station_coords_test.go: record the live answer and fix the fixture.
+// search and checks, in order, that the stations autocomplete answers (status,
+// decoding), that it lists stations whose ids the search used, and that those
+// stops then carry coordinates (MIK-11195 AC2). A failure names the first step
+// that broke, so a timeout or a changed id format is not read as "no coordinates".
+// If the answer's shape differs from the synthetic fixtures in
+// flixbus_station_coords_test.go, record the live answer and fix them.
 func TestLiveProbe_FlixBusStationCoordinates(t *testing.T) {
 	testutil.RequireLiveProbe(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -33,26 +35,46 @@ func TestLiveProbe_FlixBusStationCoordinates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
-	if len(routes) == 0 {
-		t.Skip("no FlixBus routes Berlin to Prague on " + day)
+
+	stopIDs, cityNames, pointed := map[string]bool{}, map[string]bool{}, 0
+	forEachStop(routes, func(s *models.GroundStop) {
+		if s.ID == "" {
+			return
+		}
+		stopIDs[s.ID] = true
+		if s.City != "" {
+			cityNames[s.City] = true
+		}
+		if s.Lat != nil && s.Lon != nil {
+			pointed++
+		}
+	})
+	if len(stopIDs) == 0 {
+		t.Skipf("no station ids in %d routes Berlin to Prague on %s", len(routes), day)
 	}
 
-	withID, withPoint := 0, 0
-	for _, r := range routes {
-		for _, stop := range []models.GroundStop{r.Departure, r.Arrival} {
-			if stop.ID != "" {
-				withID++
-			}
-			if stop.Lat != nil && stop.Lon != nil {
-				withPoint++
+	listed, overlap := 0, 0
+	for city := range cityNames {
+		items, err := flixbusStationsFor(ctx, city)
+		testutil.SkipIfTransient(t, err)
+		if err != nil {
+			t.Fatalf("stations lookup for %q failed (request or decoding): %v", city, err)
+		}
+		listed += len(items)
+		for _, it := range items {
+			if stopIDs[flixbusStationID(it.ID)] {
+				overlap++
 			}
 		}
 	}
-	t.Logf("%d routes: %d stops with a station id, %d with coordinates", len(routes), withID, withPoint)
-	if withID == 0 {
-		t.Skip("the search answer carried no station ids")
+	t.Logf("%d routes, %d station ids, %d stations listed, %d match a stop id, %d stops with coordinates", len(routes), len(stopIDs), listed, overlap, pointed)
+	if listed == 0 {
+		t.Fatal("the stations autocomplete answered with an empty list for every city")
 	}
-	if withPoint == 0 {
-		t.Error("stops carry station ids but none has coordinates: the stations autocomplete answer no longer matches the lookup")
+	if overlap == 0 {
+		t.Fatal("no listed station has an id the search used: the id formats differ")
+	}
+	if pointed == 0 {
+		t.Error("stations with matching ids are listed, but no stop got coordinates: they may lack a location in the answer")
 	}
 }

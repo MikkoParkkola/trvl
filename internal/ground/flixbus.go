@@ -239,7 +239,6 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 	}
 
 	var routes []models.GroundRoute
-	coords := flixbusStationCoords(ctx, cityNames)
 	for _, trip := range searchResp.Trips {
 		for _, r := range trip.Results {
 			if r.Status != "available" {
@@ -263,8 +262,8 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 				legs = append(legs, models.GroundLeg{
 					Type:      leg.MeansOfTransport,
 					Provider:  "flixbus",
-					Departure: flixbusGroundStop(cityNames[leg.Departure.CityID], leg.Departure.Date, leg.Departure.StationID, coords),
-					Arrival:   flixbusGroundStop(cityNames[leg.Arrival.CityID], leg.Arrival.Date, leg.Arrival.StationID, coords),
+					Departure: flixbusGroundStop(cityNames[leg.Departure.CityID], leg.Departure.Date, leg.Departure.StationID),
+					Arrival:   flixbusGroundStop(cityNames[leg.Arrival.CityID], leg.Arrival.Date, leg.Arrival.StationID),
 					Duration:  legDur,
 					Amenities: legAmenities,
 				})
@@ -306,8 +305,8 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 				Currency:        strings.ToUpper(currency),
 				Duration:        dur,
 				Transfers:       transfers,
-				Departure:       flixbusGroundStop(cityNames[r.Departure.CityID], r.Departure.Date, r.Departure.StationID, coords),
-				Arrival:         flixbusGroundStop(cityNames[r.Arrival.CityID], r.Arrival.Date, r.Arrival.StationID, coords),
+				Departure:       flixbusGroundStop(cityNames[r.Departure.CityID], r.Departure.Date, r.Departure.StationID),
+				Arrival:         flixbusGroundStop(cityNames[r.Arrival.CityID], r.Arrival.Date, r.Arrival.StationID),
 				Legs:            legs,
 				Amenities:       amenities,
 				SeatsLeft:       seatsLeft,
@@ -317,6 +316,7 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 		}
 	}
 
+	flixbusAddStationCoordinates(ctx, routes)
 	sort.Slice(routes, func(i, j int) bool {
 		return routes[i].Price < routes[j].Price
 	})
