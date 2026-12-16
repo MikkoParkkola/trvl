@@ -55,6 +55,7 @@ func classify(r io.Reader, exitCode string) (report, error) {
 type probeRun struct {
 	fails, skips []key
 	passes       int
+	passed       []key
 	brokenPkgs   map[string]bool     // packages that failed as a whole
 	testFailPkgs map[string]bool     // packages with at least one failing test
 	logs         map[key][]string    // output lines per test (or package)
@@ -97,6 +98,7 @@ func (run *probeRun) add(ev event) {
 	case "pass":
 		if ev.Test != "" {
 			run.passes++
+			run.passed = append(run.passed, k)
 		}
 	}
 }
@@ -173,11 +175,66 @@ func (run *probeRun) throttledSkips() []key {
 
 func pkgBase(p string) string { return p[strings.LastIndex(p, "/")+1:] }
 
+// skipReasonLine matches a t.Skip message in go test output: "file.go:N: text".
+var skipReasonLine = regexp.MustCompile(`^\s*\S+\.go:\d+: (.*)$`)
+
+// probeLines is one PASS, FAIL or SKIP line per top-level probe, sorted. A skip
+// carries its reason (the last t.Skip message in its output), so a probe that
+// skipped itself cannot be read as one that passed. Subtests stay out: the
+// flights probes have hundreds.
+func (run *probeRun) probeLines() []string {
+	type row struct {
+		k      key
+		status string
+	}
+	var rows []row
+	for _, group := range []struct {
+		status string
+		keys   []key
+	}{{"PASS", run.passed}, {"FAIL", run.fails}, {"SKIP", run.skips}} {
+		for _, k := range group.keys {
+			if k.test != "" && !strings.Contains(k.test, "/") {
+				rows = append(rows, row{k, group.status})
+			}
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].k.pkg != rows[j].k.pkg {
+			return rows[i].k.pkg < rows[j].k.pkg
+		}
+		return rows[i].k.test < rows[j].k.test
+	})
+	lines := make([]string, 0, len(rows))
+	for _, r := range rows {
+		line := r.status + " " + pkgBase(r.k.pkg) + "." + r.k.test
+		if r.status == "SKIP" {
+			if reason := lastSkipReason(run.logs[r.k]); reason != "" {
+				line += ": " + reason
+			}
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+func lastSkipReason(logs []string) string {
+	for i := len(logs) - 1; i >= 0; i-- {
+		if m := skipReasonLine.FindStringSubmatch(strings.TrimRight(logs[i], "\r\n")); m != nil {
+			return strings.TrimSpace(m[1])
+		}
+	}
+	return ""
+}
+
 func render(run *probeRun, leaf, throttled []key) report {
+	probeLines := run.probeLines()
 	head := []string{"## Live probe results", "",
 		fmt.Sprintf("- passed: %d", run.passes),
 		fmt.Sprintf("- skipped: %d (throttled/transient: %d)", len(run.skips), len(throttled)),
 		fmt.Sprintf("- failed: %d", len(leaf)), ""}
+	if len(probeLines) > 0 {
+		head = append(head, "### Per probe", "", "```", defuseFences(strings.Join(probeLines, "\n")), "```", "")
+	}
 	var body []string
 	for _, l := range leaf {
 		body = append(body, failureSection(l, run.logs[l])...)
@@ -197,6 +254,7 @@ func render(run *probeRun, leaf, throttled []key) report {
 		Title:   alertTitle(leaf),
 		Summary: strings.Join(append(head, body...), "\n") + "\n",
 		Alert:   strings.Join(body, "\n"),
+		Lines:   strings.Join(probeLines, "\n"),
 	}
 }
 
@@ -297,6 +355,9 @@ func main() {
 	failed := "false"
 	if rep.Failed {
 		failed = "true"
+	}
+	if rep.Lines != "" {
+		fmt.Println(rep.Lines) // the job log shows each probe's result, skips with their reason
 	}
 	for _, w := range []struct{ path, text string }{
 		{os.Getenv("GITHUB_STEP_SUMMARY"), rep.Summary},
