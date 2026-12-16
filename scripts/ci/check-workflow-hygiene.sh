@@ -145,8 +145,8 @@ secret_scan_image_is_digest_pinned() {
 }
 
 # A PR opened with GITHUB_TOKEN starts no pull_request workflows, so the
-# sentinel's bump PR would carry no test CI. workflow_dispatch is the one
-# workflow trigger GITHUB_TOKEN may fire for itself, so a dispatch-ci job
+# sentinel's bump PR would carry no test CI. GITHUB_TOKEN may dispatch a
+# workflow, so a dispatch-ci job
 # dispatches CI on the branch when no PAT is configured. ci.yaml must accept the
 # event, only that job may hold actions: write, and the script's behaviour (one
 # dispatch without a PAT and without a CI run on the head, none otherwise) is
