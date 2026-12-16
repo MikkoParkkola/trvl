@@ -110,10 +110,7 @@ func fakeCodexMain() int {
 			fmt.Println(`[{"enabled":true}]`)
 			return 0
 		}
-		out := []map[string]any{}
-		for _, n := range names {
-			out = append(out, map[string]any{"name": n, "enabled": true})
-		}
+		out := fakeServers(lines)
 		data, _ := json.Marshal(out)
 		fmt.Println(string(data))
 		return 0
@@ -207,6 +204,42 @@ func fakeCodexMain() int {
 	}
 	fmt.Fprintf(os.Stderr, "fake codex: unsupported arguments %q\n", args)
 	return 2
+}
+
+// fakeServers builds the `codex mcp list --json` entries from config lines: each
+// [mcp_servers.NAME] table with its command and args, shaped like the measured CLI
+// (name, enabled, transport{type, command, args}).
+func fakeServers(lines []string) []map[string]any {
+	out := []map[string]any{}
+	var cur map[string]any
+	var transport map[string]any
+	for _, l := range lines {
+		t := strings.TrimSpace(l)
+		switch {
+		case strings.HasPrefix(t, "[mcp_servers.") && strings.HasSuffix(t, "]"):
+			name := strings.Trim(strings.TrimSuffix(strings.TrimPrefix(t, "[mcp_servers."), "]"), `"`)
+			transport = map[string]any{"type": "stdio", "command": "", "args": []string{}}
+			cur = map[string]any{"name": name, "enabled": true, "transport": transport}
+			out = append(out, cur)
+		case strings.HasPrefix(t, "["):
+			cur, transport = nil, nil
+		case cur != nil && strings.HasPrefix(t, "command = "):
+			v := strings.TrimPrefix(t, "command = ")
+			if strings.HasPrefix(v, "'") {
+				transport["command"] = strings.Trim(v, "'")
+			} else {
+				var s string
+				_ = json.Unmarshal([]byte(v), &s)
+				transport["command"] = s
+			}
+		case cur != nil && strings.HasPrefix(t, "args = "):
+			var a []string
+			if json.Unmarshal([]byte(strings.TrimPrefix(t, "args = ")), &a) == nil {
+				transport["args"] = a
+			}
+		}
+	}
+	return out
 }
 
 // installFakeCodex puts a fake codex first on PATH and returns the call log path.

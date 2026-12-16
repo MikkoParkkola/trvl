@@ -75,16 +75,30 @@ func runCodex(ctx context.Context, codexPath, home string, args ...string) ([]by
 	return nil, fmt.Errorf("codex %q failed: %v\n%s", args, err, strings.Join(text, "\n"))
 }
 
-// codexServers lists the MCP server names Codex knows in home, from
+// codexServer is one entry of `codex mcp list --json`: its name and, for a stdio
+// server, the command and arguments Codex will launch.
+type codexServer struct {
+	Name    string
+	Command string
+	Args    []string
+}
+
+// codexServers lists the MCP servers Codex knows in home, from
 // `codex mcp list --json`. The output is accepted only as a JSON array in which
 // every element has a non-empty string name; anything else is an error, so a failure
 // to load the config can never be read as "not installed".
-func codexServers(ctx context.Context, codexPath, home string) ([]string, error) {
+func codexServers(ctx context.Context, codexPath, home string) ([]codexServer, error) {
 	out, err := runCodex(ctx, codexPath, home, "mcp", "list", "--json")
 	if err != nil {
 		return nil, err
 	}
-	var entries []map[string]any
+	var entries []struct {
+		Name      any `json:"name"`
+		Transport struct {
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+		} `json:"transport"`
+	}
 	// null decodes to an empty list without error: only a real array is accepted.
 	if trimmed := bytes.TrimSpace(out); len(trimmed) == 0 || trimmed[0] != '[' {
 		return nil, fmt.Errorf("codex mcp list --json did not print a JSON array:\n%s", trimmed)
@@ -92,20 +106,40 @@ func codexServers(ctx context.Context, codexPath, home string) ([]string, error)
 	if err := json.Unmarshal(out, &entries); err != nil {
 		return nil, fmt.Errorf("codex mcp list --json printed something that is not a JSON array: %v\n%s", err, bytes.TrimSpace(out))
 	}
-	names := make([]string, 0, len(entries))
+	servers := make([]codexServer, 0, len(entries))
 	for _, e := range entries {
-		name, ok := e["name"].(string)
+		name, ok := e.Name.(string)
 		if !ok || name == "" {
 			return nil, fmt.Errorf("codex mcp list --json has an entry without a name:\n%s", bytes.TrimSpace(out))
 		}
-		names = append(names, name)
+		servers = append(servers, codexServer{Name: name, Command: e.Transport.Command, Args: e.Transport.Args})
 	}
-	return names, nil
+	return servers, nil
 }
 
-func hasName(names []string, want string) bool {
-	for _, n := range names {
-		if n == want {
+func hasName(servers []codexServer, want string) bool {
+	for _, s := range servers {
+		if s.Name == want {
+			return true
+		}
+	}
+	return false
+}
+
+// launches reports whether the listing has a server called name that starts exactly
+// the given command with exactly the given arguments.
+func launches(servers []codexServer, name, command string, args []string) bool {
+	for _, s := range servers {
+		if s.Name != name || s.Command != command || len(s.Args) != len(args) {
+			continue
+		}
+		same := true
+		for i := range args {
+			if s.Args[i] != args[i] {
+				same = false
+			}
+		}
+		if same {
 			return true
 		}
 	}
