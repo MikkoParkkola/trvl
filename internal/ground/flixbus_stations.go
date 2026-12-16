@@ -38,24 +38,25 @@ func flixbusGroundStop(city, when, stationID string) models.GroundStop {
 
 // flixbusAddStationCoordinates puts coordinates on the stops of the routes it
 // is given. The search answer carries station ids only, so the stations
-// autocomplete is the one source. Only cities of id-bearing stops are asked, one
-// query each, in turn, inside flixbusEnrichBudget. It is optional: a failed or
-// late query is logged and skipped, so a search never fails for want of
-// coordinates, and a station that is not listed, or is listed without both
-// coordinates, stays bare.
-func flixbusAddStationCoordinates(ctx context.Context, routes []models.GroundRoute) {
-	cities := map[string]bool{}
-	forEachStop(routes, func(s *models.GroundStop) {
-		if s.ID != "" && s.City != "" {
-			cities[s.City] = true
-		}
-	})
-	if len(cities) == 0 {
+// autocomplete is the one source. It is asked about the given city names (the
+// search answer names no city, so the caller supplies the two it searched), one
+// query each, in turn, inside flixbusEnrichBudget, and only when some stop has a
+// station id. It is optional: a failed or late query is logged and skipped, so a
+// search never fails for want of coordinates, and a station that is not listed,
+// or is listed without both coordinates, stays bare.
+func flixbusAddStationCoordinates(ctx context.Context, routes []models.GroundRoute, cityNames []string) {
+	haveID := false
+	forEachStop(routes, func(s *models.GroundStop) { haveID = haveID || s.ID != "" })
+	if !haveID {
 		return
 	}
-	names := make([]string, 0, len(cities))
-	for name := range cities {
-		names = append(names, name)
+	seen := map[string]bool{}
+	var names []string
+	for _, name := range cityNames {
+		if name != "" && !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
 

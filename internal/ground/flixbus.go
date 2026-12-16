@@ -316,7 +316,6 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 		}
 	}
 
-	flixbusAddStationCoordinates(ctx, routes)
 	sort.Slice(routes, func(i, j int) bool {
 		return routes[i].Price < routes[j].Price
 	})

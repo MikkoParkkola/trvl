@@ -21,16 +21,8 @@ func TestLiveProbe_FlixBusStationCoordinates(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	cityID := func(name string) string {
-		cities, err := FlixBusAutoComplete(ctx, name)
-		testutil.SkipIfTransient(t, err)
-		if err != nil || len(cities) == 0 {
-			t.Fatalf("autocomplete %q: %d cities, err %v", name, len(cities), err)
-		}
-		return cities[0].ID
-	}
 	day := time.Now().AddDate(0, 0, 14).Format("2006-01-02")
-	routes, err := SearchFlixBus(ctx, cityID("Berlin"), cityID("Prague"), day, SearchOptions{})
+	routes, err := searchFlixBusByName(ctx, "Berlin", "Prague", day, SearchOptions{})
 	testutil.SkipIfTransient(t, err)
 	if err != nil {
 		t.Fatalf("search: %v", err)
