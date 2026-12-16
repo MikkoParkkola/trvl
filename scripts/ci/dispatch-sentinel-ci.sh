@@ -18,7 +18,10 @@ if [ -n "${HAVE_PAT:-}" ]; then
 fi
 
 head="$(gh pr view "$branch" --json headRefOid --jq .headRefOid)"
-runs="$(gh run list --workflow ci.yaml --branch "$branch" --commit "$head" --json databaseId --jq length)"
+# A run held as action_required (GitHub opens one for a GITHUB_TOKEN PR and waits
+# for a maintainer's approval) has no jobs: it is not CI, so it does not count.
+runs="$(gh run list --workflow ci.yaml --branch "$branch" --commit "$head" --json conclusion |
+  jq '[.[] | select(.conclusion != "action_required")] | length')"
 if [ "$runs" != 0 ]; then
   echo "CI already has $runs run(s) for $head"
   exit 0

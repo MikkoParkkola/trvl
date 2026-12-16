@@ -12,9 +12,9 @@ name: Wizz Air version sentinel
 #
 # Hands-off setup (optional): add a fine-grained PAT secret WIZZAIR_SENTINEL_PAT
 # (contents:write + pull-requests:write). With it, the bump PR triggers CI and
-# auto-merges. Without it the PR opens via GITHUB_TOKEN, which starts no
-# pull_request CI, so the dispatch-ci job runs CI on the branch instead; the
-# merge is still one manual click.
+# auto-merges. Without it the PR opens via GITHUB_TOKEN, whose pull_request run
+# is held for approval and has no jobs, so the dispatch-ci job runs CI on the
+# branch instead; the merge is still one manual click.
 
 on:
   schedule:
@@ -134,11 +134,12 @@ jobs:
             gh issue create --title "$title" --body "$body" --label provider-drift
           fi
 
-  # A PR opened with GITHUB_TOKEN starts no pull_request run, but GITHUB_TOKEN may
-  # dispatch a workflow: run CI on the bump branch so its checks land on the PR
-  # head. A separate job, so only it holds actions: write. The script repeats
-  # safely (it dispatches only when the head has no CI run) and skips when a PAT
-  # is configured, because the PAT's PR starts CI itself.
+  # A PR opened with GITHUB_TOKEN gets a pull_request run that GitHub holds for
+  # approval (conclusion action_required, no jobs), but GITHUB_TOKEN may dispatch
+  # a workflow: run CI on the bump branch so its checks land on the PR head. A
+  # separate job, so only it holds actions: write. The script repeats safely (it
+  # dispatches only when the head has no real CI run; a held run does not count)
+  # and skips when a PAT is configured, because the PAT's PR starts CI itself.
   dispatch-ci:
     needs: sentinel
     if: needs.sentinel.outputs.branch != ''
