@@ -44,7 +44,8 @@ func (r oebbForbiddenTransport) RoundTrip(req *http.Request) (*http.Response, er
 
 func TestOebbShopCallsUseBrowserTLSClient(t *testing.T) {
 	origClient, origTier1 := oebbClient, oebbShopTier1
-	t.Cleanup(func() { oebbClient, oebbShopTier1 = origClient, origTier1 })
+	t.Cleanup(func() { oebbClient, oebbShopTier1, oebbShopFetcher = origClient, origTier1, nil })
+	oebbShopFetcher = nil
 	oebbClient = &http.Client{Transport: oebbForbiddenTransport{t}}
 	stub := &oebbStubFetcher{body: `{"access_token":"tok"}`}
 	oebbShopTier1 = func() (providers.Fetcher, error) { return stub, nil }

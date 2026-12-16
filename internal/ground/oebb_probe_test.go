@@ -66,12 +66,17 @@ func TestLiveProbe_OebbShopClientSignature(t *testing.T) {
 		got[arm.name] = resp.StatusCode == http.StatusOK && hasToken
 		time.Sleep(2 * time.Second)
 	}
-	// SearchOebb sends Go's TLS with a browser User-Agent: that arm must pass,
-	// and the Go-default control must be refused, or the run proves nothing
-	// about why the browser User-Agent is needed.
-	if !got["go-browser-ua"] {
-		t.Error("go-browser-ua (what SearchOebb sends) obtained no shop token")
+	// SearchOebb sends Chrome TLS with a browser User-Agent: that arm must pass.
+	// When every arm is refused the runner network itself is blocked, which is
+	// an edge block (a skip), not a changed client signature.
+	if !got["tls-client-browser-ua"] && !got["go-browser-ua"] && !got["tls-client-no-ua"] && !got["go-default-ua"] {
+		t.Skip("shop refused every client signature: runner network blocked, not drift")
 	}
+	if !got["tls-client-browser-ua"] {
+		t.Error("tls-client-browser-ua (what SearchOebb sends) obtained no shop token")
+	}
+	// The Go-default control must stay refused, or the run proves nothing
+	// about why the browser client is needed.
 	if got["go-default-ua"] {
 		t.Error("go-default-ua control obtained a token: the shop no longer keys on User-Agent")
 	}
