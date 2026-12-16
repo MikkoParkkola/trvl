@@ -83,6 +83,29 @@ func fakeCodexMain() int {
 		if fakeHas("list-hang") {
 			time.Sleep(15 * time.Second)
 		}
+		if ms := os.Getenv("FAKE_CODEX_LIST_DELAY_MS"); ms != "" {
+			var d int
+			fmt.Sscan(ms, &d)
+			time.Sleep(time.Duration(d) * time.Millisecond)
+		}
+		if raw, ok := os.LookupEnv("FAKE_CODEX_LIST_RAW"); ok {
+			fmt.Print(raw) // a listing that is not what Codex prints
+			return 0
+		}
+		if _, err := os.Stat(filepath.Join(home, ".added")); err == nil {
+			// The listing after an add: it can be made to fail, to be invalid, or to omit trvl.
+			switch os.Getenv("FAKE_CODEX_FINAL_LIST") {
+			case "fail":
+				fmt.Fprintln(os.Stderr, "Error: final listing failed")
+				return 1
+			case "badjson":
+				fmt.Println("this is not json")
+				return 0
+			case "omit":
+				fmt.Println("[]")
+				return 0
+			}
+		}
 		if fakeHas("list-nameless") {
 			fmt.Println(`[{"enabled":true}]`)
 			return 0
@@ -95,9 +118,27 @@ func fakeCodexMain() int {
 		fmt.Println(string(data))
 		return 0
 	case len(args) >= 5 && args[0] == "mcp" && args[1] == "add" && args[2] == "trvl" && args[3] == "--":
+		if dir := os.Getenv("FAKE_CODEX_PAUSE_DIR"); dir != "" {
+			// Pause during the call: the test edits the live config, then lets us go on.
+			_ = os.WriteFile(filepath.Join(dir, "paused"), nil, 0o600)
+			for i := 0; i < 500; i++ {
+				if _, err := os.Stat(filepath.Join(dir, "resume")); err == nil {
+					break
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
 		if fakeHas("add-hang") || fakeHas("add-fail") {
 			// A failing or stuck add leaves a distinguishable partial result behind.
 			_ = os.WriteFile(cfgPath, []byte("# PARTIAL RESULT of an add that did not finish\n"), 0o600)
+		}
+		if fakeHas("add-hang-orphan") {
+			// Hang, with a child that keeps the inherited output pipes open past the deadline.
+			child := exec.Command(os.Args[0], "mcp", "list", "--json")
+			child.Env = append(os.Environ(), "FAKE_CODEX_MODE=list-hang")
+			child.Stdout, child.Stderr = os.Stdout, os.Stderr
+			_ = child.Start()
+			time.Sleep(time.Minute)
 		}
 		if fakeHas("add-hang") {
 			time.Sleep(time.Minute)
@@ -160,6 +201,7 @@ func fakeCodexMain() int {
 			fmt.Fprintln(os.Stderr, "Error:", err)
 			return 1
 		}
+		_ = os.WriteFile(filepath.Join(home, ".added"), nil, 0o600) // marks the listing after an add
 		fmt.Println("Added global MCP server 'trvl'.")
 		return 0
 	}
