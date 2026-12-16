@@ -142,10 +142,10 @@ func TestCodexFallback_ExistingContentIsRefusedWithTheEntryToAdd(t *testing.T) {
 
 func TestCodexFallback_UnsafeExecutablePathIsRefused(t *testing.T) {
 	for name, path := range map[string]string{
-		"quote":     `/opt/tr"vl/trvl`,
-		"backslash": `/opt/tr\vl/trvl`,
-		"non-ASCII": "/opt/tr\u00e4vl/trvl",
-		"control":   "/opt/tr\tvl/trvl",
+		"single quote": `/opt/tr'vl/trvl`,
+		"tab":          "/opt/tr\tvl/trvl",
+		"newline":      "/opt/tr\nvl/trvl",
+		"DEL":          "/opt/tr\x7fvl/trvl",
 	} {
 		t.Run(name, func(t *testing.T) {
 			noCodexOnPath(t)
@@ -159,6 +159,33 @@ func TestCodexFallback_UnsafeExecutablePathIsRefused(t *testing.T) {
 			}
 			if _, statErr := os.Stat(cfg); !os.IsNotExist(statErr) {
 				t.Errorf("a config appeared (%v)", statErr)
+			}
+		})
+	}
+}
+
+// Paths that need no escaping in a TOML literal string are written as such, whole:
+// a Windows-shaped path, a double quote, and non-ASCII text.
+func TestCodexFallback_LiteralStringPathsAreWritten(t *testing.T) {
+	for name, path := range map[string]string{
+		"Windows path": `C:\Program Files\trvl\trvl.exe`,
+		"UNC path":     `\\server\share\trvl.exe`,
+		"double quote": `/opt/tr"vl/trvl`,
+		"non-ASCII":    "/opt/tr\u00e4vl/trvl",
+		"spaces":       "/opt/my tools/trvl",
+	} {
+		t.Run(name, func(t *testing.T) {
+			noCodexOnPath(t)
+			orig := installBinaryPath
+			installBinaryPath = func() (string, error) { return path, nil }
+			t.Cleanup(func() { installBinaryPath = orig })
+			_, cfg := codexLive(t, "")
+			if err := runInstall("codex", false, false); err != nil {
+				t.Fatalf("a literal-safe path was refused: %v", err)
+			}
+			want := "[mcp_servers.trvl]\ncommand = '" + path + "'\nargs = [\"mcp\"]\n"
+			if got := mustRead(t, cfg); got != want {
+				t.Errorf("config = %q, want exactly %q", got, want)
 			}
 		})
 	}

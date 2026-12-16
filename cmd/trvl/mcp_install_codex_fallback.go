@@ -5,11 +5,12 @@ import (
 	"os"
 )
 
-// safeInTOMLString reports whether a path can sit inside a TOML basic string with no
-// escaping: printable ASCII, no double quote, no backslash.
-func safeInTOMLString(s string) bool {
+// safeAsTOMLLiteral reports whether a path can be written as a TOML literal string
+// (single quotes), which has no escapes: it only has to avoid a single quote and
+// control characters. Backslashes (Windows paths) and non-ASCII text are fine.
+func safeAsTOMLLiteral(s string) bool {
 	for _, r := range s {
-		if r < 0x20 || r > 0x7e || r == '"' || r == '\\' {
+		if r < 0x20 || r == 0x7f || r == '\'' {
 			return false
 		}
 	}
@@ -20,10 +21,10 @@ func safeInTOMLString(s string) bool {
 // only into a missing or zero-byte config; anything already there is refused, and
 // nothing in it is read or edited.
 func installCodexFallback(cfgPath, binary string, dryRun bool) error {
-	if !safeInTOMLString(binary) {
-		return fmt.Errorf("the trvl path %q cannot be written safely into config.toml without the Codex CLI (it has a quote, a backslash or a character outside printable ASCII); install the Codex CLI and run this again, or add the entry by hand", binary)
+	if !safeAsTOMLLiteral(binary) {
+		return fmt.Errorf("the trvl path %q cannot be written safely into config.toml without the Codex CLI (it has a single quote or a control character); install the Codex CLI and run this again, or add the entry by hand", binary)
 	}
-	entry := fmt.Sprintf("[mcp_servers.trvl]\ncommand = \"%s\"\nargs = [\"mcp\"]\n", binary)
+	entry := fmt.Sprintf("[mcp_servers.trvl]\ncommand = '%s'\nargs = [\"mcp\"]\n", binary)
 	cfgDest, err := validateDestination(cfgPath, nil)
 	if err != nil {
 		return err
