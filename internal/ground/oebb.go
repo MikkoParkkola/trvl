@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -11,12 +12,14 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	_ "time/tzdata" // Windows has no system zone database; oebbZone needs Europe/Vienna
 
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/providers"
 )
 
 // oebbShopBase is the base URL for the ÖBB shop REST API.
@@ -27,6 +30,44 @@ var oebbLimiter = newProviderLimiter(12 * time.Second)
 
 // oebbClient is a shared HTTP client for ÖBB API calls.
 var oebbClient = newGuardedHTTPClient()
+
+// oebbShopTier1 builds the Chrome-fingerprint client that carries every shop
+// call: since 2026-12 the shop's bot rule refuses Go's TLS handshake whatever
+// the User-Agent (live probe TestLiveProbe_OebbShopClientSignature). A nil
+// value sends shop calls through oebbClient; tests set it nil by default.
+var oebbShopTier1 = newOebbShopTier1
+
+func newOebbShopTier1() (providers.Fetcher, error) { return providers.NewTier1Client() }
+
+var (
+	oebbShopMu      sync.Mutex
+	oebbShopFetcher providers.Fetcher // built once so the shop session cookies persist
+)
+
+// errOebbBrowserClient marks a failure to build the browser client: a local
+// fault, so notices must not describe it as the shop refusing anything.
+var errOebbBrowserClient = errors.New("oebb shop browser client")
+
+// oebbShopDo sends one shop request. A Tier-1 build failure is returned, not
+// retried over Go's TLS: the shop refuses that handshake, and SearchOebb's
+// HAFAS fallback then serves unpriced departures with a notice saying why.
+func oebbShopDo(req *http.Request) (*http.Response, error) {
+	if oebbShopTier1 == nil {
+		return oebbClient.Do(req)
+	}
+	oebbShopMu.Lock()
+	if oebbShopFetcher == nil {
+		f, err := oebbShopTier1()
+		if err != nil {
+			oebbShopMu.Unlock()
+			return nil, fmt.Errorf("%w: %w", errOebbBrowserClient, err)
+		}
+		oebbShopFetcher = f
+	}
+	f := oebbShopFetcher
+	oebbShopMu.Unlock()
+	return f.Do(req)
+}
 
 // oebbStation holds an ÖBB/HAFAS station entry.
 type oebbStation struct {
@@ -215,8 +256,9 @@ type oebbShopPricesResponse struct {
 }
 
 // oebbBrowserUA is sent on every shop call: the shop's bot rule refuses Go's
-// default User-Agent and accepts a browser one over the same TLS (live probe
-// TestLiveProbe_OebbShopClientSignature, 2026-11-15).
+// default User-Agent. Over Go's own TLS even this one is now refused; it passes
+// only over the Chrome-fingerprint client (oebbShopTier1, probe
+// TestLiveProbe_OebbShopClientSignature).
 const oebbBrowserUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 var oebbHTMLTitle = regexp.MustCompile(`(?is)<title>\s*([^<]*?)\s*</title>`)
@@ -252,7 +294,7 @@ func oebbShopGetToken(ctx context.Context) (string, error) {
 	}
 	oebbShopSetHeaders(req, "")
 
-	resp, err := oebbClient.Do(req)
+	resp, err := oebbShopDo(req)
 	if err != nil {
 		return "", fmt.Errorf("oebb shop token: %w", err)
 	}
@@ -288,7 +330,7 @@ func oebbShopInitUserData(ctx context.Context, token string) error {
 	oebbShopSetHeaders(req, token)
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := oebbClient.Do(req)
+	resp, err := oebbShopDo(req)
 	if err != nil {
 		return fmt.Errorf("oebb shop initUserData: %w", err)
 	}
@@ -345,7 +387,7 @@ func oebbShopSearchTimetable(ctx context.Context, token string, fromStation, toS
 	oebbShopSetHeaders(req, token)
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := oebbClient.Do(req)
+	resp, err := oebbShopDo(req)
 	if err != nil {
 		return nil, fmt.Errorf("oebb shop timetable: %w", err)
 	}
@@ -387,7 +429,7 @@ func oebbShopGetPrices(ctx context.Context, token string, connectionIDs []string
 	}
 	oebbShopSetHeaders(req, token)
 
-	resp, err := oebbClient.Do(req)
+	resp, err := oebbShopDo(req)
 	if err != nil {
 		return nil, fmt.Errorf("oebb shop prices: %w", err)
 	}
@@ -450,6 +492,9 @@ func SearchOebb(ctx context.Context, from, to, date, _ string) ([]models.GroundR
 	notice := oebbPricesNotice(shopErr)
 	if hafasErr != nil {
 		notice.FixHint = "shop refused and the timetable fallback failed: retry later"
+		if errors.Is(shopErr, errOebbBrowserClient) { // a local fault, not a refusal
+			notice.FixHint = "fares unavailable: browser client could not start; timetable fallback failed: retry later"
+		}
 		notice.Err = fmt.Errorf("%w; timetable fallback: %w", shopErr, hafasErr)
 		return nil, notice
 	}
@@ -635,9 +680,13 @@ func oebbShopLegs(c oebbShopConnection, from, to oebbStation) []models.GroundLeg
 // oebbPricesNotice explains departures served without fares because the
 // shop's price step (or the whole shop) failed.
 func oebbPricesNotice(err error) *models.ProviderNotice {
+	hint := "shop refused: prices unavailable"
+	if errors.Is(err, errOebbBrowserClient) {
+		hint = "fares unavailable: browser client could not start" // a local failure, not the shop's answer
+	}
 	return &models.ProviderNotice{
 		Reason:  models.ClassifyProviderReason(err.Error()),
-		FixHint: "shop refused: prices unavailable",
+		FixHint: hint,
 		Err:     err,
 	}
 }

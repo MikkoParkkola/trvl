@@ -15,9 +15,9 @@ func RequireLiveIntegration(t *testing.T) {
 	t.Helper()
 
 	if testing.Short() {
-		t.Skip("skipping live integration test in short mode")
+		SkipWithReason(t, "skipping live integration test in short mode")
 	}
 	if strings.TrimSpace(os.Getenv(LiveIntegrationEnv)) == "" {
-		t.Skip("set TRVL_TEST_LIVE_INTEGRATIONS=1 to run live integration tests")
+		SkipWithReason(t, "set TRVL_TEST_LIVE_INTEGRATIONS=1 to run live integration tests")
 	}
 }

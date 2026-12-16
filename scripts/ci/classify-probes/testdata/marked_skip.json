@@ -1,0 +1,8 @@
+{"Action":"run","Package":"example.com/p","Test":"TestMarkedSkipProbe"}
+{"Action":"output","Package":"example.com/p","Test":"TestMarkedSkipProbe","Output":"    p_test.go:7: skip reason: the real reason\n"}
+{"Action":"output","Package":"example.com/p","Test":"TestMarkedSkipProbe","Output":"    p_test.go:6: cleanup note\n"}
+{"Action":"skip","Package":"example.com/p","Test":"TestMarkedSkipProbe"}
+{"Action":"run","Package":"example.com/p","Test":"TestControlCharsProbe"}
+{"Action":"output","Package":"example.com/p","Test":"TestControlCharsProbe","Output":"    p_test.go:9: skip reason: shop said \u001b[31mno\u001b[0m\r then \u0007bell\n"}
+{"Action":"skip","Package":"example.com/p","Test":"TestControlCharsProbe"}
+{"Action":"pass","Package":"example.com/p"}
