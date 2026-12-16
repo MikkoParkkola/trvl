@@ -144,7 +144,25 @@ secret_scan_image_is_digest_pinned() {
   [ -n "${action}" ] && [ "${action}" = "${image}" ]
 }
 
+# A PR opened with GITHUB_TOKEN starts no pull_request workflows, so the
+# sentinel's bump PR would carry no test CI. GITHUB_TOKEN may dispatch a
+# workflow, so a dispatch-ci job
+# dispatches CI on the branch when no PAT is configured. ci.yaml must accept the
+# event, only that job may hold actions: write, and the script's behaviour (one
+# dispatch without a PAT and without a CI run on the head, none otherwise) is
+# tested by its own test.
+wizz_sentinel_starts_ci_for_its_pr() {
+  local sentinel=.github/workflows/wizzair-version-sentinel.yml block
+  block="$(awk '/^  dispatch-ci:/ { on = 1; print; next } on && /^  [a-z]/ { exit } on { print }' "$sentinel")"
+  grep -qE '^  workflow_dispatch:' .github/workflows/ci.yaml &&
+    [ "$(grep -c '^ *actions: write$' "$sentinel")" = 1 ] &&
+    printf '%s\n' "$block" | grep -q '^ *actions: write$' &&
+    printf '%s\n' "$block" | grep -qE '^ *run: scripts/ci/dispatch-sentinel-ci.sh ' &&
+    scripts/ci/dispatch-sentinel-ci_test.sh
+}
+
 check "workflow action uses refs are pinned to commit SHAs" all_workflow_uses_are_sha_pinned
+check "Wizz sentinel PRs get test CI without a PAT" wizz_sentinel_starts_ci_for_its_pr
 check "setup-node jobs use Node 24" all_setup_node_jobs_use_node24
 check "Wizz sentinel safely recovers orphaned automation branches" scripts/ci/push-wizzair-version-branch_test.sh
 check "Wizz sentinel version extraction matches the runtime reader" scripts/ci/wizzair-config-version_test.sh

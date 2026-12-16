@@ -3,6 +3,7 @@ package testutil
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -112,5 +113,17 @@ func TestRetryTransient(t *testing.T) {
 	err = RetryTransient(t, func() error { calls++; return drift })
 	if err != drift || calls != 1 {
 		t.Errorf("non-transient: err=%v calls=%d, want drift/1", err, calls)
+	}
+}
+
+// Shared skip helpers mark their reason so the live-probe summary prints it
+// exactly (scripts/ci/classify-probes looks for the same marker).
+func TestSkipReasonTextCarriesTheMarker(t *testing.T) {
+	const marker = "skip reason: "
+	if got := SkipReasonText("transient %d", 7); got != marker+"transient 7" {
+		t.Errorf("SkipReasonText = %q, want the marker then the text", got)
+	}
+	if got := transientSkipText(models.ErrRateLimited); !strings.HasPrefix(got, marker) || !strings.Contains(got, "transient provider noise") {
+		t.Errorf("transient skip text = %q, want the marker and the noise wording the classifier counts", got)
 	}
 }
