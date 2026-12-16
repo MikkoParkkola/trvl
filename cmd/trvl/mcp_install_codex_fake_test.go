@@ -95,10 +95,15 @@ func fakeCodexMain() int {
 		fmt.Println(string(data))
 		return 0
 	case len(args) >= 5 && args[0] == "mcp" && args[1] == "add" && args[2] == "trvl" && args[3] == "--":
+		if fakeHas("add-hang") || fakeHas("add-fail") {
+			// A failing or stuck add leaves a distinguishable partial result behind.
+			_ = os.WriteFile(cfgPath, []byte("# PARTIAL RESULT of an add that did not finish\n"), 0o600)
+		}
 		if fakeHas("add-hang") {
 			time.Sleep(time.Minute)
 		}
 		if fakeHas("add-fail") {
+			fmt.Println("add stdout line")
 			fmt.Fprintln(os.Stderr, "Error: add exploded")
 			return 1
 		}
@@ -118,26 +123,39 @@ func fakeCodexMain() int {
 			fmt.Println("Added global MCP server 'trvl'.")
 			return 0
 		}
+		quoted := make([]string, 0, len(args)-5)
+		for _, a := range args[5:] {
+			quoted = append(quoted, fmt.Sprintf("%q", a))
+		}
+		block := fmt.Sprintf("[mcp_servers.trvl]\ncommand = %q\nargs = [%s]\n", args[4], strings.Join(quoted, ", "))
+		// The trvl table is replaced where it stands (its old lines up to the next
+		// header are dropped); with no trvl table the block is appended.
 		var kept strings.Builder
-		skipping := false
+		skipping, replaced := false, false
 		for _, l := range lines {
 			t := strings.TrimSpace(l)
 			if strings.HasPrefix(t, "[") {
+				if skipping {
+					kept.WriteString("\n") // keep a blank line between the new block and the next table
+				}
 				skipping = t == "[mcp_servers.trvl]" || t == `[mcp_servers."trvl"]`
+				if skipping && !replaced {
+					kept.WriteString(block)
+					replaced = true
+				}
 			}
 			if !skipping {
 				kept.WriteString(l)
 			}
 		}
-		quoted := make([]string, 0, len(args)-5)
-		for _, a := range args[5:] {
-			quoted = append(quoted, fmt.Sprintf("%q", a))
+		body := kept.String()
+		if !replaced {
+			body = strings.TrimRight(body, "\n")
+			if body != "" {
+				body += "\n\n"
+			}
+			body += block
 		}
-		body := strings.TrimRight(kept.String(), "\n")
-		if body != "" {
-			body += "\n\n"
-		}
-		body += fmt.Sprintf("[mcp_servers.trvl]\ncommand = %q\nargs = [%s]\n", args[4], strings.Join(quoted, ", "))
 		if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
 			fmt.Fprintln(os.Stderr, "Error:", err)
 			return 1
