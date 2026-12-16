@@ -95,3 +95,27 @@ func TestUnparsedNonZeroExitFails(t *testing.T) {
 		t.Fatal("exit 0 with only passes reported as failed")
 	}
 }
+
+// Every top-level probe gets one line in the job log and the step summary, and a
+// skip carries its reason, so a skipped probe cannot pass for a passing one.
+func TestPerProbeLinesNameResultAndSkipReason(t *testing.T) {
+	rep := classifyFixture(t, "skip_with_reason.json", "0")
+	for _, want := range []string{
+		"SKIP ground.TestLiveProbe_OebbShopClientSignature: SKIPPED, NOT PASSED: the shop answered every arm with its 403 block page.",
+		"PASS ground.TestLiveProbe_OebbStationIDs",
+	} {
+		if !strings.Contains(rep.Lines, want) {
+			t.Errorf("lines missing %q:\n%s", want, rep.Lines)
+		}
+		if !strings.Contains(rep.Summary, want) {
+			t.Errorf("step summary missing %q", want)
+		}
+	}
+	if fail := classifyFixture(t, "leaf_failure.json", "1"); !strings.Contains(fail.Lines, "FAIL flights.TestBagsProbe") {
+		t.Errorf("failing probe has no FAIL line:\n%s", fail.Lines)
+	}
+	// Subtests stay out of the list: the flights probes have hundreds.
+	if thr := classifyFixture(t, "throttled_night.json", "0"); strings.Contains(thr.Lines, "TestFiltersProbe/") {
+		t.Errorf("subtest listed:\n%s", thr.Lines)
+	}
+}

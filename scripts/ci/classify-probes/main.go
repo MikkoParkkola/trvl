@@ -38,6 +38,7 @@ type report struct {
 	Title   string
 	Summary string // step summary markdown
 	Alert   string // alert issue body
+	Lines   string // one PASS/FAIL/SKIP line per top-level probe
 }
 
 func classify(r io.Reader, exitCode string) (report, error) {
