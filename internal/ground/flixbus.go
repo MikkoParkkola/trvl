@@ -21,6 +21,7 @@ import (
 const (
 	flixbusBaseURL      = "https://global.api.flixbus.com"
 	flixbusAutocomplete = "/search/autocomplete/cities"
+	flixbusStations     = "/search/autocomplete/stations"
 	flixbusSearch       = "/search/service/v4/search"
 )
 
@@ -238,6 +239,7 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 	}
 
 	var routes []models.GroundRoute
+	coords := flixbusStationCoords(ctx, cityNames)
 	for _, trip := range searchResp.Trips {
 		for _, r := range trip.Results {
 			if r.Status != "available" {
@@ -259,20 +261,10 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 				legDur := computeLegDuration(leg.Departure.Date, leg.Arrival.Date)
 				legAmenities := parseFlixBusAmenities(leg.Amenities)
 				legs = append(legs, models.GroundLeg{
-					Type:     leg.MeansOfTransport,
-					Provider: "flixbus",
-					Departure: models.GroundStop{
-						City:     cityNames[leg.Departure.CityID],
-						Time:     leg.Departure.Date,
-						ID:       leg.Departure.StationID,
-						Provider: flixbusStopProvider(leg.Departure.StationID),
-					},
-					Arrival: models.GroundStop{
-						City:     cityNames[leg.Arrival.CityID],
-						Time:     leg.Arrival.Date,
-						ID:       leg.Arrival.StationID,
-						Provider: flixbusStopProvider(leg.Arrival.StationID),
-					},
+					Type:      leg.MeansOfTransport,
+					Provider:  "flixbus",
+					Departure: flixbusGroundStop(cityNames[leg.Departure.CityID], leg.Departure.Date, leg.Departure.StationID, coords),
+					Arrival:   flixbusGroundStop(cityNames[leg.Arrival.CityID], leg.Arrival.Date, leg.Arrival.StationID, coords),
 					Duration:  legDur,
 					Amenities: legAmenities,
 				})
@@ -314,22 +306,12 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 				Currency:        strings.ToUpper(currency),
 				Duration:        dur,
 				Transfers:       transfers,
-				Departure: models.GroundStop{
-					City:     cityNames[r.Departure.CityID],
-					Time:     r.Departure.Date,
-					ID:       r.Departure.StationID,
-					Provider: flixbusStopProvider(r.Departure.StationID),
-				},
-				Arrival: models.GroundStop{
-					City:     cityNames[r.Arrival.CityID],
-					Time:     r.Arrival.Date,
-					ID:       r.Arrival.StationID,
-					Provider: flixbusStopProvider(r.Arrival.StationID),
-				},
-				Legs:       legs,
-				Amenities:  amenities,
-				SeatsLeft:  seatsLeft,
-				BookingURL: buildFlixBusBookingURL(fromCity, toCity, date),
+				Departure:       flixbusGroundStop(cityNames[r.Departure.CityID], r.Departure.Date, r.Departure.StationID, coords),
+				Arrival:         flixbusGroundStop(cityNames[r.Arrival.CityID], r.Arrival.Date, r.Arrival.StationID, coords),
+				Legs:            legs,
+				Amenities:       amenities,
+				SeatsLeft:       seatsLeft,
+				BookingURL:      buildFlixBusBookingURL(fromCity, toCity, date),
 			}
 			routes = append(routes, route)
 		}

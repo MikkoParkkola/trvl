@@ -110,7 +110,7 @@ A ground stop (the departure or arrival of a route or leg) may say which stop it
 
 Who supplies what today:
 
-- FlixBus: id (its station id). Its search response carries no station coordinates (checked 2026-12-12), so none are shown.
+- FlixBus: id (its station id), and coordinates when FlixBus's stations lookup lists the station with a location. The search response itself carries none; the lookup is optional, so a failed lookup leaves the stop with its id only.
 - Transitous: id and coordinates, where its feed names them.
 - Distribusion: id (its station code), and coordinates when the response includes the station.
 - Deutsche Bahn (EVA number), NS (UIC code), Italo (station code) and ÖBB's timetable (external id, leg stops only): id, no coordinates.
