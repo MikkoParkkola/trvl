@@ -85,6 +85,10 @@ func codexServers(ctx context.Context, codexPath, home string) ([]string, error)
 		return nil, err
 	}
 	var entries []map[string]any
+	// null decodes to an empty list without error: only a real array is accepted.
+	if trimmed := bytes.TrimSpace(out); len(trimmed) == 0 || trimmed[0] != '[' {
+		return nil, fmt.Errorf("codex mcp list --json did not print a JSON array:\n%s", trimmed)
+	}
 	if err := json.Unmarshal(out, &entries); err != nil {
 		return nil, fmt.Errorf("codex mcp list --json printed something that is not a JSON array: %v\n%s", err, bytes.TrimSpace(out))
 	}
