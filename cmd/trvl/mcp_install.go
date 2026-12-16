@@ -343,6 +343,7 @@ func installClientConfig(out *bytes.Buffer, client, cfgPath, binary string, forc
 	if err != nil {
 		return nil, err
 	}
+	afterValidate()
 	// A config recorded as absent is not read: whatever appears there later is not
 	// ours to back up or build on.
 	cfg, existingData := map[string]any{}, []byte(nil)
@@ -407,8 +408,12 @@ func installClientConfig(out *bytes.Buffer, client, cfgPath, binary string, forc
 	if bakDest != nil {
 		backupData = existingData
 	}
-	if err := publishFiles(cfgDest, enc, existingData, bakDest, backupData); err != nil {
+	warnings, err := publishFiles(cfgDest, enc, existingData, bakDest, backupData)
+	if err != nil {
 		return nil, err
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(out, "warning: %s\n", w)
 	}
 	fmt.Fprintf(out, "Installed trvl as MCP server for %s.\n", client)
 	fmt.Fprintf(out, "  config: %s\n", cfgPath)
@@ -454,6 +459,7 @@ func runInstallCodexTOML(cfgPath, binary string, force, dryRun bool) error {
 	if err != nil {
 		return err
 	}
+	afterValidate()
 	// A config recorded as absent is not read: whatever appears there later is not
 	// ours to back up or build on.
 	var existing []byte
@@ -498,8 +504,12 @@ func runInstallCodexTOML(cfgPath, binary string, force, dryRun bool) error {
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o700); err != nil {
 		return fmt.Errorf("create config directory: %w", err)
 	}
-	if err := publishFiles(cfgDest, []byte(newContent), existing, bakDest, existing); err != nil {
+	warnings, err := publishFiles(cfgDest, []byte(newContent), existing, bakDest, existing)
+	if err != nil {
 		return err
+	}
+	for _, w := range warnings {
+		fmt.Printf("warning: %s\n", w)
 	}
 
 	fmt.Printf("Installed trvl as MCP server for Codex.\n")
