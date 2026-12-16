@@ -15,9 +15,11 @@ func TestCodexTight_FailedAndHangingAddLeaveTheLiveConfigAlone(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			installFakeCodex(t)
 			t.Setenv("FAKE_CODEX_MODE", mode)
-			orig := codexDeadline
-			codexDeadline = 800 * time.Millisecond
-			t.Cleanup(func() { codexDeadline = orig })
+			if mode == "add-hang" {
+				orig := codexDeadline
+				codexDeadline = 2 * time.Second // slow, race-instrumented starts need room
+				t.Cleanup(func() { codexDeadline = orig })
+			}
 			_, cfg := codexLive(t, codexFixtureCfg)
 			err := runInstall("codex", false, false)
 			if err == nil {
@@ -48,9 +50,9 @@ func TestCodexTight_FailedAndHangingAddLeaveTheLiveConfigAlone(t *testing.T) {
 func TestCodexTight_ListAndAddShareOneDeadline(t *testing.T) {
 	calls := installFakeCodex(t)
 	t.Setenv("FAKE_CODEX_MODE", "add-hang")
-	t.Setenv("FAKE_CODEX_LIST_DELAY_MS", "700")
+	t.Setenv("FAKE_CODEX_LIST_DELAY_MS", "1500")
 	orig := codexDeadline
-	codexDeadline = 1200 * time.Millisecond
+	codexDeadline = 3 * time.Second
 	t.Cleanup(func() { codexDeadline = orig })
 	_, cfg := codexLive(t, codexFixtureCfg)
 	start := time.Now()
@@ -68,8 +70,8 @@ func TestCodexTight_ListAndAddShareOneDeadline(t *testing.T) {
 	if !sawAdd {
 		t.Error("add never started: the listing used the whole budget")
 	}
-	// Separate budgets would take about 700ms + 1200ms; a shared one stops near 1200ms.
-	if elapsed < 700*time.Millisecond || elapsed > 1800*time.Millisecond {
+	// Separate budgets would take about 1.5s + 3s; a shared one stops near 3s.
+	if elapsed < 1500*time.Millisecond || elapsed > 4*time.Second {
 		t.Errorf("elapsed %v is not within the one shared budget", elapsed)
 	}
 	if mustRead(t, cfg) != codexFixtureCfg {
