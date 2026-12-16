@@ -88,11 +88,10 @@ func TestInstallSkill_ConfigAliasesOfASkillFileAreRefused(t *testing.T) {
 				t.Errorf("%s: %s changed to %q (%v)", name, p, got, readErr)
 			}
 		}
-		if _, statErr := os.Lstat(skill(home)); statErr != nil && len(before) == 0 && !strings.Contains(name, "absent") {
-			t.Errorf("%s: unexpected state: %v", name, statErr)
-		}
-		if _, statErr := os.Stat(skill(home)); strings.Contains(name, "absent") && statErr == nil {
-			t.Errorf("%s: a skill file appeared despite the refusal", name)
+		if _, existed := before[skill(home)]; !existed {
+			if _, statErr := os.Lstat(skill(home)); !os.IsNotExist(statErr) {
+				t.Errorf("%s: a skill file appeared despite the refusal (%v)", name, statErr)
+			}
 		}
 	}
 }

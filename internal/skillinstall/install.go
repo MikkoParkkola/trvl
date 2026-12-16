@@ -56,7 +56,7 @@ type Plan struct {
 // the rename in Apply. That takes a hostile process running as the same user.
 func PlanInstall(home string, skill []byte, force bool) (Plan, error) {
 	skills := filepath.Join(home, ".claude", "skills")
-	p := Plan{Path: filepath.Join(skills, "trvl", "SKILL.md"), skill: skill}
+	p := Plan{Path: filepath.Join(skills, "trvl", "SKILL.md"), LegacyPath: filepath.Join(skills, "trvl.md"), skill: skill}
 
 	for i, dir := range []string{filepath.Join(home, ".claude"), skills, filepath.Dir(p.Path)} {
 		info, err := os.Lstat(dir)
@@ -74,9 +74,8 @@ func PlanInstall(home string, skill []byte, force bool) (Plan, error) {
 			return p.refuse(dir, "is not a folder"), nil
 		}
 		if i == 1 { // .claude and skills are both real folders: only now look inside skills
-			legacy := filepath.Join(skills, "trvl.md")
-			if _, err := os.Lstat(legacy); err == nil {
-				p.Legacy = legacy
+			if _, err := os.Lstat(p.LegacyPath); err == nil {
+				p.Legacy = p.LegacyPath
 			}
 		}
 	}

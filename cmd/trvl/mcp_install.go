@@ -151,24 +151,61 @@ func isCodexTOML(client string) bool {
 	return strings.ToLower(client) == "codex"
 }
 
-// resolveLinks follows path through symbolic links, dangling ones included, and
-// returns where a write to it would land.
-func resolveLinks(path string) string {
-	for hops := 0; hops < 40; hops++ {
-		info, err := os.Lstat(path)
-		if err != nil || info.Mode()&os.ModeSymlink == 0 {
-			break
-		}
-		dest, err := os.Readlink(path)
-		if err != nil {
-			break
-		}
-		if !filepath.IsAbs(dest) {
-			dest = filepath.Join(filepath.Dir(path), dest)
-		}
-		path = dest
+// sameFileIdentity reports whether a and b are the same file, decided by identity
+// and not by spelling: both paths are resolved through links (dangling ones, and
+// links in any parent directory, included) and compared; where both files exist
+// they are also compared by device and inode, which covers hard links.
+func sameFileIdentity(a, b string) bool {
+	ra, rb := landingPath(a), landingPath(b)
+	if ra == rb {
+		return true
 	}
-	return filepath.Clean(path)
+	ia, errA := os.Stat(ra)
+	ib, errB := os.Stat(rb)
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
+}
+
+// landingPath is where a write to path would land: the deepest existing ancestor
+// is resolved with EvalSymlinks (a dangling link is followed by hand), and the
+// components that do not exist yet are appended unchanged.
+func landingPath(path string) string {
+	path = filepath.Clean(path)
+	for hops := 0; hops < 40; hops++ {
+		cur, missing := path, []string(nil)
+		for {
+			if _, err := os.Lstat(cur); err == nil {
+				break
+			}
+			parent := filepath.Dir(cur)
+			if parent == cur {
+				break
+			}
+			missing = append(missing, filepath.Base(cur))
+			cur = parent
+		}
+		join := func(base string) string {
+			for i := len(missing) - 1; i >= 0; i-- {
+				base = filepath.Join(base, missing[i])
+			}
+			return filepath.Clean(base)
+		}
+		if info, err := os.Lstat(cur); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			dest, readErr := os.Readlink(cur)
+			if readErr != nil {
+				return join(cur)
+			}
+			if !filepath.IsAbs(dest) {
+				dest = filepath.Join(filepath.Dir(cur), dest)
+			}
+			path = join(dest)
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			return join(real)
+		}
+		return join(cur)
+	}
+	return path
 }
 
 // configPlanError marks a failure while reading or planning the config, before
@@ -246,13 +283,21 @@ func runInstall(client string, force, dryRun bool) error {
 		if planErr != nil {
 			return planErr
 		}
-		// The config file and its backup are written before the skill: a link
-		// that ends at a skill file would make the config write create it and the
-		// skill write then replace it, reporting success. Refuse before any write.
-		legacy := filepath.Join(home, ".claude", "skills", "trvl.md")
+		// The config file and its backup are written before the skill. If either is
+		// the same file as a skill file, the config write would create or overwrite
+		// it and the skill write would then replace it, reporting success. Refuse
+		// before any write. In a dry run the refusal is part of the plan.
 		for _, dest := range []string{cfgPath, cfgPath + ".trvl.bak"} {
-			if landing := resolveLinks(dest); landing == filepath.Clean(plan.Path) || landing == filepath.Clean(legacy) {
-				return fmt.Errorf("refusing to write %s: it is a link that ends at the skill file %s", dest, landing)
+			for _, skillFile := range []string{plan.Path, plan.LegacyPath} {
+				if !sameFileIdentity(dest, skillFile) {
+					continue
+				}
+				collision := fmt.Errorf("refusing to write %s: it is the same file as the skill file %s", dest, skillFile)
+				if !dryRun {
+					return collision
+				}
+				fmt.Printf("config: refused (planned): %v\n", collision)
+				return applySkillPlan(plan, true)
 			}
 		}
 		skill = &plan

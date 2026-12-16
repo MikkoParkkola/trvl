@@ -147,6 +147,12 @@ func cacheHintFor(method string) *cacheHint {
 	}
 }
 
+// serverIdentity is the {name, version} the 2026-07-28 answers carry: the
+// envelope's _meta and the discover result take it from here.
+func serverIdentity() map[string]any {
+	return map[string]any{"name": serverName, "version": serverVersion}
+}
+
 func (s *Server) finish(req *Request, resp *Response) *Response {
 	if resp == nil || resp.Error != nil || resp.Result == nil || req == nil {
 		return resp
@@ -176,7 +182,7 @@ func envelope2026(result any, hint *cacheHint) any {
 		meta = map[string]any{}
 	}
 	if _, ok := meta[metaServerInfo]; !ok {
-		meta[metaServerInfo] = map[string]any{"name": serverName, "version": serverVersion}
+		meta[metaServerInfo] = serverIdentity()
 	}
 	m["_meta"] = meta
 	if hint != nil {
@@ -198,7 +204,7 @@ func (s *Server) handleDiscover(req *Request) *Response {
 			"supportedVersions": supportedProtocolVersions,
 			// Same source as initialize's serverInfo: a client that finds none here
 			// falls back to initialize on 2025-11-25.
-			"serverInfo": map[string]any{"name": serverName, "version": serverVersion},
+			"serverInfo": serverIdentity(),
 			"capabilities": map[string]any{
 				"tools":     map[string]any{"listChanged": false},
 				"prompts":   map[string]any{"listChanged": false},
