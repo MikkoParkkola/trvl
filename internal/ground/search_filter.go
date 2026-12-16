@@ -354,6 +354,8 @@ func searchFlixBusByName(ctx context.Context, from, to, date string, opts Search
 					results[i].Arrival.City = toCity.Name
 				}
 			}
+			// Stops carry station ids only; the stations lookup places them.
+			flixbusAddStationCoordinates(ctx, results, []string{fromCity.Name, toCity.Name})
 			return results, nil
 		},
 	)
