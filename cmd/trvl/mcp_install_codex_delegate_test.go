@@ -176,6 +176,25 @@ func TestCodexDelegate_HangingAddIsStoppedByTheSharedDeadline(t *testing.T) {
 	}
 }
 
+// A Codex that exits while a child still holds the inherited pipes cannot keep the
+// installer waiting: WaitDelay bounds it, and the live config stays untouched.
+func TestCodexDelegate_InheritedPipeCannotHoldTheInstaller(t *testing.T) {
+	installFakeCodex(t)
+	t.Setenv("FAKE_CODEX_MODE", "add-orphan")
+	_, cfg := codexLive(t, codexFixtureCfg)
+	start := time.Now()
+	err := runInstall("codex", false, false)
+	if err == nil {
+		t.Fatal("an add whose pipes never close must not count as a success")
+	}
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Errorf("the installer was held for %v by an inherited pipe", elapsed)
+	}
+	if mustRead(t, cfg) != codexFixtureCfg {
+		t.Error("the live config changed")
+	}
+}
+
 func TestCodexDelegate_NamelessListEntryStopsBeforeAdd(t *testing.T) {
 	calls := installFakeCodex(t)
 	t.Setenv("FAKE_CODEX_MODE", "list-nameless")

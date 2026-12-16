@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -78,7 +79,7 @@ func fakeCodexMain() int {
 	switch {
 	case len(args) == 3 && args[0] == "mcp" && args[1] == "list" && args[2] == "--json":
 		if fakeHas("list-hang") {
-			time.Sleep(time.Minute)
+			time.Sleep(15 * time.Second)
 		}
 		if fakeHas("list-nameless") {
 			fmt.Println(`[{"enabled":true}]`)
@@ -98,6 +99,18 @@ func fakeCodexMain() int {
 		if fakeHas("add-fail") {
 			fmt.Fprintln(os.Stderr, "Error: add exploded")
 			return 1
+		}
+		if fakeHas("add-orphan") {
+			// Exit successfully while a child still holds the inherited pipes.
+			child := exec.Command(os.Args[0], "mcp", "list", "--json")
+			child.Env = append(os.Environ(), "FAKE_CODEX_MODE=list-hang")
+			child.Stdout, child.Stderr = os.Stdout, os.Stderr
+			if err := child.Start(); err != nil {
+				fmt.Fprintln(os.Stderr, "fake codex:", err)
+				return 1
+			}
+			fmt.Println("Added global MCP server 'trvl'.")
+			return 0
 		}
 		if fakeHas("add-noop") {
 			fmt.Println("Added global MCP server 'trvl'.")

@@ -99,7 +99,7 @@ func clientConfigPath(client string) (string, error) {
 	case "windsurf":
 		return filepath.Join(home, ".codeium", "windsurf", "mcp_config.json"), nil
 	case "codex":
-		return filepath.Join(home, ".codex", "config.toml"), nil
+		return codexConfigPath(home), nil
 	case "vscode", "vs-code", "copilot":
 		return filepath.Join(".vscode", "mcp.json"), nil // workspace-relative
 	case "gemini":
@@ -220,14 +220,14 @@ func runInstall(client string, force, dryRun bool) error {
 	if err != nil {
 		return err
 	}
+
+	// Codex uses TOML, not JSON: it is installed through the Codex CLI when present.
+	if isCodexTOML(client) {
+		return runInstallCodex(cfgPath, force, dryRun)
+	}
 	binary, err := trvlBinaryPath()
 	if err != nil {
 		return err
-	}
-
-	// Codex uses TOML, not JSON.
-	if isCodexTOML(client) {
-		return runInstallCodexTOML(cfgPath, binary, force, dryRun)
 	}
 
 	// The skill half applies to Claude Code only (~/.claude/skills is its folder).
@@ -446,74 +446,4 @@ func loadJSONConfig(cfgPath string, force bool) (map[string]any, []byte, error) 
 		return nil, data, fmt.Errorf("parse existing config %s: %w (fix the file or use --force to overwrite)", cfgPath, err)
 	}
 	return cfg, data, nil
-}
-
-// runInstallCodexTOML writes trvl config in OpenAI Codex's TOML format.
-func runInstallCodexTOML(cfgPath, binary string, force, dryRun bool) error {
-	// Codex uses: [mcp_servers.trvl]
-	// command = "/usr/local/bin/trvl"
-	// args = ["mcp"]
-	entry := fmt.Sprintf("\n[mcp_servers.trvl]\ncommand = %q\nargs = [\"mcp\"]\n", binary)
-
-	cfgDest, err := validateDestination(cfgPath, nil)
-	if err != nil {
-		return err
-	}
-	afterValidate()
-	// A config recorded as absent is not read: whatever appears there later is not
-	// ours to back up or build on.
-	var existing []byte
-	if cfgDest.exists {
-		// #nosec G304 -- cfgPath is the resolved local Codex config path.
-		existing, err = os.ReadFile(cfgPath)
-		if err != nil {
-			return fmt.Errorf("read config %s: %w", cfgPath, err)
-		}
-	}
-	content := string(existing)
-
-	if strings.Contains(content, "[mcp_servers.trvl]") && !force {
-		if dryRun {
-			fmt.Printf("trvl is already in %s (use --force to overwrite)\n", cfgPath)
-			return nil
-		}
-		fmt.Printf("trvl is already installed in %s\nUse --force to overwrite.\n", cfgPath)
-		return nil
-	}
-
-	// The content is what it always was: the entry appended to what is there. Only
-	// how the bytes are published changed.
-	newContent := content + entry
-
-	// The backup is validated only when this run publishes one; it must not be the
-	// config itself.
-	var bakDest *destination
-	if len(existing) > 0 {
-		d, err := validateBackup(cfgPath+".trvl.bak", cfgDest, nil)
-		if err != nil {
-			return err
-		}
-		bakDest = &d
-	}
-
-	if dryRun {
-		fmt.Printf("Would append to %s:\n%s\n", cfgPath, entry)
-		return nil
-	}
-
-	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o700); err != nil {
-		return fmt.Errorf("create config directory: %w", err)
-	}
-	warnings, err := publishFiles(cfgDest, []byte(newContent), existing, bakDest, existing)
-	if err != nil {
-		return err
-	}
-	for _, w := range warnings {
-		fmt.Printf("warning: %s\n", w)
-	}
-
-	fmt.Printf("Installed trvl as MCP server for Codex.\n")
-	fmt.Printf("  config: %s\n", cfgPath)
-	fmt.Printf("  binary: %s\n", binary)
-	return nil
 }
