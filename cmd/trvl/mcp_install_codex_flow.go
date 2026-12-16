@@ -60,8 +60,9 @@ func installViaCodex(codexPath, cfgPath, binary string, force, dryRun bool) erro
 	var snapshot []byte
 	if cfgDest.exists {
 		var readErr error
-		// #nosec G304 -- cfgPath is the resolved local Codex config path.
-		if snapshot, readErr = os.ReadFile(cfgPath); readErr != nil {
+		// The validated, resolved file is the one read, not the requested name again.
+		// #nosec G304 -- cfgDest.path is the resolved local Codex config path.
+		if snapshot, readErr = os.ReadFile(cfgDest.path); readErr != nil {
 			return fmt.Errorf("cannot read %s: %w", cfgPath, readErr)
 		}
 	}
