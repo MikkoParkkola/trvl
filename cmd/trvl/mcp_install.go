@@ -178,7 +178,7 @@ func (e *configPlanError) Unwrap() error { return e.err }
 // applySkillPlan reports and, unless dryRun, performs the skill half. A skill that
 // is refused, differs without --force, or fails to write is an error (the exit
 // status is non-zero); installed, up to date and replaced are not.
-func applySkillPlan(out io.Writer, p skillinstall.Plan, dryRun bool) error {
+func applySkillPlan(out *bytes.Buffer, p skillinstall.Plan, dryRun bool) error {
 	var err error
 	switch p.Action {
 	case skillinstall.ActionRefused:
@@ -249,7 +249,9 @@ func runInstall(client string, force, dryRun bool) error {
 	}
 
 	if skill == nil {
-		_, err := installClientConfig(os.Stdout, client, cfgPath, binary, force, dryRun, nil)
+		var plain bytes.Buffer
+		_, err := installClientConfig(&plain, client, cfgPath, binary, force, dryRun, nil)
+		_, _ = plain.WriteTo(os.Stdout)
 		return err
 	}
 
@@ -342,7 +344,7 @@ func refuseSameFile(dest string, protect []string) error {
 // not be the same file as; the check runs before any write, and only for a backup
 // that will actually be written. Destinations that do not exist are created
 // exclusively, never written through a link.
-func installClientConfig(out io.Writer, client, cfgPath, binary string, force, dryRun bool, protect []string) ([]byte, error) {
+func installClientConfig(out *bytes.Buffer, client, cfgPath, binary string, force, dryRun bool, protect []string) ([]byte, error) {
 	// Identity first: a config that is a skill file would otherwise fail as bad JSON.
 	if err := refuseSameFile(cfgPath, protect); err != nil {
 		return nil, err
@@ -464,13 +466,14 @@ func writeDestination(path string, data []byte, protect []string) error {
 		if err != nil {
 			return err
 		}
-		defer func() { _ = f.Close() }()
 		held, err := f.Stat()
 		if err != nil {
+			_ = f.Close()
 			return err
 		}
 		for _, skillFile := range protect {
 			if other, err := os.Stat(skillFile); err == nil && os.SameFile(held, other) {
+				_ = f.Close()
 				return &configPlanError{
 					err:       fmt.Errorf("refusing to write %s: it is the same file as the skill file %s", path, skillFile),
 					collision: true,
@@ -478,21 +481,28 @@ func writeDestination(path string, data []byte, protect []string) error {
 			}
 		}
 		if err := f.Truncate(0); err != nil {
+			_ = f.Close()
 			return err
 		}
-		_, err = f.Write(data)
-		return err
+		return writeAndClose(f, data)
 	}
 	// #nosec G304 -- path is one of the installer's resolved client config paths.
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return &exclusiveCreateError{path: path, err: err}
 	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
+	return writeAndClose(f, data)
+}
+
+// writeAndClose writes data and closes w exactly once. A failed Close is an error
+// when the write itself succeeded: a destination whose data may not have reached
+// the disk is not "written".
+func writeAndClose(w io.WriteCloser, data []byte) error {
+	if _, err := w.Write(data); err != nil {
+		_ = w.Close()
 		return err
 	}
-	return f.Close()
+	return w.Close()
 }
 
 // planRefusal turns a refusal from writeDestination (a skill-file collision, or a
