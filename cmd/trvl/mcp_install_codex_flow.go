@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,10 +16,16 @@ func runInstallCodex(cfgPath string, force, dryRun bool) error {
 	if err != nil {
 		return err
 	}
-	if codexPath, lookErr := exec.LookPath("codex"); lookErr == nil {
+	codexPath, lookErr := exec.LookPath("codex")
+	switch {
+	case lookErr == nil:
 		return installViaCodex(codexPath, cfgPath, binary, force, dryRun)
+	case errors.Is(lookErr, exec.ErrNotFound):
+		return installCodexFallback(cfgPath, binary, dryRun)
+	default:
+		// Found, but not usable (for example only in the current directory): say so.
+		return fmt.Errorf("cannot use the codex found on PATH: %w", lookErr)
 	}
-	return installCodexFallback(cfgPath, binary, dryRun)
 }
 
 // publishCodexConfig puts content in place of the live Codex config (backing up what
