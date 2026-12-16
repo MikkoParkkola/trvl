@@ -248,13 +248,16 @@ func runInstall(client string, force, dryRun bool) error {
 	}
 
 	if skill == nil {
-		return installClientConfig(os.Stdout, client, cfgPath, binary, force, dryRun, nil)
+		_, err := installClientConfig(os.Stdout, client, cfgPath, binary, force, dryRun, nil)
+		return err
 	}
 
-	// Output is held until the result is verified: a run that cannot prove both
-	// files landed reports only the failure, never "installed".
+	// Each half reports its own lines into buf. The combined success text is held
+	// until read-back verification passes: a run that cannot prove the files landed
+	// reports only the failure, never "installed". A half that failed on its own
+	// reports normally and exits non-zero.
 	var buf bytes.Buffer
-	cfgErr := installClientConfig(&buf, client, cfgPath, binary, force, dryRun, protect)
+	backup, cfgErr := installClientConfig(&buf, client, cfgPath, binary, force, dryRun, protect)
 	var planErr *configPlanError
 	if errors.As(cfgErr, &planErr) {
 		if dryRun && planErr.collision {
@@ -267,7 +270,7 @@ func runInstall(client string, force, dryRun bool) error {
 	skillErr := applySkillPlan(&buf, *skill, dryRun)
 	err = errors.Join(cfgErr, skillErr)
 	if err == nil && !dryRun {
-		if verr := verifyInstall(client, cfgPath, *skill); verr != nil {
+		if verr := verifyInstall(client, cfgPath, backup, *skill); verr != nil {
 			return verr
 		}
 	}
@@ -275,29 +278,45 @@ func runInstall(client string, force, dryRun bool) error {
 	return err
 }
 
-// verifyInstall reads both files back after the writes. Destinations that did not
+// verifyInstall reads the files back after the writes. Destinations that did not
 // exist when planned cannot be compared by identity, so the proof is the content:
-// the config must parse as JSON holding the trvl entry, and the skill path must hold
-// the skill. If one write landed on the other's file, one of the two fails.
-func verifyInstall(client, cfgPath string, p skillinstall.Plan) error {
-	fail := fmt.Errorf("verification failed: config %s and skill %s may be the same file", cfgPath, p.Path)
+// the config must parse as JSON holding the trvl entry, the backup (when one was
+// written) must hold the old config, and the skill path must hold the skill. If one
+// write landed on another's file, one of these fails.
+func verifyInstall(client, cfgPath string, backup []byte, p skillinstall.Plan) error {
+	fail := func(what string, cause error) error {
+		return fmt.Errorf("verification failed: %s (config %s, skill %s; they may be the same file): %w", what, cfgPath, p.Path, cause)
+	}
 	// #nosec G304 -- paths come from the installer's resolved client locations.
 	data, err := os.ReadFile(cfgPath)
 	if err != nil {
-		return fail
+		return fail("config not readable", err)
 	}
 	var cfg map[string]any
-	if json.Unmarshal(data, &cfg) != nil {
-		return fail
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return fail("config is not JSON", err)
 	}
 	servers, _ := cfg[mcpConfigKey(client)].(map[string]any)
 	if _, ok := servers["trvl"]; !ok {
-		return fail
+		return fail("config has no trvl entry", errors.New("entry missing"))
+	}
+	if backup != nil {
+		// #nosec G304 -- see above.
+		got, err := os.ReadFile(cfgPath + ".trvl.bak")
+		if err != nil {
+			return fail("backup not readable", err)
+		}
+		if !bytes.Equal(got, backup) {
+			return fail("backup differs from the old config", errors.New("content mismatch"))
+		}
 	}
 	// #nosec G304 -- see above.
 	got, err := os.ReadFile(p.Path)
-	if err != nil || !bytes.Equal(got, trvl.SkillMarkdown()) {
-		return fail
+	if err != nil {
+		return fail("skill not readable", err)
+	}
+	if !bytes.Equal(got, trvl.SkillMarkdown()) {
+		return fail("skill file does not hold the skill", errors.New("content mismatch"))
 	}
 	return nil
 }
@@ -316,18 +335,20 @@ func refuseSameFile(dest string, protect []string) error {
 	return nil
 }
 
-// installClientConfig writes trvl into a JSON client config. An error before the
-// first write is a *configPlanError. protect lists skill files the config file and
-// its backup must not be the same file as; the check runs before any write, and
-// only for a backup that will actually be written.
-func installClientConfig(out io.Writer, client, cfgPath, binary string, force, dryRun bool, protect []string) error {
+// installClientConfig writes trvl into a JSON client config and returns the bytes of
+// the backup it wrote (nil when none). An error before the first write is a
+// *configPlanError. protect lists skill files the config file and its backup must
+// not be the same file as; the check runs before any write, and only for a backup
+// that will actually be written. Destinations that do not exist are created
+// exclusively, never written through a link.
+func installClientConfig(out io.Writer, client, cfgPath, binary string, force, dryRun bool, protect []string) ([]byte, error) {
 	// Identity first: a config that is a skill file would otherwise fail as bad JSON.
 	if err := refuseSameFile(cfgPath, protect); err != nil {
-		return err
+		return nil, err
 	}
 	cfg, existingData, err := loadJSONConfig(cfgPath, force)
 	if err != nil {
-		return &configPlanError{err: err}
+		return nil, &configPlanError{err: err}
 	}
 
 	key := mcpConfigKey(client)
@@ -342,10 +363,10 @@ func installClientConfig(out io.Writer, client, cfgPath, binary string, force, d
 	if existing, ok := servers["trvl"]; ok && !force {
 		if dryRun {
 			fmt.Fprintf(out, "trvl is already installed in %s\n  existing: %v\n  would not change (use --force to overwrite)\n", cfgPath, existing)
-			return nil
+			return nil, nil
 		}
 		fmt.Fprintf(out, "trvl is already installed in %s\nUse --force to overwrite.\n", cfgPath)
-		return nil
+		return nil, nil
 	}
 
 	// The config is written before the skill. A config file (or backup) that is the
@@ -353,7 +374,7 @@ func installClientConfig(out io.Writer, client, cfgPath, binary string, force, d
 	// replace the config, reporting success.
 	if len(existingData) > 0 {
 		if err := refuseSameFile(cfgPath+".trvl.bak", protect); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
@@ -366,27 +387,35 @@ func installClientConfig(out io.Writer, client, cfgPath, binary string, force, d
 
 	enc, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
-		return fmt.Errorf("encode config: %w", err)
+		return nil, fmt.Errorf("encode config: %w", err)
 	}
 
 	if dryRun {
 		fmt.Fprintf(out, "Would write to %s:\n\n%s\n", cfgPath, enc)
-		return nil
+		return nil, nil
 	}
 
 	// Create parent directory if missing.
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o700); err != nil {
-		return fmt.Errorf("create config directory: %w", err)
+		return nil, fmt.Errorf("create config directory: %w", err)
 	}
 
-	// Backup existing file if present.
+	// Backup existing file if present. It is written before the config, so a refusal
+	// leaves everything as it was.
+	var backupData []byte
 	if len(existingData) > 0 {
-		backup := cfgPath + ".trvl.bak"
-		_ = os.WriteFile(backup, existingData, 0o600)
+		if err := writeDestination(cfgPath+".trvl.bak", existingData); err != nil {
+			return nil, &configPlanError{err: err}
+		}
+		backupData = existingData
 	}
 
-	if err := os.WriteFile(cfgPath, enc, 0o600); err != nil {
-		return fmt.Errorf("write config %s: %w", cfgPath, err)
+	if err := writeDestination(cfgPath, enc); err != nil {
+		var refused *exclusiveCreateError
+		if errors.As(err, &refused) {
+			return backupData, &configPlanError{err: err}
+		}
+		return backupData, fmt.Errorf("write config %s: %w", cfgPath, err)
 	}
 
 	fmt.Fprintf(out, "Installed trvl as MCP server for %s.\n", client)
@@ -395,7 +424,40 @@ func installClientConfig(out io.Writer, client, cfgPath, binary string, force, d
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, "Restart your AI client to pick up the change.")
 	fmt.Fprintln(out, "Then ask: \"Use trvl to find flights from AMS to BCN next month.\"")
-	return nil
+	return backupData, nil
+}
+
+// exclusiveCreateError is a refusal to create a destination that is not an
+// existing file but whose name is taken (a dangling link, typically).
+type exclusiveCreateError struct {
+	path string
+	err  error
+}
+
+func (e *exclusiveCreateError) Error() string {
+	return fmt.Sprintf("refusing to create %s: %v", e.path, e.err)
+}
+func (e *exclusiveCreateError) Unwrap() error { return e.err }
+
+// writeDestination writes data to path. An existing file (identity already checked
+// by the caller) is overwritten. A path that is not an existing file is created
+// exclusively (O_EXCL): the kernel refuses if anything, a dangling link included,
+// already sits at that name, so nothing is ever written through a link to elsewhere.
+func writeDestination(path string, data []byte) error {
+	if _, err := os.Stat(path); err == nil {
+		// #nosec G306 G703 -- path is one of the installer's resolved client config paths; 0600 keeps it owner-only.
+		return os.WriteFile(path, data, 0o600)
+	}
+	// #nosec G304 -- path is one of the installer's resolved client config paths.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return &exclusiveCreateError{path: path, err: err}
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 func loadJSONConfig(cfgPath string, force bool) (map[string]any, []byte, error) {
