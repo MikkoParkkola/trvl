@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -43,6 +44,10 @@ var (
 	oebbShopFetcher providers.Fetcher // built once so the shop session cookies persist
 )
 
+// errOebbBrowserClient marks a failure to build the browser client: a local
+// fault, so notices must not describe it as the shop refusing anything.
+var errOebbBrowserClient = errors.New("oebb shop browser client")
+
 // oebbShopDo sends one shop request. A Tier-1 build failure is returned, not
 // retried over Go's TLS: the shop refuses that handshake, and SearchOebb's
 // HAFAS fallback then serves unpriced departures with a notice saying why.
@@ -55,7 +60,7 @@ func oebbShopDo(req *http.Request) (*http.Response, error) {
 		f, err := oebbShopTier1()
 		if err != nil {
 			oebbShopMu.Unlock()
-			return nil, fmt.Errorf("oebb shop browser client: %w", err)
+			return nil, fmt.Errorf("%w: %w", errOebbBrowserClient, err)
 		}
 		oebbShopFetcher = f
 	}
@@ -672,9 +677,13 @@ func oebbShopLegs(c oebbShopConnection, from, to oebbStation) []models.GroundLeg
 // oebbPricesNotice explains departures served without fares because the
 // shop's price step (or the whole shop) failed.
 func oebbPricesNotice(err error) *models.ProviderNotice {
+	hint := "shop refused: prices unavailable"
+	if errors.Is(err, errOebbBrowserClient) {
+		hint = "fares unavailable: browser client could not start" // a local failure, not the shop's answer
+	}
 	return &models.ProviderNotice{
 		Reason:  models.ClassifyProviderReason(err.Error()),
-		FixHint: "shop refused: prices unavailable",
+		FixHint: hint,
 		Err:     err,
 	}
 }
