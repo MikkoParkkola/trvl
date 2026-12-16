@@ -43,8 +43,9 @@ var (
 	oebbShopFetcher providers.Fetcher // built once so the shop session cookies persist
 )
 
-// oebbShopDo sends one shop request. A failed Tier-1 build falls back to
-// oebbClient, which the shop then answers with its own refusal.
+// oebbShopDo sends one shop request. A Tier-1 build failure is returned, not
+// retried over Go's TLS: the shop refuses that handshake, and SearchOebb's
+// HAFAS fallback then serves unpriced departures with a notice saying why.
 func oebbShopDo(req *http.Request) (*http.Response, error) {
 	if oebbShopTier1 == nil {
 		return oebbClient.Do(req)
@@ -53,9 +54,8 @@ func oebbShopDo(req *http.Request) (*http.Response, error) {
 	if oebbShopFetcher == nil {
 		f, err := oebbShopTier1()
 		if err != nil {
-			slog.Debug("oebb shop: browser client unavailable", "err", err)
 			oebbShopMu.Unlock()
-			return oebbClient.Do(req)
+			return nil, fmt.Errorf("oebb shop browser client: %w", err)
 		}
 		oebbShopFetcher = f
 	}

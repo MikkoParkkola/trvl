@@ -99,7 +99,7 @@ func TestLiveProbe_OebbShopClientSignature(t *testing.T) {
 		t.Error("go-default-ua control obtained a token: the shop no longer keys on User-Agent")
 	}
 	if gotToken["go-browser-ua"] {
-		t.Log("UPSTREAM CHANGE: plain Go TLS with the browser User-Agent also gets a token here; the Chrome-fingerprint client may no longer be required (it can still be needed on other networks).")
+		t.Log("NOTE: plain Go TLS with the browser User-Agent also gets a token on this network; the Chrome-fingerprint client is not required here (the CI runner's network may differ). If this appears on the CI runner, the shop has changed upstream.")
 	}
 }
 
