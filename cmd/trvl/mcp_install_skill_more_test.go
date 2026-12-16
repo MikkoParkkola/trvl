@@ -96,59 +96,6 @@ func TestInstallSkill_RetryAfterAFailedSkillWrite(t *testing.T) {
 	}
 }
 
-// The config file (or its backup) is a link that ends at a skill file: writing the
-// config would create that skill file and the skill write would then replace it,
-// reporting success. Both destinations are refused before any write.
-func TestInstallSkill_ConfigPathThatResolvesToASkillFileIsRefused(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink creation needs privileges on Windows")
-	}
-	for name, setup := range map[string]func(t *testing.T, cfg, dest string){
-		"config is a dangling link": func(t *testing.T, cfg, dest string) {
-			if err := os.Symlink(dest, cfg); err != nil {
-				t.Fatal(err)
-			}
-		},
-		"backup is a dangling link": func(t *testing.T, cfg, dest string) {
-			writeInstallFile(t, cfg, []byte(`{"mcpServers":{}}`))
-			if err := os.Symlink(dest, cfg+".trvl.bak"); err != nil {
-				t.Fatal(err)
-			}
-		},
-		"config link goes through two hops": func(t *testing.T, cfg, dest string) {
-			hop := filepath.Join(filepath.Dir(cfg), "hop.json")
-			if err := os.Symlink(dest, hop); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(hop, cfg); err != nil {
-				t.Fatal(err)
-			}
-		},
-	} {
-		for _, dest := range []string{"skills/trvl/SKILL.md", "skills/trvl.md"} {
-			setInstallTestHome(t)
-			home, _ := os.UserHomeDir()
-			target := filepath.Join(home, ".claude", filepath.FromSlash(dest))
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			setup(t, installConfigPath(t, "claude-code"), target)
-
-			var err error
-			out := captureStdout(t, func() { err = runInstall("claude-code", false, false) })
-			if err == nil {
-				t.Errorf("%s -> %s: runInstall returned nil", name, dest)
-			}
-			if _, statErr := os.Lstat(target); !os.IsNotExist(statErr) {
-				t.Errorf("%s -> %s: a file appeared at the skill path (%v)\n%s", name, dest, statErr, out)
-			}
-			if _, statErr := os.Lstat(installSkillPath(t)); !os.IsNotExist(statErr) {
-				t.Errorf("%s -> %s: the skill was written despite the refusal", name, dest)
-			}
-		}
-	}
-}
-
 // A config that cannot be read is a plan error: nothing is written, the skill included.
 func TestInstallSkill_ConfigPlanErrorWritesNothing(t *testing.T) {
 	setInstallTestHome(t)

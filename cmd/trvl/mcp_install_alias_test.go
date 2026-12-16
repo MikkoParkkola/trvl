@@ -72,7 +72,7 @@ func TestInstallSkill_ConfigAliasesOfASkillFileAreRefused(t *testing.T) {
 		home, _ := os.UserHomeDir()
 		setup(t, home)
 		before := map[string]string{}
-		for _, p := range []string{skill(home), legacy(home)} {
+		for _, p := range []string{skill(home), legacy(home), cfgOf(home), cfgOf(home) + ".trvl.bak"} {
 			if b, err := os.ReadFile(p); err == nil {
 				before[p] = string(b)
 			}
@@ -82,16 +82,27 @@ func TestInstallSkill_ConfigAliasesOfASkillFileAreRefused(t *testing.T) {
 		out := captureStdout(t, func() { err = runInstall("claude-code", false, false) })
 		if err == nil {
 			t.Errorf("%s: runInstall returned nil\n%s", name, out)
+			continue
 		}
-		for p, want := range before {
-			if got, readErr := os.ReadFile(p); readErr != nil || string(got) != want {
-				t.Errorf("%s: %s changed to %q (%v)", name, p, got, readErr)
-			}
+		if strings.Contains(out, "Installed") {
+			t.Errorf("%s: reported an install:\n%s", name, out)
 		}
-		if _, existed := before[skill(home)]; !existed {
-			if _, statErr := os.Lstat(skill(home)); !os.IsNotExist(statErr) {
-				t.Errorf("%s: a skill file appeared despite the refusal (%v)", name, statErr)
+		if _, existed := before[skill(home)]; existed || name == "config is a hard link to the legacy file" {
+			// Existing files are compared by identity before any write.
+			if !strings.Contains(err.Error(), "is the same file as the skill file") {
+				t.Errorf("%s: wrong diagnostic: %v", name, err)
 			}
+			for p, want := range before {
+				if got, readErr := os.ReadFile(p); readErr != nil || string(got) != want {
+					t.Errorf("%s: %s changed to %q (%v)", name, p, got, readErr)
+				}
+			}
+			continue
+		}
+		// A destination that did not exist is proven after the writes.
+		if !strings.Contains(err.Error(), "verification failed") ||
+			!strings.Contains(err.Error(), cfgOf(home)) || !strings.Contains(err.Error(), "SKILL.md") {
+			t.Errorf("%s: wrong diagnostic: %v", name, err)
 		}
 	}
 }
@@ -108,18 +119,36 @@ func TestInstallSkill_DryRunPrintsAConfigCollisionAsAPlannedRefusal(t *testing.T
 	if err := os.MkdirAll(skillDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(skillDir, "SKILL.md"), installConfigPath(t, "claude-code")); err != nil {
-		t.Fatal(err)
+	writeInstallFile(t, filepath.Join(skillDir, "SKILL.md"), trvl.SkillMarkdown())
+	if err := os.Link(filepath.Join(skillDir, "SKILL.md"), installConfigPath(t, "claude-code")); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
 	}
 	var err error
 	out := captureStdout(t, func() { err = runInstall("claude-code", false, true) })
 	if err != nil {
 		t.Fatalf("dry run: %v", err)
 	}
-	if !strings.Contains(out, "refus") || !strings.Contains(out, "skill:") {
-		t.Errorf("the dry run does not show the planned refusal and the skill plan:\n%s", out)
+	if !strings.Contains(out, "config: refused (planned)") || !strings.Contains(out, "skill: skipped (config refused)") {
+		t.Errorf("the dry run does not show the planned refusal and the skipped skill:\n%s", out)
 	}
-	if _, statErr := os.Lstat(filepath.Join(skillDir, "SKILL.md")); !os.IsNotExist(statErr) {
-		t.Errorf("the dry run wrote a file: %v", statErr)
+	if got, _ := os.ReadFile(filepath.Join(skillDir, "SKILL.md")); string(got) != string(trvl.SkillMarkdown()) {
+		t.Errorf("the dry run changed the skill file")
+	}
+}
+
+// A backup is checked only when this run would write one: a repeat install that
+// changes nothing succeeds even if an old backup file is a link to the skill.
+func TestInstallSkill_RepeatInstallIgnoresBackupLinkedToSkill(t *testing.T) {
+	setInstallTestHome(t)
+	home, _ := os.UserHomeDir()
+	cfg := installConfigPath(t, "claude-code")
+	if err := runInstall("claude-code", false, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(home, ".claude", "skills", "trvl", "SKILL.md"), cfg+".trvl.bak"); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	if err := runInstall("claude-code", false, false); err != nil {
+		t.Errorf("repeat install failed: %v", err)
 	}
 }
