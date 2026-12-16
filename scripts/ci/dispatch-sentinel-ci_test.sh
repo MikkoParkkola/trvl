@@ -15,7 +15,7 @@ cat >"$tmp/gh" <<'FAKE'
 printf '%s\n' "$*" >>"$FAKE_GH_LOG"
 case "$1 $2" in
   "pr view") echo "abc123" ;;
-  "run list") echo "${FAKE_RUNS:-0}" ;;
+  "run list") echo "${FAKE_RUNS_JSON:-[]}" ;;
   "workflow run") ;;
   *) echo "unexpected gh call: $*" >&2; exit 9 ;;
 esac
@@ -41,9 +41,13 @@ run_case() { # name want_dispatches want_exit env...
   fi
 }
 
-run_case "no PAT and no CI run for the head: one dispatch" 1 0 FAKE_RUNS=0
-run_case "no PAT and CI already ran for the head: none" 0 0 FAKE_RUNS=1
-run_case "PAT set: the PR starts CI itself, none" 0 0 HAVE_PAT=yes FAKE_RUNS=0
-BRANCH=feature/not-automation run_case "a non-sentinel branch is refused" 0 2 FAKE_RUNS=0
+run_case "no PAT and no CI run for the head: one dispatch" 1 0 'FAKE_RUNS_JSON=[]'
+run_case "no PAT and a finished CI run for the head: none" 0 0 'FAKE_RUNS_JSON=[{"conclusion":"success"}]'
+run_case "no PAT and a CI run still in progress: none" 0 0 'FAKE_RUNS_JSON=[{"conclusion":""}]'
+# GitHub opens a pull_request run for a GITHUB_TOKEN PR but holds it for approval:
+# it has no jobs, so it is not CI and the dispatch must still happen.
+run_case "no PAT and only a run awaiting approval: one dispatch" 1 0 'FAKE_RUNS_JSON=[{"conclusion":"action_required"}]'
+run_case "PAT set: the PR starts CI itself, none" 0 0 HAVE_PAT=yes 'FAKE_RUNS_JSON=[]'
+BRANCH=feature/not-automation run_case "a non-sentinel branch is refused" 0 2 'FAKE_RUNS_JSON=[]'
 
 exit "$fail"
