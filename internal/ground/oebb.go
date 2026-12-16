@@ -492,6 +492,9 @@ func SearchOebb(ctx context.Context, from, to, date, _ string) ([]models.GroundR
 	notice := oebbPricesNotice(shopErr)
 	if hafasErr != nil {
 		notice.FixHint = "shop refused and the timetable fallback failed: retry later"
+		if errors.Is(shopErr, errOebbBrowserClient) { // a local fault, not a refusal
+			notice.FixHint = "fares unavailable: browser client could not start; timetable fallback failed: retry later"
+		}
 		notice.Err = fmt.Errorf("%w; timetable fallback: %w", shopErr, hafasErr)
 		return nil, notice
 	}

@@ -8,11 +8,11 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/providers"
 	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
@@ -29,14 +29,23 @@ func oebbBlockSignature(text string) bool {
 // oebbIsShopBlock reports whether an answer is the shop's own block page: the
 // numeric status is 403 AND the title is a known block-page title.
 func oebbIsShopBlock(status int, title string) bool {
-	return oebbBlockSignature(title)
+	return status == http.StatusForbidden && oebbBlockSignature(title)
 }
 
-// oebbErrStatus is the numeric HTTP status of a shop error built by
-// httpStatusError ("oebb shop token: HTTP 403: ..."), read from the front of the
-// text so digits in a page title cannot stand in for it; 0 when there is none.
+// oebbErrStatusRE reads the status from the front of an error built by
+// httpStatusError ("oebb shop token: HTTP 403: ...").
+var oebbErrStatusRE = regexp.MustCompile(`^oebb shop \w+: HTTP (\d{3})\b`)
+
+// oebbErrStatus is the numeric HTTP status of a shop error, read from the front
+// of the text so digits in a page title cannot stand in for it; 0 when there is
+// none.
 func oebbErrStatus(err error) int {
-	return 0
+	m := oebbErrStatusRE.FindStringSubmatch(err.Error())
+	if m == nil {
+		return 0
+	}
+	status, _ := strconv.Atoi(m[1])
+	return status
 }
 
 func TestOebbIsShopBlockNeedsStatus403AndKnownTitle(t *testing.T) {
@@ -124,7 +133,7 @@ func TestLiveProbe_OebbShopClientSignature(t *testing.T) {
 		hasToken := resp.StatusCode == http.StatusOK && json.Unmarshal(body, &tok) == nil && tok.AccessToken != ""
 		t.Logf("arm=%s at=%s status=%d token=%v title=%q", arm.name, time.Now().UTC().Format(time.TimeOnly), resp.StatusCode, hasToken, title)
 		gotToken[arm.name] = hasToken
-		blockPage[arm.name] = resp.StatusCode == http.StatusForbidden && oebbBlockSignature(title)
+		blockPage[arm.name] = oebbIsShopBlock(resp.StatusCode, title)
 		time.Sleep(2 * time.Second)
 	}
 
@@ -138,16 +147,16 @@ func TestLiveProbe_OebbShopClientSignature(t *testing.T) {
 	_, prodErr := oebbShopGetToken(ctx)
 	t.Logf("arm=production-tls-client at=%s err=%v", time.Now().UTC().Format(time.TimeOnly), prodErr)
 	if prodErr != nil {
-		// Skip only when all four arms show the shop's own block page (403 and a
-		// known title); a timeout, another status or an unknown page on any arm,
-		// the production one included, is a failure with the arm results logged.
-		blockedEverywhere := errors.Is(prodErr, models.ErrRateLimited) &&
-			strings.Contains(prodErr.Error(), "HTTP 403") && oebbBlockSignature(prodErr.Error())
+		// Skip only when all four arms show the shop's own block page (numeric
+		// status 403 and a known title, checked the same way on every arm); a
+		// timeout, another status or an unknown page on any arm, the production
+		// one included, is a failure with the arm results logged.
+		blockedEverywhere := oebbIsShopBlock(oebbErrStatus(prodErr), prodErr.Error())
 		for _, c := range controls {
 			blockedEverywhere = blockedEverywhere && blockPage[c.name]
 		}
 		if blockedEverywhere {
-			t.Skipf("SKIPPED, NOT PASSED: the shop answered every arm, the production client included, with its 403 block page (%v). Either this runner's network is blocked or the Chrome fingerprint is now refused; this probe cannot tell which. Check the shop by hand.", prodErr)
+			t.Skipf("skip reason: SKIPPED, NOT PASSED: the shop answered every arm, the production client included, with its 403 block page (%v). Either this runner's network is blocked or the Chrome fingerprint is now refused; this probe cannot tell which. Check the shop by hand.", prodErr)
 		}
 		t.Errorf("production shop client obtained no token and not every arm showed the block page (%v): %v", blockPage, prodErr)
 	}

@@ -56,6 +56,7 @@ type probeRun struct {
 	fails, skips []key
 	passes       int
 	passed       []key
+	status       map[key]string      // every test's outcome: pass, skip or fail
 	brokenPkgs   map[string]bool     // packages that failed as a whole
 	testFailPkgs map[string]bool     // packages with at least one failing test
 	logs         map[key][]string    // output lines per test (or package)
@@ -65,6 +66,7 @@ type probeRun struct {
 func readEvents(r io.Reader) (*probeRun, error) {
 	run := &probeRun{
 		brokenPkgs:   map[string]bool{},
+		status:       map[key]string{},
 		testFailPkgs: map[string]bool{},
 		logs:         map[key][]string{},
 		buildLogs:    map[string][]string{},
@@ -94,11 +96,13 @@ func (run *probeRun) add(ev event) {
 	case "skip":
 		if ev.Test != "" {
 			run.skips = append(run.skips, k)
+			run.status[k] = "skip"
 		}
 	case "pass":
 		if ev.Test != "" {
 			run.passes++
 			run.passed = append(run.passed, k)
+			run.status[k] = "pass"
 		}
 	}
 }
@@ -106,6 +110,7 @@ func (run *probeRun) add(ev event) {
 func (run *probeRun) addFail(ev event, k key) {
 	if ev.Test != "" {
 		run.fails = append(run.fails, k)
+		run.status[k] = "fail"
 		run.testFailPkgs[ev.Package] = true
 		return
 	}
@@ -206,15 +211,85 @@ func (run *probeRun) probeLines() []string {
 	})
 	lines := make([]string, 0, len(rows))
 	for _, r := range rows {
-		line := r.status + " " + pkgBase(r.k.pkg) + "." + r.k.test
-		if r.status == "SKIP" {
-			if reason := lastSkipReason(run.logs[r.k]); reason != "" {
-				line += ": " + reason
+		status, detail := r.status, ""
+		switch status {
+		case "SKIP":
+			detail = skipReason(run.logs[r.k])
+		case "PASS":
+			// A parent whose every subtest skipped ran nothing: report it as a skip.
+			if n, why := run.allSubtestsSkipped(r.k); n > 0 {
+				status, detail = "SKIP", fmt.Sprintf("all %d subtests skipped: %s", n, why)
 			}
 		}
-		lines = append(lines, line)
+		line := status + " " + pkgBase(r.k.pkg) + "." + r.k.test
+		if detail != "" {
+			line += ": " + detail
+		}
+		lines = append(lines, escapeControls(line))
 	}
 	return lines
+}
+
+// allSubtestsSkipped counts the leaf subtests under parent when every one of
+// them skipped, with the first one's reason; it returns 0 when the parent has no
+// subtests or any leaf passed or failed.
+func (run *probeRun) allSubtestsSkipped(parent key) (int, string) {
+	prefix := parent.test + "/"
+	var leaves []key
+	for k := range run.status {
+		if k.pkg != parent.pkg || !strings.HasPrefix(k.test, prefix) {
+			continue
+		}
+		isLeaf := true
+		for other := range run.status {
+			if other.pkg == k.pkg && strings.HasPrefix(other.test, k.test+"/") {
+				isLeaf = false
+				break
+			}
+		}
+		if isLeaf {
+			leaves = append(leaves, k)
+		}
+	}
+	if len(leaves) == 0 {
+		return 0, ""
+	}
+	sort.Slice(leaves, func(i, j int) bool { return leaves[i].test < leaves[j].test })
+	for _, l := range leaves {
+		if run.status[l] != "skip" {
+			return 0, ""
+		}
+	}
+	return len(leaves), skipReason(run.logs[leaves[0]])
+}
+
+// skipMarker prefixes the skip message of a probe whose reason must reach the
+// log exactly: a cleanup that logs after t.Skip would otherwise become the last
+// diagnostic line. A marked line wins; unmarked skips fall back to the last line.
+const skipMarker = "skip reason: "
+
+func skipReason(logs []string) string {
+	for i := len(logs) - 1; i >= 0; i-- {
+		line := strings.TrimRight(logs[i], "\r\n")
+		if at := strings.Index(line, skipMarker); at >= 0 {
+			return strings.TrimSpace(line[at+len(skipMarker):])
+		}
+	}
+	return lastSkipReason(logs)
+}
+
+// escapeControls writes control characters as \xNN: skip reasons are provider
+// text and must not carry carriage returns or terminal escapes into the log.
+func escapeControls(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			fmt.Fprintf(&b, `\x%02x`, r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func lastSkipReason(logs []string) string {
