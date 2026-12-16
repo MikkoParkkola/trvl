@@ -187,6 +187,10 @@ func envelope2026(result any, hint *cacheHint) any {
 }
 
 func (s *Server) handleDiscover(req *Request) *Response {
+	extensions := map[string]any{eventsExtensionID: map[string]any{}}
+	if skillsServed(req) { // a request that names 2025-11-25 gets no skills: that revision refuses the methods
+		extensions[skillsExtensionID] = map[string]any{}
+	}
 	return &Response{
 		JSONRPC: "2.0",
 		ID:      req.ID,
@@ -200,7 +204,7 @@ func (s *Server) handleDiscover(req *Request) *Response {
 				"prompts":   map[string]any{"listChanged": false},
 				"resources": map[string]any{"listChanged": true},
 				// Beta extension, poll delivery only (events.go).
-				"extensions": map[string]any{eventsExtensionID: map[string]any{}, skillsExtensionID: map[string]any{}},
+				"extensions": extensions,
 			},
 			"instructions": "trvl searches flights, hotels, ground transport, and trip state. " +
 				"Prefer the travel tool. 2025 clients keep using initialize.",

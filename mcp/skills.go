@@ -174,6 +174,9 @@ func parseSkillFrontmatter(data []byte) (map[string]any, error) {
 // frontmatterScalar reads a plain or double-quoted scalar. A plain scalar may not
 // hold ": " or " #" (they change its meaning in YAML) and is always a string.
 func frontmatterScalar(v string) (string, error) {
+	if v == "" {
+		return "", fmt.Errorf("cannot read an empty value")
+	}
 	if strings.HasPrefix(v, `"`) {
 		s, err := strconv.Unquote(v)
 		if err != nil {

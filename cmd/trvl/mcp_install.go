@@ -151,6 +151,26 @@ func isCodexTOML(client string) bool {
 	return strings.ToLower(client) == "codex"
 }
 
+// resolveLinks follows path through symbolic links, dangling ones included, and
+// returns where a write to it would land.
+func resolveLinks(path string) string {
+	for hops := 0; hops < 40; hops++ {
+		info, err := os.Lstat(path)
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+			break
+		}
+		dest, err := os.Readlink(path)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(dest) {
+			dest = filepath.Join(filepath.Dir(path), dest)
+		}
+		path = dest
+	}
+	return filepath.Clean(path)
+}
+
 // configPlanError marks a failure while reading or planning the config, before
 // anything was written: the skill half must not write after one.
 type configPlanError struct{ err error }
@@ -225,6 +245,15 @@ func runInstall(client string, force, dryRun bool) error {
 		plan, planErr := skillinstall.PlanInstall(home, trvl.SkillMarkdown(), force)
 		if planErr != nil {
 			return planErr
+		}
+		// The config file and its backup are written before the skill: a link
+		// that ends at a skill file would make the config write create it and the
+		// skill write then replace it, reporting success. Refuse before any write.
+		legacy := filepath.Join(home, ".claude", "skills", "trvl.md")
+		for _, dest := range []string{cfgPath, cfgPath + ".trvl.bak"} {
+			if landing := resolveLinks(dest); landing == filepath.Clean(plan.Path) || landing == filepath.Clean(legacy) {
+				return fmt.Errorf("refusing to write %s: it is a link that ends at the skill file %s", dest, landing)
+			}
 		}
 		skill = &plan
 	}
