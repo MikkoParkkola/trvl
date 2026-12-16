@@ -142,10 +142,11 @@ func TestCodexFallback_ExistingContentIsRefusedWithTheEntryToAdd(t *testing.T) {
 
 func TestCodexFallback_UnsafeExecutablePathIsRefused(t *testing.T) {
 	for name, path := range map[string]string{
-		"single quote": `/opt/tr'vl/trvl`,
-		"tab":          "/opt/tr\tvl/trvl",
-		"newline":      "/opt/tr\nvl/trvl",
-		"DEL":          "/opt/tr\x7fvl/trvl",
+		"single quote":  `/opt/tr'vl/trvl`,
+		"tab":           "/opt/tr\tvl/trvl",
+		"newline":       "/opt/tr\nvl/trvl",
+		"DEL":           "/opt/tr\x7fvl/trvl",
+		"invalid UTF-8": "/opt/tr\xffvl/trvl",
 	} {
 		t.Run(name, func(t *testing.T) {
 			noCodexOnPath(t)

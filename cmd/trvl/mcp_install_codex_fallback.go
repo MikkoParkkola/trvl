@@ -3,12 +3,16 @@ package main
 import (
 	"fmt"
 	"os"
+	"unicode/utf8"
 )
 
 // safeAsTOMLLiteral reports whether a path can be written as a TOML literal string
 // (single quotes), which has no escapes: it only has to avoid a single quote and
 // control characters. Backslashes (Windows paths) and non-ASCII text are fine.
 func safeAsTOMLLiteral(s string) bool {
+	if !utf8.ValidString(s) {
+		return false // TOML text must be valid UTF-8
+	}
 	for _, r := range s {
 		if r < 0x20 || r == 0x7f || r == '\'' {
 			return false
