@@ -124,6 +124,19 @@ func TestInstallSkill_DifferingSkillWithoutForceFailsTheExit(t *testing.T) {
 	}
 }
 
+// --force is documented as replacing both the config entry and a differing skill
+// file, in the flag text and in the long help.
+func TestInstallHelpSaysForceReplacesBoth(t *testing.T) {
+	cmd := mcpInstallCmd()
+	usage := cmd.Flags().Lookup("force").Usage
+	if !strings.Contains(usage, "skill") || !strings.Contains(usage, "config") {
+		t.Errorf("--force usage = %q, want it to mention the config entry and the skill file", usage)
+	}
+	if !strings.Contains(cmd.Long, "--client claude-code") || !strings.Contains(cmd.Long, "skill") {
+		t.Error("the long help does not say that --client claude-code installs the skill")
+	}
+}
+
 // --force replaces both the config entry and a differing skill file.
 func TestInstallSkill_ForceReplacesBoth(t *testing.T) {
 	setInstallTestHome(t)
