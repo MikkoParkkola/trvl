@@ -175,10 +175,10 @@ func fakeCodexMain() int {
 		skipping, replaced := false, false
 		for _, l := range lines {
 			t := strings.TrimSpace(l)
+			if skipping && (t == "" || strings.HasPrefix(t, "#")) {
+				skipping = false // blank and comment lines after a table belong to what follows
+			}
 			if strings.HasPrefix(t, "[") {
-				if skipping {
-					kept.WriteString("\n") // keep a blank line between the new block and the next table
-				}
 				skipping = t == "[mcp_servers.trvl]" || t == `[mcp_servers."trvl"]`
 				if skipping && !replaced {
 					kept.WriteString(block)
