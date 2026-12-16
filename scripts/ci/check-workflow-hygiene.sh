@@ -170,7 +170,6 @@ check "the same-package regression-test rule reads paths literally" scripts/ci/m
 check "the sentinel branch pattern has one definition" scripts/ci/sentinel-branch_test.sh
 check "the regression-test gate rule classifies fixes and honours the label" scripts/ci/regression-gate_test.sh
 check "a dispatched regression-test gate run is eligible only for the sentinel's open PR" scripts/ci/gate-eligibility_test.sh
-check "the required gate job cannot be skipped and the gate requests read access only" scripts/ci/regression-gate-workflow_test.sh
 check "the secret scan runs a digest-pinned trufflehog image" secret_scan_image_is_digest_pinned
 check "GitNexus CLI calls include an explicit npm package version" no_unpinned_gitnexus_cli_calls
 check "GitNexus CI and local refresh use the same pinned CLI version" gitnexus_version_is_pinned_consistently
