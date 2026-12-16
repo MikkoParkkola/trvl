@@ -26,9 +26,8 @@ func runInstallCodex(cfgPath string, force, dryRun bool) error {
 func publishCodexConfig(cfg destination, content, before []byte, cfgPath, binary, route string) error {
 	var bak *destination
 	if len(before) > 0 {
-		// The backup sits beside the file that is replaced (the resolved target), the
-		// same place the staged file is written.
-		d, err := validateBackup(cfg.path+".trvl.bak", cfg, nil)
+		// One backup rule for every client: beside the path the user asked for.
+		d, err := validateBackup(cfgPath+".trvl.bak", cfg, nil)
 		if err != nil {
 			return err
 		}
