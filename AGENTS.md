@@ -26,23 +26,27 @@ curl -fsSL "https://github.com/MikkoParkkola/trvl/releases/download/v${TRVL_VERS
 One command auto-configures any of 10 MCP clients (Claude Desktop, Cursor, Claude Code, Windsurf, Codex, VS Code Copilot, Gemini CLI, Amazon Q, Zed, LM Studio) — no JSON hand-editing. Add `--dry-run` to preview the change first.
 
 ```bash
-trvl mcp install                       # Claude Desktop (default)
-trvl mcp install --client cursor       # Cursor / Windsurf
-trvl mcp install --client claude-code  # Claude Code
+trvl mcp install --client claude-desktop   # Claude Desktop (MCP config only)
+trvl mcp install --client cursor           # Cursor / Windsurf
+trvl mcp install --client claude-code      # Claude Code: MCP config and the trvl skill
 ```
 
-Then restart your MCP client. No JSON editing needed.
+Then restart your MCP client. No JSON editing needed. For Claude Code the same command installs the skill as `~/.claude/skills/trvl/SKILL.md`. An existing config entry is left alone without `--force`, and so is a skill file that differs from this version; `--force` replaces both. A flat `~/.claude/skills/trvl.md` from an older install is never touched, and the command names it as a second copy you may want to remove.
 
 For Claude Code, you can also run:
 ```bash
 claude mcp add trvl --transport stdio -- trvl mcp
 ```
 
-### Step 3: Install the bundled skill (makes you smarter about travel searches)
+### Step 3: Install the bundled skills (makes you smarter about travel searches)
+
+The trvl skill: for Claude Code, `trvl mcp install --client claude-code` (Step 2) installs it. Where a client does not load skills served by an MCP server (headless runs, sessions with a custom `ANTHROPIC_BASE_URL`), the installed copy is the one it reads.
+
+Optional, the providers skill:
 
 ```bash
 mkdir -p ~/.claude/skills
-for s in trvl providers; do
+for s in providers; do
   curl -fsSL "https://raw.githubusercontent.com/MikkoParkkola/trvl/main/.claude/skills/$s.md" -o "$HOME/.claude/skills/$s.md"
 done
 ```

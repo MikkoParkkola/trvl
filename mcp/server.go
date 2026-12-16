@@ -445,6 +445,10 @@ func (s *Server) HandleRequest(req *Request) *Response {
 		resp = s.handleEventsList(req)
 	case "events/poll":
 		resp = s.handleEventsPoll(req)
+	case "skills/list":
+		resp = s.handleSkillsList(req)
+	case "skills/get":
+		resp = s.handleSkillsGet(req)
 	default:
 		resp = methodNotFound(req)
 	}
@@ -668,6 +672,10 @@ func (s *Server) handleResourcesRead(req *Request) *Response {
 			ID:      req.ID,
 			Error:   &Error{Code: -32602, Message: fmt.Sprintf("invalid params: %v", err)},
 		}
+	}
+
+	if result, ok := readSkillResource(req, params.URI); ok {
+		return &Response{JSONRPC: "2.0", ID: req.ID, Result: result}
 	}
 
 	result, err := s.readResourceFor(req.subject, params.URI)

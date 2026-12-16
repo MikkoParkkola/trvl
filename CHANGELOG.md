@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - FlixBus stops carry station coordinates when FlixBus's stations lookup lists them; a failed lookup leaves the stop with its id only.
+- trvl serves its skill over the MCP Skills extension (protocol 2026-07-28 only: `skills/list`, `skills/get` and `skill://trvl/SKILL.md`), and `trvl mcp install --client claude-code` also installs it as `~/.claude/skills/trvl/SKILL.md`. An existing config entry and a differing skill file are left alone without `--force`; `--force` replaces both. Claude Code loads served skills in interactive sessions only, not in headless runs or sessions with a custom `ANTHROPIC_BASE_URL`; the installed copy covers those.
+
+### Changed
+
+- The skill's `allowed-tools` is one space-separated string instead of a YAML list.
 
 ## [1.33.0] - 2026-12-14
 

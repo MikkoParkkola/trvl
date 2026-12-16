@@ -49,10 +49,7 @@ triggers:
   - visa
   - trip window
   - calendar hole
-allowed-tools:
-  - Bash
-  - mcp__gateway__gateway_invoke
-  - mcp__gateway__gateway_search_tools
+allowed-tools: Bash mcp__gateway__gateway_invoke mcp__gateway__gateway_search_tools
 ---
 
 # trvl — AI Travel Agent

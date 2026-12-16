@@ -533,7 +533,7 @@ Status: current (not deprecated).
 Flags:
 - --client string (default claude-desktop): MCP client: claude-desktop, cursor, claude-code, windsurf, codex, vscode, gemini, amazon-q, zed, lm-studio
 - --dry-run bool: Print the planned change without writing the file
-- --force bool: Overwrite existing trvl entry without asking
+- --force bool: Rewrite an existing trvl config entry, and replace a differing skill file (claude-code)
 
 ### trvl multi-city
 

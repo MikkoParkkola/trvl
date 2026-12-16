@@ -136,7 +136,7 @@ func cacheHintFor(method string) *cacheHint {
 	switch method {
 	case "server/discover":
 		return &cacheHint{ttlMs: cacheTTLDiscover, scope: "public"}
-	case "tools/list", "prompts/list", "resources/templates/list":
+	case "tools/list", "prompts/list", "resources/templates/list", "skills/list", "skills/get":
 		return &cacheHint{ttlMs: cacheTTLStaticMs, scope: "public"}
 	case "resources/list", "resources/read":
 		// resources/list mixes session searches and the local watch store into
@@ -145,6 +145,12 @@ func cacheHintFor(method string) *cacheHint {
 	default:
 		return nil
 	}
+}
+
+// serverIdentity is the {name, version} the 2026-07-28 answers carry: the
+// envelope's _meta and the discover result take it from here.
+func serverIdentity() map[string]any {
+	return map[string]any{"name": serverName, "version": serverVersion}
 }
 
 func (s *Server) finish(req *Request, resp *Response) *Response {
@@ -176,7 +182,7 @@ func envelope2026(result any, hint *cacheHint) any {
 		meta = map[string]any{}
 	}
 	if _, ok := meta[metaServerInfo]; !ok {
-		meta[metaServerInfo] = map[string]any{"name": serverName, "version": serverVersion}
+		meta[metaServerInfo] = serverIdentity()
 	}
 	m["_meta"] = meta
 	if hint != nil {
@@ -187,17 +193,24 @@ func envelope2026(result any, hint *cacheHint) any {
 }
 
 func (s *Server) handleDiscover(req *Request) *Response {
+	extensions := map[string]any{eventsExtensionID: map[string]any{}}
+	if skillsServed(req) { // a request that names 2025-11-25 gets no skills: that revision refuses the methods
+		extensions[skillsExtensionID] = map[string]any{}
+	}
 	return &Response{
 		JSONRPC: "2.0",
 		ID:      req.ID,
 		Result: map[string]any{
 			"supportedVersions": supportedProtocolVersions,
+			// Same source as initialize's serverInfo: a client that finds none here
+			// falls back to initialize on 2025-11-25.
+			"serverInfo": serverIdentity(),
 			"capabilities": map[string]any{
 				"tools":     map[string]any{"listChanged": false},
 				"prompts":   map[string]any{"listChanged": false},
 				"resources": map[string]any{"listChanged": true},
 				// Beta extension, poll delivery only (events.go).
-				"extensions": map[string]any{eventsExtensionID: map[string]any{}},
+				"extensions": extensions,
 			},
 			"instructions": "trvl searches flights, hotels, ground transport, and trip state. " +
 				"Prefer the travel tool. 2025 clients keep using initialize.",
