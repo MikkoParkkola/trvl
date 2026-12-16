@@ -88,6 +88,20 @@ func TestSkillsAreInvisibleBelow2026(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.349 reads serverInfo from the discover answer; without it the
+// client falls back to initialize on 2025-11-25 and never asks for skills. The
+// answer carries the same {name, version} as initialize does.
+func TestDiscoverCarriesServerInfoLikeInitialize(t *testing.T) {
+	s := NewServer()
+	discover := resultMap(t, s.HandleRequest(req2026(t, "server/discover", nil)).Result)
+	info := mapField(t, discover, "serverInfo")
+	initResult := resultMap(t, s.HandleRequest(jsonRequest(t, "initialize", 1, map[string]any{"protocolVersion": "2025-11-25"})).Result)
+	want := mapField(t, initResult, "serverInfo")
+	if info["name"] != want["name"] || info["version"] != want["version"] || info["name"] == "" {
+		t.Errorf("discover serverInfo = %v, want the initialize one %v", info, want)
+	}
+}
+
 func TestDiscoverDeclaresTheSkillsExtensionOn2026Only(t *testing.T) {
 	s := NewServer()
 	resp := s.HandleRequest(req2026(t, "server/discover", nil))
