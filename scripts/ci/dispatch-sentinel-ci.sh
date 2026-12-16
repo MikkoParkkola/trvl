@@ -1,29 +1,44 @@
 #!/usr/bin/env bash
-# Start CI for the Wizz Air sentinel's bump PR. A PR opened with GITHUB_TOKEN
-# starts no pull_request workflows, but GITHUB_TOKEN may dispatch one, so this
-# runs ci.yaml on the sentinel branch. It is safe to repeat: it dispatches only
-# when no CI run exists for the PR head, which also repairs a run whose first
-# dispatch failed. With a PAT (HAVE_PAT set) the PR starts CI itself, and a
-# dispatch would run it twice.
+# Start CI and the regression-test gate for the Wizz Air sentinel's bump PR. A PR opened
+# with GITHUB_TOKEN starts no pull_request workflows (GitHub holds them for approval),
+# but GITHUB_TOKEN may dispatch a workflow, so each is run on the sentinel branch. Per
+# workflow it dispatches unless a run for the PR head is active or has succeeded; a
+# held (action_required), cancelled or failed run allows a retry, but never more than
+# MAX_DISPATCHES dispatches per workflow per head, so a persistent failure cannot loop.
+# With a PAT (HAVE_PAT set) the PR starts everything itself, and a dispatch would run it
+# twice.
 set -euo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=sentinel-branch.sh
+source "$here/sentinel-branch.sh"
+MAX_DISPATCHES=3
+
 branch=${1:?usage: dispatch-sentinel-ci.sh <auto/wizzair-version-X.Y.Z>}
-if [[ ! $branch =~ ^auto/wizzair-version-[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "refusing to dispatch CI for non-sentinel branch: $branch" >&2
+if ! is_sentinel_branch "$branch"; then
+  echo "refusing to dispatch for non-sentinel branch: $branch" >&2
   exit 2
 fi
 if [ -n "${HAVE_PAT:-}" ]; then
-  echo "WIZZAIR_SENTINEL_PAT is set: the PR starts CI itself"
+  echo "WIZZAIR_SENTINEL_PAT is set: the PR starts its workflows itself"
   exit 0
 fi
 
 head="$(gh pr view "$branch" --json headRefOid --jq .headRefOid)"
-# A run held as action_required (GitHub opens one for a GITHUB_TOKEN PR and waits
-# for a maintainer's approval) has no jobs: it is not CI, so it does not count.
-runs="$(gh run list --workflow ci.yaml --branch "$branch" --commit "$head" --json conclusion |
-  jq '[.[] | select(.conclusion != "action_required")] | length')"
-if [ "$runs" != 0 ]; then
-  echo "CI already has $runs run(s) for $head"
-  exit 0
-fi
-gh workflow run ci.yaml --ref "$branch"
+for workflow in ci.yaml regression-test-gate.yml; do
+  runs="$(gh run list --workflow "$workflow" --branch "$branch" --commit "$head" --limit 100 --json status,conclusion,event)"
+  if [ "$(jq '[.[] | select(.status | IN("queued", "in_progress", "waiting", "pending", "requested"))] | length' <<<"$runs")" != 0 ]; then
+    echo "$workflow is already running for $head"
+    continue
+  fi
+  if [ "$(jq '[.[] | select(.conclusion == "success")] | length' <<<"$runs")" != 0 ]; then
+    echo "$workflow already succeeded for $head"
+    continue
+  fi
+  dispatched="$(jq '[.[] | select(.event == "workflow_dispatch")] | length' <<<"$runs")"
+  if [ "$dispatched" -ge "$MAX_DISPATCHES" ]; then
+    echo "$workflow has been dispatched $dispatched times for $head without success: not dispatching again" >&2
+    continue
+  fi
+  gh workflow run "$workflow" --ref "$branch"
+done
