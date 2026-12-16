@@ -40,18 +40,38 @@ func TestInstallSkill_ConfigAliasesOfASkillFileAreRefused(t *testing.T) {
 			mustSymlink(t, filepath.Join(home, ".claude", "skills"), filepath.Join(home, "alias"))
 			mustSymlink(t, filepath.Join(home, "alias", "trvl", "SKILL.md"), cfgOf(home))
 		},
-		"aliased parent, skill absent": func(t *testing.T, home string) {
+		"dangling config, aliased parent": func(t *testing.T, home string) {
 			if err := os.MkdirAll(filepath.Dir(skill(home)), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			mustSymlink(t, filepath.Join(home, ".claude", "skills"), filepath.Join(home, "alias"))
 			mustSymlink(t, filepath.Join(home, "alias", "trvl", "SKILL.md"), cfgOf(home))
 		},
-		"aliased parent spelled with dots": func(t *testing.T, home string) {
+		"dangling config, spelled with dots": func(t *testing.T, home string) {
 			if err := os.MkdirAll(filepath.Dir(skill(home)), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			mustSymlink(t, filepath.Join(home, ".claude", "..", ".claude", "skills", "trvl", "SKILL.md"), cfgOf(home))
+		},
+		"dangling config to the legacy path": func(t *testing.T, home string) {
+			if err := os.MkdirAll(filepath.Dir(legacy(home)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			mustSymlink(t, legacy(home), cfgOf(home))
+		},
+		"dangling backup to the skill path": func(t *testing.T, home string) {
+			if err := os.MkdirAll(filepath.Dir(skill(home)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeInstallFile(t, cfgOf(home), []byte(`{"mcpServers":{}}`))
+			mustSymlink(t, skill(home), cfgOf(home)+".trvl.bak")
+		},
+		"dangling backup to the legacy path": func(t *testing.T, home string) {
+			if err := os.MkdirAll(filepath.Dir(legacy(home)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeInstallFile(t, cfgOf(home), []byte(`{"mcpServers":{}}`))
+			mustSymlink(t, legacy(home), cfgOf(home)+".trvl.bak")
 		},
 		"config is a hard link to the skill": func(t *testing.T, home string) {
 			writeInstallFile(t, skill(home), trvl.SkillMarkdown())
@@ -87,22 +107,29 @@ func TestInstallSkill_ConfigAliasesOfASkillFileAreRefused(t *testing.T) {
 		if strings.Contains(out, "Installed") {
 			t.Errorf("%s: reported an install:\n%s", name, out)
 		}
-		if _, existed := before[skill(home)]; existed || name == "config is a hard link to the legacy file" {
-			// Existing files are compared by identity before any write.
-			if !strings.Contains(err.Error(), "is the same file as the skill file") {
-				t.Errorf("%s: wrong diagnostic: %v", name, err)
-			}
-			for p, want := range before {
-				if got, readErr := os.ReadFile(p); readErr != nil || string(got) != want {
+		// An existing file is compared by identity before any write; a name that
+		// holds nothing but a link is created exclusively and refused.
+		want := "is the same file as the skill file"
+		if strings.HasPrefix(name, "dangling") {
+			want = "refusing to create"
+		}
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: wrong diagnostic (want %q): %v", name, want, err)
+		}
+		for _, p := range []string{skill(home), legacy(home), cfgOf(home), cfgOf(home) + ".trvl.bak"} {
+			if wantData, existed := before[p]; existed {
+				if got, readErr := os.ReadFile(p); readErr != nil || string(got) != wantData {
 					t.Errorf("%s: %s changed to %q (%v)", name, p, got, readErr)
 				}
 			}
-			continue
 		}
-		// A destination that did not exist is proven after the writes.
-		if !strings.Contains(err.Error(), "verification failed") ||
-			!strings.Contains(err.Error(), cfgOf(home)) || !strings.Contains(err.Error(), "SKILL.md") {
-			t.Errorf("%s: wrong diagnostic: %v", name, err)
+		// A skill or legacy file that was absent stays absent.
+		for _, p := range []string{skill(home), legacy(home)} {
+			if _, existed := before[p]; !existed {
+				if _, statErr := os.Lstat(p); !os.IsNotExist(statErr) {
+					t.Errorf("%s: %s appeared despite the refusal (%v)", name, p, statErr)
+				}
+			}
 		}
 	}
 }
