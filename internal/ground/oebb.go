@@ -17,6 +17,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/providers"
 )
 
 // oebbShopBase is the base URL for the ÖBB shop REST API.
@@ -27,6 +28,12 @@ var oebbLimiter = newProviderLimiter(12 * time.Second)
 
 // oebbClient is a shared HTTP client for ÖBB API calls.
 var oebbClient = newGuardedHTTPClient()
+
+// oebbShopTier1 builds the Chrome-fingerprint client that carries every shop
+// call: since 2026-12 the shop's bot rule refuses Go's TLS handshake whatever
+// the User-Agent (live probe TestLiveProbe_OebbShopClientSignature). A nil
+// value sends shop calls through oebbClient; tests set it nil by default.
+var oebbShopTier1 = func() (providers.Fetcher, error) { return providers.NewTier1Client() }
 
 // oebbStation holds an ÖBB/HAFAS station entry.
 type oebbStation struct {
