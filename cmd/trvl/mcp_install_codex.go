@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -124,16 +125,7 @@ func hasName(servers []codexServer, want string) bool {
 // the given command with exactly the given arguments.
 func launches(servers []codexServer, name, command string, args []string) bool {
 	for _, s := range servers {
-		if s.Name != name || s.Command != command || len(s.Args) != len(args) {
-			continue
-		}
-		same := true
-		for i := range args {
-			if s.Args[i] != args[i] {
-				same = false
-			}
-		}
-		if same {
+		if s.Name == name && s.Command == command && slices.Equal(s.Args, args) {
 			return true
 		}
 	}
