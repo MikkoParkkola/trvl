@@ -251,8 +251,7 @@ func runInstall(client string, force, dryRun bool) error {
 	if skill == nil {
 		var plain bytes.Buffer
 		_, err := installClientConfig(&plain, client, cfgPath, binary, force, dryRun, nil)
-		_, _ = plain.WriteTo(os.Stdout)
-		return err
+		return errors.Join(err, flushOutput(&plain))
 	}
 
 	// Each half reports its own lines into buf. The combined success text is held
@@ -277,8 +276,17 @@ func runInstall(client string, force, dryRun bool) error {
 			return verr
 		}
 	}
-	_, _ = buf.WriteTo(os.Stdout)
-	return err
+	return errors.Join(err, flushOutput(&buf))
+}
+
+// flushOutput copies the held install report to stdout and returns the write
+// error, so a report that could not be shown (closed pipe, full disk) is not lost
+// silently.
+func flushOutput(buf *bytes.Buffer) error {
+	if _, err := buf.WriteTo(os.Stdout); err != nil {
+		return fmt.Errorf("write install report: %w", err)
+	}
+	return nil
 }
 
 // verifyInstall reads the files back after the writes. Destinations that did not

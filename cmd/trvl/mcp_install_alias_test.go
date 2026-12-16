@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -256,6 +257,23 @@ func TestWriteDestination_OpenHandleIdentityCheckRefusesBeforeTruncating(t *test
 }
 
 type failingCloser struct{ closed int }
+
+// A report that cannot be written to stdout is an error, not a silent loss.
+func TestFlushOutput_ReturnsTheWriteError(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "stdout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close() // writes to a closed file fail
+	orig := os.Stdout
+	os.Stdout = f
+	defer func() { os.Stdout = orig }()
+	var buf bytes.Buffer
+	buf.WriteString("report")
+	if err := flushOutput(&buf); err == nil {
+		t.Error("a failed write of the report was not reported")
+	}
+}
 
 func (f *failingCloser) Write(p []byte) (int, error) { return len(p), nil }
 func (f *failingCloser) Close() error {
