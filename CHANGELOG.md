@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The skill's `allowed-tools` is one space-separated string instead of a YAML list.
+- `trvl mcp install` writes the client config and its `.trvl.bak` backup through a staged file renamed into place, so a failed write leaves the old file intact. The backup is always mode 0600; an existing config keeps its mode, a new one is 0600. It refuses a backup that is the config itself, stops when the config changed during the install or cannot be read, follows a symlinked config to its real file, and a forced Codex reinstall replaces every `[mcp_servers.trvl]` table instead of appending another. Group ownership and extended ACLs of a replaced config are not preserved.
 
 ## [1.33.0] - 2026-12-14
 

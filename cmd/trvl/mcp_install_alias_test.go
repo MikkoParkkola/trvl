@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -236,28 +235,6 @@ func TestInstallSkill_ConfigPermissionErrorStillInstallsTheSkill(t *testing.T) {
 	}
 }
 
-// The identity check on the open handle is exercised directly, without the
-// preflight in front of it: a file that is the same as a protected one is refused
-// before it is truncated.
-func TestWriteDestination_OpenHandleIdentityCheckRefusesBeforeTruncating(t *testing.T) {
-	dir := t.TempDir()
-	dest := filepath.Join(dir, "dest")
-	protected := filepath.Join(dir, "protected")
-	writeInstallFile(t, dest, []byte("original"))
-	if err := os.Link(dest, protected); err != nil {
-		t.Skipf("hard links unavailable: %v", err)
-	}
-	err := writeDestination(dest, []byte("new"), []string{protected})
-	if err == nil || !strings.Contains(err.Error(), "is the same file as the skill file") {
-		t.Fatalf("expected a collision refusal, got %v", err)
-	}
-	if got, _ := os.ReadFile(dest); string(got) != "original" {
-		t.Errorf("the file was truncated or written: %q", got)
-	}
-}
-
-type failingCloser struct{ closed int }
-
 // A report that cannot be written to stdout is an error, not a silent loss.
 func TestFlushOutput_ReturnsTheWriteError(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "stdout")
@@ -272,23 +249,5 @@ func TestFlushOutput_ReturnsTheWriteError(t *testing.T) {
 	buf.WriteString("report")
 	if err := flushOutput(&buf); err == nil {
 		t.Error("a failed write of the report was not reported")
-	}
-}
-
-func (f *failingCloser) Write(p []byte) (int, error) { return len(p), nil }
-func (f *failingCloser) Close() error {
-	f.closed++
-	return errors.New("close failed")
-}
-
-// A Close that fails after a good write is a failed write, and Close runs once.
-func TestWriteAndClose_ReturnsTheCloseError(t *testing.T) {
-	w := &failingCloser{}
-	err := writeAndClose(w, []byte("data"))
-	if err == nil || !strings.Contains(err.Error(), "close failed") {
-		t.Fatalf("close error lost: %v", err)
-	}
-	if w.closed != 1 {
-		t.Errorf("Close called %d times, want 1", w.closed)
 	}
 }
