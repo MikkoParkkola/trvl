@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -344,9 +343,14 @@ func installClientConfig(out *bytes.Buffer, client, cfgPath, binary string, forc
 	if err != nil {
 		return nil, err
 	}
-	cfg, existingData, err := loadJSONConfig(cfgPath, force)
-	if err != nil {
-		return nil, &configPlanError{err: err}
+	// A config recorded as absent is not read: whatever appears there later is not
+	// ours to back up or build on.
+	cfg, existingData := map[string]any{}, []byte(nil)
+	if cfgDest.exists {
+		cfg, existingData, err = loadJSONConfig(cfgPath, force)
+		if err != nil {
+			return nil, &configPlanError{err: err}
+		}
 	}
 
 	key := mcpConfigKey(client)
@@ -450,10 +454,15 @@ func runInstallCodexTOML(cfgPath, binary string, force, dryRun bool) error {
 	if err != nil {
 		return err
 	}
-	// #nosec G304 -- cfgPath is the resolved local Codex config path.
-	existing, err := os.ReadFile(cfgPath)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read config %s: %w", cfgPath, err)
+	// A config recorded as absent is not read: whatever appears there later is not
+	// ours to back up or build on.
+	var existing []byte
+	if cfgDest.exists {
+		// #nosec G304 -- cfgPath is the resolved local Codex config path.
+		existing, err = os.ReadFile(cfgPath)
+		if err != nil {
+			return fmt.Errorf("read config %s: %w", cfgPath, err)
+		}
 	}
 	content := string(existing)
 
@@ -466,9 +475,9 @@ func runInstallCodexTOML(cfgPath, binary string, force, dryRun bool) error {
 		return nil
 	}
 
-	// A forced reinstall replaces every existing trvl table; otherwise the entry is
-	// appended to what is there.
-	newContent := stripTrvlTables(content) + entry
+	// The content is what it always was: the entry appended to what is there. Only
+	// how the bytes are published changed.
+	newContent := content + entry
 
 	// The backup is validated only when this run publishes one; it must not be the
 	// config itself.
