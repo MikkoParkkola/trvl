@@ -52,6 +52,11 @@ MCP-aware clients:
   trvl mcp install --client lm-studio       # LM Studio
   trvl mcp install --client --list          # show all supported clients
   trvl mcp install --dry-run                # show what would change
+
+--client claude-code also installs the trvl skill as
+~/.claude/skills/trvl/SKILL.md. An existing config entry is left alone without
+--force; a skill file that differs from this version is never replaced without
+--force. With --force both are replaced.
 `,
 		Aliases: []string{"install-claude-desktop"},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -60,7 +65,7 @@ MCP-aware clients:
 	}
 
 	cmd.Flags().StringVar(&client, "client", "claude-desktop", "MCP client: claude-desktop, cursor, claude-code, windsurf, codex, vscode, gemini, amazon-q, zed, lm-studio")
-	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing trvl entry without asking")
+	cmd.Flags().BoolVar(&force, "force", false, "Rewrite an existing trvl config entry, and replace a differing skill file (claude-code)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Print the planned change without writing the file")
 
 	return cmd
