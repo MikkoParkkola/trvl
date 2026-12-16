@@ -23,7 +23,7 @@ func noStagedFiles(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if strings.Contains(e.Name(), ".tmp-") {
+		if strings.Contains(e.Name(), ".trvl-tmp-") {
 			t.Errorf("staged file left behind: %s", e.Name())
 		}
 	}

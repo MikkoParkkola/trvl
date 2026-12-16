@@ -26,6 +26,11 @@ var (
 	// beforePublish runs immediately before each destination is published, with
 	// that destination's path.
 	beforePublish = func(string) {}
+	// afterValidate runs right after the config destination was validated, before
+	// the config is read.
+	afterValidate = func() {}
+	// removeFile removes a staged file.
+	removeFile = os.Remove
 )
 
 // destination is a validated install target: where it will be published (symlinks
