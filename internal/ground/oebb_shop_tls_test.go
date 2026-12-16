@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/providers"
 )
 
@@ -118,5 +119,29 @@ func TestOebbShopBuildFailureIsNotSilent(t *testing.T) {
 	_, err := oebbShopGetToken(context.Background())
 	if !errors.Is(err, buildErr) {
 		t.Fatalf("oebbShopGetToken err = %v, want it to wrap the build error", err)
+	}
+}
+
+// When the browser client cannot be built, SearchOebb still serves the HAFAS
+// departures, unpriced, and its notice keeps the cause without claiming the
+// shop refused anything.
+func TestSearchOebb_BrowserClientBuildFailureFallsBackToTimetable(t *testing.T) {
+	mock := &oebbMock{shopToken: oebbShopRefuses, mgateFile: oebbTripFixture}
+	mock.install(t)
+	origTier1 := oebbShopTier1
+	t.Cleanup(func() { oebbShopTier1, oebbShopFetcher = origTier1, nil })
+	buildErr := errors.New("tls-client boom")
+	oebbShopTier1, oebbShopFetcher = func() (providers.Fetcher, error) { return nil, buildErr }, nil
+
+	routes, err := SearchOebb(context.Background(), "Prague", "Vienna", "2026-11-17", "EUR")
+	if len(routes) == 0 {
+		t.Fatal("no timetable routes after the browser client failed to build")
+	}
+	var notice *models.ProviderNotice
+	if !errors.As(err, &notice) || !errors.Is(err, buildErr) {
+		t.Fatalf("err = %v (%T), want a ProviderNotice wrapping the build error", err, err)
+	}
+	if want := "fares unavailable: browser client could not start"; notice.FixHint != want {
+		t.Errorf("FixHint = %q, want %q", notice.FixHint, want)
 	}
 }

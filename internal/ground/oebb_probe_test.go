@@ -19,6 +19,13 @@ import (
 
 var probeTitle = regexp.MustCompile(`<title>([^<]*)</title>`)
 
+// oebbBlockSignature reports whether text carries the title of the shop's own
+// block pages: the Cloudflare challenge or its "access restricted" page.
+func oebbBlockSignature(text string) bool {
+	lower := strings.ToLower(text)
+	return strings.Contains(lower, "access temporarily restricted") || strings.Contains(lower, "just a moment")
+}
+
 // TestLiveProbe_OebbShopClientSignature asks the shop token endpoint once per
 // client signature in one run, so every arm sees the same IP and minute. The
 // required arm is production's own token helper (the Chrome-fingerprint
@@ -55,7 +62,8 @@ func TestLiveProbe_OebbShopClientSignature(t *testing.T) {
 		}
 		resp, err := arm.do(req)
 		if err != nil {
-			testutil.SkipIfTransient(t, err)
+			// A transport error is an arm result, not a reason to skip: it is not a
+			// confirmed block page, so it can never make the run a skip.
 			t.Logf("arm=%s at=%s error=%v", arm.name, time.Now().UTC().Format(time.TimeOnly), err)
 			continue
 		}
@@ -69,7 +77,7 @@ func TestLiveProbe_OebbShopClientSignature(t *testing.T) {
 		hasToken := resp.StatusCode == http.StatusOK && json.Unmarshal(body, &tok) == nil && tok.AccessToken != ""
 		t.Logf("arm=%s at=%s status=%d token=%v title=%q", arm.name, time.Now().UTC().Format(time.TimeOnly), resp.StatusCode, hasToken, title)
 		gotToken[arm.name] = hasToken
-		blockPage[arm.name] = resp.StatusCode == http.StatusForbidden && title != ""
+		blockPage[arm.name] = resp.StatusCode == http.StatusForbidden && oebbBlockSignature(title)
 		time.Sleep(2 * time.Second)
 	}
 
@@ -83,15 +91,18 @@ func TestLiveProbe_OebbShopClientSignature(t *testing.T) {
 	_, prodErr := oebbShopGetToken(ctx)
 	t.Logf("arm=production-tls-client at=%s err=%v", time.Now().UTC().Format(time.TimeOnly), prodErr)
 	if prodErr != nil {
-		testutil.SkipIfTransient(t, prodErr) // a timeout is not drift
-		blockedEverywhere := errors.Is(prodErr, models.ErrRateLimited) && strings.Contains(prodErr.Error(), "HTTP 403")
+		// Skip only when all four arms show the shop's own block page (403 and a
+		// known title); a timeout, another status or an unknown page on any arm,
+		// the production one included, is a failure with the arm results logged.
+		blockedEverywhere := errors.Is(prodErr, models.ErrRateLimited) &&
+			strings.Contains(prodErr.Error(), "HTTP 403") && oebbBlockSignature(prodErr.Error())
 		for _, c := range controls {
 			blockedEverywhere = blockedEverywhere && blockPage[c.name]
 		}
 		if blockedEverywhere {
 			t.Skipf("SKIPPED, NOT PASSED: the shop answered every arm, the production client included, with its 403 block page (%v). Either this runner's network is blocked or the Chrome fingerprint is now refused; this probe cannot tell which. Check the shop by hand.", prodErr)
 		}
-		t.Errorf("production shop client obtained no token: %v", prodErr)
+		t.Errorf("production shop client obtained no token and not every arm showed the block page (%v): %v", blockPage, prodErr)
 	}
 	// The Go-default control must stay refused, or the run proves nothing
 	// about why a browser client is needed.
