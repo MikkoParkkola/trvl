@@ -101,7 +101,7 @@ func TestUnparsedNonZeroExitFails(t *testing.T) {
 func TestPerProbeLinesNameResultAndSkipReason(t *testing.T) {
 	rep := classifyFixture(t, "skip_with_reason.json", "0")
 	for _, want := range []string{
-		"SKIP ground.TestLiveProbe_OebbShopClientSignature: SKIPPED, NOT PASSED: the shop answered every arm with its 403 block page.",
+		"SKIP ground.TestLiveProbe_OebbShopClientSignature: [unmarked] SKIPPED, NOT PASSED: the shop answered every arm with its 403 block page.",
 		"PASS ground.TestLiveProbe_OebbStationIDs",
 	} {
 		if !strings.Contains(rep.Lines, want) {
@@ -124,7 +124,7 @@ func TestPerProbeLinesNameResultAndSkipReason(t *testing.T) {
 // the children's reason, never a PASS. One passing child makes it a PASS.
 func TestParentOfOnlySkippedSubtestsIsSkip(t *testing.T) {
 	rep := classifyFixture(t, "parent_subtests_skipped.json", "0")
-	if want := "SKIP p.TestAllChildrenSkipProbe: all 2 subtests skipped: child a reason"; !strings.Contains(rep.Lines, want) {
+	if want := "SKIP p.TestAllChildrenSkipProbe: all 2 subtests skipped: [unmarked] child a reason"; !strings.Contains(rep.Lines, want) {
 		t.Errorf("lines missing %q:\n%s", want, rep.Lines)
 	}
 	if want := "PASS p.TestSomeChildrenRunProbe"; !strings.Contains(rep.Lines, want) {

@@ -3,6 +3,7 @@ package testutil
 
 import (
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"strings"
@@ -97,6 +98,25 @@ func SkipIfTransient(t *testing.T, err error) {
 	if IsTransientProbeErr(err) {
 		t.Skipf("skipping: transient provider noise (not a regression): %v", err)
 	}
+}
+
+// transientSkipText is the skip text SkipIfTransient gives a transient error.
+func transientSkipText(err error) string {
+	return fmt.Sprintf("skipping: transient provider noise (not a regression): %v", err)
+}
+
+// SkipReasonText is the text of a skip whose reason the live-probe summary
+// (scripts/ci/classify-probes) must print exactly: it carries the "skip reason: "
+// marker the classifier looks for, so a cleanup that logs after the skip cannot
+// replace the reason.
+func SkipReasonText(format string, args ...any) string {
+	return fmt.Sprintf(format, args...)
+}
+
+// SkipWithReason skips the test with a marked reason (see SkipReasonText).
+func SkipWithReason(t testing.TB, format string, args ...any) {
+	t.Helper()
+	t.Skip(SkipReasonText(format, args...))
 }
 
 // ProbeRetryDelay returns the jittered wait before the single retry that
