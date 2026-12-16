@@ -41,6 +41,7 @@ type destination struct {
 	path      string
 	exists    bool
 	mode      os.FileMode
+	info      os.FileInfo // the resolved file, for an identity comparison
 }
 
 func refuse(err error) error { return &configPlanError{err: err, collision: true} }
@@ -64,11 +65,16 @@ func validateDestination(path string, protect []string) (destination, error) {
 	resolved := path
 	if info.Mode()&os.ModeSymlink != 0 {
 		resolved, err = filepath.EvalSymlinks(path)
-		if err != nil {
+		if err == nil {
+			info, err = os.Lstat(resolved)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			// A link to nothing: the name is taken.
 			return destination{}, refuse(fmt.Errorf("refusing to create %s: %w", path, fs.ErrExist))
 		}
-		if info, err = os.Lstat(resolved); err != nil {
-			return destination{}, refuse(fmt.Errorf("refusing to create %s: %w", path, fs.ErrExist))
+		if err != nil {
+			// Any other failure (a permission denial, say) is reported as itself.
+			return destination{}, refuse(fmt.Errorf("refusing to write %s: cannot resolve the link: %w", path, err))
 		}
 	}
 	if !info.Mode().IsRegular() {
@@ -79,7 +85,7 @@ func validateDestination(path string, protect []string) (destination, error) {
 			return destination{}, refuse(fmt.Errorf("refusing to write %s: it %s %s", path, sameAsSkill, protect[i]))
 		}
 	}
-	return destination{requested: path, path: resolved, exists: true, mode: info.Mode().Perm()}, nil
+	return destination{requested: path, path: resolved, exists: true, mode: info.Mode().Perm(), info: info}, nil
 }
 
 // validateBackup validates the backup destination: the same rules as any
@@ -107,10 +113,11 @@ func removeStaged(path string) error {
 	return nil
 }
 
-// stageFile writes data to an owner-only temporary file beside dest. The file is
-// synced and closed with every error checked; on any failure it is removed, and a
-// failed removal is reported with the file's path.
-func stageFile(dest destination, data []byte) (string, error) {
+// stageFile writes data to an owner-only temporary file beside dest. The file takes
+// its final mode through the open handle, is synced and closed with every error
+// checked; on any failure it is removed, and a failed removal is reported with the
+// file's path.
+func stageFile(dest destination, data []byte, mode os.FileMode) (string, error) {
 	// The name is a short fixed prefix: it must not reveal which file is being replaced.
 	// #nosec G304 -- the folder comes from a validated client config location.
 	f, err := os.CreateTemp(filepath.Dir(dest.path), ".trvl-tmp-*")
@@ -125,6 +132,9 @@ func stageFile(dest destination, data []byte) (string, error) {
 	if err := stageWrite(f, data); err != nil {
 		return fail(err)
 	}
+	if err := f.Chmod(mode); err != nil {
+		return fail(err)
+	}
 	if err := f.Sync(); err != nil {
 		return fail(err)
 	}
@@ -134,16 +144,13 @@ func stageFile(dest destination, data []byte) (string, error) {
 	return name, nil
 }
 
-// publishStaged puts a staged file at dest. The staged file takes its final mode
-// first, whichever way it is published. An existing destination is replaced by
-// rename. An absent destination is published with a hard link, which fails if
-// anything has appeared at the name since validation: a file another process just
-// created is never replaced, and the final name only ever shows complete content.
-// Removing the staged file afterwards is the caller's job.
-func publishStaged(dest destination, staged string, mode os.FileMode) error {
-	if err := os.Chmod(staged, mode); err != nil {
-		return err
-	}
+// publishStaged puts a staged file, which already has its final mode, at dest. An
+// existing destination is replaced by rename. An absent destination is published
+// with a hard link, which fails if anything has appeared at the name since
+// validation: a file another process just created is never replaced, and the final
+// name only ever shows complete content. Removing the staged file afterwards is the
+// caller's job.
+func publishStaged(dest destination, staged string) error {
 	if dest.exists {
 		return renameFile(staged, dest.path)
 	}
@@ -154,17 +161,23 @@ func publishStaged(dest destination, staged string, mode os.FileMode) error {
 	return err
 }
 
+// stillSame reports whether a destination still resolves the way validation saw it:
+// the same resolved path, the same file (identity) and the same mode. An absent
+// destination has nothing to compare; publishing refuses if something appeared.
+func stillSame(d destination) bool {
+	if !d.exists {
+		return true
+	}
+	again, err := validateDestination(d.requested, nil)
+	return err == nil && again.exists && again.path == d.path && again.mode == d.mode && os.SameFile(d.info, again.info)
+}
+
 // unchanged reports whether the config still looks the way validation and the first
-// read saw it: same bytes, and the name still resolves to the same file with the
-// same mode.
+// read saw it: the same bytes, and the same resolved file and mode.
 func unchanged(cfg destination, original []byte) bool {
 	// #nosec G304 -- the path comes from a validated client config location.
 	cur, err := os.ReadFile(cfg.path)
-	if err != nil || !bytes.Equal(cur, original) {
-		return false
-	}
-	again, err := validateDestination(cfg.requested, nil)
-	return err == nil && again.exists && again.path == cfg.path && again.mode == cfg.mode
+	return err == nil && bytes.Equal(cur, original) && stillSame(cfg)
 }
 
 // publishFiles publishes the backup (when bak is not nil) and then the config.
@@ -194,21 +207,25 @@ func publishFiles(cfg destination, cfgData, original []byte, bak *destination, b
 		}
 		_ = f.Close()
 	}
+	cfgMode := os.FileMode(0o600)
+	if cfg.exists {
+		cfgMode = cfg.mode
+	}
 	if bak != nil {
-		if stagedBak, err = stageFile(*bak, bakData); err != nil {
+		if stagedBak, err = stageFile(*bak, bakData, 0o600); err != nil {
 			return nil, fmt.Errorf("stage backup %s: %w", bak.path, err)
 		}
 	}
-	if stagedCfg, err = stageFile(cfg, cfgData); err != nil {
+	if stagedCfg, err = stageFile(cfg, cfgData, cfgMode); err != nil {
 		return nil, discard(fmt.Errorf("stage config %s: %w", cfg.path, err))
 	}
 	afterStage()
-	if cfg.exists && !unchanged(cfg, original) {
-		return nil, discard(&configPlanError{err: fmt.Errorf("config %s changed while installing; run again", cfg.path)})
+	if (cfg.exists && !unchanged(cfg, original)) || (bak != nil && !stillSame(*bak)) {
+		return nil, discard(&configPlanError{err: fmt.Errorf("config %s or its backup changed while installing; run again", cfg.path)})
 	}
 	if bak != nil {
 		beforePublish(bak.path)
-		if err := publishStaged(*bak, stagedBak, 0o600); err != nil {
+		if err := publishStaged(*bak, stagedBak); err != nil {
 			return nil, discard(fmt.Errorf("write backup %s: %w", bak.path, err))
 		}
 		if rmErr := removeStaged(stagedBak); rmErr != nil {
@@ -216,17 +233,17 @@ func publishFiles(cfg destination, cfgData, original []byte, bak *destination, b
 		}
 		stagedBak = ""
 	}
-	mode := os.FileMode(0o600)
-	if cfg.exists {
-		mode = cfg.mode
-	}
 	beforePublish(cfg.path)
-	if err := publishStaged(cfg, stagedCfg, mode); err != nil {
+	if err := publishStaged(cfg, stagedCfg); err != nil {
 		err = fmt.Errorf("write config %s: %w", cfg.path, err)
 		if bak != nil {
 			err = fmt.Errorf("%w (the backup %s holds the unchanged config)", err, bak.path)
 		}
-		return warnings, discard(err)
+		// A backup cleanup warning is not lost when the config publish fails.
+		for _, w := range warnings {
+			err = errors.Join(err, errors.New(w))
+		}
+		return nil, discard(err)
 	}
 	if rmErr := removeStaged(stagedCfg); rmErr != nil {
 		warnings = append(warnings, rmErr.Error())
