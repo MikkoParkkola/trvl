@@ -194,6 +194,19 @@ func TestFailedRenameLeavesNoStagingFile(t *testing.T) {
 	}
 }
 
+// The installer package is the one place that knows where the legacy flat file
+// lives: the plan names it whether or not it exists.
+func TestPlanNamesTheLegacyPathEvenWhenAbsent(t *testing.T) {
+	home := t.TempDir()
+	p := mustPlan(t, home, false)
+	if want := filepath.Join(home, ".claude", "skills", "trvl.md"); p.LegacyPath != want {
+		t.Errorf("LegacyPath = %q, want %q", p.LegacyPath, want)
+	}
+	if p.Legacy != "" {
+		t.Errorf("Legacy = %q for a home without the flat file", p.Legacy)
+	}
+}
+
 // Planning writes nothing in any case.
 func TestPlanningNeverWrites(t *testing.T) {
 	for name, setup := range map[string]func(home string){

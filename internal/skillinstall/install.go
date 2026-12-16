@@ -36,6 +36,8 @@ type Plan struct {
 	Refusal string
 	// Legacy is the flat <home>/.claude/skills/trvl.md when it exists. It is never touched.
 	Legacy string
+	// LegacyPath is where that flat file lives, whether or not it exists.
+	LegacyPath string
 
 	skill []byte
 }

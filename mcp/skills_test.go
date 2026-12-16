@@ -132,6 +132,8 @@ func TestSkillFrontmatterReaderRefusesWhatItCannotRead(t *testing.T) {
 	}
 	for _, bad := range []string{
 		"---\nname: x\nnested:\n  key: value\n---\n",
+		"---\nname: x\nlist:\n  -\n---\n",
+		"---\nname: x\nlist:\n  - \n---\n",
 		"---\nname: x\n\tbroken\n---\n",
 		"no fence at all",
 		"---\nname: x\n",
