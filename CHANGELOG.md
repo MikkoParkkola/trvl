@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- FlixBus stops carry station coordinates when FlixBus's stations lookup lists them; a failed lookup leaves the stop with its id only.
+
 ## [1.33.0] - 2026-12-14
 
 ### Security
