@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -151,66 +153,23 @@ func isCodexTOML(client string) bool {
 	return strings.ToLower(client) == "codex"
 }
 
-// sameFileIdentity reports whether a and b are the same file, decided by identity
-// and not by spelling: both paths are resolved through links (dangling ones, and
-// links in any parent directory, included) and compared; where both files exist
-// they are also compared by device and inode, which covers hard links.
-func sameFileIdentity(a, b string) bool {
-	ra, rb := landingPath(a), landingPath(b)
-	if ra == rb {
-		return true
-	}
-	ia, errA := os.Stat(ra)
-	ib, errB := os.Stat(rb)
+// sameFile reports whether a and b are both existing files and the same file
+// (device and inode; links and hard links included). A path that does not exist is
+// not the same as anything: writes to it are checked after the fact.
+func sameFile(a, b string) bool {
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
 	return errA == nil && errB == nil && os.SameFile(ia, ib)
-}
-
-// landingPath is where a write to path would land: the deepest existing ancestor
-// is resolved with EvalSymlinks (a dangling link is followed by hand), and the
-// components that do not exist yet are appended unchanged.
-func landingPath(path string) string {
-	path = filepath.Clean(path)
-	for hops := 0; hops < 40; hops++ {
-		cur, missing := path, []string(nil)
-		for {
-			if _, err := os.Lstat(cur); err == nil {
-				break
-			}
-			parent := filepath.Dir(cur)
-			if parent == cur {
-				break
-			}
-			missing = append(missing, filepath.Base(cur))
-			cur = parent
-		}
-		join := func(base string) string {
-			for i := len(missing) - 1; i >= 0; i-- {
-				base = filepath.Join(base, missing[i])
-			}
-			return filepath.Clean(base)
-		}
-		if info, err := os.Lstat(cur); err == nil && info.Mode()&os.ModeSymlink != 0 {
-			dest, readErr := os.Readlink(cur)
-			if readErr != nil {
-				return join(cur)
-			}
-			if !filepath.IsAbs(dest) {
-				dest = filepath.Join(filepath.Dir(cur), dest)
-			}
-			path = join(dest)
-			continue
-		}
-		if real, err := filepath.EvalSymlinks(cur); err == nil {
-			return join(real)
-		}
-		return join(cur)
-	}
-	return path
 }
 
 // configPlanError marks a failure while reading or planning the config, before
 // anything was written: the skill half must not write after one.
-type configPlanError struct{ err error }
+// collision is set when the failure is the config file (or its backup) being the
+// same file as a skill file.
+type configPlanError struct {
+	err       error
+	collision bool
+}
 
 func (e *configPlanError) Error() string { return e.err.Error() }
 func (e *configPlanError) Unwrap() error { return e.err }
@@ -218,33 +177,33 @@ func (e *configPlanError) Unwrap() error { return e.err }
 // applySkillPlan reports and, unless dryRun, performs the skill half. A skill that
 // is refused, differs without --force, or fails to write is an error (the exit
 // status is non-zero); installed, up to date and replaced are not.
-func applySkillPlan(p skillinstall.Plan, dryRun bool) error {
+func applySkillPlan(out io.Writer, p skillinstall.Plan, dryRun bool) error {
 	var err error
 	switch p.Action {
 	case skillinstall.ActionRefused:
-		fmt.Printf("skill: refused: %s\n", p.Refusal)
+		fmt.Fprintf(out, "skill: refused: %s\n", p.Refusal)
 		err = fmt.Errorf("skill not installed: %s", p.Refusal)
 	case skillinstall.ActionDiffers:
-		fmt.Printf("skill: %s %s\n", p.Action, p.Path)
-		fmt.Println("  the file differs from this version of the skill (older, or edited).")
-		fmt.Println("  Rerun with --force to replace it, or move the file away and rerun.")
+		fmt.Fprintf(out, "skill: %s %s\n", p.Action, p.Path)
+		fmt.Fprintln(out, "  the file differs from this version of the skill (older, or edited).")
+		fmt.Fprintln(out, "  Rerun with --force to replace it, or move the file away and rerun.")
 		err = fmt.Errorf("skill not installed: %s differs from this version", p.Path)
 	case skillinstall.ActionUpToDate:
-		fmt.Printf("skill: %s %s\n", p.Action, p.Path)
+		fmt.Fprintf(out, "skill: %s %s\n", p.Action, p.Path)
 	default: // write or replace
 		if dryRun {
-			fmt.Printf("skill: would be %s: %s\n", p.Action, p.Path)
+			fmt.Fprintf(out, "skill: would be %s: %s\n", p.Action, p.Path)
 			break
 		}
 		if applyErr := p.Apply(); applyErr != nil {
-			fmt.Printf("skill: failed %s\n", p.Path)
+			fmt.Fprintf(out, "skill: failed %s\n", p.Path)
 			err = fmt.Errorf("skill not installed: %w", applyErr)
 			break
 		}
-		fmt.Printf("skill: %s %s\n", p.Action, p.Path)
+		fmt.Fprintf(out, "skill: %s %s\n", p.Action, p.Path)
 	}
 	if p.Legacy != "" {
-		fmt.Printf("  note: %s is a second copy of the skill; remove it if you do not want both.\n", p.Legacy)
+		fmt.Fprintf(out, "  note: %s is a second copy of the skill; remove it if you do not want both.\n", p.Legacy)
 	}
 	if dryRun {
 		return nil // a dry run reports what a real run would hit, and exits clean
@@ -274,6 +233,7 @@ func runInstall(client string, force, dryRun bool) error {
 
 	// The skill half applies to Claude Code only (~/.claude/skills is its folder).
 	var skill *skillinstall.Plan
+	var protect []string
 	if strings.EqualFold(client, "claude-code") {
 		home, homeErr := os.UserHomeDir()
 		if homeErr != nil {
@@ -283,40 +243,91 @@ func runInstall(client string, force, dryRun bool) error {
 		if planErr != nil {
 			return planErr
 		}
-		// The config file and its backup are written before the skill. If either is
-		// the same file as a skill file, the config write would create or overwrite
-		// it and the skill write would then replace it, reporting success. Refuse
-		// before any write. In a dry run the refusal is part of the plan.
-		for _, dest := range []string{cfgPath, cfgPath + ".trvl.bak"} {
-			for _, skillFile := range []string{plan.Path, plan.LegacyPath} {
-				if !sameFileIdentity(dest, skillFile) {
-					continue
-				}
-				collision := fmt.Errorf("refusing to write %s: it is the same file as the skill file %s", dest, skillFile)
-				if !dryRun {
-					return collision
-				}
-				fmt.Printf("config: refused (planned): %v\n", collision)
-				return applySkillPlan(plan, true)
-			}
-		}
 		skill = &plan
+		protect = []string{plan.Path, plan.LegacyPath}
 	}
 
-	cfgErr := installClientConfig(client, cfgPath, binary, force, dryRun)
+	if skill == nil {
+		return installClientConfig(os.Stdout, client, cfgPath, binary, force, dryRun, nil)
+	}
+
+	// Output is held until the result is verified: a run that cannot prove both
+	// files landed reports only the failure, never "installed".
+	var buf bytes.Buffer
+	cfgErr := installClientConfig(&buf, client, cfgPath, binary, force, dryRun, protect)
 	var planErr *configPlanError
-	if skill == nil || errors.As(cfgErr, &planErr) {
+	if errors.As(cfgErr, &planErr) {
+		if dryRun && planErr.collision {
+			// A dry run reports what a real run would hit, and exits clean.
+			fmt.Printf("config: refused (planned): %v\nskill: skipped (config refused)\n", cfgErr)
+			return nil
+		}
 		return cfgErr
 	}
-	return errors.Join(cfgErr, applySkillPlan(*skill, dryRun))
+	skillErr := applySkillPlan(&buf, *skill, dryRun)
+	err = errors.Join(cfgErr, skillErr)
+	if err == nil && !dryRun {
+		if verr := verifyInstall(client, cfgPath, *skill); verr != nil {
+			return verr
+		}
+	}
+	_, _ = buf.WriteTo(os.Stdout)
+	return err
+}
+
+// verifyInstall reads both files back after the writes. Destinations that did not
+// exist when planned cannot be compared by identity, so the proof is the content:
+// the config must parse as JSON holding the trvl entry, and the skill path must hold
+// the skill. If one write landed on the other's file, one of the two fails.
+func verifyInstall(client, cfgPath string, p skillinstall.Plan) error {
+	fail := fmt.Errorf("verification failed: config %s and skill %s may be the same file", cfgPath, p.Path)
+	// #nosec G304 -- paths come from the installer's resolved client locations.
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		return fail
+	}
+	var cfg map[string]any
+	if json.Unmarshal(data, &cfg) != nil {
+		return fail
+	}
+	servers, _ := cfg[mcpConfigKey(client)].(map[string]any)
+	if _, ok := servers["trvl"]; !ok {
+		return fail
+	}
+	// #nosec G304 -- see above.
+	got, err := os.ReadFile(p.Path)
+	if err != nil || !bytes.Equal(got, trvl.SkillMarkdown()) {
+		return fail
+	}
+	return nil
+}
+
+// refuseSameFile returns a collision plan error when dest is an existing file that
+// is the same file as one of the protected skill files.
+func refuseSameFile(dest string, protect []string) error {
+	for _, skillFile := range protect {
+		if sameFile(dest, skillFile) {
+			return &configPlanError{
+				err:       fmt.Errorf("refusing to write %s: it is the same file as the skill file %s", dest, skillFile),
+				collision: true,
+			}
+		}
+	}
+	return nil
 }
 
 // installClientConfig writes trvl into a JSON client config. An error before the
-// first write is a *configPlanError.
-func installClientConfig(client, cfgPath, binary string, force, dryRun bool) error {
+// first write is a *configPlanError. protect lists skill files the config file and
+// its backup must not be the same file as; the check runs before any write, and
+// only for a backup that will actually be written.
+func installClientConfig(out io.Writer, client, cfgPath, binary string, force, dryRun bool, protect []string) error {
+	// Identity first: a config that is a skill file would otherwise fail as bad JSON.
+	if err := refuseSameFile(cfgPath, protect); err != nil {
+		return err
+	}
 	cfg, existingData, err := loadJSONConfig(cfgPath, force)
 	if err != nil {
-		return &configPlanError{err}
+		return &configPlanError{err: err}
 	}
 
 	key := mcpConfigKey(client)
@@ -330,11 +341,20 @@ func installClientConfig(client, cfgPath, binary string, force, dryRun bool) err
 	// Check for existing trvl entry.
 	if existing, ok := servers["trvl"]; ok && !force {
 		if dryRun {
-			fmt.Printf("trvl is already installed in %s\n  existing: %v\n  would not change (use --force to overwrite)\n", cfgPath, existing)
+			fmt.Fprintf(out, "trvl is already installed in %s\n  existing: %v\n  would not change (use --force to overwrite)\n", cfgPath, existing)
 			return nil
 		}
-		fmt.Printf("trvl is already installed in %s\nUse --force to overwrite.\n", cfgPath)
+		fmt.Fprintf(out, "trvl is already installed in %s\nUse --force to overwrite.\n", cfgPath)
 		return nil
+	}
+
+	// The config is written before the skill. A config file (or backup) that is the
+	// same file as a skill file would overwrite it, and the skill write would then
+	// replace the config, reporting success.
+	if len(existingData) > 0 {
+		if err := refuseSameFile(cfgPath+".trvl.bak", protect); err != nil {
+			return err
+		}
 	}
 
 	// Write the trvl entry.
@@ -344,13 +364,13 @@ func installClientConfig(client, cfgPath, binary string, force, dryRun bool) err
 	}
 	cfg[key] = servers
 
-	out, err := json.MarshalIndent(cfg, "", "  ")
+	enc, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode config: %w", err)
 	}
 
 	if dryRun {
-		fmt.Printf("Would write to %s:\n\n%s\n", cfgPath, out)
+		fmt.Fprintf(out, "Would write to %s:\n\n%s\n", cfgPath, enc)
 		return nil
 	}
 
@@ -365,16 +385,16 @@ func installClientConfig(client, cfgPath, binary string, force, dryRun bool) err
 		_ = os.WriteFile(backup, existingData, 0o600)
 	}
 
-	if err := os.WriteFile(cfgPath, out, 0o600); err != nil {
+	if err := os.WriteFile(cfgPath, enc, 0o600); err != nil {
 		return fmt.Errorf("write config %s: %w", cfgPath, err)
 	}
 
-	fmt.Printf("Installed trvl as MCP server for %s.\n", client)
-	fmt.Printf("  config: %s\n", cfgPath)
-	fmt.Printf("  binary: %s\n", binary)
-	fmt.Println()
-	fmt.Println("Restart your AI client to pick up the change.")
-	fmt.Println("Then ask: \"Use trvl to find flights from AMS to BCN next month.\"")
+	fmt.Fprintf(out, "Installed trvl as MCP server for %s.\n", client)
+	fmt.Fprintf(out, "  config: %s\n", cfgPath)
+	fmt.Fprintf(out, "  binary: %s\n", binary)
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, "Restart your AI client to pick up the change.")
+	fmt.Fprintln(out, "Then ask: \"Use trvl to find flights from AMS to BCN next month.\"")
 	return nil
 }
 
