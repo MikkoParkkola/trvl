@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -376,6 +377,12 @@ func installClientConfig(out io.Writer, client, cfgPath, binary string, force, d
 		if err := refuseSameFile(cfgPath+".trvl.bak", protect); err != nil {
 			return nil, err
 		}
+		if err := refuseDangling(cfgPath + ".trvl.bak"); err != nil {
+			return nil, err
+		}
+	}
+	if err := refuseDangling(cfgPath); err != nil {
+		return nil, err
 	}
 
 	// Write the trvl entry.
@@ -404,16 +411,18 @@ func installClientConfig(out io.Writer, client, cfgPath, binary string, force, d
 	// leaves everything as it was.
 	var backupData []byte
 	if len(existingData) > 0 {
-		if err := writeDestination(cfgPath+".trvl.bak", existingData); err != nil {
-			return nil, &configPlanError{err: err}
+		if err := writeDestination(cfgPath+".trvl.bak", existingData, protect); err != nil {
+			if refusal := planRefusal(err); refusal != err {
+				return nil, refusal
+			}
+			return nil, fmt.Errorf("write backup %s: %w", cfgPath+".trvl.bak", err)
 		}
 		backupData = existingData
 	}
 
-	if err := writeDestination(cfgPath, enc); err != nil {
-		var refused *exclusiveCreateError
-		if errors.As(err, &refused) {
-			return backupData, &configPlanError{err: err}
+	if err := writeDestination(cfgPath, enc, protect); err != nil {
+		if refusal := planRefusal(err); refusal != err {
+			return backupData, refusal
 		}
 		return backupData, fmt.Errorf("write config %s: %w", cfgPath, err)
 	}
@@ -435,18 +444,44 @@ type exclusiveCreateError struct {
 }
 
 func (e *exclusiveCreateError) Error() string {
-	return fmt.Sprintf("refusing to create %s: %v", e.path, e.err)
+	if errors.Is(e.err, fs.ErrExist) {
+		return fmt.Sprintf("refusing to create %s: %v", e.path, e.err)
+	}
+	return fmt.Sprintf("create %s: %v", e.path, e.err)
 }
 func (e *exclusiveCreateError) Unwrap() error { return e.err }
 
-// writeDestination writes data to path. An existing file (identity already checked
-// by the caller) is overwritten. A path that is not an existing file is created
-// exclusively (O_EXCL): the kernel refuses if anything, a dangling link included,
-// already sits at that name, so nothing is ever written through a link to elsewhere.
-func writeDestination(path string, data []byte) error {
+// writeDestination writes data to path. An existing file is opened first and its
+// identity is checked on the open handle against protect (so a file swapped in
+// after the earlier check is still caught) before it is truncated. A path that is
+// not an existing file is created exclusively (O_EXCL): the kernel refuses if
+// anything, a dangling link included, already sits at that name, so nothing is
+// ever written through a link to elsewhere.
+func writeDestination(path string, data []byte, protect []string) error {
 	if _, err := os.Stat(path); err == nil {
-		// #nosec G306 G703 -- path is one of the installer's resolved client config paths; 0600 keeps it owner-only.
-		return os.WriteFile(path, data, 0o600)
+		// #nosec G304 -- path is one of the installer's resolved client config paths.
+		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+		held, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		for _, skillFile := range protect {
+			if other, err := os.Stat(skillFile); err == nil && os.SameFile(held, other) {
+				return &configPlanError{
+					err:       fmt.Errorf("refusing to write %s: it is the same file as the skill file %s", path, skillFile),
+					collision: true,
+				}
+			}
+		}
+		if err := f.Truncate(0); err != nil {
+			return err
+		}
+		_, err = f.Write(data)
+		return err
 	}
 	// #nosec G304 -- path is one of the installer's resolved client config paths.
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -458,6 +493,33 @@ func writeDestination(path string, data []byte) error {
 		return err
 	}
 	return f.Close()
+}
+
+// planRefusal turns a refusal from writeDestination (a skill-file collision, or a
+// name that is taken) into a *configPlanError; any other error (permissions, a full
+// disk) is returned unchanged and is an ordinary write failure.
+func planRefusal(err error) error {
+	var plan *configPlanError
+	if errors.As(err, &plan) {
+		return plan
+	}
+	var ex *exclusiveCreateError
+	if errors.As(err, &ex) && errors.Is(ex.err, fs.ErrExist) {
+		return &configPlanError{err: err, collision: true}
+	}
+	return err
+}
+
+// refuseDangling reports a name that holds a link to nothing: a real run would
+// refuse to create it, so a dry run must say so too.
+func refuseDangling(dest string) error {
+	if _, err := os.Lstat(dest); err != nil {
+		return nil
+	}
+	if _, err := os.Stat(dest); err != nil {
+		return &configPlanError{err: &exclusiveCreateError{path: dest, err: fs.ErrExist}, collision: true}
+	}
+	return nil
 }
 
 func loadJSONConfig(cfgPath string, force bool) (map[string]any, []byte, error) {
