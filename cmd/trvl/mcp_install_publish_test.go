@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -85,6 +86,46 @@ func TestPublish_Modes(t *testing.T) {
 	})
 }
 
+// recordStaged wraps the stage write seam: it records each staged file's path and
+// asserts, at the first write, that the file is owner-only (0600).
+func recordStaged(t *testing.T) *[]string {
+	t.Helper()
+	var names []string
+	inner := stageWrite
+	stageWrite = func(w io.Writer, data []byte) error {
+		f, ok := w.(*os.File)
+		if !ok {
+			t.Errorf("staged writer is %T, want *os.File", w)
+			return inner(w, data)
+		}
+		names = append(names, f.Name())
+		if runtime.GOOS != "windows" {
+			if info, err := f.Stat(); err != nil || info.Mode().Perm() != 0o600 {
+				t.Errorf("staged file %s mode = %v (%v), want 0600 at first write", f.Name(), info.Mode().Perm(), err)
+			}
+		}
+		return inner(w, data)
+	}
+	return &names
+}
+
+// Both staged files (config and backup) are owner-only from the first write.
+func TestPublish_StagedFilesAreOwnerOnly(t *testing.T) {
+	cfg, _ := publishFixture(t)
+	restoreSeams(t)
+	writeInstallFile(t, cfg, []byte(`{"mcpServers":{}}`))
+	if err := os.Chmod(cfg, 0o644); err != nil && runtime.GOOS != "windows" {
+		t.Fatal(err)
+	}
+	staged := recordStaged(t)
+	if err := runInstall("cursor", false, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(*staged) != 2 {
+		t.Errorf("want two staged files (backup and config), got %v", *staged)
+	}
+}
+
 // A config reached through a symlink keeps the link; the real target, outside the
 // link's folder, holds the new content.
 func TestPublish_SymlinkedConfigKeepsItsLink(t *testing.T) {
@@ -100,8 +141,24 @@ func TestPublish_SymlinkedConfigKeepsItsLink(t *testing.T) {
 	if err := os.Symlink(target, cfg); err != nil {
 		t.Fatal(err)
 	}
+	restoreSeams(t)
+	staged := recordStaged(t)
 	if err := runInstall("cursor", false, false); err != nil {
 		t.Fatal(err)
+	}
+	// The real target is replaced from a file staged beside it, not beside the link.
+	foundBeside := false
+	realDir, err := filepath.EvalSymlinks(filepath.Dir(target))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range *staged {
+		if filepath.Dir(s) == realDir {
+			foundBeside = true
+		}
+	}
+	if !foundBeside {
+		t.Errorf("no file was staged beside the resolved target %s: %v", target, *staged)
 	}
 	if info, err := os.Lstat(cfg); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Errorf("the link did not survive: %v (%v)", info, err)

@@ -75,6 +75,19 @@ func validateDestination(path string, protect []string) (destination, error) {
 	return destination{path: resolved, exists: true, mode: info.Mode().Perm()}, nil
 }
 
+// validateBackup validates the backup destination: the same rules as any
+// destination, and it must not be the config it is a copy of.
+func validateBackup(path string, cfg destination, protect []string) (destination, error) {
+	d, err := validateDestination(path, protect)
+	if err != nil {
+		return destination{}, err
+	}
+	if d.exists && sameFile(d.path, cfg.path) {
+		return destination{}, refuse(fmt.Errorf("refusing to write %s: it is the same file as the config %s", path, cfg.path))
+	}
+	return d, nil
+}
+
 // stageFile writes data to an owner-only temporary file beside dest. The file is
 // synced and closed with every error checked; on any failure it is removed.
 func stageFile(dest destination, data []byte) (string, error) {

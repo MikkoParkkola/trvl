@@ -371,7 +371,7 @@ func installClientConfig(out *bytes.Buffer, client, cfgPath, binary string, forc
 	// config itself, nor a skill file.
 	var bakDest *destination
 	if len(existingData) > 0 {
-		d, err := validateDestination(cfgPath+".trvl.bak", append([]string{cfgDest.path}, protect...))
+		d, err := validateBackup(cfgPath+".trvl.bak", cfgDest, protect)
 		if err != nil {
 			return nil, err
 		}
@@ -474,7 +474,7 @@ func runInstallCodexTOML(cfgPath, binary string, force, dryRun bool) error {
 	// config itself.
 	var bakDest *destination
 	if len(existing) > 0 {
-		d, err := validateDestination(cfgPath+".trvl.bak", []string{cfgDest.path})
+		d, err := validateBackup(cfgPath+".trvl.bak", cfgDest, nil)
 		if err != nil {
 			return err
 		}

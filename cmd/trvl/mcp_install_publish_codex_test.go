@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"runtime"
 	"strings"
@@ -92,16 +95,25 @@ func TestPublishCodex_UnreadableConfigAbortsTheInstall(t *testing.T) {
 		t.Skip("needs POSIX permissions and a non-root user")
 	}
 	cfg, bak := codexFixture(t)
-	writeInstallFile(t, cfg, []byte("model = \"x\"\n"))
+	fixture := "model = \"x\"\n"
+	writeInstallFile(t, cfg, []byte(fixture))
 	if err := os.Chmod(cfg, 0o200); err != nil { // writable, not readable
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(cfg, 0o600) })
-	if err := runInstall("codex", false, false); err == nil {
+	err := runInstall("codex", false, false)
+	if err == nil {
 		t.Error("expected the unreadable config to abort the install")
+	} else if !strings.Contains(err.Error(), "read config") || !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("the error must name the denied read, got %v", err)
 	}
 	if _, statErr := os.Stat(bak); !os.IsNotExist(statErr) {
 		t.Errorf("a backup appeared although nothing could be read (%v)", statErr)
+	}
+	if err := os.Chmod(cfg, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(cfg); string(got) != fixture {
+		t.Errorf("the config changed: %q", got)
 	}
 }
 
@@ -121,6 +133,15 @@ func TestPublishCodex_ForcedReinstallConsolidatesTrvlTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(cfg)
+	bin, err := trvlBinaryPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The whole document is known: the unrelated content, then one fresh trvl table.
+	want := unrelated + "\n" + fmt.Sprintf("\n[mcp_servers.trvl]\ncommand = %q\nargs = [\"mcp\"]\n", bin)
+	if string(got) != want {
+		t.Errorf("the output differs from the expected document:\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
 	trvlTables := 0
 	for _, h := range tomlHeaders(string(got)) {
 		if isTrvlTable(h) {
@@ -129,11 +150,5 @@ func TestPublishCodex_ForcedReinstallConsolidatesTrvlTables(t *testing.T) {
 	}
 	if trvlTables != 1 {
 		t.Errorf("want exactly one trvl table, got %d:\n%s", trvlTables, got)
-	}
-	if strings.Contains(string(got), `command = "old"`) || strings.Contains(string(got), `command = "older"`) {
-		t.Errorf("an old trvl table survived:\n%s", got)
-	}
-	if !strings.Contains(string(got), unrelated) {
-		t.Errorf("unrelated settings changed:\n%s", got)
 	}
 }
