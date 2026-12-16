@@ -11,6 +11,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/logredact"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -66,7 +67,7 @@ func flixbusAddStationCoordinates(ctx context.Context, routes []models.GroundRou
 	for _, name := range names {
 		items, err := flixbusStationsFor(ctx, name)
 		if err != nil {
-			slog.Debug("flixbus station coordinates skipped", "city", name, "err", err)
+			slog.Debug("flixbus station coordinates skipped", "city", name, "err", logredact.Err(err))
 			if ctx.Err() != nil {
 				break
 			}
