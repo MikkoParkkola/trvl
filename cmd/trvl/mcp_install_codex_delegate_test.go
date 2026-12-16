@@ -179,13 +179,23 @@ func TestCodexDelegate_HangingAddIsStoppedByTheSharedDeadline(t *testing.T) {
 // A Codex that exits while a child still holds the inherited pipes cannot keep the
 // installer waiting: WaitDelay bounds it, and the live config stays untouched.
 func TestCodexDelegate_InheritedPipeCannotHoldTheInstaller(t *testing.T) {
-	installFakeCodex(t)
+	calls := installFakeCodex(t)
+	hold := installPipeHolder(t)
 	t.Setenv("FAKE_CODEX_MODE", "add-orphan")
 	_, cfg := codexLive(t, codexFixtureCfg)
 	start := time.Now()
 	err := runInstall("codex", false, false)
 	if err == nil {
 		t.Fatal("an add whose pipes never close must not count as a success")
+	}
+	sawAdd := false
+	for _, c := range codexCalls(t, calls) {
+		if strings.HasPrefix(c[1], "mcp add") {
+			sawAdd = true
+		}
+	}
+	if _, statErr := os.Stat(filepath.Join(hold, "child-started")); !sawAdd || statErr != nil {
+		t.Fatalf("add started: %v, holder started: %v", sawAdd, statErr == nil)
 	}
 	if elapsed := time.Since(start); elapsed > 10*time.Second {
 		t.Errorf("the installer was held for %v by an inherited pipe", elapsed)

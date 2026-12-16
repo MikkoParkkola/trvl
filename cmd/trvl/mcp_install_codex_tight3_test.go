@@ -13,7 +13,7 @@ import (
 func TestCodexTight_FailedAndHangingAddLeaveTheLiveConfigAlone(t *testing.T) {
 	for name, mode := range map[string]string{"add fails": "add-fail", "add hangs": "add-hang"} {
 		t.Run(name, func(t *testing.T) {
-			installFakeCodex(t)
+			calls := installFakeCodex(t)
 			t.Setenv("FAKE_CODEX_MODE", mode)
 			if mode == "add-hang" {
 				orig := codexDeadline
@@ -24,6 +24,15 @@ func TestCodexTight_FailedAndHangingAddLeaveTheLiveConfigAlone(t *testing.T) {
 			err := runInstall("codex", false, false)
 			if err == nil {
 				t.Fatal("the install must fail")
+			}
+			sawAdd := false
+			for _, c := range codexCalls(t, calls) {
+				if strings.HasPrefix(c[1], "mcp add") {
+					sawAdd = true
+				}
+			}
+			if !sawAdd {
+				t.Fatal("add never started")
 			}
 			if mode == "add-fail" {
 				for _, want := range []string{`["mcp" "add" "trvl" "--"`, "stdout:\n  add stdout line  \n\n\nstderr:\nError: add exploded\n\n"} {

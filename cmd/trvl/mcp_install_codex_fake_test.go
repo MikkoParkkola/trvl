@@ -42,6 +42,9 @@ func fakeHas(mode string) bool {
 }
 
 func fakeCodexMain() int {
+	if len(os.Args) == 2 && os.Args[1] == "hold" {
+		return holdPipes()
+	}
 	home := os.Getenv("CODEX_HOME")
 	if home == "" {
 		fmt.Fprintln(os.Stderr, "fake codex: CODEX_HOME is not set")
@@ -131,10 +134,10 @@ func fakeCodexMain() int {
 		}
 		if fakeHas("add-hang-orphan") {
 			// Hang, with a child that keeps the inherited output pipes open past the deadline.
-			child := exec.Command(os.Args[0], "mcp", "list", "--json")
-			child.Env = append(os.Environ(), "FAKE_CODEX_MODE=list-hang")
-			child.Stdout, child.Stderr = os.Stdout, os.Stderr
-			_ = child.Start()
+			if err := startHolder(); err != nil {
+				fmt.Fprintln(os.Stderr, "fake codex:", err)
+				return 1
+			}
 			time.Sleep(time.Minute)
 		}
 		if fakeHas("add-hang") {
@@ -147,10 +150,7 @@ func fakeCodexMain() int {
 		}
 		if fakeHas("add-orphan") {
 			// Exit successfully while a child still holds the inherited pipes.
-			child := exec.Command(os.Args[0], "mcp", "list", "--json")
-			child.Env = append(os.Environ(), "FAKE_CODEX_MODE=list-hang")
-			child.Stdout, child.Stderr = os.Stdout, os.Stderr
-			if err := child.Start(); err != nil {
+			if err := startHolder(); err != nil {
 				fmt.Fprintln(os.Stderr, "fake codex:", err)
 				return 1
 			}
@@ -206,6 +206,44 @@ func fakeCodexMain() int {
 	return 2
 }
 
+// startHolder starts a child of the fake that keeps the inherited output pipes open
+// until the test releases it (FAKE_CODEX_HOLD_DIR/child-stop), and returns once the
+// child has started, so no sleep decides whether the pipe holder existed.
+func startHolder() error {
+	dir := os.Getenv("FAKE_CODEX_HOLD_DIR")
+	if dir == "" {
+		return fmt.Errorf("FAKE_CODEX_HOLD_DIR is not set")
+	}
+	child := exec.Command(os.Args[0], "hold")
+	child.Env = os.Environ()
+	child.Stdout, child.Stderr = os.Stdout, os.Stderr
+	if err := child.Start(); err != nil {
+		return err
+	}
+	for i := 0; i < 500; i++ {
+		if _, err := os.Stat(filepath.Join(dir, "child-started")); err == nil {
+			return nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return fmt.Errorf("the holder child never started")
+}
+
+// holdPipes is the child: it announces itself, waits for the stop file (at most 30 s,
+// so a forgotten test cannot leave it for long), and records that it has exited.
+func holdPipes() int {
+	dir := os.Getenv("FAKE_CODEX_HOLD_DIR")
+	_ = os.WriteFile(filepath.Join(dir, "child-started"), nil, 0o600)
+	for i := 0; i < 1500; i++ {
+		if _, err := os.Stat(filepath.Join(dir, "child-stop")); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "child-exited"), nil, 0o600)
+	return 0
+}
+
 // fakeServers builds the `codex mcp list --json` entries from config lines: each
 // [mcp_servers.NAME] table with its command and args, shaped like the measured CLI
 // (name, enabled, transport{type, command, args}).
@@ -240,6 +278,30 @@ func fakeServers(lines []string) []map[string]any {
 		}
 	}
 	return out
+}
+
+// installPipeHolder lets the fake start a pipe-holding child. The test controls its
+// life: the child is released and has exited before the temporary directories go
+// (it matters on Windows, where a running process pins its directory). It returns the
+// directory the child reports in.
+func installPipeHolder(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("FAKE_CODEX_HOLD_DIR", dir)
+	t.Cleanup(func() {
+		if _, err := os.Stat(filepath.Join(dir, "child-started")); err != nil {
+			return // the child never started: nothing to stop
+		}
+		_ = os.WriteFile(filepath.Join(dir, "child-stop"), nil, 0o600)
+		for i := 0; i < 500; i++ {
+			if _, err := os.Stat(filepath.Join(dir, "child-exited")); err == nil {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Errorf("the pipe-holding child did not exit")
+	})
+	return dir
 }
 
 // installFakeCodex puts a fake codex first on PATH and returns the call log path.
