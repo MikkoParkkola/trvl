@@ -23,6 +23,9 @@ var (
 	// afterStage runs once both files are staged, before the config is re-read and
 	// before anything is published.
 	afterStage = func() {}
+	// beforePublish runs immediately before each destination is published, with
+	// that destination's path.
+	beforePublish = func(string) {}
 )
 
 // destination is a validated install target: where it will be published (symlinks
@@ -170,6 +173,7 @@ func publishFiles(cfg destination, cfgData, original []byte, bak *destination, b
 		}
 	}
 	if bak != nil {
+		beforePublish(bak.path)
 		if err := publishStaged(*bak, stagedBak, 0o600); err != nil {
 			_ = os.Remove(stagedCfg)
 			return fmt.Errorf("write backup %s: %w", bak.path, err)
@@ -179,6 +183,7 @@ func publishFiles(cfg destination, cfgData, original []byte, bak *destination, b
 	if cfg.exists {
 		mode = cfg.mode
 	}
+	beforePublish(cfg.path)
 	if err := publishStaged(cfg, stagedCfg, mode); err != nil {
 		if bak != nil {
 			return fmt.Errorf("write config %s: %w (the backup %s holds the unchanged config)", cfg.path, err, bak.path)
