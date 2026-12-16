@@ -96,21 +96,26 @@ func IsTransientMsg(msg string) bool {
 func SkipIfTransient(t *testing.T, err error) {
 	t.Helper()
 	if IsTransientProbeErr(err) {
-		t.Skipf("skipping: transient provider noise (not a regression): %v", err)
+		t.Skip(transientSkipText(err))
 	}
 }
 
-// transientSkipText is the skip text SkipIfTransient gives a transient error.
+// transientSkipText is the skip text SkipIfTransient gives a transient error. The
+// wording "transient provider noise" is what the nightly classifier counts.
 func transientSkipText(err error) string {
-	return fmt.Sprintf("skipping: transient provider noise (not a regression): %v", err)
+	return SkipReasonText("transient provider noise (not a regression): %v", err)
 }
+
+// skipReasonMarker prefixes a skip message whose reason must reach the nightly
+// summary exactly. scripts/ci/classify-probes looks for the same string.
+const skipReasonMarker = "skip reason: "
 
 // SkipReasonText is the text of a skip whose reason the live-probe summary
 // (scripts/ci/classify-probes) must print exactly: it carries the "skip reason: "
 // marker the classifier looks for, so a cleanup that logs after the skip cannot
 // replace the reason.
 func SkipReasonText(format string, args ...any) string {
-	return fmt.Sprintf(format, args...)
+	return skipReasonMarker + fmt.Sprintf(format, args...)
 }
 
 // SkipWithReason skips the test with a marked reason (see SkipReasonText).

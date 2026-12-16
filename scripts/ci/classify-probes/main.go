@@ -275,7 +275,12 @@ func skipReason(logs []string) string {
 			return strings.TrimSpace(line[at+len(skipMarker):])
 		}
 	}
-	return lastSkipReason(logs)
+	// No marker: the last diagnostic line is a guess (it may be a cleanup log, not
+	// the reason), so the line says so.
+	if last := lastSkipReason(logs); last != "" {
+		return "[unmarked] " + last
+	}
+	return ""
 }
 
 // escapeControls writes control characters as \xNN: skip reasons are provider

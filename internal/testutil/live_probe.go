@@ -14,9 +14,9 @@ func RequireLiveProbe(t *testing.T) {
 	t.Helper()
 
 	if testing.Short() {
-		t.Skip("skipping live probe in short mode")
+		SkipWithReason(t, "skipping live probe in short mode")
 	}
 	if strings.TrimSpace(os.Getenv(LiveProbeEnv)) == "" {
-		t.Skip("set TRVL_TEST_LIVE_PROBES=1 to run live probe tests")
+		SkipWithReason(t, "set TRVL_TEST_LIVE_PROBES=1 to run live probe tests")
 	}
 }
