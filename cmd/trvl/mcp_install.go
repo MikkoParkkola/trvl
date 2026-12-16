@@ -506,7 +506,7 @@ func writeDestination(path string, data []byte, protect []string) error {
 // when the write itself succeeded: a destination whose data may not have reached
 // the disk is not "written".
 func writeAndClose(w io.WriteCloser, data []byte) error {
-	if _, err := w.Write(data); err != nil {
+	if err := stageWrite(w, data); err != nil {
 		_ = w.Close()
 		return err
 	}
