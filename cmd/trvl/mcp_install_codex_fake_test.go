@@ -50,7 +50,9 @@ func fakeCodexMain() int {
 	if logPath := os.Getenv("FAKE_CODEX_LOG"); logPath != "" {
 		f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err == nil {
-			fmt.Fprintf(f, "CODEX_HOME=%s ARGV=%s\n", home, strings.Join(os.Args[1:], "\x1f"))
+			cwd, _ := os.Getwd()
+			line, _ := json.Marshal(fakeCall{Home: home, Cwd: cwd, Argv: os.Args[1:]})
+			fmt.Fprintf(f, "%s\n", line)
 			_ = f.Close()
 		}
 	}
@@ -180,8 +182,15 @@ func noCodexOnPath(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 }
 
-// codexCalls returns the logged calls as {CODEX_HOME, argv} pairs.
-func codexCalls(t *testing.T, logPath string) [][2]string {
+// fakeCall is one logged call of the fake codex.
+type fakeCall struct {
+	Home string   // CODEX_HOME seen by the call
+	Cwd  string   // working directory of the call
+	Argv []string // arguments after the program name
+}
+
+// codexCallsFull returns every logged call with its home, working directory and argv.
+func codexCallsFull(t *testing.T, logPath string) []fakeCall {
 	t.Helper()
 	data, err := os.ReadFile(logPath)
 	if err != nil {
@@ -190,13 +199,26 @@ func codexCalls(t *testing.T, logPath string) [][2]string {
 		}
 		t.Fatal(err)
 	}
-	var calls [][2]string
+	var calls []fakeCall
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		if line == "" {
 			continue
 		}
-		home, argv, _ := strings.Cut(strings.TrimPrefix(line, "CODEX_HOME="), " ARGV=")
-		calls = append(calls, [2]string{home, strings.ReplaceAll(argv, "\x1f", " ")})
+		var c fakeCall
+		if err := json.Unmarshal([]byte(line), &c); err != nil {
+			t.Fatalf("bad log line %q: %v", line, err)
+		}
+		calls = append(calls, c)
+	}
+	return calls
+}
+
+// codexCalls returns the logged calls as {CODEX_HOME, argv joined by spaces} pairs.
+func codexCalls(t *testing.T, logPath string) [][2]string {
+	t.Helper()
+	var calls [][2]string
+	for _, c := range codexCallsFull(t, logPath) {
+		calls = append(calls, [2]string{c.Home, strings.Join(c.Argv, " ")})
 	}
 	return calls
 }
