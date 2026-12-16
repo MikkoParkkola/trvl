@@ -192,6 +192,9 @@ func (s *Server) handleDiscover(req *Request) *Response {
 		ID:      req.ID,
 		Result: map[string]any{
 			"supportedVersions": supportedProtocolVersions,
+			// Same source as initialize's serverInfo: a client that finds none here
+			// falls back to initialize on 2025-11-25.
+			"serverInfo": map[string]any{"name": serverName, "version": serverVersion},
 			"capabilities": map[string]any{
 				"tools":     map[string]any{"listChanged": false},
 				"prompts":   map[string]any{"listChanged": false},
