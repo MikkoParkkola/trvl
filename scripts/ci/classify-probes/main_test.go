@@ -119,3 +119,35 @@ func TestPerProbeLinesNameResultAndSkipReason(t *testing.T) {
 		t.Errorf("subtest listed:\n%s", thr.Lines)
 	}
 }
+
+// A parent whose every subtest skipped did not run anything: it is a SKIP with
+// the children's reason, never a PASS. One passing child makes it a PASS.
+func TestParentOfOnlySkippedSubtestsIsSkip(t *testing.T) {
+	rep := classifyFixture(t, "parent_subtests_skipped.json", "0")
+	if want := "SKIP p.TestAllChildrenSkipProbe: all 2 subtests skipped: child a reason"; !strings.Contains(rep.Lines, want) {
+		t.Errorf("lines missing %q:\n%s", want, rep.Lines)
+	}
+	if want := "PASS p.TestSomeChildrenRunProbe"; !strings.Contains(rep.Lines, want) {
+		t.Errorf("lines missing %q:\n%s", want, rep.Lines)
+	}
+}
+
+// A marked "skip reason: " line is the reason even when a later cleanup line
+// follows it, and control characters never reach the log or the summary.
+func TestMarkedSkipReasonWinsAndControlCharsAreEscaped(t *testing.T) {
+	rep := classifyFixture(t, "marked_skip.json", "0")
+	if want := "SKIP p.TestMarkedSkipProbe: the real reason"; !strings.Contains(rep.Lines, want) {
+		t.Errorf("lines missing %q:\n%s", want, rep.Lines)
+	}
+	for _, text := range []string{rep.Lines, rep.Summary} {
+		for _, r := range strings.ReplaceAll(text, "\n", "") {
+			if r < 0x20 || r == 0x7f {
+				t.Errorf("control character %q reached the output:\n%q", r, text)
+				break
+			}
+		}
+	}
+	if !strings.Contains(rep.Lines, `\x1b[31mno`) {
+		t.Errorf("escaped reason missing:\n%q", rep.Lines)
+	}
+}

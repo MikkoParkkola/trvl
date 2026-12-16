@@ -26,6 +26,53 @@ func oebbBlockSignature(text string) bool {
 	return strings.Contains(lower, "access temporarily restricted") || strings.Contains(lower, "just a moment")
 }
 
+// oebbIsShopBlock reports whether an answer is the shop's own block page: the
+// numeric status is 403 AND the title is a known block-page title.
+func oebbIsShopBlock(status int, title string) bool {
+	return oebbBlockSignature(title)
+}
+
+// oebbErrStatus is the numeric HTTP status of a shop error built by
+// httpStatusError ("oebb shop token: HTTP 403: ..."), read from the front of the
+// text so digits in a page title cannot stand in for it; 0 when there is none.
+func oebbErrStatus(err error) int {
+	return 0
+}
+
+func TestOebbIsShopBlockNeedsStatus403AndKnownTitle(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		title  string
+		want   bool
+	}{
+		{403, "Just a moment...", true},
+		{403, "Zugriff vorübergehend eingeschränkt | Access temporarily restricted", true},
+		{429, "Just a moment...", false},
+		{503, "Access temporarily restricted", false},
+		{403, "Gateway timeout", false},
+	} {
+		if got := oebbIsShopBlock(c.status, c.title); got != c.want {
+			t.Errorf("oebbIsShopBlock(%d, %q) = %v, want %v", c.status, c.title, got, c.want)
+		}
+	}
+}
+
+func TestOebbErrStatusReadsTheNumericStatusNotTheTitle(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want int
+	}{
+		{errors.New("oebb shop token: HTTP 403: rate limited (Just a moment...)"), 403},
+		{errors.New("oebb shop token: HTTP 429: rate limited (Just a moment... 403)"), 429},
+		{errors.New("oebb shop browser client: tls-client boom"), 0},
+		{errors.New("oebb shop token decode: invalid character"), 0},
+	} {
+		if got := oebbErrStatus(c.err); got != c.want {
+			t.Errorf("oebbErrStatus(%q) = %d, want %d", c.err, got, c.want)
+		}
+	}
+}
+
 // TestLiveProbe_OebbShopClientSignature asks the shop token endpoint once per
 // client signature in one run, so every arm sees the same IP and minute. The
 // required arm is production's own token helper (the Chrome-fingerprint

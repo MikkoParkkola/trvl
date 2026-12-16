@@ -145,3 +145,26 @@ func TestSearchOebb_BrowserClientBuildFailureFallsBackToTimetable(t *testing.T) 
 		t.Errorf("FixHint = %q, want %q", notice.FixHint, want)
 	}
 }
+
+// When the browser client fails to build and the timetable fails too, the hint
+// still names the local cause, not a shop refusal, and the error keeps both.
+func TestSearchOebb_BrowserClientAndTimetableBothFail(t *testing.T) {
+	mock := &oebbMock{shopToken: oebbShopRefuses} // no mgate fixture: HAFAS answers 404
+	mock.install(t)
+	origTier1 := oebbShopTier1
+	t.Cleanup(func() { oebbShopTier1, oebbShopFetcher = origTier1, nil })
+	buildErr := errors.New("tls-client boom")
+	oebbShopTier1, oebbShopFetcher = func() (providers.Fetcher, error) { return nil, buildErr }, nil
+
+	routes, err := SearchOebb(context.Background(), "Prague", "Vienna", "2026-11-17", "EUR")
+	if len(routes) != 0 {
+		t.Fatalf("got %d routes, want none", len(routes))
+	}
+	var notice *models.ProviderNotice
+	if !errors.As(err, &notice) || !errors.Is(err, buildErr) || !strings.Contains(err.Error(), "timetable fallback") {
+		t.Fatalf("err = %v, want a notice keeping the build error and the timetable failure", err)
+	}
+	if want := "fares unavailable: browser client could not start; timetable fallback failed: retry later"; notice.FixHint != want {
+		t.Errorf("FixHint = %q, want %q", notice.FixHint, want)
+	}
+}
