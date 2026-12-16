@@ -36,7 +36,6 @@ func runFlixbusSearch(t *testing.T, cfg flixbusRun) flixbusRunOutcome {
 	if cfg.resultStatus == "" {
 		cfg.resultStatus = "available"
 	}
-	names := map[string]string{from: "Origin City", to: "Target City"}
 
 	var mu sync.Mutex
 	var asked []string
@@ -58,9 +57,18 @@ func runFlixbusSearch(t *testing.T, cfg flixbusRun) flixbusRunOutcome {
 		}
 		_, _ = io.WriteString(w, cfg.stationLists[q])
 	})
+	// Like the live cities autocomplete: it answers a city name, but an id query
+	// (SearchFlixBus asks for its city names that way) gets an empty list, so a
+	// route's stops carry no city until the by-name search fills it in.
+	idOf := map[string]string{"Origin City": from, "Target City": to}
 	mux.HandleFunc("/search/autocomplete/cities", func(w http.ResponseWriter, r *http.Request) {
-		id := r.URL.Query().Get("q")
-		_, _ = fmt.Fprintf(w, `[{"is_flixbus_city":true,"id":%q,"name":%q,"location":{"lat":49.5,"lon":9.1}}]`, id, names[id])
+		name := r.URL.Query().Get("q")
+		id, known := idOf[name]
+		if !known {
+			_, _ = io.WriteString(w, "[]")
+			return
+		}
+		_, _ = fmt.Fprintf(w, `[{"is_flixbus_city":true,"id":%q,"name":%q,"location":{"lat":49.5,"lon":9.1}}]`, id, name)
 	})
 	mux.HandleFunc("/search/service/v4/search", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, flixbusSyntheticSearch(from, to, cfg.resultStatus))
@@ -73,7 +81,7 @@ func runFlixbusSearch(t *testing.T, cfg flixbusRun) flixbusRunOutcome {
 	flixbusLimiter = rate.NewLimiter(rate.Inf, 1)
 
 	began := time.Now()
-	routes, err := SearchFlixBus(context.Background(), from, to, "2027-06-01", SearchOptions{})
+	routes, err := searchFlixBusByName(context.Background(), "Origin City", "Target City", "2027-06-01", SearchOptions{})
 	out := flixbusRunOutcome{routes: routes, searchDuration: time.Since(began)}
 	if err != nil {
 		t.Fatal(err)
