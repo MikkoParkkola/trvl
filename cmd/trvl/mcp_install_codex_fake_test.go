@@ -141,8 +141,8 @@ func fakeCodexMain() int {
 			time.Sleep(time.Minute)
 		}
 		if fakeHas("add-fail") {
-			fmt.Println("add stdout line")
-			fmt.Fprintln(os.Stderr, "Error: add exploded")
+			fmt.Print("  add stdout line  \n\n")
+			fmt.Fprint(os.Stderr, "Error: add exploded\n\n")
 			return 1
 		}
 		if fakeHas("add-orphan") {

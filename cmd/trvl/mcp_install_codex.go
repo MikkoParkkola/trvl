@@ -61,18 +61,12 @@ func runCodex(ctx context.Context, codexPath, home string, args ...string) ([]by
 	if err == nil {
 		return stdout.Bytes(), nil
 	}
+	// Codex's own words, both streams, exactly as printed (untrimmed), also on a timeout.
+	streams := fmt.Sprintf("stdout:\n%s\nstderr:\n%s", stdout.String(), stderr.String())
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, fmt.Errorf("codex %q timed out (deadline %s); nothing was changed", args, codexDeadline)
+		return nil, fmt.Errorf("codex %q timed out (deadline %s); nothing was changed\n%s", args, codexDeadline, streams)
 	}
-	// Codex's own words, both streams, unchanged.
-	var text []string
-	if s := strings.TrimSpace(stdout.String()); s != "" {
-		text = append(text, s)
-	}
-	if s := strings.TrimSpace(stderr.String()); s != "" {
-		text = append(text, s)
-	}
-	return nil, fmt.Errorf("codex %q failed: %v\n%s", args, err, strings.Join(text, "\n"))
+	return nil, fmt.Errorf("codex %q failed: %v\n%s", args, err, streams)
 }
 
 // codexServer is one entry of `codex mcp list --json`: its name and, for a stdio
@@ -101,16 +95,16 @@ func codexServers(ctx context.Context, codexPath, home string) ([]codexServer, e
 	}
 	// null decodes to an empty list without error: only a real array is accepted.
 	if trimmed := bytes.TrimSpace(out); len(trimmed) == 0 || trimmed[0] != '[' {
-		return nil, fmt.Errorf("codex mcp list --json did not print a JSON array:\n%s", trimmed)
+		return nil, fmt.Errorf("codex mcp list --json did not print a JSON array; stdout:\n%s", out)
 	}
 	if err := json.Unmarshal(out, &entries); err != nil {
-		return nil, fmt.Errorf("codex mcp list --json printed something that is not a JSON array: %v\n%s", err, bytes.TrimSpace(out))
+		return nil, fmt.Errorf("codex mcp list --json printed something that is not a JSON array: %v; stdout:\n%s", err, out)
 	}
 	servers := make([]codexServer, 0, len(entries))
 	for _, e := range entries {
 		name, ok := e.Name.(string)
 		if !ok || name == "" {
-			return nil, fmt.Errorf("codex mcp list --json has an entry without a name:\n%s", bytes.TrimSpace(out))
+			return nil, fmt.Errorf("codex mcp list --json has an entry without a name; stdout:\n%s", out)
 		}
 		servers = append(servers, codexServer{Name: name, Command: e.Transport.Command, Args: e.Transport.Args})
 	}

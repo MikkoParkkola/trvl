@@ -26,7 +26,7 @@ func TestCodexTight_FailedAndHangingAddLeaveTheLiveConfigAlone(t *testing.T) {
 				t.Fatal("the install must fail")
 			}
 			if mode == "add-fail" {
-				for _, want := range []string{`["mcp" "add" "trvl" "--"`, "add stdout line", "Error: add exploded"} {
+				for _, want := range []string{`["mcp" "add" "trvl" "--"`, "stdout:\n  add stdout line  \n\n\nstderr:\nError: add exploded\n\n"} {
 					if !strings.Contains(err.Error(), want) {
 						t.Errorf("the failure text lacks %q:\n%v", want, err)
 					}
