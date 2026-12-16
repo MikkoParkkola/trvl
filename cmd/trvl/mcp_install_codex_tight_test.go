@@ -51,3 +51,24 @@ func TestCodexTight_LiveEditDuringACodexCallIsNotOverwritten(t *testing.T) {
 		t.Errorf("a backup was published (%v)", statErr)
 	}
 }
+
+// 2. After add changed the staged bytes, a final listing that fails, is not JSON, or
+// omits trvl must publish nothing.
+func TestCodexTight_FinalListingProblemsPublishNothing(t *testing.T) {
+	for name, mode := range map[string]string{"fails": "fail", "not JSON": "badjson", "omits trvl": "omit"} {
+		t.Run(name, func(t *testing.T) {
+			installFakeCodex(t)
+			t.Setenv("FAKE_CODEX_FINAL_LIST", mode)
+			_, cfg := codexLive(t, codexFixtureCfg)
+			if err := runInstall("codex", false, false); err == nil {
+				t.Fatal("a bad final listing must stop the install")
+			}
+			if got := mustRead(t, cfg); got != codexFixtureCfg {
+				t.Errorf("the live config changed: %q", got)
+			}
+			if _, statErr := os.Stat(cfg + ".trvl.bak"); !os.IsNotExist(statErr) {
+				t.Errorf("a backup was published (%v)", statErr)
+			}
+		})
+	}
+}
