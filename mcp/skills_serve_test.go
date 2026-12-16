@@ -102,6 +102,21 @@ func TestDiscoverCarriesServerInfoLikeInitialize(t *testing.T) {
 	}
 }
 
+// A discover request that names 2025-11-25 explicitly gets no skills extension,
+// because that revision refuses the methods.
+func TestDiscoverOn2025DoesNotAdvertiseSkills(t *testing.T) {
+	s := NewServer()
+	resp := s.HandleRequest(jsonRequest(t, "server/discover", 1, map[string]any{
+		"_meta": map[string]any{metaProtocolVersion: protocolVersion20251125},
+	}))
+	if resp.Error != nil {
+		return // refusing the request is as good as not advertising
+	}
+	if got := string(mustJSON(t, resp.Result)); strings.Contains(got, "io.modelcontextprotocol/skills") {
+		t.Errorf("a 2025-11-25 discover advertises the skills extension: %s", got)
+	}
+}
+
 func TestDiscoverDeclaresTheSkillsExtensionOn2026Only(t *testing.T) {
 	s := NewServer()
 	resp := s.HandleRequest(req2026(t, "server/discover", nil))

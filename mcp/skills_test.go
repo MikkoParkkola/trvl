@@ -97,6 +97,33 @@ func TestSkillsFrontmatterMatchesAnIndependentYAMLParse(t *testing.T) {
 	}
 }
 
+// No input makes the reader panic: whatever it cannot read is an error.
+func TestSkillFrontmatterReaderNeverPanics(t *testing.T) {
+	for _, in := range []string{
+		"---\nname: x\nlist:\n  - \n---\n",
+		"---\nname: x\nlist:\n  -  \n---\n",
+		"---\nname: x\nempty: \"\"\n---\n",
+		"---\nname:\n---\n",
+		"---\n:\n---\n",
+		"---\n- x\n---\n",
+		"---\nname: x\nk: '\n---\n",
+		"---\nname: \"unterminated\n---\n",
+		"---\n\n---\n",
+		"---\n---\n",
+		"---\n",
+		"",
+	} {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("parseSkillFrontmatter(%q) panicked: %v", in, r)
+				}
+			}()
+			_, _ = parseSkillFrontmatter([]byte(in))
+		}()
+	}
+}
+
 func TestSkillFrontmatterReaderRefusesWhatItCannotRead(t *testing.T) {
 	good := []byte("---\nname: x\ndescription: \"a: b\"\nlist:\n  - one\n  - two\n---\nbody")
 	fm, err := parseSkillFrontmatter(good)

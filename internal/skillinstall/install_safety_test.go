@@ -136,6 +136,64 @@ func TestLegacyFlatFileIsReportedAndUntouched(t *testing.T) {
 	}
 }
 
+// The legacy-file probe never walks a linked folder: a link at .claude or skills
+// is refused before anything behind it is looked at.
+func TestLegacyProbeStaysOutOfLinkedFolders(t *testing.T) {
+	skipWithoutSymlinks(t)
+	for _, linkAt := range []string{".claude", ".claude/skills"} {
+		home := t.TempDir()
+		outside := t.TempDir()
+		behind := outside
+		if linkAt == ".claude" {
+			behind = filepath.Join(outside, "skills")
+		}
+		writeFile(t, filepath.Join(behind, "trvl.md"), []byte("someone else's file\n"))
+		linkPath := filepath.Join(home, filepath.FromSlash(linkAt))
+		if err := os.MkdirAll(filepath.Dir(linkPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, linkPath); err != nil {
+			t.Fatal(err)
+		}
+		p := mustPlan(t, home, false)
+		if p.Action != ActionRefused {
+			t.Fatalf("link at %s: plan = %+v, want a refusal", linkAt, p)
+		}
+		if p.Legacy != "" {
+			t.Errorf("link at %s: Legacy = %q, a file behind the link was probed", linkAt, p.Legacy)
+		}
+	}
+}
+
+// A rename that fails after the temp file exists leaves no staging file behind
+// and the target as it was.
+func TestFailedRenameLeavesNoStagingFile(t *testing.T) {
+	home := t.TempDir()
+	p := mustPlan(t, home, false)
+	if p.Action != ActionWrite {
+		t.Fatalf("plan = %+v", p)
+	}
+	// Something appears at the target between planning and writing (out of the
+	// installer's guarantees), so the rename onto it fails.
+	if err := os.MkdirAll(p.Path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Apply(); err == nil {
+		t.Fatal("Apply returned nil although the rename failed")
+	}
+	entries, err := os.ReadDir(filepath.Dir(p.Path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "SKILL.md" || !entries[0].IsDir() {
+		names := []string{}
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		t.Errorf("folder holds %v, want only the untouched SKILL.md folder (no staging file)", names)
+	}
+}
+
 // Planning writes nothing in any case.
 func TestPlanningNeverWrites(t *testing.T) {
 	for name, setup := range map[string]func(home string){
