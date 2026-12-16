@@ -30,6 +30,7 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+      actions: write
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -69,6 +70,7 @@ jobs:
         if: steps.discover.outputs.status == 'rotated'
         env:
           GH_TOKEN: ${{ secrets.WIZZAIR_SENTINEL_PAT || github.token }}
+          HAVE_PAT: ${{ secrets.WIZZAIR_SENTINEL_PAT != '' && 'yes' || '' }}
           CUR: ${{ steps.discover.outputs.current }}
           NEW: ${{ steps.discover.outputs.new }}
         run: |
@@ -108,6 +110,12 @@ jobs:
             --body "$body" --label skip-regression-test
           gh pr merge "$branch" --auto --squash --delete-branch || \
             echo "auto-merge not armed (no PAT? CI will not start on a GITHUB_TOKEN PR) — merge manually."
+          # A GITHUB_TOKEN PR starts no pull_request run, but workflow_dispatch is
+          # allowed: run CI on the branch so its checks land on the PR head. With
+          # a PAT the PR starts CI itself, and a dispatch would run it twice.
+          if [ -z "$HAVE_PAT" ]; then
+            gh workflow run ci.yaml --ref "$branch"
+          fi
 
       - name: Open tracking issue when discovery exhausts the search range
         if: steps.discover.outputs.status == 'exhausted'

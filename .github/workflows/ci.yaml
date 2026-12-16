@@ -6,6 +6,9 @@ on:
     tags: ["v*"]
   pull_request:
     branches: [main]
+  # The Wizz Air sentinel opens its bump PR with GITHUB_TOKEN, which starts no
+  # pull_request run; it dispatches CI on the branch instead.
+  workflow_dispatch: {}
   # A merge queue tests the combined tree once before it lands on main.
   merge_group:
     types: [checks_requested]
