@@ -8,9 +8,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
+
+// flixbusEnrichBudget bounds the whole station-coordinate lookup of one search,
+// rate-limit waits included; routes come back with whatever was collected.
+var flixbusEnrichBudget = 8 * time.Second
 
 // flixbusStationItem is one entry of FlixBus's stations autocomplete: a JSON
 // list of {id, name, address, location{lat,lon}, city{name}, country{code}}.
