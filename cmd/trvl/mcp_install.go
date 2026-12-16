@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,6 +11,9 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/MikkoParkkola/trvl"
+	"github.com/MikkoParkkola/trvl/internal/skillinstall"
 )
 
 // mcpInstallCmd adds trvl to Claude Desktop's MCP configuration file.
@@ -142,7 +146,55 @@ func isCodexTOML(client string) bool {
 	return strings.ToLower(client) == "codex"
 }
 
-// runInstall wires trvl into the target client's MCP config.
+// configPlanError marks a failure while reading or planning the config, before
+// anything was written: the skill half must not write after one.
+type configPlanError struct{ err error }
+
+func (e *configPlanError) Error() string { return e.err.Error() }
+func (e *configPlanError) Unwrap() error { return e.err }
+
+// applySkillPlan reports and, unless dryRun, performs the skill half. A skill that
+// is refused, differs without --force, or fails to write is an error (the exit
+// status is non-zero); installed, up to date and replaced are not.
+func applySkillPlan(p skillinstall.Plan, dryRun bool) error {
+	var err error
+	switch p.Action {
+	case skillinstall.ActionRefused:
+		fmt.Printf("skill: refused: %s\n", p.Refusal)
+		err = fmt.Errorf("skill not installed: %s", p.Refusal)
+	case skillinstall.ActionDiffers:
+		fmt.Printf("skill: %s %s\n", p.Action, p.Path)
+		fmt.Println("  the file differs from this version of the skill (older, or edited).")
+		fmt.Println("  Rerun with --force to replace it, or move the file away and rerun.")
+		err = fmt.Errorf("skill not installed: %s differs from this version", p.Path)
+	case skillinstall.ActionUpToDate:
+		fmt.Printf("skill: %s %s\n", p.Action, p.Path)
+	default: // write or replace
+		if dryRun {
+			fmt.Printf("skill: would be %s: %s\n", p.Action, p.Path)
+			break
+		}
+		if applyErr := p.Apply(); applyErr != nil {
+			fmt.Printf("skill: failed %s\n", p.Path)
+			err = fmt.Errorf("skill not installed: %w", applyErr)
+			break
+		}
+		fmt.Printf("skill: %s %s\n", p.Action, p.Path)
+	}
+	if p.Legacy != "" {
+		fmt.Printf("  note: %s is a second copy of the skill; remove it if you do not want both.\n", p.Legacy)
+	}
+	if dryRun {
+		return nil // a dry run reports what a real run would hit, and exits clean
+	}
+	return err
+}
+
+// runInstall wires trvl into the target client's MCP config and, for Claude Code,
+// installs the skill. Both halves are planned before either is applied: a plan
+// error stops everything before a write. The config is applied first, then the
+// skill; a failed config write still lets the skill install. Each half reports its
+// own line, and the exit status is non-zero when either half did not finish.
 func runInstall(client string, force, dryRun bool) error {
 	cfgPath, err := clientConfigPath(client)
 	if err != nil {
@@ -158,9 +210,34 @@ func runInstall(client string, force, dryRun bool) error {
 		return runInstallCodexTOML(cfgPath, binary, force, dryRun)
 	}
 
+	// The skill half applies to Claude Code only (~/.claude/skills is its folder).
+	var skill *skillinstall.Plan
+	if strings.EqualFold(client, "claude-code") {
+		home, homeErr := os.UserHomeDir()
+		if homeErr != nil {
+			return fmt.Errorf("resolve home directory: %w", homeErr)
+		}
+		plan, planErr := skillinstall.PlanInstall(home, trvl.SkillMarkdown(), force)
+		if planErr != nil {
+			return planErr
+		}
+		skill = &plan
+	}
+
+	cfgErr := installClientConfig(client, cfgPath, binary, force, dryRun)
+	var planErr *configPlanError
+	if skill == nil || errors.As(cfgErr, &planErr) {
+		return cfgErr
+	}
+	return errors.Join(cfgErr, applySkillPlan(*skill, dryRun))
+}
+
+// installClientConfig writes trvl into a JSON client config. An error before the
+// first write is a *configPlanError.
+func installClientConfig(client, cfgPath, binary string, force, dryRun bool) error {
 	cfg, existingData, err := loadJSONConfig(cfgPath, force)
 	if err != nil {
-		return err
+		return &configPlanError{err}
 	}
 
 	key := mcpConfigKey(client)

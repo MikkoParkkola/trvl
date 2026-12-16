@@ -167,7 +167,7 @@ func TestInstallSkill_DryRunWritesNothing(t *testing.T) {
 			if after := walkHome(t, home); after != before {
 				t.Errorf("%s force=%v: the dry run changed the home:\n%s\n%s", name, force, before, after)
 			}
-			if !strings.Contains(out, "skill:") || !strings.Contains(out, "config") {
+			if !strings.Contains(out, "skill:") || !strings.Contains(out, "Would write to") {
 				t.Errorf("%s force=%v: the dry run does not show both halves:\n%s", name, force, out)
 			}
 		}
