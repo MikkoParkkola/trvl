@@ -51,7 +51,12 @@ func TestInstallSkill_ConfigAliasesOfASkillFileAreRefused(t *testing.T) {
 			if err := os.MkdirAll(filepath.Dir(skill(home)), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			mustSymlink(t, filepath.Join(home, ".claude", "..", ".claude", "skills", "trvl", "SKILL.md"), cfgOf(home))
+			// filepath.Join would remove the dot-dot: spell the target by hand.
+			target := home + "/.claude/../.claude/skills/trvl/SKILL.md"
+			mustSymlink(t, target, cfgOf(home))
+			if got, err := os.Readlink(cfgOf(home)); err != nil || !strings.Contains(got, "..") {
+				t.Fatalf("the link must keep its dot-dot: %q (%v)", got, err)
+			}
 		},
 		"dangling config to the legacy path": func(t *testing.T, home string) {
 			if err := os.MkdirAll(filepath.Dir(legacy(home)), 0o755); err != nil {
@@ -177,5 +182,54 @@ func TestInstallSkill_RepeatInstallIgnoresBackupLinkedToSkill(t *testing.T) {
 	}
 	if err := runInstall("claude-code", false, false); err != nil {
 		t.Errorf("repeat install failed: %v", err)
+	}
+}
+
+// A dry run reports a dangling link the way the real run treats it: refused.
+func TestInstallSkill_DryRunRefusesADanglingConfigLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink creation needs privileges on Windows")
+	}
+	setInstallTestHome(t)
+	home, _ := os.UserHomeDir()
+	if err := os.Symlink(filepath.Join(home, "nowhere"), installConfigPath(t, "claude-code")); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	out := captureStdout(t, func() { err = runInstall("claude-code", false, true) })
+	if err != nil {
+		t.Fatalf("dry run: %v", err)
+	}
+	if !strings.Contains(out, "config: refused (planned)") || strings.Contains(out, "Would write") {
+		t.Errorf("the dry run must show the refusal the real run gives:\n%s", out)
+	}
+}
+
+// A plain write failure on the config (permissions) is not a name collision: the
+// skill still installs, and the exit status is non-zero.
+func TestInstallSkill_ConfigPermissionErrorStillInstallsTheSkill(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs POSIX permissions and a non-root user")
+	}
+	setInstallTestHome(t)
+	home, _ := os.UserHomeDir()
+	skillDir := filepath.Join(home, ".claude", "skills", "trvl")
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(home, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(home, 0o755) })
+	var err error
+	out := captureStdout(t, func() { err = runInstall("claude-code", false, false) })
+	if err == nil {
+		t.Fatalf("expected an error\n%s", out)
+	}
+	if strings.Contains(err.Error(), "refusing") {
+		t.Errorf("a permission error was reported as a refusal: %v", err)
+	}
+	if got, readErr := os.ReadFile(filepath.Join(skillDir, "SKILL.md")); readErr != nil || string(got) != string(trvl.SkillMarkdown()) {
+		t.Errorf("the skill was not installed (%v)", readErr)
 	}
 }
