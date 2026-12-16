@@ -1,0 +1,189 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A fake `codex` executable for the MIK-11428 tests: the test binary re-executes
+// itself under the name codex (codex.exe on Windows), so the same tests run on
+// POSIX and Windows and need no shell script. It speaks just enough of
+// `codex mcp list --json` and `codex mcp add NAME -- CMD ARGS...` to be a stand-in
+// for the measured CLI (codex-cli 0.177.4), and edits $CODEX_HOME/config.toml the
+// way the measured CLI does: other content is kept, an existing trvl table is
+// replaced in place.
+//
+// Behaviour switches (comma list in FAKE_CODEX_MODE): list-nameless, list-hang,
+// add-fail, add-hang, add-noop. FAKE_CODEX_LOG names a file that receives one line
+// per call: the CODEX_HOME seen and the argv.
+
+const fakeCodexNameEnv = "TRVL_FAKE_CODEX"
+
+// isFakeCodex reports whether this process was started as the fake codex.
+func isFakeCodex() bool {
+	name := strings.TrimSuffix(strings.ToLower(filepath.Base(os.Args[0])), ".exe")
+	return name == "codex" && os.Getenv(fakeCodexNameEnv) == "1"
+}
+
+func fakeHas(mode string) bool {
+	for _, m := range strings.Split(os.Getenv("FAKE_CODEX_MODE"), ",") {
+		if m == mode {
+			return true
+		}
+	}
+	return false
+}
+
+func fakeCodexMain() int {
+	home := os.Getenv("CODEX_HOME")
+	if home == "" {
+		fmt.Fprintln(os.Stderr, "fake codex: CODEX_HOME is not set")
+		return 2
+	}
+	if logPath := os.Getenv("FAKE_CODEX_LOG"); logPath != "" {
+		f, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err == nil {
+			fmt.Fprintf(f, "CODEX_HOME=%s ARGV=%s\n", home, strings.Join(os.Args[1:], "\x1f"))
+			_ = f.Close()
+		}
+	}
+	_ = os.MkdirAll(filepath.Join(home, "tmp"), 0o755) // the real CLI leaves a scratch directory
+	cfgPath := filepath.Join(home, "config.toml")
+	raw, _ := os.ReadFile(cfgPath)
+	lines := strings.SplitAfter(string(raw), "\n")
+
+	trvlTables := 0
+	var names []string
+	for _, l := range lines {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "[mcp_servers.") && strings.HasSuffix(t, "]") {
+			n := strings.Trim(strings.TrimSuffix(strings.TrimPrefix(t, "[mcp_servers."), "]"), `"`)
+			names = append(names, n)
+			if n == "trvl" {
+				trvlTables++
+			}
+		}
+	}
+	if trvlTables > 1 {
+		fmt.Fprintf(os.Stderr, "Error: failed to load bootstrap configuration\n\nCaused by:\n    0: %s:10:14: duplicate key\n", cfgPath)
+		return 1
+	}
+	args := os.Args[1:]
+	switch {
+	case len(args) == 3 && args[0] == "mcp" && args[1] == "list" && args[2] == "--json":
+		if fakeHas("list-hang") {
+			time.Sleep(time.Minute)
+		}
+		if fakeHas("list-nameless") {
+			fmt.Println(`[{"enabled":true}]`)
+			return 0
+		}
+		out := []map[string]any{}
+		for _, n := range names {
+			out = append(out, map[string]any{"name": n, "enabled": true})
+		}
+		data, _ := json.Marshal(out)
+		fmt.Println(string(data))
+		return 0
+	case len(args) >= 5 && args[0] == "mcp" && args[1] == "add" && args[2] == "trvl" && args[3] == "--":
+		if fakeHas("add-hang") {
+			time.Sleep(time.Minute)
+		}
+		if fakeHas("add-fail") {
+			fmt.Fprintln(os.Stderr, "Error: add exploded")
+			return 1
+		}
+		if fakeHas("add-noop") {
+			fmt.Println("Added global MCP server 'trvl'.")
+			return 0
+		}
+		var kept strings.Builder
+		skipping := false
+		for _, l := range lines {
+			t := strings.TrimSpace(l)
+			if strings.HasPrefix(t, "[") {
+				skipping = t == "[mcp_servers.trvl]" || t == `[mcp_servers."trvl"]`
+			}
+			if !skipping {
+				kept.WriteString(l)
+			}
+		}
+		quoted := make([]string, 0, len(args)-5)
+		for _, a := range args[5:] {
+			quoted = append(quoted, fmt.Sprintf("%q", a))
+		}
+		body := strings.TrimRight(kept.String(), "\n")
+		if body != "" {
+			body += "\n\n"
+		}
+		body += fmt.Sprintf("[mcp_servers.trvl]\ncommand = %q\nargs = [%s]\n", args[4], strings.Join(quoted, ", "))
+		if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, "Error:", err)
+			return 1
+		}
+		fmt.Println("Added global MCP server 'trvl'.")
+		return 0
+	}
+	fmt.Fprintf(os.Stderr, "fake codex: unsupported arguments %q\n", args)
+	return 2
+}
+
+// installFakeCodex puts a fake codex first on PATH and returns the call log path.
+func installFakeCodex(t *testing.T) string {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	name := "codex"
+	if runtime.GOOS == "windows" {
+		name = "codex.exe"
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	logPath := filepath.Join(t.TempDir(), "codex.log")
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv(fakeCodexNameEnv, "1")
+	t.Setenv("FAKE_CODEX_LOG", logPath)
+	t.Setenv("FAKE_CODEX_MODE", "")
+	return logPath
+}
+
+// noCodexOnPath makes sure no codex executable can be found.
+func noCodexOnPath(t *testing.T) {
+	t.Helper()
+	t.Setenv("PATH", t.TempDir())
+}
+
+// codexCalls returns the logged calls as {CODEX_HOME, argv} pairs.
+func codexCalls(t *testing.T, logPath string) [][2]string {
+	t.Helper()
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		t.Fatal(err)
+	}
+	var calls [][2]string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if line == "" {
+			continue
+		}
+		home, argv, _ := strings.Cut(strings.TrimPrefix(line, "CODEX_HOME="), " ARGV=")
+		calls = append(calls, [2]string{home, strings.ReplaceAll(argv, "\x1f", " ")})
+	}
+	return calls
+}

@@ -31,6 +31,10 @@ import (
 // functions, so `defer os.RemoveAll(dir)` here would leak a temp directory on
 // every run while looking correct.
 func TestMain(m *testing.M) {
+	if isFakeCodex() {
+		// The test binary re-executed under the name codex (MIK-11428 tests).
+		os.Exit(fakeCodexMain())
+	}
 	dir, err := os.MkdirTemp("", "trvl-test-home-")
 	if err != nil {
 		panic("test home: " + err.Error())
