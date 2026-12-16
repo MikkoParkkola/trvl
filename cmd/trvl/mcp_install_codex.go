@@ -64,11 +64,15 @@ func runCodex(ctx context.Context, codexPath, home string, args ...string) ([]by
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return nil, fmt.Errorf("codex %q timed out (deadline %s); nothing was changed", args, codexDeadline)
 	}
-	text := strings.TrimSpace(stderr.String())
-	if text == "" {
-		text = strings.TrimSpace(stdout.String())
+	// Codex's own words, both streams, unchanged.
+	var text []string
+	if s := strings.TrimSpace(stdout.String()); s != "" {
+		text = append(text, s)
 	}
-	return nil, fmt.Errorf("codex %q failed: %v\n%s", args, err, text)
+	if s := strings.TrimSpace(stderr.String()); s != "" {
+		text = append(text, s)
+	}
+	return nil, fmt.Errorf("codex %q failed: %v\n%s", args, err, strings.Join(text, "\n"))
 }
 
 // codexServers lists the MCP server names Codex knows in home, from
