@@ -12,8 +12,9 @@ name: Wizz Air version sentinel
 #
 # Hands-off setup (optional): add a fine-grained PAT secret WIZZAIR_SENTINEL_PAT
 # (contents:write + pull-requests:write). With it, the bump PR triggers CI and
-# auto-merges. Without it the PR still opens (via GITHUB_TOKEN) but needs a
-# one-click manual merge, because PRs opened by GITHUB_TOKEN do not start CI.
+# auto-merges. Without it the PR opens via GITHUB_TOKEN, which starts no
+# pull_request CI, so the dispatch-ci job runs CI on the branch instead; the
+# merge is still one manual click.
 
 on:
   schedule:
@@ -30,6 +31,8 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+    outputs:
+      branch: ${{ steps.pr.outputs.branch }} # the open bump PR's branch, new or existing
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,6 +69,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Open version-bump PR
+        id: pr
         if: steps.discover.outputs.status == 'rotated'
         env:
           GH_TOKEN: ${{ secrets.WIZZAIR_SENTINEL_PAT || github.token }}
@@ -74,9 +78,13 @@ jobs:
         run: |
           set -euo pipefail
           branch="auto/wizzair-version-${NEW}"
-          # Idempotent: if the bump PR already exists, do nothing.
+          # Idempotent: if the bump PR already exists, do not open another. The
+          # branch is still reported so dispatch-ci can start CI for it if a
+          # previous run opened the PR but failed before CI started.
           if gh pr list --head "$branch" --state open --json number -q 'length' | grep -qx 0; then :; else
-            echo "PR for $branch already open; nothing to do."; exit 0
+            echo "PR for $branch already open; nothing to open."
+            echo "branch=$branch" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
           sed -i -E "s/(wizzDefaultVersion = \")[0-9]+\.[0-9]+\.[0-9]+(\")/\1${NEW}\2/" internal/flights/wizzair.go
@@ -106,8 +114,9 @@ jobs:
             --color ededed 2>/dev/null || true
           gh pr create --title "fix(flights): bump Wizz Air API version ${CUR} -> ${NEW} (auto, #430)" \
             --body "$body" --label skip-regression-test
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
           gh pr merge "$branch" --auto --squash --delete-branch || \
-            echo "auto-merge not armed (no PAT? CI will not start on a GITHUB_TOKEN PR) — merge manually."
+            echo "auto-merge not armed (no PAT?) — merge manually."
 
       - name: Open tracking issue when discovery exhausts the search range
         if: steps.discover.outputs.status == 'exhausted'
@@ -124,3 +133,26 @@ jobs:
           else
             gh issue create --title "$title" --body "$body" --label provider-drift
           fi
+
+  # A PR opened with GITHUB_TOKEN starts no pull_request run, but GITHUB_TOKEN may
+  # dispatch a workflow: run CI on the bump branch so its checks land on the PR
+  # head. A separate job, so only it holds actions: write. The script repeats
+  # safely (it dispatches only when the head has no CI run) and skips when a PAT
+  # is configured, because the PAT's PR starts CI itself.
+  dispatch-ci:
+    needs: sentinel
+    if: needs.sentinel.outputs.branch != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start CI for the bump PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAVE_PAT: ${{ secrets.WIZZAIR_SENTINEL_PAT != '' && 'yes' || '' }}
+          BRANCH: ${{ needs.sentinel.outputs.branch }}
+        run: scripts/ci/dispatch-sentinel-ci.sh "$BRANCH"
