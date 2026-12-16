@@ -144,7 +144,20 @@ secret_scan_image_is_digest_pinned() {
   [ -n "${action}" ] && [ "${action}" = "${image}" ]
 }
 
+# A PR opened with GITHUB_TOKEN never starts pull_request workflows, so the
+# sentinel's bump PR would carry no test CI. workflow_dispatch is the one event
+# GITHUB_TOKEN may start; the sentinel dispatches CI on its branch when no PAT
+# is configured, which needs ci.yaml to accept the event and the job to hold
+# actions: write.
+wizz_sentinel_starts_ci_for_its_pr() {
+  local sentinel=.github/workflows/wizzair-version-sentinel.yml
+  grep -qE '^  workflow_dispatch:' .github/workflows/ci.yaml &&
+    grep -qE '^      actions: write$' "$sentinel" &&
+    grep -qF 'gh workflow run ci.yaml --ref "$branch"' "$sentinel"
+}
+
 check "workflow action uses refs are pinned to commit SHAs" all_workflow_uses_are_sha_pinned
+check "Wizz sentinel PRs get test CI without a PAT" wizz_sentinel_starts_ci_for_its_pr
 check "setup-node jobs use Node 24" all_setup_node_jobs_use_node24
 check "Wizz sentinel safely recovers orphaned automation branches" scripts/ci/push-wizzair-version-branch_test.sh
 check "Wizz sentinel version extraction matches the runtime reader" scripts/ci/wizzair-config-version_test.sh
