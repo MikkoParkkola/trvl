@@ -14,10 +14,15 @@ trap 'rm -rf "$tmp"' EXIT
 
 cat >"$tmp/gh" <<'FAKE'
 #!/usr/bin/env bash
+# Validates the whole argument vector (any deviation is exit 9, so the script cannot
+# silently call something else) and answers with ONLY the fields it was asked for.
 printf '%s\n' "$*" >>"$FAKE_GH_LOG"
-if [ "$1 $2" = "pr list" ]; then printf '%s\n' "$FAKE_PR_JSON"; exit 0; fi
-echo "unexpected gh call: $*" >&2
-exit 9
+if [ "$*" != "pr list --repo owner/repo --head auto/wizzair-version-29.32.1 --state open --json number,title,author,baseRefName,baseRefOid,headRefOid,isCrossRepository,labels" ]; then
+  echo "unexpected gh call: $*" >&2
+  exit 9
+fi
+fields="${*: -1}"
+printf '%s\n' "$FAKE_PR_JSON" | jq -c --arg f "$fields" '($f | split(",")) as $keep | map(with_entries(select(.key as $k | $keep | index($k))))' 2>/dev/null || printf '%s\n' "$FAKE_PR_JSON"
 FAKE
 chmod +x "$tmp/gh"
 
@@ -53,6 +58,11 @@ fi
 
 case_run "no open PR" 1 "refs/heads/$branch" "[]"
 case_run "two open PRs" 1 "refs/heads/$branch" "$(printf '%s' "$good" | jq -c '. + .')"
+# Exactly one PR is required even when only one of two would qualify.
+case_run "two open PRs, only one from the bot into main" 1 "refs/heads/$branch" \
+  "$(jq -c -n --argjson a "$good" --argjson b "$(pr "$sha" someone release false '[]' t)" '$a + $b')"
+case_run "an extra unrequested field is not needed (projection only)" 0 "refs/heads/$branch" \
+  "$(printf '%s' "$good" | jq -c '.[0].url = "https://example.invalid" | .[0].body = "x"')"
 case_run "a human author" 1 "refs/heads/$branch" "$(pr "$sha" someone main false '[]' t)"
 case_run "a base that is not main" 1 "refs/heads/$branch" "$(pr "$sha" app/github-actions release false '[]' t)"
 case_run "a head from a fork" 1 "refs/heads/$branch" "$(pr "$sha" app/github-actions main true '[]' t)"
