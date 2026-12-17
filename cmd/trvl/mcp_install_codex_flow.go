@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 )
 
 // runInstallCodex installs trvl for the Codex CLI: through `codex mcp add` when the
@@ -34,32 +33,34 @@ func runInstallCodex(cfgPath string, force, dryRun bool) error {
 	}
 }
 
-// codexOnPathThatCannotRun returns the first PATH entry named codex that exists (a
-// file without execute permission, a dangling link, a directory), or "". It reads
-// PATH the way LookPath does: on Unix an empty component is the current directory,
-// on Windows the PATHEXT suffixes are tried too.
+// codexOnPathThatCannotRun returns the first PATH entry named codex that LookPath
+// looked at and rejected as a file: a regular file without an execute bit, or a link
+// whose target is missing. Directories (and links to them) are no candidates, as in
+// every shell. It reads PATH the way LookPath does: an empty component is the
+// current directory. On Windows LookPath rejects only directories, so there is
+// nothing to find and the result is "".
 func codexOnPathThatCannotRun() string {
-	names := []string{"codex"}
 	if runtime.GOOS == "windows" {
-		for _, ext := range filepath.SplitList(os.Getenv("PATHEXT")) {
-			if ext != "" {
-				names = append(names, "codex"+strings.ToLower(ext))
-			}
-		}
+		return ""
 	}
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 		if dir == "" {
-			if runtime.GOOS == "windows" {
-				continue
-			}
 			dir = "."
 		}
-		for _, name := range names {
-			p := filepath.Join(dir, name)
-			// #nosec G703 -- Lstat only asks whether a PATH entry named codex exists; nothing is read or written.
-			if _, err := os.Lstat(p); err == nil {
-				return p
-			}
+		p := filepath.Join(dir, "codex")
+		// #nosec G703 -- Lstat and Stat only ask what a PATH entry named codex is; nothing is read or written.
+		if _, err := os.Lstat(p); err != nil {
+			continue
+		}
+		// #nosec G703 -- same question, following links.
+		info, err := os.Stat(p)
+		switch {
+		case err != nil:
+			return p // a dangling link
+		case info.IsDir():
+			continue
+		case info.Mode().IsRegular() && info.Mode().Perm()&0o111 == 0:
+			return p
 		}
 	}
 	return ""
