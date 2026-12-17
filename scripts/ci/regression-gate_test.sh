@@ -58,6 +58,22 @@ run_case "fixup! is not a fix prefix" 0 "chore: tidy" "" "fixup! chore: tidy" "$
 run_case "a prefix inside the subject is not a fix" 0 "chore: prefix fix: in text" "" "chore: x" "$src"
 run_case "a fix touching no Go source: passes" 0 "fix: docs" "" "wip" "README.md"
 
+# Only a JSON array of label names can exempt: an object or a nested list that happens
+# to hold the label text is malformed input and exempts nothing.
+run_raw_labels() { # name want labels_json
+  local name=$1 want=$2 raw=$3 base head rc=0
+  rm -rf "$tree" && mkdir -p "$tree/internal/a" && git_in init -q -b main
+  : >"$tree/internal/a/x.go" && git_in add -A && git_in commit -q -m "base"
+  base="$(git_in rev-parse HEAD)"
+  printf '// c\n' >>"$tree/internal/a/x.go" && git_in add -A && git_in commit -q -m "wip"
+  head="$(git_in rev-parse HEAD)"
+  (cd "$tree" && PR_TITLE="fix: crash" PR_LABELS="$raw" BASE_SHA="$base" HEAD_SHA="$head" bash "$gate") >/dev/null 2>&1 || rc=$?
+  if [ "$rc" -eq "$want" ]; then printf 'ok: %s\n' "$name"; else printf 'error: %s (exit %s, want %s)\n' "$name" "$rc" "$want" >&2; fail=1; fi
+}
+run_raw_labels "an object whose value is the label does not exempt" 1 '{"a":"skip-regression-test"}'
+run_raw_labels "a nested list does not exempt" 1 '[["skip-regression-test"]]'
+run_raw_labels "a plain array of the label exempts" 0 '["skip-regression-test"]'
+
 # Two packages. The rule is per package over the WHOLE diff (merge base to head): a
 # test in one package never covers source in another (this is the current rule of the
 # workflow on main, moved unchanged).

@@ -88,4 +88,16 @@ expect_in "the passing fix" "regression-test-gate: ok"
 case_run "an eligible non-fix passes without a test" 0 no app/github-actions '[]' "chore: bump"
 expect_in "the non-fix" "is_fix=false"
 
+# The base commit named by the PR is not in the checkout and cannot be fetched (the
+# throwaway repo has no origin): eligibility must fail with a clear error, not go on to
+# a rule that reads a history it does not have.
+build no
+gone=2222222222222222222222222222222222222222
+json="$(printf '[{"number":1002,"title":"chore: bump","author":{"login":"app/github-actions"},"baseRefName":"main","baseRefOid":"%s","headRefOid":"%s","isCrossRepository":false,"labels":[]}]' "$gone" "$head")"
+rc=0
+CASE_OUT="$(cd "$repo" && FAKE_PR_JSON="$json" FAKE_GH_LOG="$tmp/log" PATH="$tmp:$PATH" GITHUB_REF="refs/heads/$branch" GITHUB_SHA="$head" GITHUB_REPOSITORY=owner/repo GH_TOKEN=x RUNNER_TEMP="$tmp" bash "$script" 2>&1)" || rc=$?
+if [ "$rc" -ne 1 ]; then printf 'error: a missing base commit must fail the step (exit %s, want 1):\n%s\n' "$rc" "$CASE_OUT" >&2; fail=1; fi
+expect_in "the missing base commit" "::error title=Gate commits"
+expect_in "the missing base commit" "$gone"
+
 exit "$fail"

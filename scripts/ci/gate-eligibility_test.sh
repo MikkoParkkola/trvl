@@ -61,6 +61,12 @@ case_run "two open PRs" 1 "refs/heads/$branch" "$(printf '%s' "$good" | jq -c '.
 # Exactly one PR is required even when only one of two would qualify.
 case_run "two open PRs, only one from the bot into main" 1 "refs/heads/$branch" \
   "$(jq -c -n --argjson a "$good" --argjson b "$(pr "$sha" someone release false '[]' t)" '$a + $b')"
+# A fork may open a PR from a branch with the same name; it is not a PR of ours and
+# must not make the bot's PR ambiguous (anyone could otherwise block the gate).
+fork="$(pr "$sha" someone main true '[]' t)"
+case_run "a fork PR with the same branch name does not count" 0 "refs/heads/$branch" \
+  "$(jq -c -n --argjson a "$good" --argjson b "$fork" '$a + $b')"
+case_run "only a fork PR: nothing to evaluate" 1 "refs/heads/$branch" "$fork"
 case_run "an extra unrequested field is not needed (projection only)" 0 "refs/heads/$branch" \
   "$(printf '%s' "$good" | jq -c '.[0].url = "https://example.invalid" | .[0].body = "x"')"
 case_run "a human author" 1 "refs/heads/$branch" "$(pr "$sha" someone main false '[]' t)"

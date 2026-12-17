@@ -88,9 +88,9 @@ run_case "CI in progress, gate none: only the gate" 0 1 0 FAKE_CI_RUNS="$active"
 run_case "only held runs: both are dispatched" 1 1 0 FAKE_CI_RUNS="$held" FAKE_GATE_RUNS="$held"
 run_case "a cancelled gate run is retried" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$cancelled"
 run_case "a failed gate run is retried" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$failed"
-run_case "three dispatches already: the fourth is refused" 0 0 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$failed3"
+run_case "three dispatches already: the fourth is refused, exit non-zero" 0 0 1 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$failed3"
 run_case "two dispatches and a held run: one more is allowed" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$failed2_held"
-run_case "the bound counts per workflow: CI at three, gate none" 0 1 0 FAKE_CI_RUNS="$failed3" FAKE_GATE_RUNS='[]'
+run_case "the bound counts per workflow: CI at three, gate none" 0 1 1 FAKE_CI_RUNS="$failed3" FAKE_GATE_RUNS='[]'
 
 # CI retry policy, by run conclusion only (no job inspection): a completed run that
 # failed (or timed out) is CI's answer and is not dispatched again; only a run that
@@ -103,7 +103,7 @@ run_case "a failed CI run is CI's answer: not dispatched again" 0 0 0 FAKE_CI_RU
 run_case "a timed-out CI run is answered too" 0 0 0 FAKE_CI_RUNS="$ci_timed_out" FAKE_GATE_RUNS="$ok"
 run_case "a cancelled CI run is retried" 1 0 0 FAKE_CI_RUNS="$cancelled" FAKE_GATE_RUNS="$ok"
 run_case "a CI run that failed to start is retried" 1 0 0 FAKE_CI_RUNS="$ci_startup" FAKE_GATE_RUNS="$ok"
-run_case "three cancelled CI dispatches: the fourth is refused" 0 0 0 FAKE_CI_RUNS="$cancel3" FAKE_GATE_RUNS="$ok"
+run_case "three cancelled CI dispatches: the fourth is refused, exit non-zero" 0 0 1 FAKE_CI_RUNS="$cancel3" FAKE_GATE_RUNS="$ok"
 # Paired failed gate runs. The structured signal is the conclusion of the step named
 # "Regression rule": a run whose rule step ran and FAILED has its answer (the change
 # needs a test), so a retry would only repeat it. A run that failed before the rule
@@ -117,6 +117,15 @@ run_case "a gate run whose rule step failed is answered: not retried" 0 0 0 FAKE
 run_case "a gate run that failed before the rule step is retried" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$early_failed" FAKE_JOBS_12="$jobs_early_failed"
 run_case "a failed gate run with no rule step at all is retried" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$early_failed" FAKE_JOBS_12="$jobs_no_rule_step"
 run_case "a failed gate run with no job information is retried" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$early_failed"
+
+# Only a success, failure or timeout is CI's answer; a skipped or neutral run is not.
+ci_skipped='[{"status":"completed","conclusion":"skipped","event":"workflow_dispatch"}]'
+ci_neutral='[{"status":"completed","conclusion":"neutral","event":"workflow_dispatch"}]'
+skipped3='[{"status":"completed","conclusion":"skipped","event":"workflow_dispatch"},{"status":"completed","conclusion":"skipped","event":"workflow_dispatch"},{"status":"completed","conclusion":"skipped","event":"workflow_dispatch"}]'
+run_case "a skipped CI run is not an answer: retried" 1 0 0 FAKE_CI_RUNS="$ci_skipped" FAKE_GATE_RUNS="$ok"
+run_case "a neutral CI run is not an answer: retried" 1 0 0 FAKE_CI_RUNS="$ci_neutral" FAKE_GATE_RUNS="$ok"
+# A stuck PR must be visible: reaching the bound is an error exit, not a quiet success.
+run_case "three skipped CI dispatches: refused, and the exit is non-zero" 0 0 1 FAKE_CI_RUNS="$skipped3" FAKE_GATE_RUNS="$ok"
 
 run_case "PAT set: the PR starts everything itself, none" 0 0 0 HAVE_PAT=yes FAKE_CI_RUNS='[]' FAKE_GATE_RUNS='[]'
 
