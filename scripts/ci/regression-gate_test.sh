@@ -72,6 +72,8 @@ run_raw_labels() { # name want labels_json
 }
 run_raw_labels "an object whose value is the label does not exempt" 1 '{"a":"skip-regression-test"}'
 run_raw_labels "a nested list does not exempt" 1 '[["skip-regression-test"]]'
+run_raw_labels "a mixed-type array does not exempt" 1 '[1,"skip-regression-test"]'
+run_raw_labels "a stream of values ending in the label array does not exempt" 1 '{} ["skip-regression-test"]'
 run_raw_labels "a plain array of the label exempts" 0 '["skip-regression-test"]'
 
 # Two packages. The rule is per package over the WHOLE diff (merge base to head): a

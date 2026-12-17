@@ -17,7 +17,7 @@ cat >"$tmp/gh" <<'FAKE'
 # Validates the whole argument vector (any deviation is exit 9, so the script cannot
 # silently call something else) and answers with ONLY the fields it was asked for.
 printf '%s\n' "$*" >>"$FAKE_GH_LOG"
-if [ "$*" != "pr list --repo owner/repo --head auto/wizzair-version-29.32.1 --state open --json number,title,author,baseRefName,baseRefOid,headRefOid,isCrossRepository,labels" ]; then
+if [ "$*" != "pr list --repo owner/repo --head auto/wizzair-version-29.32.1 --state open --limit 100 --json number,title,author,baseRefName,baseRefOid,headRefOid,isCrossRepository,labels" ]; then
   echo "unexpected gh call: $*" >&2
   exit 9
 fi
