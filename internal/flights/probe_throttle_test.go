@@ -70,8 +70,9 @@ func googleThrottled(status int, body []byte) bool {
 }
 
 // probeBaseline runs the production-path sanity search with one jittered retry
-// on throttling, skipping the test when Google is still throttling and failing
-// it on a real error or an empty result.
+// on throttling, skipping the test when Google is still throttling or the search
+// is partial or blocked with nothing found, and failing it on a real error or an
+// empty result from a complete search.
 func (p *probeThrottle) probeBaseline(t *testing.T, client *batchexec.Client, origin, dest, date string, opts SearchOptions) int {
 	t.Helper()
 	p.skipIfThrottled(t)
