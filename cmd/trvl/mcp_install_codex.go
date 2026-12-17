@@ -76,6 +76,9 @@ type codexServer struct {
 	Name    string
 	Command string
 	Args    []string
+	// Usable is false when Codex lists the entry as disabled or with a transport other
+	// than stdio; a listing that omits those fields counts as usable.
+	Usable bool
 }
 
 // codexServers lists the MCP servers Codex knows in home, from
@@ -88,8 +91,10 @@ func codexServers(ctx context.Context, codexPath, home string) ([]codexServer, e
 		return nil, err
 	}
 	var entries []struct {
-		Name      any `json:"name"`
+		Name      any   `json:"name"`
+		Enabled   *bool `json:"enabled"`
 		Transport struct {
+			Type    string   `json:"type"`
 			Command string   `json:"command"`
 			Args    []string `json:"args"`
 		} `json:"transport"`
@@ -107,7 +112,8 @@ func codexServers(ctx context.Context, codexPath, home string) ([]codexServer, e
 		if !ok || name == "" {
 			return nil, fmt.Errorf("codex mcp list --json has an entry without a name; stdout:\n%s", out)
 		}
-		servers = append(servers, codexServer{Name: name, Command: e.Transport.Command, Args: e.Transport.Args})
+		usable := (e.Enabled == nil || *e.Enabled) && (e.Transport.Type == "" || e.Transport.Type == "stdio")
+		servers = append(servers, codexServer{Name: name, Command: e.Transport.Command, Args: e.Transport.Args, Usable: usable})
 	}
 	return servers, nil
 }
@@ -125,7 +131,7 @@ func hasName(servers []codexServer, want string) bool {
 // the given command with exactly the given arguments.
 func launches(servers []codexServer, name, command string, args []string) bool {
 	for _, s := range servers {
-		if s.Name == name && s.Command == command && slices.Equal(s.Args, args) {
+		if s.Name == name && s.Usable && s.Command == command && slices.Equal(s.Args, args) {
 			return true
 		}
 	}
