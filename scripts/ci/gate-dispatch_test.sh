@@ -7,6 +7,7 @@
 set -euo pipefail
 
 script="$(cd "$(dirname "$0")" && pwd)/gate-dispatch.sh"
+rule="$(cd "$(dirname "$0")" && pwd)/regression-gate.sh"
 branch=auto/wizzair-version-29.32.1
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -44,7 +45,13 @@ case_run() {
   local json
   json="$(printf '[{"number":1002,"title":"%s","author":{"login":"%s"},"baseRefName":"main","baseRefOid":"%s","headRefOid":"%s","isCrossRepository":false,"labels":%s}]' "$title" "$author" "$base" "$head" "$labels")"
   : >"$tmp/log"
+  # Step one of a dispatched run (eligibility and checkout); step two, the rule, runs
+  # only when step one succeeded, from the facts file step one wrote.
   out="$(cd "$repo" && FAKE_PR_JSON="$json" FAKE_GH_LOG="$tmp/log" PATH="$tmp:$PATH" GITHUB_REF="refs/heads/$branch" GITHUB_SHA="$head" GITHUB_REPOSITORY=owner/repo GH_TOKEN=x RUNNER_TEMP="$tmp" bash "$script" 2>&1)" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    rule_out="$(cd "$repo" && GATE_FACTS="$tmp/gate-facts.json" GITHUB_SHA="$head" bash "$rule" 2>&1)" || rc=$?
+    out="$out"$'\n'"$rule_out"
+  fi
   CASE_OUT=$out
   if [ "$rc" -eq "$want" ]; then printf 'ok: %s\n' "$name"; else printf 'error: %s (exit %s, want %s):\n%s\n' "$name" "$rc" "$want" "$out" >&2; fail=1; fi
 }
