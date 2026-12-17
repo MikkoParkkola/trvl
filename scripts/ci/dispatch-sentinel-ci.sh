@@ -42,24 +42,46 @@ rule_outcome_recorded() {
   return 1
 }
 
-for workflow in ci.yaml regression-test-gate.yml; do
-  runs="$(gh run list --workflow "$workflow" --branch "$branch" --commit "$head" --limit 100 --json databaseId,status,conclusion,event)"
-  if [ "$(jq '[.[] | select(.status | IN("queued", "in_progress", "waiting", "pending", "requested"))] | length' <<<"$runs")" != 0 ]; then
-    echo "$workflow is already running for $head"
-    continue
+# handle_workflow WORKFLOW: dispatch it unless it is running or answered for the PR
+# head. It is called as `handle_workflow w || status=1`, where `set -e` does not
+# apply inside the function, so every command that can fail is checked explicitly: an
+# error with one workflow is reported and returned, and never stops the other.
+handle_workflow() {
+  local workflow=$1 runs active succeeded dispatched
+  if ! runs="$(gh run list --workflow "$workflow" --branch "$branch" --commit "$head" --limit 100 --json databaseId,status,conclusion,event)"; then
+    echo "error: cannot list the runs of $workflow for $head" >&2
+    return 1
   fi
-  if [ "$(jq '[.[] | select(.conclusion == "success")] | length' <<<"$runs")" != 0 ]; then
+  if ! active="$(jq '[.[] | select(.status | IN("queued", "in_progress", "waiting", "pending", "requested"))] | length' <<<"$runs")" ||
+    ! succeeded="$(jq '[.[] | select(.conclusion == "success")] | length' <<<"$runs")" ||
+    ! dispatched="$(jq '[.[] | select(.event == "workflow_dispatch")] | length' <<<"$runs")"; then
+    echo "error: the run list of $workflow is not readable" >&2
+    return 1
+  fi
+  if [ "$active" != 0 ]; then
+    echo "$workflow is already running for $head"
+    return 0
+  fi
+  if [ "$succeeded" != 0 ]; then
     echo "$workflow already succeeded for $head"
-    continue
+    return 0
   fi
   if [ "$workflow" = regression-test-gate.yml ] && rule_outcome_recorded "$runs"; then
     echo "$workflow already failed the rule for $head: that is its answer"
-    continue
+    return 0
   fi
-  dispatched="$(jq '[.[] | select(.event == "workflow_dispatch")] | length' <<<"$runs")"
   if [ "$dispatched" -ge "$MAX_DISPATCHES" ]; then
     echo "$workflow has been dispatched $dispatched times for $head without success: not dispatching again" >&2
-    continue
+    return 0
   fi
-  gh workflow run "$workflow" --ref "$branch"
+  if ! gh workflow run "$workflow" --ref "$branch"; then
+    echo "error: cannot dispatch $workflow on $branch" >&2
+    return 1
+  fi
+}
+
+status=0
+for workflow in ci.yaml regression-test-gate.yml; do
+  handle_workflow "$workflow" || status=1
 done
+exit "$status"
