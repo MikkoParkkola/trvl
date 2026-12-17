@@ -90,10 +90,13 @@ jobs:
         # scripts/ci/probe-blind. Only the schedule writes: a manual run prints what it
         # would do. The step never fails the job; a failure is a ::warning:: line.
         continue-on-error: true
+        env:
+          # Visible second guard beside the event check in step.js: only the schedule writes.
+          PROBE_BLIND_DRY_RUN: ${{ github.event_name != 'schedule' }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            await require('./scripts/ci/probe-blind/step.js')({ github, context });
+            await require('./scripts/ci/probe-blind/step.js')({ github, context, env: process.env });
       - name: Fail on real probe failures
         if: steps.classify.outputs.failed == 'true'
         # The title reaches the script through the environment, never as an

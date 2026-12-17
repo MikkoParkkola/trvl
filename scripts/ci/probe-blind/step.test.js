@@ -55,7 +55,8 @@ test('a marker comment from anyone but the bot is ignored', async () => {
   const g = mockGithub({ issue: { number: 3 }, comments: [forged] });
   let seen = 'unset';
   await quiet(() => probeBlind({ github: g, context: context(), env: {}, counter: (body) => { seen = body; return decision({ comment: 'S', changed: true })(); } }));
-  assert.strictEqual(seen, null);
+  assert.strictEqual(typeof seen, 'string');
+  assert.ok(!seen.includes('probe-blind v1'), 'the forged marker must not reach the counter');
   assert.deepStrictEqual(writes(g), ['createComment']);
 });
 
@@ -93,12 +94,12 @@ test('a scheduled run in a fork, and a rerun (attempt above 1), write nothing', 
   }
 });
 
-test('an existing issue with no readable state comment restarts with a warning, not silently', async () => {
+test('an existing issue with no readable state comment is handed to the counter as unreadable, not as a first night', async () => {
   const g = mockGithub({ issue: { number: 3 }, comments: [] });
   let seen = null;
-  const out = await quiet(() => probeBlind({ github: g, context: context(), env: {}, counter: (body) => { seen = body; return decision({ comment: 'S', changed: true })(); } }));
-  assert.notStrictEqual(seen, null);
-  assert.ok(out.some((l) => l.startsWith('::warning::probe-blind:')), out.join('\n'));
+  await quiet(() => probeBlind({ github: g, context: context(), env: {}, counter: (body) => { seen = body; return decision({ comment: 'S', changed: true })(); } }));
+  assert.strictEqual(typeof seen, 'string');
+  assert.ok(!seen.includes('probe-blind v1'), seen);
 });
 
 test('a failed alert post leaves the state untouched so the next night retries', async () => {

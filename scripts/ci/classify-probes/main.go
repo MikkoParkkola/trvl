@@ -191,13 +191,19 @@ func pkgBase(p string) string { return p[strings.LastIndex(p, "/")+1:] }
 // skip reason, a failure or a parent whose every subtest skipped is in neither list.
 func (run *probeRun) nights(throttled []key) string {
 	name := func(k key) string { return pkgBase(k.pkg) + "." + strings.SplitN(k.test, "/", 2)[0] }
+	failedTop := map[string]bool{}
+	for _, k := range run.fails {
+		failedTop[name(k)] = true
+	}
 	blocked := map[string]bool{}
 	for _, k := range throttled {
-		blocked[name(k)] = true
+		if !failedTop[name(k)] {
+			blocked[name(k)] = true
+		}
 	}
 	passed := map[string]bool{}
 	for _, k := range run.passed {
-		if k.test == "" || strings.Contains(k.test, "/") || blocked[name(k)] {
+		if k.test == "" || strings.Contains(k.test, "/") || blocked[name(k)] || failedTop[name(k)] {
 			continue
 		}
 		if n, _ := run.allSubtestsSkipped(k); n == 0 {
@@ -443,7 +449,9 @@ func sortedKeys(m map[string]bool) []string {
 }
 
 // writeNights leaves the probe-blind counter its input next to the other outputs.
-func writeNights(text string) error { return nil }
+func writeNights(text string) error {
+	return os.WriteFile("probe-nights.txt", []byte(text), 0o600)
+}
 
 func appendFile(path, text string) error {
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 -- path is $GITHUB_STEP_SUMMARY or $GITHUB_OUTPUT, set by the Actions runner.
@@ -492,7 +500,10 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	writeNights(rep.Nights)
+	if err := writeNights(rep.Nights); err != nil {
+		// The counter is a side report: its input missing must not fail the night.
+		fmt.Println("::warning::probe-blind: could not write probe-nights.txt:", err)
+	}
 	if err := os.WriteFile("alert_body.md", []byte(rep.Alert), 0o600); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

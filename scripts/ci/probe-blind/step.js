@@ -28,11 +28,16 @@ function goCounter(stateBody, date) {
 async function probeBlind({ github, context, env = process.env, counter = goCounter, now = new Date() }) {
   const say = (m) => console.log(m);
   const { owner, repo } = context.repo;
-  const dry = env.PROBE_BLIND_DRY_RUN === 'true' || context.eventName !== 'schedule';
+  // Only the schedule of the real repository, first attempt, writes. A manual run, a fork,
+  // a rerun (the same night is already counted) and PROBE_BLIND_DRY_RUN print instead.
+  const fork = !!(context.payload && context.payload.repository && context.payload.repository.fork);
+  const rerun = Number(env.GITHUB_RUN_ATTEMPT || 1) > 1;
+  const dry = env.PROBE_BLIND_DRY_RUN === 'true' || context.eventName !== 'schedule' || fork || rerun;
   try {
-    // Open and closed issues alike: a human closing it means "seen", not "reset".
-    const found = await github.rest.issues.listForRepo({ owner, repo, state: 'all', labels: LABEL, sort: 'created', direction: 'desc', per_page: 1 });
-    let issue = found.data[0];
+    // Open and closed issues alike: a human closing it means "seen", not "reset". The
+    // issues API also lists pull requests, so take the newest item that is not one.
+    const found = await github.rest.issues.listForRepo({ owner, repo, state: 'all', labels: LABEL, sort: 'created', direction: 'desc', per_page: 30 });
+    let issue = found.data.find((i) => !i.pull_request);
     let stateComment = null;
     if (issue) {
       const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: issue.number, per_page: 100 });
@@ -43,7 +48,10 @@ async function probeBlind({ github, context, env = process.env, counter = goCoun
       }
       stateComment = mine[0] || null;
     }
-    const d = counter(stateComment ? stateComment.body : null, now.toISOString().slice(0, 10));
+    // An existing issue with no readable bot state comment is not a first night: the
+    // counter gets text without a marker, so it restarts with a warning and a note.
+    const stateBody = stateComment ? stateComment.body : (issue ? 'state comment missing' : null);
+    const d = counter(stateBody, now.toISOString().slice(0, 10));
     d.warnings.forEach(say);
     if (!d.changed && !d.alert) return say('probe-blind: nothing to write');
     if (dry) return say(`probe-blind (dry run, no GitHub writes)\nalert: ${d.alert || '(none)'}\nstate comment:\n${d.comment}`);

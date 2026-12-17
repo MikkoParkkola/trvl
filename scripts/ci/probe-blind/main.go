@@ -77,10 +77,14 @@ func ParseState(body string, exists bool) (State, []string) {
 	if !exists {
 		return State{Counts: map[string]int{}}, nil
 	}
-	m := markerRE.FindStringSubmatch(body)
-	if m == nil {
+	all := markerRE.FindAllStringSubmatch(body, -1)
+	if len(all) == 0 {
 		return unreadable("no marker")
 	}
+	if len(all) > 1 {
+		return unreadable("more than one marker")
+	}
+	m := all[0]
 	if m[1] != "1" {
 		return unreadable("version " + m[1])
 	}
@@ -91,13 +95,13 @@ func ParseState(body string, exists bool) (State, []string) {
 	if _, err := time.Parse(dateLayout, j.Last); err != nil {
 		return unreadable("bad date")
 	}
+	if j.Counts == nil {
+		return unreadable("counts missing")
+	}
 	for name, n := range j.Counts {
 		if name == "" || n < 1 || n > blindMaxCount {
 			return unreadable("count out of range")
 		}
-	}
-	if j.Counts == nil {
-		j.Counts = map[string]int{}
 	}
 	return State{Last: j.Last, Counts: j.Counts}, nil
 }
@@ -108,7 +112,7 @@ const dateLayout = "2006-01-02"
 func Render(s State) string {
 	line, _ := json.Marshal(stateJSON{Last: s.Last, Counts: s.Counts})
 	var b strings.Builder
-	fmt.Fprintf(&b, "<!-- probe-blind v1 %s -->\nprobe-blind state (last night counted: %s)\n\n| probe | nights in a row |\n|---|---|\n", line, s.Last)
+	fmt.Fprintf(&b, "<!-- probe-blind v1 %s -->\nprobe-blind state (last night counted: %s)\n\n| probe | observed blocked nights |\n|---|---|\n", line, s.Last)
 	for _, name := range sortedNames(s.Counts) {
 		fmt.Fprintf(&b, "| %s | %d |\n", name, s.Counts[name])
 	}
@@ -132,9 +136,10 @@ func sameState(a, b State) bool {
 }
 
 // Step applies one night to the previous state. A rerun of the same night, or an older
-// one, changes nothing; a gap of more than a day breaks every streak (a night nobody
-// observed is not a skip); a probe is "recovered" only when it ran and passed, and a
-// probe absent from the night holds its count.
+// one, changes nothing. Counts rise only on nights a probe was observed blocked: an
+// unobserved night (a missed run, a failed alert write that left the state behind)
+// holds them, so a missed alert is retried instead of lost. A probe is "recovered"
+// only when it ran and passed, and a probe absent from the night holds its count.
 func Step(prev State, n Night) Result {
 	tonight, err := time.Parse(dateLayout, n.Date)
 	if err != nil {
@@ -144,28 +149,22 @@ func Step(prev State, n Night) Result {
 	if counts == nil {
 		counts = map[string]int{}
 	}
-	if last, err := time.Parse(dateLayout, prev.Last); err == nil {
-		days := int(tonight.Sub(last).Hours() / 24)
-		if days <= 0 {
-			return Result{State: prev}
-		}
-		if days > 1 {
-			counts = map[string]int{}
-		}
+	if last, err := time.Parse(dateLayout, prev.Last); err == nil && !tonight.After(last) {
+		return Result{State: prev}
 	}
 
 	var lines []string
 	for _, p := range n.Blocked {
 		counts[p] = min(counts[p]+1, blindMaxCount)
 		if c := counts[p]; c == blindFirstReport || c == blindSecondReport {
-			lines = append(lines, fmt.Sprintf("- %s: skipped as blocked or incomplete %d nights in a row", p, c))
+			lines = append(lines, fmt.Sprintf("- %s: blocked on %d observed nights", p, c))
 		}
 	}
 	for _, p := range n.Passed {
 		if c, ok := counts[p]; ok && !slices.Contains(n.Blocked, p) {
 			delete(counts, p)
 			if c >= blindFirstReport {
-				lines = append(lines, fmt.Sprintf("- %s: recovered (passed tonight after %d nights)", p, c))
+				lines = append(lines, fmt.Sprintf("- %s: recovered (passed tonight after %d observed nights)", p, c))
 			}
 		}
 	}
@@ -251,13 +250,19 @@ func parseNights(date, text string) (Night, []string) {
 
 // failureJSON is the decision printed when the command itself cannot run: nothing to
 // write, and the reason as a warning.
-func failureJSON(err error) string { return "{}" }
+func failureJSON(err error) string {
+	b, _ := json.Marshal(map[string]any{
+		"comment": "", "alert": "", "changed": false,
+		"warnings": []string{"::warning::probe-blind: the counter could not run: " + err.Error()},
+	})
+	return string(b)
+}
 
 func main() {
 	if err := runCLI(os.Args[1:], os.Stdout); err != nil {
-		// An unusable invocation is a broken step, not a probe finding: say so on the
-		// run's annotations and exit 0 so the nightly job does not fail on it.
-		fmt.Printf("::warning::probe-blind: %v\n", err)
-		fmt.Println(`{"comment":"","alert":"","changed":false,"warnings":[]}`)
+		// An unusable invocation is a broken step, not a probe finding: the decision
+		// carries it as a warning (the wrapper prints it) and the exit stays 0, so the
+		// nightly job does not fail on it and the breakage is not silent.
+		fmt.Println(failureJSON(err))
 	}
 }

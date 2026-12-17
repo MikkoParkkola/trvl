@@ -18,13 +18,13 @@ func TestNoStateCommentIsNotAWarning(t *testing.T) {
 // and a restart note in the next state comment. The nightly job never fails on it.
 func TestUnreadableStateRestartsWithAWarning(t *testing.T) {
 	bad := map[string]string{
-		"broken json":   "<!-- probe-blind v1 {oops -->",
-		"wrong version": `<!-- probe-blind v2 {"last":"2026-12-01","counts":{"a.B":3}} -->`,
-		"no marker":     "someone typed this by hand",
-		"zero count":    `<!-- probe-blind v1 {"last":"2026-12-01","counts":{"a.B":0}} -->`,
-		"too large":     `<!-- probe-blind v1 {"last":"2026-12-01","counts":{"a.B":1001}} -->`,
-		"bad date":      `<!-- probe-blind v1 {"last":"yesterday","counts":{"a.B":3}} -->`,
-		"two markers":   "<!-- probe-blind v1 {\"last\":\"2026-12-01\",\"counts\":{\"a.B\":3}} -->\n<!-- probe-blind v1 {\"last\":\"2026-12-01\",\"counts\":{\"a.B\":1}} -->",
+		"broken json":    "<!-- probe-blind v1 {oops -->",
+		"wrong version":  `<!-- probe-blind v2 {"last":"2026-12-01","counts":{"a.B":3}} -->`,
+		"no marker":      "someone typed this by hand",
+		"zero count":     `<!-- probe-blind v1 {"last":"2026-12-01","counts":{"a.B":0}} -->`,
+		"too large":      `<!-- probe-blind v1 {"last":"2026-12-01","counts":{"a.B":1001}} -->`,
+		"bad date":       `<!-- probe-blind v1 {"last":"yesterday","counts":{"a.B":3}} -->`,
+		"two markers":    "<!-- probe-blind v1 {\"last\":\"2026-12-01\",\"counts\":{\"a.B\":3}} -->\n<!-- probe-blind v1 {\"last\":\"2026-12-01\",\"counts\":{\"a.B\":1}} -->",
 		"missing counts": `<!-- probe-blind v1 {"last":"2026-12-01"} -->`,
 		"null counts":    `<!-- probe-blind v1 {"last":"2026-12-01","counts":null} -->`,
 	}
