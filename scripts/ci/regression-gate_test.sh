@@ -50,4 +50,27 @@ run_case "fixup! is not a fix prefix" 0 "chore: tidy" "" "fixup! chore: tidy" "$
 run_case "a prefix inside the subject is not a fix" 0 "chore: prefix fix: in text" "" "chore: x" "$src"
 run_case "a fix touching no Go source: passes" 0 "fix: docs" "" "wip" "README.md"
 
+# Two packages. The rule is per package over the WHOLE diff (merge base to head): a
+# test in one package never covers source in another (this is the current rule of the
+# workflow on main, moved unchanged).
+run_case "two packages, only one has its test: refused" 1 "fix: crash" "" "wip" "$src" "$tst" internal/b/y.go
+run_case "two packages, each with its test: passes" 0 "fix: crash" "" "wip" "$src" "$tst" internal/b/y.go internal/b/y_test.go
+
+# A fix commit followed by a non-fix commit, under a non-fix title. The current rule
+# reads EVERY commit subject in base..head: one fix subject makes the whole change a
+# fix, so source without a test is refused even though the last commit is not a fix.
+run_series() { # name want title subject1 subject2
+  local name=$1 want=$2 title=$3 s1=$4 s2=$5 base head rc=0
+  rm -rf "$tree" && mkdir -p "$tree/internal/a" && git_in init -q -b main
+  : >"$tree/internal/a/x.go" && git_in add -A && git_in commit -q -m "base"
+  base="$(git_in rev-parse HEAD)"
+  printf '// one\n' >>"$tree/internal/a/x.go" && git_in add -A && git_in commit -q -m "$s1"
+  printf '// two\n' >>"$tree/README.md" && git_in add -A && git_in commit -q -m "$s2"
+  head="$(git_in rev-parse HEAD)"
+  (cd "$tree" && PR_TITLE="$title" PR_LABELS="" BASE_SHA="$base" HEAD_SHA="$head" bash "$gate") >/dev/null 2>&1 || rc=$?
+  if [ "$rc" -eq "$want" ]; then printf 'ok: %s\n' "$name"; else printf 'error: %s (exit %s, want %s)\n' "$name" "$rc" "$want" >&2; fail=1; fi
+}
+run_series "fix commit then non-fix commit, non-fix title: refused (any fix subject counts)" 1 "chore: bump" "fix: crash" "chore: docs"
+run_series "non-fix commits only, non-fix title: passes" 0 "chore: bump" "chore: a" "chore: b"
+
 exit "$fail"
