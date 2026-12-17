@@ -65,12 +65,10 @@ func fakeCodexMain() int {
 	lines := strings.SplitAfter(string(raw), "\n")
 
 	trvlTables := 0
-	var names []string
 	for _, l := range lines {
 		t := strings.TrimSpace(l)
 		if strings.HasPrefix(t, "[mcp_servers.") && strings.HasSuffix(t, "]") {
 			n := strings.Trim(strings.TrimSuffix(strings.TrimPrefix(t, "[mcp_servers."), "]"), `"`)
-			names = append(names, n)
 			if n == "trvl" {
 				trvlTables++
 			}

@@ -79,6 +79,7 @@ func installViaCodex(codexPath, cfgPath, binary string, force, dryRun bool) erro
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	if cfgDest.exists {
+		// #nosec G703 -- tmp is the fresh directory os.MkdirTemp created above.
 		if wErr := os.WriteFile(filepath.Join(tmp, "config.toml"), snapshot, 0o600); wErr != nil {
 			return fmt.Errorf("copy the config into the temporary Codex home: %w", wErr)
 		}
