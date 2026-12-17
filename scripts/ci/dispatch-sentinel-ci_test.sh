@@ -30,12 +30,16 @@ case "$1 $2" in
     done
     [ -n "$commit" ] || { echo "run list without --commit: $*" >&2; exit 9; }
     case "$*" in
-      *"--workflow ci.yaml"*) runs="${FAKE_CI_RUNS:-[]}" ;;
-      *"--workflow regression-test-gate.yml"*) runs="${FAKE_GATE_RUNS:-[]}" ;;
+      *"--workflow ci.yaml"*) [ -z "${FAKE_FAIL_LIST_CI:-}" ] || { echo "run list failed (fake)" >&2; exit 1; }; runs="${FAKE_CI_RUNS:-[]}" ;;
+      *"--workflow regression-test-gate.yml"*) [ -z "${FAKE_FAIL_LIST_GATE:-}" ] || { echo "run list failed (fake)" >&2; exit 1; }; runs="${FAKE_GATE_RUNS:-[]}" ;;
       *) echo "unexpected run list: $*" >&2; exit 9 ;;
     esac
     printf '%s\n' "$runs" | jq -c --arg c "$commit" 'map(select((.headSha // "abc123") == $c))' ;;
-  "workflow run") ;;
+  "workflow run")
+    case "$3" in
+      ci.yaml) [ -z "${FAKE_FAIL_RUN_CI:-}" ] || { echo "dispatch failed (fake)" >&2; exit 1; } ;;
+      regression-test-gate.yml) [ -z "${FAKE_FAIL_RUN_GATE:-}" ] || { echo "dispatch failed (fake)" >&2; exit 1; } ;;
+    esac ;;
   "run view")
     # gh run view ID --json jobs: the jobs of that run with their steps and conclusions.
     var="FAKE_JOBS_$3"
@@ -102,6 +106,13 @@ run_case "a failed gate run with no rule step at all is retried" 0 1 0 FAKE_CI_R
 run_case "a failed gate run with no job information is retried" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$early_failed"
 
 run_case "PAT set: the PR starts everything itself, none" 0 0 0 HAVE_PAT=yes FAKE_CI_RUNS='[]' FAKE_GATE_RUNS='[]'
+
+# Each workflow is handled on its own: an error with one never stops the other, and
+# the script exits non-zero at the end when either failed.
+run_case "listing CI runs fails: the gate is still dispatched, exit 1" 0 1 1 FAKE_FAIL_LIST_CI=1 FAKE_GATE_RUNS='[]'
+run_case "listing gate runs fails: CI is still dispatched, exit 1" 1 0 1 FAKE_FAIL_LIST_GATE=1 FAKE_CI_RUNS='[]'
+run_case "dispatching CI fails: the gate is still dispatched, exit 1" 1 1 1 FAKE_FAIL_RUN_CI=1 FAKE_CI_RUNS='[]' FAKE_GATE_RUNS='[]'
+run_case "dispatching the gate fails: CI was dispatched, exit 1" 1 1 1 FAKE_FAIL_RUN_GATE=1 FAKE_CI_RUNS='[]' FAKE_GATE_RUNS='[]'
 # A run for an OLD head of the branch proves nothing about the current head.
 old_ok='[{"status":"completed","conclusion":"success","event":"workflow_dispatch","headSha":"old999"}]'
 old_active='[{"status":"in_progress","conclusion":"","event":"workflow_dispatch","headSha":"old999"}]'
