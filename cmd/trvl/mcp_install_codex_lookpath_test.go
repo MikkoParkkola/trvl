@@ -41,9 +41,9 @@ func TestCodexFallback_OtherLookPathErrorsAreReported(t *testing.T) {
 	}
 }
 
-// A codex that is on PATH but cannot run (not executable, a dangling link, a
-// directory) is a broken install to report, not an absent one: LookPath calls all
-// three "not found", and the fallback must not take them for a missing CLI.
+// A codex that is on PATH but cannot run (not executable, a dangling link) is a
+// broken install to report, not an absent one: LookPath calls both "not found", and
+// the fallback must not take them for a missing CLI.
 func TestCodexFallback_BrokenCodexOnPathIsReported(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix file modes and symlinks")
@@ -56,11 +56,6 @@ func TestCodexFallback_BrokenCodexOnPathIsReported(t *testing.T) {
 		},
 		"dangling link": func(t *testing.T, path string) {
 			if err := os.Symlink(filepath.Join(filepath.Dir(path), "gone"), path); err != nil {
-				t.Fatal(err)
-			}
-		},
-		"directory": func(t *testing.T, path string) {
-			if err := os.Mkdir(path, 0o755); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -83,8 +78,53 @@ func TestCodexFallback_BrokenCodexOnPathIsReported(t *testing.T) {
 	}
 }
 
-// An empty PATH component means the current directory on Unix: a broken codex there
-// is a broken install too.
+// A directory is not an install: LookPath and every shell skip directories, so a
+// folder called codex (in a PATH directory, in the current directory through an empty
+// PATH component, or a link to one) leaves the normal not-installed route in place.
+func TestCodexFallback_ADirectoryNamedCodexIsNotABrokenInstall(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix PATH rules and symlinks")
+	}
+	for name, tc := range map[string]struct {
+		pathEnv func(dir string) string
+		chdir   bool
+		link    bool
+	}{
+		"in a PATH directory":      {pathEnv: func(dir string) string { return dir }},
+		"in the current directory": {pathEnv: func(string) string { return ":" }, chdir: true},
+		"link to a directory":      {pathEnv: func(dir string) string { return dir }, link: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "codex")
+			if tc.link {
+				real := filepath.Join(dir, "real-dir")
+				if err := os.Mkdir(real, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(real, target); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Mkdir(target, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if tc.chdir {
+				t.Chdir(dir)
+			}
+			t.Setenv("PATH", tc.pathEnv(dir))
+			_, cfg := codexLive(t, "")
+			if err := runInstall("codex", false, false); err != nil {
+				t.Fatalf("a directory named codex must not block the install: %v", err)
+			}
+			if _, statErr := os.Stat(cfg); statErr != nil {
+				t.Errorf("the not-installed route wrote no config (%v)", statErr)
+			}
+		})
+	}
+}
+
+// An empty PATH component means the current directory on Unix: a non-executable
+// codex file there is a broken install too.
 func TestCodexFallback_BrokenCodexInAnEmptyPathComponentIsReported(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("an empty PATH component is not the current directory on Windows")
@@ -99,29 +139,6 @@ func TestCodexFallback_BrokenCodexInAnEmptyPathComponentIsReported(t *testing.T)
 	err := runInstall("codex", false, false)
 	if err == nil || !strings.Contains(err.Error(), "codex") {
 		t.Fatalf("want an error naming the broken codex, got %v", err)
-	}
-	if _, statErr := os.Stat(cfg); !os.IsNotExist(statErr) {
-		t.Errorf("the fallback wrote a config (%v)", statErr)
-	}
-}
-
-// On Windows the launcher is looked up with the PATHEXT suffixes: a directory named
-// codex.exe on PATH is a broken install. Runs only on the Windows CI job; it has not
-// been run on a Windows machine by the author.
-func TestCodexFallback_BrokenCodexWithAnExtensionIsReportedOnWindows(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("PATHEXT lookup is Windows-only")
-	}
-	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "codex.exe"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	t.Setenv("PATHEXT", ".COM;.EXE;.BAT;.CMD")
-	_, cfg := codexLive(t, "")
-	err := runInstall("codex", false, false)
-	if err == nil || !strings.Contains(err.Error(), "codex.exe") {
-		t.Fatalf("want an error naming codex.exe, got %v", err)
 	}
 	if _, statErr := os.Stat(cfg); !os.IsNotExist(statErr) {
 		t.Errorf("the fallback wrote a config (%v)", statErr)
