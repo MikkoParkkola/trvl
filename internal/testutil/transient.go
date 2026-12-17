@@ -124,10 +124,15 @@ func SkipWithReason(t testing.TB, format string, args ...any) {
 	t.Skip(SkipReasonText(format, args...))
 }
 
+// IncompleteSkipPhrase is the wording every incomplete-search skip carries.
+// scripts/ci/classify-probes counts a skip containing it with the throttled and
+// transient skips; the two share this one constant so they cannot drift.
+const IncompleteSkipPhrase = "incomplete search"
+
 // notCompleteSkipText is the skip text for a search whose completeness is not
 // complete: the state and the providers that did not answer.
 func notCompleteSkipText(c models.Completeness) string {
-	return SkipReasonText("search %s, missing %v; an absent result is not evidence of drift", c.State, c.Missing)
+	return SkipReasonText("%s (%s), missing %v; an absent result is not evidence of drift", IncompleteSkipPhrase, c.State, c.Missing)
 }
 
 // SkipIfNotComplete skips the test when a search says it is partial or blocked.
