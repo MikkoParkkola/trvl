@@ -55,8 +55,14 @@ func fakeCodexMain() int {
 		if err == nil {
 			cwd, _ := os.Getwd()
 			line, _ := json.Marshal(fakeCall{Home: home, Cwd: cwd, Argv: os.Args[1:]})
-			fmt.Fprintf(f, "%s\n", line)
-			_ = f.Close()
+			_, wErr := fmt.Fprintf(f, "%s\n", line)
+			if cErr := f.Close(); wErr == nil {
+				wErr = cErr
+			}
+			if wErr != nil {
+				fmt.Fprintf(os.Stderr, "fake codex: cannot write the call log: %v\n", wErr)
+				return 2
+			}
 		}
 	}
 	_ = os.MkdirAll(filepath.Join(home, "tmp"), 0o755) // the real CLI leaves a scratch directory
@@ -86,7 +92,10 @@ func fakeCodexMain() int {
 		}
 		if ms := os.Getenv("FAKE_CODEX_LIST_DELAY_MS"); ms != "" {
 			var d int
-			fmt.Sscan(ms, &d)
+			if _, sErr := fmt.Sscan(ms, &d); sErr != nil {
+				fmt.Fprintf(os.Stderr, "fake codex: FAKE_CODEX_LIST_DELAY_MS %q is not a number: %v\n", ms, sErr)
+				return 2
+			}
 			time.Sleep(time.Duration(d) * time.Millisecond)
 		}
 		if raw, ok := os.LookupEnv("FAKE_CODEX_LIST_RAW"); ok {
