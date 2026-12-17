@@ -2,7 +2,6 @@ package flights
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -88,7 +87,7 @@ func unitedCanaryVerdict(res *models.FlightSearchResult, withUA int) canaryVerdi
 	// The canary has always read a missing state as incomplete; keep that explicit,
 	// since only a state that says complete proves an absence.
 	if res.Completeness.State != models.CompletenessComplete {
-		return canaryVerdict{canarySkip, fmt.Sprintf("search incomplete (state %q); cannot judge absence", res.Completeness.State)}
+		return canaryVerdict{canarySkip, testutil.NotCompleteSkipText(res.Completeness)}
 	}
 	if len(res.Flights) == 0 {
 		return canaryVerdict{canaryFail, "EWR->SFO returned no itineraries"}

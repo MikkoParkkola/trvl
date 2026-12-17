@@ -129,10 +129,15 @@ func SkipWithReason(t testing.TB, format string, args ...any) {
 // transient skips; the two share this one constant so they cannot drift.
 const IncompleteSkipPhrase = "incomplete search"
 
-// notCompleteSkipText is the skip text for a search whose completeness is not
-// complete: the state and the providers that did not answer.
-func notCompleteSkipText(c models.Completeness) string {
-	return SkipReasonText("%s (%s), missing %v; an absent result is not evidence of drift", IncompleteSkipPhrase, c.State, c.Missing)
+// NotCompleteSkipText is the skip text for a search whose completeness is not
+// complete: the state (or "unset") and the providers that did not answer. Every
+// incomplete-search skip is built from it, so the nightly classifier counts them all.
+func NotCompleteSkipText(c models.Completeness) string {
+	state := c.State
+	if state == "" {
+		state = "unset"
+	}
+	return SkipReasonText("%s (%s), missing %v; an absent result is not evidence of drift", IncompleteSkipPhrase, state, c.Missing)
 }
 
 // SkipIfNotComplete skips the test when a search says it is partial or blocked.
@@ -151,7 +156,7 @@ func SkipIfNotComplete(t testing.TB, c models.Completeness) {
 // any other state. Probes that decide on a fixture (not through t) read it.
 func IncompleteSkipText(c models.Completeness) string {
 	if c.State == models.CompletenessPartial || c.State == models.CompletenessBlocked {
-		return notCompleteSkipText(c)
+		return NotCompleteSkipText(c)
 	}
 	return ""
 }

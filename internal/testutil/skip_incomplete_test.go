@@ -40,7 +40,7 @@ func TestSkipIfNotComplete(t *testing.T) {
 
 func TestSkipIfNotCompleteNamesTheProviders(t *testing.T) {
 	c := models.Completeness{State: models.CompletenessPartial, Missing: []string{"google_flights", "skiplagged"}}
-	msg := notCompleteSkipText(c)
+	msg := NotCompleteSkipText(c)
 	for _, want := range []string{"skip reason: ", "partial", "google_flights", "skiplagged"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("skip text %q lacks %q", msg, want)
