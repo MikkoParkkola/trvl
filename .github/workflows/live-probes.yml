@@ -84,6 +84,16 @@ jobs:
                 title, body, labels: ['provider-drift'],
               });
             }
+      - name: Report probes that keep skipping
+        # A probe that skipped as blocked or incomplete several nights running is
+        # reported on one standing issue (label probe-blind); counting lives in
+        # scripts/ci/probe-blind. Only the schedule writes: a manual run prints what it
+        # would do. The step never fails the job; a failure is a ::warning:: line.
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            await require('./scripts/ci/probe-blind/step.js')({ github, context });
       - name: Fail on real probe failures
         if: steps.classify.outputs.failed == 'true'
         # The title reaches the script through the environment, never as an
