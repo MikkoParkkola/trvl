@@ -41,6 +41,7 @@ type report struct {
 	Summary string // step summary markdown
 	Alert   string // alert issue body
 	Lines   string // one PASS/FAIL/SKIP line per top-level probe
+	Nights  string // "blocked <probe>" / "passed <probe>" lines for the probe-blind counter
 }
 
 func classify(r io.Reader, exitCode string) (report, error) {
