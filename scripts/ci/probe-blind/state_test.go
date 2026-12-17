@@ -24,6 +24,9 @@ func TestUnreadableStateRestartsWithAWarning(t *testing.T) {
 		"zero count":    `<!-- probe-blind v1 {"last":"2026-12-01","counts":{"a.B":0}} -->`,
 		"too large":     `<!-- probe-blind v1 {"last":"2026-12-01","counts":{"a.B":1001}} -->`,
 		"bad date":      `<!-- probe-blind v1 {"last":"yesterday","counts":{"a.B":3}} -->`,
+		"two markers":   "<!-- probe-blind v1 {\"last\":\"2026-12-01\",\"counts\":{\"a.B\":3}} -->\n<!-- probe-blind v1 {\"last\":\"2026-12-01\",\"counts\":{\"a.B\":1}} -->",
+		"missing counts": `<!-- probe-blind v1 {"last":"2026-12-01"} -->`,
+		"null counts":    `<!-- probe-blind v1 {"last":"2026-12-01","counts":null} -->`,
 	}
 	for name, body := range bad {
 		t.Run(name, func(t *testing.T) {

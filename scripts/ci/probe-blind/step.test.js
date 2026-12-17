@@ -7,24 +7,24 @@ const probeBlind = require('./step.js');
 const BOT = 'github-actions[bot]';
 
 // A recording stand-in for the Octokit client: every call is logged, writes included.
-function mockGithub({ issue = null, comments = [] } = {}) {
+function mockGithub({ issue = null, issues = null, comments = [], failAlert = false } = {}) {
   const calls = [];
   const rec = (name, ret) => async (args) => { calls.push([name, args]); return ret; };
   const github = {
     calls,
     paginate: async (fn, args) => { calls.push(['paginate', args]); return comments; },
     rest: { issues: {
-      listForRepo: rec('listForRepo', { data: issue ? [issue] : [] }),
+      listForRepo: rec('listForRepo', { data: issues || (issue ? [issue] : []) }),
       listComments: () => {},
       create: rec('create', { data: { number: 77 } }),
-      createComment: rec('createComment', { data: {} }),
+      createComment: async (args) => { calls.push(['createComment', args]); if (failAlert && /^A/.test(args.body)) throw new Error('post failed'); return { data: {} }; },
       updateComment: rec('updateComment', { data: {} }),
     } },
   };
   return github;
 }
 
-const context = (eventName = 'schedule') => ({ eventName, repo: { owner: 'o', repo: 'r' }, serverUrl: 'https://github.com', runId: 5 });
+const context = (eventName = 'schedule', fork = false) => ({ eventName, payload: { repository: { fork } }, repo: { owner: 'o', repo: 'r' }, serverUrl: 'https://github.com', runId: 5 });
 const decision = (d) => () => ({ comment: '', alert: '', changed: false, warnings: [], ...d });
 const writes = (g) => g.calls.filter(([n]) => ['create', 'createComment', 'updateComment'].includes(n)).map(([n]) => n);
 const quiet = async (fn) => { const log = console.log; const out = []; console.log = (m) => out.push(String(m)); try { await fn(); } finally { console.log = log; } return out; };
@@ -75,6 +75,38 @@ test('dry run, and any run that is not the schedule, prints the decision and wri
     const text = out.join('\n');
     assert.match(text, /dry run/); assert.match(text, /ALERT/); assert.match(text, /::warning::probe-blind: w/);
   }
+});
+
+test('a pull request carrying the label is never the target; the newest real issue is', async () => {
+  const state = { id: 9, user: { login: BOT }, body: '<!-- probe-blind v1 {} -->' };
+  const g = mockGithub({ issues: [{ number: 9, pull_request: {} }, { number: 3 }], comments: [state] });
+  await quiet(() => probeBlind({ github: g, context: context(), env: {}, counter: decision({ alert: 'A', comment: 'S', changed: true }) }));
+  const wrote = g.calls.filter(([n]) => n === 'createComment' || n === 'updateComment');
+  assert.deepStrictEqual(wrote.map(([, a]) => a.issue_number ?? a.comment_id), [3, 9]);
+});
+
+test('a scheduled run in a fork, and a rerun (attempt above 1), write nothing', async () => {
+  for (const [ctx, env] of [[context('schedule', true), {}], [context(), { GITHUB_RUN_ATTEMPT: '2' }]]) {
+    const g = mockGithub();
+    await quiet(() => probeBlind({ github: g, context: ctx, env, counter: decision({ alert: 'A', comment: 'S', changed: true }) }));
+    assert.deepStrictEqual(writes(g), []);
+  }
+});
+
+test('an existing issue with no readable state comment restarts with a warning, not silently', async () => {
+  const g = mockGithub({ issue: { number: 3 }, comments: [] });
+  let seen = null;
+  const out = await quiet(() => probeBlind({ github: g, context: context(), env: {}, counter: (body) => { seen = body; return decision({ comment: 'S', changed: true })(); } }));
+  assert.notStrictEqual(seen, null);
+  assert.ok(out.some((l) => l.startsWith('::warning::probe-blind:')), out.join('\n'));
+});
+
+test('a failed alert post leaves the state untouched so the next night retries', async () => {
+  const state = { id: 9, user: { login: BOT }, body: '<!-- probe-blind v1 {} -->' };
+  const g = mockGithub({ issue: { number: 3 }, comments: [state], failAlert: true });
+  const out = await quiet(() => probeBlind({ github: g, context: context(), env: {}, counter: decision({ alert: 'A', comment: 'S', changed: true }) }));
+  assert.ok(!writes(g).includes('updateComment'));
+  assert.ok(out.some((l) => l.includes('::warning::probe-blind: post failed')), out.join('\n'));
 });
 
 test('a GitHub error is a warning, never a thrown error', async () => {

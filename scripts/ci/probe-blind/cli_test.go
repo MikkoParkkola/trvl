@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,7 +56,7 @@ func TestCommandCarriesStateFromNightToNight(t *testing.T) {
 		}
 		state, alert = &got.Comment, got.Alert
 	}
-	if !strings.Contains(alert, "3 nights") || !strings.Contains(alert, probe) {
+	if !strings.Contains(alert, "3 observed nights") || !strings.Contains(alert, probe) {
 		t.Errorf("third night alert = %q", alert)
 	}
 }
@@ -78,6 +79,19 @@ func TestCommandUnreadableStateWarns(t *testing.T) {
 	}
 	if !strings.Contains(got.Comment, "restarts from tonight") {
 		t.Errorf("comment = %q", got.Comment)
+	}
+}
+
+// A missing or unreadable input is a warning in the decision the command prints, so
+// the wrapper cannot mistake a broken counter for a quiet night.
+func TestFailureDecisionCarriesTheWarning(t *testing.T) {
+	var got cliOut
+	if err := json.Unmarshal([]byte(failureJSON(errors.New("open probe-nights.txt: no such file"))), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Changed || got.Alert != "" || len(got.Warnings) != 1 ||
+		!strings.Contains(got.Warnings[0], "::warning::probe-blind:") || !strings.Contains(got.Warnings[0], "no such file") {
+		t.Errorf("got %+v", got)
 	}
 }
 

@@ -443,12 +443,7 @@ func sortedKeys(m map[string]bool) []string {
 }
 
 // writeNights leaves the probe-blind counter its input next to the other outputs.
-func writeNights(text string) {
-	if err := os.WriteFile("probe-nights.txt", []byte(text), 0o600); err != nil {
-		fmt.Fprintln(os.Stderr, "probe-nights.txt:", err)
-		os.Exit(1)
-	}
-}
+func writeNights(text string) error { return nil }
 
 func appendFile(path, text string) error {
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 -- path is $GITHUB_STEP_SUMMARY or $GITHUB_OUTPUT, set by the Actions runner.

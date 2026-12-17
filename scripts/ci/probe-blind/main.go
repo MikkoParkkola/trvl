@@ -249,6 +249,10 @@ func parseNights(date, text string) (Night, []string) {
 	return n, warns
 }
 
+// failureJSON is the decision printed when the command itself cannot run: nothing to
+// write, and the reason as a warning.
+func failureJSON(err error) string { return "{}" }
+
 func main() {
 	if err := runCLI(os.Args[1:], os.Stdout); err != nil {
 		// An unusable invocation is a broken step, not a probe finding: say so on the

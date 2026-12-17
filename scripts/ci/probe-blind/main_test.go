@@ -41,7 +41,7 @@ func TestStreakIsReportedAtThreeAndSeven(t *testing.T) {
 		if (r.Alert != "") != wantAlert {
 			t.Errorf("night %d: alert = %q, want an alert: %v", night, r.Alert, wantAlert)
 		}
-		if wantAlert && (!strings.Contains(r.Alert, probe) || !strings.Contains(r.Alert, string(rune('0'+night))+" nights")) {
+		if wantAlert && (!strings.Contains(r.Alert, probe) || !strings.Contains(r.Alert, "blocked on "+string(rune('0'+night))+" observed nights")) {
 			t.Errorf("night %d: alert %q lacks the probe or the night count", night, r.Alert)
 		}
 	}
@@ -55,7 +55,7 @@ func TestRecoveryNeedsAPassAndResetsTheCount(t *testing.T) {
 	}
 	rs := run(fresh(), week...)
 	r := Step(rs[2].State, Night{Date: "2026-12-04", Passed: []string{probe}})
-	if !strings.Contains(r.Alert, "recovered") || !strings.Contains(r.Alert, probe) || !strings.Contains(r.Alert, "3 nights") {
+	if !strings.Contains(r.Alert, "recovered") || !strings.Contains(r.Alert, probe) || !strings.Contains(r.Alert, "3 observed nights") {
 		t.Errorf("recovery alert = %q", r.Alert)
 	}
 	if _, still := r.State.Counts[probe]; still || !r.Changed {
@@ -81,12 +81,23 @@ func TestAbsentProbeHoldsItsCount(t *testing.T) {
 	}
 }
 
-// A night nobody observed is not a skip: a gap of more than a day breaks the streak.
-func TestMissingNightBreaksTheStreak(t *testing.T) {
+// An unobserved night holds the count, so a failed alert is retried: the state that
+// was not advanced (count 2, last night 12-02) meets the next observed night (12-04)
+// and reaches the threshold instead of starting over.
+func TestMissedNightHoldsTheStreakSoAFailedAlertIsRetried(t *testing.T) {
 	rs := run(fresh(), blockedNight("2026-12-01", probe), blockedNight("2026-12-02", probe))
 	r := Step(rs[1].State, blockedNight("2026-12-04", probe))
-	if r.State.Counts[probe] != 1 || r.Alert != "" {
-		t.Errorf("count = %d alert = %q, want a restart at 1", r.State.Counts[probe], r.Alert)
+	if r.State.Counts[probe] != 3 || !strings.Contains(r.Alert, "blocked on 3 observed nights") {
+		t.Errorf("count = %d alert = %q, want the threshold reached across the missed night", r.State.Counts[probe], r.Alert)
+	}
+}
+
+// A recovery after a missed night is still reported: the reported streak is not lost.
+func TestRecoveryAfterAMissedNightIsReported(t *testing.T) {
+	rs := run(fresh(), blockedNight("2026-12-01", probe), blockedNight("2026-12-02", probe), blockedNight("2026-12-03", probe))
+	r := Step(rs[2].State, Night{Date: "2026-12-06", Passed: []string{probe}})
+	if !strings.Contains(r.Alert, "recovered") {
+		t.Errorf("alert = %q, want a recovery", r.Alert)
 	}
 }
 
