@@ -141,22 +141,26 @@ func TestCodexFallback_ExistingContentIsRefusedWithTheEntryToAdd(t *testing.T) {
 }
 
 func TestCodexFallback_UnsafeExecutablePathIsRefused(t *testing.T) {
-	for name, path := range map[string]string{
-		"single quote":  `/opt/tr'vl/trvl`,
-		"tab":           "/opt/tr\tvl/trvl",
-		"newline":       "/opt/tr\nvl/trvl",
-		"DEL":           "/opt/tr\x7fvl/trvl",
-		"invalid UTF-8": "/opt/tr\xffvl/trvl",
+	const generic = "cannot be written safely"
+	for name, tc := range map[string]struct{ path, reason string }{
+		"single quote":  {`/opt/tr'vl/trvl`, "single quote"},
+		"newline":       {"/opt/tr\nvl/trvl", "control character"},
+		"DEL":           {"/opt/tr\x7fvl/trvl", "control character"},
+		"invalid UTF-8": {"/opt/tr\xffvl/trvl", "not valid UTF-8"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			path := tc.path
 			noCodexOnPath(t)
 			orig := installBinaryPath
 			installBinaryPath = func() (string, error) { return path, nil }
 			t.Cleanup(func() { installBinaryPath = orig })
 			_, cfg := codexLive(t, "")
 			err := runInstall("codex", false, false)
-			if err == nil || !strings.Contains(err.Error(), "cannot be written safely") {
-				t.Fatalf("want a refusal naming the reason, got %v", err)
+			if err == nil || !strings.Contains(err.Error(), generic) || !strings.Contains(err.Error(), tc.reason) {
+				t.Fatalf("want a refusal naming %q, got %v", tc.reason, err)
+			}
+			if name == "invalid UTF-8" && strings.Contains(err.Error(), "single quote") {
+				t.Errorf("invalid UTF-8 is blamed on a quote or control character: %v", err)
 			}
 			if _, statErr := os.Stat(cfg); !os.IsNotExist(statErr) {
 				t.Errorf("a config appeared (%v)", statErr)
@@ -166,12 +170,13 @@ func TestCodexFallback_UnsafeExecutablePathIsRefused(t *testing.T) {
 }
 
 // Paths that need no escaping in a TOML literal string are written as such, whole:
-// a Windows-shaped path, a double quote, and non-ASCII text.
+// a Windows-shaped path, a double quote, a tab, and non-ASCII text.
 func TestCodexFallback_LiteralStringPathsAreWritten(t *testing.T) {
 	for name, path := range map[string]string{
 		"Windows path": `C:\Program Files\trvl\trvl.exe`,
 		"UNC path":     `\\server\share\trvl.exe`,
 		"double quote": `/opt/tr"vl/trvl`,
+		"tab":          "/opt/tr\tvl/trvl",
 		"non-ASCII":    "/opt/tr\u00e4vl/trvl",
 		"spaces":       "/opt/my tools/trvl",
 	} {

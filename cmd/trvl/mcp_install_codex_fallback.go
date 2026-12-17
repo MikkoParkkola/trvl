@@ -6,27 +6,31 @@ import (
 	"unicode/utf8"
 )
 
-// safeAsTOMLLiteral reports whether a path can be written as a TOML literal string
-// (single quotes), which has no escapes: it only has to avoid a single quote and
-// control characters. Backslashes (Windows paths) and non-ASCII text are fine.
-func safeAsTOMLLiteral(s string) bool {
+// literalPathProblem says why a path cannot be written as a TOML literal string
+// (single quotes), which has no escapes: it only has to be valid UTF-8 and avoid a
+// single quote and control characters other than tab. Backslashes (Windows paths)
+// and non-ASCII text are fine. "" means the path is safe.
+func literalPathProblem(s string) string {
 	if !utf8.ValidString(s) {
-		return false // TOML text must be valid UTF-8
+		return "it is not valid UTF-8; move or rename the executable to a path that is"
 	}
 	for _, r := range s {
-		if r < 0x20 || r == 0x7f || r == '\'' {
-			return false
+		switch {
+		case r == '\'':
+			return "it has a single quote"
+		case (r < 0x20 && r != '\t') || r == 0x7f:
+			return "it has a control character"
 		}
 	}
-	return true
+	return ""
 }
 
 // installCodexFallback is the route when no codex is on PATH. It writes the entry
 // only into a missing or zero-byte config; anything already there is refused, and
 // nothing in it is read or edited.
 func installCodexFallback(cfgPath, binary string, dryRun bool) error {
-	if !safeAsTOMLLiteral(binary) {
-		return fmt.Errorf("the trvl path %q cannot be written safely into config.toml without the Codex CLI (it has a single quote or a control character); install the Codex CLI and run this again, or add the entry by hand", binary)
+	if why := literalPathProblem(binary); why != "" {
+		return fmt.Errorf("the trvl path %q cannot be written safely into config.toml without the Codex CLI (%s); install the Codex CLI and run this again, or add the entry by hand", binary, why)
 	}
 	entry := fmt.Sprintf("[mcp_servers.trvl]\ncommand = '%s'\nargs = [\"mcp\"]\n", binary)
 	cfgDest, err := validateDestination(cfgPath, nil)
