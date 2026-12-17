@@ -80,6 +80,9 @@ func publishCodexConfig(cfg destination, content, before []byte, cfgPath, binary
 		fmt.Println("warning:", warns[i])
 	}
 	fmt.Printf("Installed trvl for Codex%s.\n  config: %s\n  binary: %s\n", route, cfgPath, binary)
+	if bak != nil {
+		fmt.Printf("  backup: %s (the config as it was before)\n", cfgPath+".trvl.bak")
+	}
 	return nil
 }
 

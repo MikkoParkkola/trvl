@@ -39,6 +39,22 @@ func TestCodexDryRun_NamesTheAction(t *testing.T) {
 	}
 }
 
+func TestCodexInstall_SuccessMessageNamesTheBackup(t *testing.T) {
+	installFakeCodex(t)
+	_, cfg := codexLive(t, codexFixtureCfg)
+	var err error
+	out := captureStdout(t, func() { err = runInstall("codex", false, false) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "backup: " + cfg + ".trvl.bak"; !strings.Contains(out, want) {
+		t.Errorf("the success message lacks %q:\n%s", want, out)
+	}
+	if mustRead(t, cfg+".trvl.bak") != codexFixtureCfg {
+		t.Error("the backup does not hold the original config")
+	}
+}
+
 func TestCodexDryRun_RefusesWhereTheRealRunWould(t *testing.T) {
 	installFakeCodex(t)
 	_, cfg := codexLive(t, codexFixtureCfg)
