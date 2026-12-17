@@ -47,17 +47,26 @@ func codexOnPathThatCannotRun() string {
 	return ""
 }
 
+// codexBackup validates the backup destination for a config that has bytes: one backup
+// rule for every client, beside the path the user asked for. Nil when nothing needs
+// backing up. The dry run and the publish step share it, so both refuse alike.
+func codexBackup(cfg destination, before []byte, cfgPath string) (*destination, error) {
+	if len(before) == 0 {
+		return nil, nil
+	}
+	d, err := validateBackup(cfgPath+".trvl.bak", cfg, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
 // publishCodexConfig puts content in place of the live Codex config (backing up what
 // was there when it had bytes) and reports the result.
 func publishCodexConfig(cfg destination, content, before []byte, cfgPath, binary, route string) error {
-	var bak *destination
-	if len(before) > 0 {
-		// One backup rule for every client: beside the path the user asked for.
-		d, err := validateBackup(cfgPath+".trvl.bak", cfg, nil)
-		if err != nil {
-			return err
-		}
-		bak = &d
+	bak, err := codexBackup(cfg, before, cfgPath)
+	if err != nil {
+		return err
 	}
 	dir := filepath.Dir(cfgPath)
 	if mkErr := os.MkdirAll(dir, 0o700); mkErr != nil {
@@ -117,6 +126,14 @@ func installViaCodex(codexPath, cfgPath, binary string, force, dryRun bool) erro
 
 	addArgs := []string{"mcp", "add", "trvl", "--", binary, "mcp"}
 	if dryRun {
+		if _, bakErr := codexBackup(cfgDest, snapshot, cfgPath); bakErr != nil {
+			return bakErr
+		}
+		if hasName(names, "trvl") {
+			fmt.Printf("Would replace the existing trvl entry in %s.\n", cfgPath)
+		} else {
+			fmt.Printf("Would add the trvl entry to %s.\n", cfgPath)
+		}
 		fmt.Printf("Would run, with CODEX_HOME pointing at a temporary copy of %s:\n  %s", cfgPath, codexPath)
 		for _, a := range addArgs {
 			fmt.Printf(" %q", a)
