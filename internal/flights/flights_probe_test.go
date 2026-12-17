@@ -36,6 +36,7 @@ func TestFlightsProbe(t *testing.T) {
 		t.Fatalf("search unsuccessful: %s", result.Error)
 	}
 	if result.Count == 0 || len(result.Flights) == 0 {
+		testutil.SkipIfNotComplete(t, result.Completeness)
 		t.Fatal("expected at least one flight result")
 	}
 

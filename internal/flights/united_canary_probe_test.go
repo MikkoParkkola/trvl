@@ -33,6 +33,9 @@ func TestUnitedCanaryProbe(t *testing.T) {
 	case !res.Success:
 		t.Fatalf("EWR->SFO search unsuccessful: %s", res.Error)
 	case len(res.Flights) == 0:
+		// A partial or blocked search (a provider refused, rate-limited or returned
+		// 403) says nothing about absence; only a complete empty search fails.
+		testutil.SkipIfNotComplete(t, res.Completeness)
 		t.Fatal("EWR->SFO returned no itineraries")
 	}
 
