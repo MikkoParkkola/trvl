@@ -36,9 +36,10 @@ func TestIncompleteSearchSkipCountsAsThrottled(t *testing.T) {
 	for _, c := range []models.Completeness{
 		{State: models.CompletenessPartial, Missing: []string{"google_flights", "skiplagged"}},
 		{State: models.CompletenessBlocked, Missing: []string{"google_flights"}},
+		{}, // a result that carries no state is read as incomplete too
 	} {
-		t.Run(c.State, func(t *testing.T) {
-			text := testutil.IncompleteSkipText(c)
+		t.Run("state "+c.State, func(t *testing.T) {
+			text := testutil.NotCompleteSkipText(c)
 			if text == "" {
 				t.Fatal("the helper gave no skip text for an incomplete search")
 			}

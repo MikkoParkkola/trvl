@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
 
 // The United canary's decision runs on fixtures here, with no network: a search that
@@ -26,10 +27,10 @@ func TestUnitedCanaryVerdict(t *testing.T) {
 		{"zero flights, partial: skip", models.FlightSearchResult{Success: true, Completeness: partial}, 0, canarySkip, "skiplagged"},
 		{"zero flights, blocked: skip", models.FlightSearchResult{Success: true, Completeness: blocked}, 0, canarySkip, "google_flights"},
 		{"zero flights, complete: fail", models.FlightSearchResult{Success: true, Completeness: complete}, 0, canaryFail, "no itineraries"},
-		{"zero flights, unset state: skip", models.FlightSearchResult{Success: true}, 0, canarySkip, "incomplete"},
+		{"zero flights, unset state: skip", models.FlightSearchResult{Success: true}, 0, canarySkip, testutil.IncompleteSkipPhrase},
 		{"flights without United, partial: skip", models.FlightSearchResult{Success: true, Flights: []models.FlightResult{flight}, Completeness: partial}, 0, canarySkip, "skiplagged"},
 		{"flights without United, complete: fail", models.FlightSearchResult{Success: true, Flights: []models.FlightResult{flight}, Completeness: complete}, 0, canaryFail, "United"},
-		{"flights without United, unset state: skip", models.FlightSearchResult{Success: true, Flights: []models.FlightResult{flight}}, 0, canarySkip, "incomplete"},
+		{"flights without United, unset state: skip", models.FlightSearchResult{Success: true, Flights: []models.FlightResult{flight}}, 0, canarySkip, testutil.IncompleteSkipPhrase},
 		{"United present: pass", models.FlightSearchResult{Success: true, Flights: []models.FlightResult{flight}, Completeness: partial}, 1, canaryPass, ""},
 		{"unsuccessful, transient text: skip", models.FlightSearchResult{Error: "google refused: cooldown"}, 0, canarySkip, "transient"},
 		{"unsuccessful, other text: fail", models.FlightSearchResult{Error: "unexpected flight data format"}, 0, canaryFail, "unsuccessful"},
