@@ -25,7 +25,7 @@ run_case() {
   done
   git_in add -A && git_in commit -q -m "$subject"
   head="$(git_in rev-parse HEAD)"
-  (cd "$tree" && PR_TITLE="$title" PR_LABELS="$labels" BASE_SHA="$base" HEAD_SHA="$head" bash "$gate") >/dev/null 2>&1 || rc=$?
+  (cd "$tree" && PR_TITLE="$title" PR_LABELS="$(jq -cn --arg l "$labels" '$l | split(",") | map(select(. != ""))')" BASE_SHA="$base" HEAD_SHA="$head" bash "$gate") >/dev/null 2>&1 || rc=$?
   if [ "$rc" -eq "$want" ]; then
     printf 'ok: %s\n' "$name"
   else
@@ -42,6 +42,14 @@ run_case "fix title with a test in another package: refused" 1 "fix: crash" "" "
 run_case "non-fix title and subjects, source only: passes" 0 "feat: add" "" "feat: add" "$src"
 run_case "skip label exempts a fix without a test" 0 "fix: crash" "skip-regression-test" "wip" "$src"
 run_case "other labels do not exempt" 1 "fix: crash" "bug,provider-drift" "wip" "$src"
+# PR_LABELS is a JSON array of names; a name must equal the label as a whole (GitHub's
+# own contains() over the labels array, which the workflow on main used, compares
+# whole elements and ignores case). Look-alikes and substrings never exempt.
+run_case "a look-alike label does not exempt" 1 "fix: crash" "no-skip-regression-test-here" "wip" "$src"
+run_case "a longer label that starts with the name does not exempt" 1 "fix: crash" "skip-regression-test-later" "wip" "$src"
+run_case "a label that contains a comma-joined look-alike does not exempt" 1 "fix: crash" "skip-regression,test" "wip" "$src"
+run_case "the exact label among others exempts" 0 "fix: crash" "bug,skip-regression-test,provider-drift" "wip" "$src"
+run_case "the label's case is ignored, as in GitHub's contains()" 0 "fix: crash" "Skip-Regression-Test" "wip" "$src"
 run_case "title-only fix (subjects are not fixes): refused" 1 "fix(flights): bump" "" "chore: bump" "$src"
 run_case "commit-only fix (the title is not a fix): refused" 1 "chore: bump" "" "fix: crash" "$src"
 run_case "an uppercase prefix counts as a fix" 1 "Fix: crash" "" "wip" "$src"
@@ -67,7 +75,7 @@ run_series() { # name want title subject1 subject2
   printf '// one\n' >>"$tree/internal/a/x.go" && git_in add -A && git_in commit -q -m "$s1"
   printf '// two\n' >>"$tree/README.md" && git_in add -A && git_in commit -q -m "$s2"
   head="$(git_in rev-parse HEAD)"
-  (cd "$tree" && PR_TITLE="$title" PR_LABELS="" BASE_SHA="$base" HEAD_SHA="$head" bash "$gate") >/dev/null 2>&1 || rc=$?
+  (cd "$tree" && PR_TITLE="$title" PR_LABELS="[]" BASE_SHA="$base" HEAD_SHA="$head" bash "$gate") >/dev/null 2>&1 || rc=$?
   if [ "$rc" -eq "$want" ]; then printf 'ok: %s\n' "$name"; else printf 'error: %s (exit %s, want %s)\n' "$name" "$rc" "$want" >&2; fail=1; fi
 }
 run_series "fix commit then non-fix commit, non-fix title: refused (any fix subject counts)" 1 "chore: bump" "fix: crash" "chore: docs"

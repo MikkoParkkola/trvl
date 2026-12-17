@@ -72,6 +72,9 @@ fi
 case_run "an eligible fix with the skip label passes" 0 no app/github-actions '[{"name":"skip-regression-test"}]' "fix: crash"
 expect_in "the labelled fix" "skipped by the skip-regression-test label"
 
+case_run "a look-alike label on the dispatch path does not exempt" 1 no app/github-actions '[{"name":"no-skip-regression-test-here"}]' "fix: crash"
+expect_in "the look-alike label" "packages with source changes and no test change: internal/a"
+
 case_run "an eligible fix with a same-package test passes" 0 yes app/github-actions '[]' "fix: crash"
 expect_in "the passing fix" "regression-test-gate: ok"
 
