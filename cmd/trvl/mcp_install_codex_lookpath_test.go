@@ -82,3 +82,48 @@ func TestCodexFallback_BrokenCodexOnPathIsReported(t *testing.T) {
 		})
 	}
 }
+
+// An empty PATH component means the current directory on Unix: a broken codex there
+// is a broken install too.
+func TestCodexFallback_BrokenCodexInAnEmptyPathComponentIsReported(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("an empty PATH component is not the current directory on Windows")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "codex"), []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	t.Setenv("PATH", ":")
+	_, cfg := codexLive(t, "")
+	err := runInstall("codex", false, false)
+	if err == nil || !strings.Contains(err.Error(), "codex") {
+		t.Fatalf("want an error naming the broken codex, got %v", err)
+	}
+	if _, statErr := os.Stat(cfg); !os.IsNotExist(statErr) {
+		t.Errorf("the fallback wrote a config (%v)", statErr)
+	}
+}
+
+// On Windows the launcher is looked up with the PATHEXT suffixes: a directory named
+// codex.exe on PATH is a broken install. Runs only on the Windows CI job; it has not
+// been run on a Windows machine by the author.
+func TestCodexFallback_BrokenCodexWithAnExtensionIsReportedOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("PATHEXT lookup is Windows-only")
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "codex.exe"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+	_, cfg := codexLive(t, "")
+	err := runInstall("codex", false, false)
+	if err == nil || !strings.Contains(err.Error(), "codex.exe") {
+		t.Fatalf("want an error naming codex.exe, got %v", err)
+	}
+	if _, statErr := os.Stat(cfg); !os.IsNotExist(statErr) {
+		t.Errorf("the fallback wrote a config (%v)", statErr)
+	}
+}
