@@ -40,6 +40,7 @@ func codexOnPathThatCannotRun() string {
 			continue
 		}
 		p := filepath.Join(dir, "codex")
+		// #nosec G703 -- Lstat only asks whether a PATH entry named codex exists; nothing is read or written.
 		if _, err := os.Lstat(p); err == nil {
 			return p
 		}
