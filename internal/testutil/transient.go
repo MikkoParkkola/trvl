@@ -137,9 +137,18 @@ func notCompleteSkipText(c models.Completeness) string {
 // real absence still fails.
 func SkipIfNotComplete(t testing.TB, c models.Completeness) {
 	t.Helper()
-	if c.State == models.CompletenessPartial || c.State == models.CompletenessBlocked {
-		t.Skip(notCompleteSkipText(c))
+	if text := IncompleteSkipText(c); text != "" {
+		t.Skip(text)
 	}
+}
+
+// IncompleteSkipText is the skip text for a partial or blocked search, and "" for
+// any other state. Probes that decide on a fixture (not through t) read it.
+func IncompleteSkipText(c models.Completeness) string {
+	if c.State == models.CompletenessPartial || c.State == models.CompletenessBlocked {
+		return notCompleteSkipText(c)
+	}
+	return ""
 }
 
 // ProbeRetryDelay returns the jittered wait before the single retry that

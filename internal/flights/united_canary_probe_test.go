@@ -76,16 +76,24 @@ func unitedCanaryVerdict(res *models.FlightSearchResult, withUA int) canaryVerdi
 		return canaryVerdict{canarySkip, "transient provider noise, not a regression: " + res.Error}
 	case !res.Success:
 		return canaryVerdict{canaryFail, "EWR->SFO search unsuccessful: " + res.Error}
-	case len(res.Flights) == 0:
-		return canaryVerdict{canaryFail, "EWR->SFO returned no itineraries"}
-	case withUA == 0 && res.Completeness.State != models.CompletenessComplete:
-		// A provider failed, so absence is not evidence (the result's own
-		// contract forbids claiming "no flights" when incomplete).
-		return canaryVerdict{canarySkip, fmt.Sprintf("search incomplete (%s, missing %v); cannot judge United absence", res.Completeness.State, res.Completeness.Missing)}
-	case withUA == 0:
-		return canaryVerdict{canaryFail, "no EWR->SFO itinerary has a United (UA) leg"}
+	case len(res.Flights) > 0 && withUA > 0:
+		return canaryVerdict{kind: canaryPass}
 	}
-	return canaryVerdict{kind: canaryPass}
+	// Nothing found, or nothing from United. Read the search's own completeness
+	// before calling that a failure: a provider that did not answer (refused,
+	// rate-limited, HTTP 403) is no evidence of absence.
+	if text := testutil.IncompleteSkipText(res.Completeness); text != "" {
+		return canaryVerdict{canarySkip, text}
+	}
+	// The canary has always read a missing state as incomplete; keep that explicit,
+	// since only a state that says complete proves an absence.
+	if res.Completeness.State != models.CompletenessComplete {
+		return canaryVerdict{canarySkip, fmt.Sprintf("search incomplete (state %q); cannot judge absence", res.Completeness.State)}
+	}
+	if len(res.Flights) == 0 {
+		return canaryVerdict{canaryFail, "EWR->SFO returned no itineraries"}
+	}
+	return canaryVerdict{canaryFail, "no EWR->SFO itinerary has a United (UA) leg"}
 }
 
 // isUnited matches by IATA code or, because some fallback providers return
