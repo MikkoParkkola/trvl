@@ -36,7 +36,21 @@ case "$1 $2" in
     esac
     printf '%s\n' "$runs" | jq -c --arg c "$commit" 'map(select((.headSha // "abc123") == $c))' ;;
   "workflow run") ;;
-  *) echo "unexpected gh call: $*" >&2; exit 9 ;;
+  "run view")
+    # gh run view ID --json jobs --jq ...: the job ids of that run, one per line.
+    var="FAKE_JOBS_$3"
+    printf '%s\n' "${!var:-}" | tr ' ' '\n' | sed '/^$/d' ;;
+  "api repos/{owner}/{repo}/check-runs/"*) ;;
+  *)
+    if [ "$1" = api ]; then
+      # gh api repos/{owner}/{repo}/check-runs/JOB/annotations --jq '.[].title'
+      job="${2##*check-runs/}"
+      job="${job%%/*}"
+      var="FAKE_ANN_$job"
+      printf '%s\n' "${!var:-}" | sed '/^$/d'
+    else
+      echo "unexpected gh call: $*" >&2; exit 9
+    fi ;;
 esac
 FAKE
 chmod +x "$tmp/gh"
@@ -83,6 +97,15 @@ run_case "a failed gate run is retried" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS=
 run_case "three dispatches already: the fourth is refused" 0 0 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$failed3"
 run_case "two dispatches and a held run: one more is allowed" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$failed2_held"
 run_case "the bound counts per workflow: CI at three, gate none" 0 1 0 FAKE_CI_RUNS="$failed3" FAKE_GATE_RUNS='[]'
+# Paired failed gate runs: only the one that reached the rule has a recorded outcome
+# (its annotation is the rule's error title); the one that failed before evaluation
+# (eligibility, infrastructure) is retried.
+rule_failed='[{"databaseId":11,"status":"completed","conclusion":"failure","event":"workflow_dispatch"}]'
+early_failed='[{"databaseId":12,"status":"completed","conclusion":"failure","event":"workflow_dispatch"}]'
+run_case "a gate run that failed AFTER the rule ran is not retried" 0 0 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$rule_failed" FAKE_JOBS_11=111 'FAKE_ANN_111=Regression test required'
+run_case "a gate run that failed BEFORE the rule ran is retried" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$early_failed" FAKE_JOBS_12=121 'FAKE_ANN_121=Gate eligibility'
+run_case "a failed gate run with no annotation at all is retried" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$early_failed" FAKE_JOBS_12=121
+
 run_case "PAT set: the PR starts everything itself, none" 0 0 0 HAVE_PAT=yes FAKE_CI_RUNS='[]' FAKE_GATE_RUNS='[]'
 # A run for an OLD head of the branch proves nothing about the current head.
 old_ok='[{"status":"completed","conclusion":"success","event":"workflow_dispatch","headSha":"old999"}]'
