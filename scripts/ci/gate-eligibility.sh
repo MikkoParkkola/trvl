@@ -28,6 +28,10 @@ is_sentinel_branch "$branch" || die "$branch is not a sentinel branch"
 prs="$(gh pr list --repo "$repo" --head "$branch" --state open \
   --json number,title,author,baseRefName,baseRefOid,headRefOid,isCrossRepository,labels)"
 printf '%s' "$prs" | jq -e 'type == "array"' >/dev/null 2>&1 || die "gh did not return a JSON list of pull requests"
+# A fork can open a PR from a same-named branch; that is not one of ours and must not
+# make the bot's PR ambiguous. Fork PRs are dropped before counting; the same-repo
+# check below stays for the one that remains.
+prs="$(printf '%s' "$prs" | jq -c '[.[] | select(.isCrossRepository != true)]')"
 [ "$(printf '%s' "$prs" | jq 'length')" = 1 ] || die "$branch must have exactly one open pull request"
 
 pr="$(printf '%s' "$prs" | jq -c '.[0]')"

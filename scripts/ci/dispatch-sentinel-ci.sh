@@ -71,7 +71,7 @@ handle_workflow() {
   fi
   # CI: any other completed run is its answer, decided by the conclusion alone. Only
   # a run that never really ran (held, cancelled, failed to start) is retried.
-  if [ "$workflow" = ci.yaml ] && [ "$(jq '[.[] | select(.status == "completed" and (.conclusion | IN("action_required", "cancelled", "startup_failure", "") | not))] | length' <<<"$runs")" != 0 ]; then
+  if [ "$workflow" = ci.yaml ] && [ "$(jq '[.[] | select(.status == "completed" and (.conclusion | IN("success", "failure", "timed_out")))] | length' <<<"$runs")" != 0 ]; then
     echo "$workflow already finished for $head: that is its answer"
     return 0
   fi
@@ -80,8 +80,8 @@ handle_workflow() {
     return 0
   fi
   if [ "$dispatched" -ge "$MAX_DISPATCHES" ]; then
-    echo "$workflow has been dispatched $dispatched times for $head without success: not dispatching again" >&2
-    return 0
+    echo "$workflow has been dispatched $dispatched times for $head without an answer: not dispatching again; a person must rerun it" >&2
+    return 1
   fi
   if ! gh workflow run "$workflow" --ref "$branch"; then
     echo "error: cannot dispatch $workflow on $branch" >&2

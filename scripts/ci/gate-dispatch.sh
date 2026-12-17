@@ -31,5 +31,14 @@ echo "title: $(jq -r .title "$facts")"
 echo "labels: $(jq -c .labels "$facts")"
 echo "base: $(jq -r .base_sha "$facts")"
 
-# The checkout has full history; this only makes sure both commits are present.
-git fetch --no-tags origin "$(jq -r .base_sha "$facts")" "$sha" 2>/dev/null || true
+# The checkout has full history; this only makes sure both commits are present. A
+# failed fetch is fine when the commits are there; when one is not, the rule would
+# read a history it does not have, so the step fails and names the commit.
+base_sha="$(jq -r .base_sha "$facts")"
+git fetch --no-tags origin "$base_sha" "$sha" 2>/dev/null || true
+for c in "$base_sha" "$sha"; do
+  if ! git cat-file -e "${c}^{commit}" 2>/dev/null; then
+    echo "::error title=Gate commits::commit $c is not in the checkout and could not be fetched"
+    exit 1
+  fi
+done

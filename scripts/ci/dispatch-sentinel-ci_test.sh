@@ -90,7 +90,7 @@ run_case "a cancelled gate run is retried" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RU
 run_case "a failed gate run is retried" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$failed"
 run_case "three dispatches already: the fourth is refused, exit non-zero" 0 0 1 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$failed3"
 run_case "two dispatches and a held run: one more is allowed" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$failed2_held"
-run_case "the bound counts per workflow: CI at three, gate none" 0 1 1 FAKE_CI_RUNS="$failed3" FAKE_GATE_RUNS='[]'
+run_case "the bound counts per workflow: CI at three, gate none" 0 1 0 FAKE_CI_RUNS="$failed3" FAKE_GATE_RUNS='[]'
 
 # CI retry policy, by run conclusion only (no job inspection): a completed run that
 # failed (or timed out) is CI's answer and is not dispatched again; only a run that

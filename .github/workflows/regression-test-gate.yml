@@ -41,6 +41,7 @@ concurrency:
 jobs:
   require-test-for-fix:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # The gate reads the pull request (title, commits, base..head diff), which
       # a merge-queue event does not carry. It already ran on the PR, and a PR
