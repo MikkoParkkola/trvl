@@ -7,9 +7,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -185,7 +189,71 @@ func Step(prev State, n Night) Result {
 	return res
 }
 
-// runCLI reads the night and the optional state comment, and prints the decision.
-func runCLI(args []string, out io.Writer) error { return nil }
+// runCLI reads the night and the optional state comment, and prints the decision as
+// JSON. Input it cannot use is a warning in the output, never an error: the nightly
+// job must not fail on the counter. Only a missing -date or -nights file is an error.
+func runCLI(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("probe-blind", flag.ContinueOnError)
+	date := fs.String("date", "", "UTC date of tonight's run (2006-01-02)")
+	nightsFile := fs.String("nights", "", "probe-nights.txt written by classify-probes")
+	stateFile := fs.String("state", "", "body of the state comment; leave out when there is none")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *date == "" || *nightsFile == "" {
+		return errors.New("probe-blind: -date and -nights are required")
+	}
+	raw, err := os.ReadFile(filepath.Clean(*nightsFile)) // #nosec G304 G703 -- the workflow names the file classify-probes just wrote.
+	if err != nil {
+		return err
+	}
+	night, warns := parseNights(*date, string(raw))
+	prev, parseWarns := State{Counts: map[string]int{}}, []string(nil)
+	if *stateFile != "" {
+		body, err := os.ReadFile(filepath.Clean(*stateFile)) // #nosec G304 G703 -- the workflow wrote this file from the state comment.
+		if err != nil {
+			return err
+		}
+		prev, parseWarns = ParseState(string(body), true)
+	}
+	res := Step(prev, night)
+	res.Warnings = append(append(warns, parseWarns...), res.Warnings...)
+	if res.Warnings == nil {
+		res.Warnings = []string{}
+	}
+	return json.NewEncoder(out).Encode(map[string]any{
+		"comment": res.Comment, "alert": res.Alert, "changed": res.Changed, "warnings": res.Warnings,
+	})
+}
 
-func main() {}
+// parseNights reads "blocked <probe>" and "passed <probe>" lines; any other line is a
+// warning and is skipped.
+func parseNights(date, text string) (Night, []string) {
+	n := Night{Date: date}
+	var warns []string
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		kind, probe, ok := strings.Cut(line, " ")
+		switch {
+		case ok && kind == "blocked":
+			n.Blocked = append(n.Blocked, probe)
+		case ok && kind == "passed":
+			n.Passed = append(n.Passed, probe)
+		default:
+			warns = append(warns, fmt.Sprintf("::warning::probe-blind: ignored an unreadable line in probe-nights.txt: %q", line))
+		}
+	}
+	return n, warns
+}
+
+func main() {
+	if err := runCLI(os.Args[1:], os.Stdout); err != nil {
+		// An unusable invocation is a broken step, not a probe finding: say so on the
+		// run's annotations and exit 0 so the nightly job does not fail on it.
+		fmt.Printf("::warning::probe-blind: %v\n", err)
+		fmt.Println(`{"comment":"","alert":"","changed":false,"warnings":[]}`)
+	}
+}
