@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"runtime"
@@ -10,11 +9,14 @@ import (
 	"testing"
 )
 
-// MIK-11425, Codex (TOML) path: how the bytes are published, not what they say.
+// MIK-11425, Codex (TOML) path: how the bytes are published, not what they say. A
+// fake codex is on PATH, so the delegated route is the one under test.
 
 func codexFixture(t *testing.T) (cfg, bak string) {
 	t.Helper()
+	installFakeCodex(t)
 	setInstallTestHome(t)
+	t.Setenv("CODEX_HOME", "")
 	cfg = installConfigPath(t, "codex")
 	return cfg, cfg + ".trvl.bak"
 }
@@ -69,7 +71,7 @@ func TestPublishCodex_UnreadableConfigAbortsTheInstall(t *testing.T) {
 	err := runInstall("codex", false, false)
 	if err == nil {
 		t.Error("expected the unreadable config to abort the install")
-	} else if !strings.Contains(err.Error(), "read config") || !errors.Is(err, fs.ErrPermission) {
+	} else if !strings.Contains(err.Error(), "cannot read") || !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("the error must name the denied read, got %v", err)
 	}
 	if _, statErr := os.Stat(bak); !os.IsNotExist(statErr) {
@@ -80,25 +82,5 @@ func TestPublishCodex_UnreadableConfigAbortsTheInstall(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(cfg); string(got) != fixture {
 		t.Errorf("the config changed: %q", got)
-	}
-}
-
-// The content of a forced reinstall is unchanged: the entry is appended to what is
-// there, byte for byte (rewriting existing tables is MIK-11428, not this change).
-func TestPublishCodex_ForcedReinstallAppendsTheEntry(t *testing.T) {
-	cfg, _ := codexFixture(t)
-	existing := "model = \"x\"\n\n[mcp_servers.trvl]\ncommand = \"old\"\nargs = [\"mcp\"]\n"
-	writeInstallFile(t, cfg, []byte(existing))
-
-	if err := runInstall("codex", true, false); err != nil {
-		t.Fatal(err)
-	}
-	bin, err := trvlBinaryPath()
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := existing + fmt.Sprintf("\n[mcp_servers.trvl]\ncommand = %q\nargs = [\"mcp\"]\n", bin)
-	if got, _ := os.ReadFile(cfg); string(got) != want {
-		t.Errorf("content differs from the append:\n--- got ---\n%s\n--- want ---\n%s", got, want)
 	}
 }
