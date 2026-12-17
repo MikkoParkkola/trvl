@@ -41,6 +41,7 @@ type report struct {
 	Summary string // step summary markdown
 	Alert   string // alert issue body
 	Lines   string // one PASS/FAIL/SKIP line per top-level probe
+	Nights  string // "blocked <probe>" / "passed <probe>" lines for the probe-blind counter
 }
 
 func classify(r io.Reader, exitCode string) (report, error) {
@@ -183,6 +184,44 @@ func (run *probeRun) throttledSkips() []key {
 }
 
 func pkgBase(p string) string { return p[strings.LastIndex(p, "/")+1:] }
+
+// nights is what the probe-blind counter reads: "blocked <probe>" for every top-level
+// probe with a throttled, transient or incomplete-search skip under it, and
+// "passed <probe>" for every top-level probe that ran and passed with none. Another
+// skip reason, a failure or a parent whose every subtest skipped is in neither list.
+func (run *probeRun) nights(throttled []key) string {
+	name := func(k key) string { return pkgBase(k.pkg) + "." + strings.SplitN(k.test, "/", 2)[0] }
+	failedTop := map[string]bool{}
+	for _, k := range run.fails {
+		failedTop[name(k)] = true
+	}
+	blocked := map[string]bool{}
+	for _, k := range throttled {
+		if !failedTop[name(k)] {
+			blocked[name(k)] = true
+		}
+	}
+	passed := map[string]bool{}
+	for _, k := range run.passed {
+		if k.test == "" || strings.Contains(k.test, "/") || blocked[name(k)] || failedTop[name(k)] {
+			continue
+		}
+		if n, _ := run.allSubtestsSkipped(k); n == 0 {
+			passed[name(k)] = true
+		}
+	}
+	var lines []string
+	for _, n := range sortedKeys(blocked) {
+		lines = append(lines, "blocked "+n)
+	}
+	for _, n := range sortedKeys(passed) {
+		lines = append(lines, "passed "+n)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
 
 // skipReasonLine matches a t.Skip message in go test output: "file.go:N: text".
 var skipReasonLine = regexp.MustCompile(`^\s*\S+\.go:\d+: (.*)$`)
@@ -339,6 +378,7 @@ func render(run *probeRun, leaf, throttled []key) report {
 		Summary: strings.Join(append(head, body...), "\n") + "\n",
 		Alert:   strings.Join(body, "\n"),
 		Lines:   strings.Join(probeLines, "\n"),
+		Nights:  run.nights(throttled),
 	}
 }
 
@@ -408,6 +448,11 @@ func sortedKeys(m map[string]bool) []string {
 	return keys
 }
 
+// writeNights leaves the probe-blind counter its input next to the other outputs.
+func writeNights(text string) error {
+	return os.WriteFile("probe-nights.txt", []byte(text), 0o600)
+}
+
 func appendFile(path, text string) error {
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) // #nosec G304 -- path is $GITHUB_STEP_SUMMARY or $GITHUB_OUTPUT, set by the Actions runner.
 	if err != nil {
@@ -454,6 +499,10 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+	}
+	if err := writeNights(rep.Nights); err != nil {
+		// The counter is a side report: its input missing must not fail the night.
+		fmt.Println("::warning::probe-blind: could not write probe-nights.txt:", err)
 	}
 	if err := os.WriteFile("alert_body.md", []byte(rep.Alert), 0o600); err != nil {
 		fmt.Fprintln(os.Stderr, err)
