@@ -39,6 +39,7 @@ test('the alert is posted before the state is saved; the first night creates the
   const g = mockGithub();
   await quiet(() => probeBlind({ github: g, context: context(), env: {}, counter: decision({ alert: 'A', comment: 'S', changed: true }) }));
   assert.deepStrictEqual(writes(g), ['create', 'createComment', 'createComment']);
+  assert.match(g.calls.find(([n]) => n === 'create')[1].body, /blocked on 3 or 7 observed nights/);
   assert.match(g.calls.find(([n]) => n === 'createComment')[1].body, /^A\n\nRun: https:\/\/github.com\/o\/r\/actions\/runs\/5/);
 });
 
