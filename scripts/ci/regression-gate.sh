@@ -28,7 +28,7 @@ fi
 # over the labels array did when the workflow checked the label itself. A look-alike
 # such as no-skip-regression-test-here is not the label. A malformed list exempts
 # nothing.
-if jq -e 'type == "array" and any(.[]; type == "string" and ascii_downcase == "skip-regression-test")' <<<"${PR_LABELS:-[]}" >/dev/null 2>&1; then
+if jq -e -s 'length == 1 and (.[0] | type == "array" and all(.[]; type == "string") and any(.[]; ascii_downcase == "skip-regression-test"))' <<<"${PR_LABELS:-[]}" >/dev/null 2>&1; then
   echo "regression-test-gate: skipped by the skip-regression-test label"
   exit 0
 fi

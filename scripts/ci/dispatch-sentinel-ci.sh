@@ -69,8 +69,8 @@ handle_workflow() {
     echo "$workflow already succeeded for $head"
     return 0
   fi
-  # CI: any other completed run is its answer, decided by the conclusion alone. Only
-  # a run that never really ran (held, cancelled, failed to start) is retried.
+  # CI: only a success, failure or timeout is its answer (by conclusion alone).
+  # Anything else (held, cancelled, skipped, failed to start) is retried.
   if [ "$workflow" = ci.yaml ] && [ "$(jq '[.[] | select(.status == "completed" and (.conclusion | IN("success", "failure", "timed_out")))] | length' <<<"$runs")" != 0 ]; then
     echo "$workflow already finished for $head: that is its answer"
     return 0

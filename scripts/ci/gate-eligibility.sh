@@ -25,7 +25,7 @@ repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}"
 branch="${ref#refs/heads/}"
 is_sentinel_branch "$branch" || die "$branch is not a sentinel branch"
 
-prs="$(gh pr list --repo "$repo" --head "$branch" --state open \
+prs="$(gh pr list --repo "$repo" --head "$branch" --state open --limit 100 \
   --json number,title,author,baseRefName,baseRefOid,headRefOid,isCrossRepository,labels)"
 printf '%s' "$prs" | jq -e 'type == "array"' >/dev/null 2>&1 || die "gh did not return a JSON list of pull requests"
 # A fork can open a PR from a same-named branch; that is not one of ours and must not
