@@ -85,7 +85,8 @@ jobs:
               });
             }
       - name: Report probes that keep skipping
-        # A probe that skipped as blocked or incomplete several nights running is
+        # A probe blocked or incomplete on 3 or 7 observed nights (unobserved nights hold
+        # the count) is
         # reported on one standing issue (label probe-blind); counting lives in
         # scripts/ci/probe-blind. Only the schedule writes: a manual run prints what it
         # would do. The step never fails the job; a failure is a ::warning:: line.

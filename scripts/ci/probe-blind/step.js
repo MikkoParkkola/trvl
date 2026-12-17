@@ -58,7 +58,7 @@ async function probeBlind({ github, context, env = process.env, counter = goCoun
 
     if (!issue) {
       issue = (await github.rest.issues.create({ owner, repo, title: 'Probes that keep skipping (probe-blind)', labels: [LABEL],
-        body: 'Kept by the nightly live-probe run. One comment below holds the counts; a new comment appears when a probe has skipped as blocked 3 or 7 nights in a row, or recovers.' })).data;
+        body: 'Kept by the nightly live-probe run. One comment below holds the counts; a new comment appears when a probe has been blocked on 3 or 7 observed nights, or recovers.' })).data;
     }
     const run = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
     // The alert first: if it fails the state stays put and tomorrow reaches the same threshold again.
