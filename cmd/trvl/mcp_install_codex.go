@@ -76,9 +76,10 @@ type codexServer struct {
 	Name    string
 	Command string
 	Args    []string
-	// Usable is false when Codex lists the entry as disabled or with a transport other
-	// than stdio; a listing that omits those fields counts as usable.
-	Usable bool
+	// Disabled and NotStdio are set only when Codex says so; a listing that omits the
+	// fields counts as enabled stdio.
+	Disabled bool
+	NotStdio bool
 }
 
 // codexServers lists the MCP servers Codex knows in home, from
@@ -112,8 +113,11 @@ func codexServers(ctx context.Context, codexPath, home string) ([]codexServer, e
 		if !ok || name == "" {
 			return nil, fmt.Errorf("codex mcp list --json has an entry without a name; stdout:\n%s", out)
 		}
-		usable := (e.Enabled == nil || *e.Enabled) && (e.Transport.Type == "" || e.Transport.Type == "stdio")
-		servers = append(servers, codexServer{Name: name, Command: e.Transport.Command, Args: e.Transport.Args, Usable: usable})
+		servers = append(servers, codexServer{
+			Name: name, Command: e.Transport.Command, Args: e.Transport.Args,
+			Disabled: e.Enabled != nil && !*e.Enabled,
+			NotStdio: e.Transport.Type != "" && e.Transport.Type != "stdio",
+		})
 	}
 	return servers, nil
 }
@@ -127,13 +131,30 @@ func hasName(servers []codexServer, want string) bool {
 	return false
 }
 
-// launches reports whether the listing has a server called name that starts exactly
-// the given command with exactly the given arguments.
-func launches(servers []codexServer, name, command string, args []string) bool {
+// launchProblem says why the listing does not show an enabled stdio server called name
+// that starts exactly the given command with exactly the given arguments; "" means it
+// does. The reason is that of the first entry with that name.
+func launchProblem(servers []codexServer, name, command string, args []string) string {
+	problem := "does not list " + name
+	first := true
 	for _, s := range servers {
-		if s.Name == name && s.Usable && s.Command == command && slices.Equal(s.Args, args) {
-			return true
+		if s.Name != name {
+			continue
+		}
+		var why string
+		switch {
+		case s.Disabled:
+			why = "lists " + name + " as disabled"
+		case s.NotStdio:
+			why = "lists " + name + ", but not as a stdio server"
+		case s.Command != command || !slices.Equal(s.Args, args):
+			why = "lists " + name + " with a different command or arguments"
+		default:
+			return ""
+		}
+		if first {
+			problem, first = why, false
 		}
 	}
-	return false
+	return problem
 }

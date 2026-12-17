@@ -13,7 +13,7 @@ func TestCodexForce_NoOpAddWithAStaleEntryFails(t *testing.T) {
 	const before = "[mcp_servers.trvl]\ncommand = \"/old/trvl\"\nargs = [\"mcp\"]\n"
 	_, cfg := codexLive(t, before)
 	err := runInstall("codex", true, false)
-	if err == nil || !strings.Contains(err.Error(), "does not show trvl starting") {
+	if err == nil || !strings.Contains(err.Error(), "lists trvl with a different command or arguments") {
 		t.Fatalf("want the post-add check to fail, got %v", err)
 	}
 	if mustRead(t, cfg) != before {

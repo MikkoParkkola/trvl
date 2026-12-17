@@ -169,8 +169,8 @@ func installViaCodex(codexPath, cfgPath, binary string, force, dryRun bool) erro
 	if err != nil {
 		return err
 	}
-	if !launches(after, "trvl", binary, []string{"mcp"}) {
-		return fmt.Errorf("codex mcp add reported success but codex mcp list --json does not show trvl starting %q with [\"mcp\"]; %s was not changed", binary, cfgPath)
+	if why := launchProblem(after, "trvl", binary, []string{"mcp"}); why != "" {
+		return fmt.Errorf("codex mcp add reported success but codex mcp list --json %s (wanted %q with [\"mcp\"]); %s was not changed", why, binary, cfgPath)
 	}
 	// #nosec G304 -- the file is inside the temporary Codex home created above.
 	result, err := os.ReadFile(filepath.Join(tmp, "config.toml"))
