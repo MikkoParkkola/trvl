@@ -2,9 +2,12 @@
 # Start CI and the regression-test gate for the Wizz Air sentinel's bump PR. A PR opened
 # with GITHUB_TOKEN starts no pull_request workflows (GitHub holds them for approval),
 # but GITHUB_TOKEN may dispatch a workflow, so each is run on the sentinel branch. Per
-# workflow it dispatches unless a run for the PR head is active or has succeeded; a
-# held (action_required), cancelled or failed run allows a retry, but never more than
-# MAX_DISPATCHES dispatches per workflow per head, so a persistent failure cannot loop.
+# workflow it dispatches unless a run for the PR head is active or has answered. CI is
+# answered by any completed run that really ran (success, failure, timed out); the
+# gate is answered by a success or by a failed "Regression rule" step. A run that never
+# really ran (held as action_required, cancelled, startup_failure) or, for the gate,
+# failed before the rule, is retried, but never more than MAX_DISPATCHES dispatches per
+# workflow per head, so a persistent failure cannot loop.
 # With a PAT (HAVE_PAT set) the PR starts everything itself, and a dispatch would run it
 # twice.
 set -euo pipefail
@@ -64,6 +67,12 @@ handle_workflow() {
   fi
   if [ "$succeeded" != 0 ]; then
     echo "$workflow already succeeded for $head"
+    return 0
+  fi
+  # CI: any other completed run is its answer, decided by the conclusion alone. Only
+  # a run that never really ran (held, cancelled, failed to start) is retried.
+  if [ "$workflow" = ci.yaml ] && [ "$(jq '[.[] | select(.status == "completed" and (.conclusion | IN("action_required", "cancelled", "startup_failure", "") | not))] | length' <<<"$runs")" != 0 ]; then
+    echo "$workflow already finished for $head: that is its answer"
     return 0
   fi
   if [ "$workflow" = regression-test-gate.yml ] && rule_outcome_recorded "$runs"; then
