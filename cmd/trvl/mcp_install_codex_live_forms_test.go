@@ -1,28 +1,48 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
-// liveCodexNames lists the server names the real Codex sees in the current CODEX_HOME.
-func liveCodexNames(t *testing.T, path string) []string {
+// liveCodexEntry is one server as the real Codex lists it.
+type liveCodexEntry struct {
+	Name      string `json:"name"`
+	Transport struct {
+		Command string   `json:"command"`
+		Args    []string `json:"args"`
+	} `json:"transport"`
+}
+
+// liveCodexList lists the servers the real Codex sees in the current CODEX_HOME. The
+// call is bounded so a hung Codex cannot stall the opt-in run.
+func liveCodexList(t *testing.T, path string) []liveCodexEntry {
 	t.Helper()
-	out, err := exec.Command(path, "mcp", "list", "--json").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, "mcp", "list", "--json")
+	cmd.WaitDelay = 2 * time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("codex mcp list --json: %v", err)
 	}
-	var entries []struct {
-		Name string `json:"name"`
-	}
+	var entries []liveCodexEntry
 	if err := json.Unmarshal(out, &entries); err != nil {
 		t.Fatalf("list output is not JSON: %v\n%s", err, out)
 	}
+	return entries
+}
+
+func liveCodexNames(t *testing.T, path string) []string {
+	t.Helper()
 	var names []string
-	for _, e := range entries {
+	for _, e := range liveCodexList(t, path) {
 		names = append(names, e.Name)
 	}
 	return names
@@ -66,8 +86,14 @@ func TestCodexLive_ExistingEntryForms(t *testing.T) {
 			if err := runInstall("codex", true, false); err != nil {
 				t.Fatalf("--force: %v", err)
 			}
-			if got := liveCodexNames(t, path); len(got) != 1 || got[0] != "trvl" {
-				t.Errorf("after --force Codex lists %v, want [trvl]", got)
+			bin, binErr := installBinaryPath()
+			if binErr != nil {
+				t.Fatal(binErr)
+			}
+			after := liveCodexList(t, path)
+			if len(after) != 1 || after[0].Name != "trvl" || after[0].Transport.Command != bin ||
+				!slices.Equal(after[0].Transport.Args, []string{"mcp"}) {
+				t.Errorf("after --force Codex lists %+v, want one trvl entry running %q with [mcp]", after, bin)
 			}
 			if mustRead(t, cfg+".trvl.bak") != cfgText {
 				t.Error("the backup does not hold the original config")
