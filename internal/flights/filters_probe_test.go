@@ -51,6 +51,7 @@ func TestFiltersProbe(t *testing.T) {
 		}
 		t.Logf("Baseline (SearchFlightsWithClient): %d flights", res.Count)
 		if res.Count == 0 {
+			testutil.SkipIfNotComplete(t, res.Completeness)
 			t.Fatal("baseline returned 0 flights -- route/date unusable")
 		}
 	}

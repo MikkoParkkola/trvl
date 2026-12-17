@@ -54,6 +54,7 @@ func TestAllianceProbe(t *testing.T) {
 		baseline = res.Count
 		t.Logf("BASELINE: %d flights", baseline)
 		if baseline == 0 {
+			testutil.SkipIfNotComplete(t, res.Completeness)
 			t.Fatal("baseline returned 0 flights -- route/date unusable")
 		}
 	}

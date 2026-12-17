@@ -124,6 +124,43 @@ func SkipWithReason(t testing.TB, format string, args ...any) {
 	t.Skip(SkipReasonText(format, args...))
 }
 
+// IncompleteSkipPhrase is the wording every incomplete-search skip carries.
+// scripts/ci/classify-probes counts a skip containing it with the throttled and
+// transient skips; the two share this one constant so they cannot drift.
+const IncompleteSkipPhrase = "incomplete search"
+
+// NotCompleteSkipText is the skip text for a search whose completeness is not
+// complete: the state (or "unset") and the providers that did not answer. Every
+// incomplete-search skip is built from it, so the nightly classifier counts them all.
+func NotCompleteSkipText(c models.Completeness) string {
+	state := c.State
+	if state == "" {
+		state = "unset"
+	}
+	return SkipReasonText("%s (%s), missing %v; an absent result is not evidence of drift", IncompleteSkipPhrase, state, c.Missing)
+}
+
+// SkipIfNotComplete skips the test when a search says it is partial or blocked.
+// A live probe that finds zero results calls this BEFORE failing: a provider that
+// did not answer (refused, rate-limited, HTTP 403) is no evidence the thing is
+// gone. A complete search, or one with no completeness state, falls through so a
+// real absence still fails.
+func SkipIfNotComplete(t testing.TB, c models.Completeness) {
+	t.Helper()
+	if text := IncompleteSkipText(c); text != "" {
+		t.Skip(text)
+	}
+}
+
+// IncompleteSkipText is the skip text for a partial or blocked search, and "" for
+// any other state. Probes that decide on a fixture (not through t) read it.
+func IncompleteSkipText(c models.Completeness) string {
+	if c.State == models.CompletenessPartial || c.State == models.CompletenessBlocked {
+		return NotCompleteSkipText(c)
+	}
+	return ""
+}
+
 // ProbeRetryDelay returns the jittered wait before the single retry that
 // RetryTransient performs. It defaults to 20-60s, which outlasts a short
 // throttle burst without hammering the provider. TRVL_PROBE_RETRY_DELAY (a Go

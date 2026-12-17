@@ -20,6 +20,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
 
 type event struct {
@@ -164,12 +166,14 @@ func hasFailingSubtest(all []key, f key) bool {
 	return false
 }
 
-// throttledSkips are skips whose output says the provider throttled us.
+// throttledSkips are skips whose output says the provider throttled us, or that
+// the search was partial or blocked (the probes' shared incomplete-search wording).
 func (run *probeRun) throttledSkips() []key {
 	var out []key
 	for _, s := range run.skips {
 		for _, l := range run.logs[s] {
-			if strings.Contains(l, "transient provider noise") || strings.Contains(l, "throttled") {
+			if strings.Contains(l, "transient provider noise") || strings.Contains(l, "throttled") ||
+				strings.Contains(l, testutil.IncompleteSkipPhrase) {
 				out = append(out, s)
 				break
 			}

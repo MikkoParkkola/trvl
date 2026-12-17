@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
 
@@ -69,18 +70,21 @@ func googleThrottled(status int, body []byte) bool {
 }
 
 // probeBaseline runs the production-path sanity search with one jittered retry
-// on throttling, skipping the test when Google is still throttling and failing
-// it on a real error or an empty result.
+// on throttling, skipping the test when Google is still throttling or the search
+// is partial or blocked with nothing found, and failing it on a real error or an
+// empty result from a complete search.
 func (p *probeThrottle) probeBaseline(t *testing.T, client *batchexec.Client, origin, dest, date string, opts SearchOptions) int {
 	t.Helper()
 	p.skipIfThrottled(t)
 	var count int
+	var completeness models.Completeness
 	err := testutil.RetryTransient(t, func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		res, err := SearchFlightsWithClient(ctx, client, origin, dest, date, opts)
 		if err == nil {
 			count = res.Count
+			completeness = res.Completeness
 		}
 		return err
 	})
@@ -89,6 +93,7 @@ func (p *probeThrottle) probeBaseline(t *testing.T, client *batchexec.Client, or
 		t.Fatalf("baseline search %s->%s failed: %v", origin, dest, err)
 	}
 	if count == 0 {
+		testutil.SkipIfNotComplete(t, completeness)
 		t.Fatalf("baseline %s->%s returned 0 flights -- route/date unusable", origin, dest)
 	}
 	t.Logf("Baseline %s->%s (SearchFlightsWithClient): %d flights", origin, dest, count)
