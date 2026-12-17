@@ -40,7 +40,6 @@ case "$1 $2" in
     # gh run view ID --json jobs --jq ...: the job ids of that run, one per line.
     var="FAKE_JOBS_$3"
     printf '%s\n' "${!var:-}" | tr ' ' '\n' | sed '/^$/d' ;;
-  "api repos/{owner}/{repo}/check-runs/"*) ;;
   *)
     if [ "$1" = api ]; then
       # gh api repos/{owner}/{repo}/check-runs/JOB/annotations --jq '.[].title'

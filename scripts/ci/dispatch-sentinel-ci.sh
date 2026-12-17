@@ -25,14 +25,35 @@ if [ -n "${HAVE_PAT:-}" ]; then
 fi
 
 head="$(gh pr view "$branch" --json headRefOid --jq .headRefOid)"
+
+# rule_outcome_recorded RUNS_JSON: succeeds when a failed gate run got as far as the
+# rule: its job carries the rule's error annotation. Such a failure is the answer
+# (the change needs a test), so a retry would only repeat it. A run that failed
+# before the rule (eligibility, infrastructure) has no such annotation.
+rule_outcome_recorded() {
+  local id job
+  for id in $(jq -r '.[] | select(.conclusion == "failure") | .databaseId' <<<"$1"); do
+    for job in $(gh run view "$id" --json jobs --jq '.jobs[].databaseId'); do
+      if gh api "repos/{owner}/{repo}/check-runs/$job/annotations" --jq '.[].title' | grep -x 'Regression test required' >/dev/null; then
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
 for workflow in ci.yaml regression-test-gate.yml; do
-  runs="$(gh run list --workflow "$workflow" --branch "$branch" --commit "$head" --limit 100 --json status,conclusion,event)"
+  runs="$(gh run list --workflow "$workflow" --branch "$branch" --commit "$head" --limit 100 --json databaseId,status,conclusion,event)"
   if [ "$(jq '[.[] | select(.status | IN("queued", "in_progress", "waiting", "pending", "requested"))] | length' <<<"$runs")" != 0 ]; then
     echo "$workflow is already running for $head"
     continue
   fi
   if [ "$(jq '[.[] | select(.conclusion == "success")] | length' <<<"$runs")" != 0 ]; then
     echo "$workflow already succeeded for $head"
+    continue
+  fi
+  if [ "$workflow" = regression-test-gate.yml ] && rule_outcome_recorded "$runs"; then
+    echo "$workflow already failed the rule for $head: that is its answer"
     continue
   fi
   dispatched="$(jq '[.[] | select(.event == "workflow_dispatch")] | length' <<<"$runs")"

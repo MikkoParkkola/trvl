@@ -57,38 +57,23 @@ jobs:
         with:
           fetch-depth: 0
       # A dispatched run reports for exactly the commit it runs on, only for the
-      # sentinel's open bump PR; anything else fails here.
-      - name: Eligibility of a dispatched run
+      # sentinel's open bump PR: scripts/ci/gate-dispatch.sh proves eligibility
+      # (and fails the check if it cannot), checks out that commit and runs the
+      # rule. Anything ineligible fails here, under the required name.
+      - name: Evaluate a dispatched run
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          scripts/ci/gate-eligibility.sh > "$RUNNER_TEMP/gate-facts.json"
+        run: scripts/ci/gate-dispatch.sh
       - name: Require a same-package regression test for fix changes
-        if: github.event_name != 'merge_group'
+        if: github.event_name == 'pull_request'
         env:
-          EVENT: ${{ github.event_name }}
-          EVENT_TITLE: ${{ github.event.pull_request.title }}
-          EVENT_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          DISPATCH_SHA: ${{ github.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = workflow_dispatch ]; then
-            facts="$RUNNER_TEMP/gate-facts.json"
-            PR_TITLE="$(jq -r .title "$facts")"
-            PR_LABELS="$(jq -r '.labels | join(",")' "$facts")"
-            BASE_SHA="$(jq -r .base_sha "$facts")"
-            HEAD_SHA="$DISPATCH_SHA"
-          else
-            PR_TITLE="$EVENT_TITLE"
-            PR_LABELS="$EVENT_LABELS"
-            BASE_SHA="$EVENT_BASE_SHA"
-            HEAD_SHA="$EVENT_HEAD_SHA"
-          fi
-          export PR_TITLE PR_LABELS BASE_SHA HEAD_SHA
           # No --depth: the checkout is full history, and a shallow fetch could
           # cut off the merge base the diff needs.
           git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
