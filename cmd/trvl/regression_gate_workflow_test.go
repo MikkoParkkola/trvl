@@ -27,9 +27,10 @@ func TestRegressionGateWorkflowStructure(t *testing.T) {
 			Needs       any               `yaml:"needs"`
 			Permissions map[string]string `yaml:"permissions"`
 			Steps       []struct {
-				Name string `yaml:"name"`
-				If   string `yaml:"if"`
-				Run  string `yaml:"run"`
+				Name string            `yaml:"name"`
+				If   string            `yaml:"if"`
+				Run  string            `yaml:"run"`
+				Env  map[string]string `yaml:"env"`
 			} `yaml:"steps"`
 		}
 	}
@@ -79,6 +80,10 @@ func TestRegressionGateWorkflowStructure(t *testing.T) {
 		}
 		if strings.Contains(s.Run, "scripts/ci/regression-gate.sh") && !strings.Contains(s.If, "workflow_dispatch") {
 			ruleScript++
+			// The label names go in as a JSON array, never a comma-joined string.
+			if !strings.Contains(s.Env["PR_LABELS"], "toJSON(github.event.pull_request.labels.*.name)") {
+				t.Errorf("the pull_request path must pass PR_LABELS as toJSON(labels names), got %q", s.Env["PR_LABELS"])
+			}
 		}
 	}
 	if dispatchScript != 1 {

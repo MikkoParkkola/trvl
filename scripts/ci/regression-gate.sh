@@ -6,7 +6,7 @@
 #
 # Run from the root of the checked-out head. Input, from the environment:
 #   PR_TITLE   the pull request title
-#   PR_LABELS  label names, comma separated (may be empty)
+#   PR_LABELS  the label names as a JSON array (may be empty or unset)
 #   BASE_SHA   the base commit; HEAD_SHA the head commit
 #
 # Used by .github/workflows/regression-test-gate.yml for pull_request and for the
@@ -15,7 +15,11 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 
-if [[ ",${PR_LABELS:-}," == *",skip-regression-test,"* ]]; then
+# The exemption matches a whole label name, ignoring case: what GitHub's contains()
+# over the labels array did when the workflow checked the label itself. A look-alike
+# such as no-skip-regression-test-here is not the label. A malformed list exempts
+# nothing.
+if jq -e 'any(.[]; ascii_downcase == "skip-regression-test")' <<<"${PR_LABELS:-[]}" >/dev/null 2>&1; then
   echo "regression-test-gate: skipped by the skip-regression-test label"
   exit 0
 fi

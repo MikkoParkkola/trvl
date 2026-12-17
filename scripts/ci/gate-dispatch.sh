@@ -27,7 +27,7 @@ if [ "$(git rev-parse HEAD)" != "$sha" ]; then
 fi
 
 PR_TITLE="$(jq -r .title "$facts")"
-PR_LABELS="$(jq -r '.labels | join(",")' "$facts")"
+PR_LABELS="$(jq -c '.labels' "$facts")"
 BASE_SHA="$(jq -r .base_sha "$facts")"
 HEAD_SHA="$sha"
 export PR_TITLE PR_LABELS BASE_SHA HEAD_SHA
