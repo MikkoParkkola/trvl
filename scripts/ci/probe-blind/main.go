@@ -8,6 +8,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"regexp"
 	"slices"
@@ -183,5 +184,8 @@ func Step(prev State, n Night) Result {
 	}
 	return res
 }
+
+// runCLI reads the night and the optional state comment, and prints the decision.
+func runCLI(args []string, out io.Writer) error { return nil }
 
 func main() {}
