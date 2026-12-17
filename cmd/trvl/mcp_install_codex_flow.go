@@ -21,11 +21,30 @@ func runInstallCodex(cfgPath string, force, dryRun bool) error {
 	case lookErr == nil:
 		return installViaCodex(codexPath, cfgPath, binary, force, dryRun)
 	case errors.Is(lookErr, exec.ErrNotFound):
+		// LookPath also says "not found" for a codex that is there but cannot run.
+		if broken := codexOnPathThatCannotRun(); broken != "" {
+			return fmt.Errorf("cannot use %s: it is on PATH but is not an executable file", broken)
+		}
 		return installCodexFallback(cfgPath, binary, dryRun)
 	default:
 		// Found, but not usable (for example only in the current directory): say so.
 		return fmt.Errorf("cannot use the codex found on PATH: %w", lookErr)
 	}
+}
+
+// codexOnPathThatCannotRun returns the first PATH entry named codex that exists (a
+// file without execute permission, a dangling link, a directory), or "".
+func codexOnPathThatCannotRun() string {
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" {
+			continue
+		}
+		p := filepath.Join(dir, "codex")
+		if _, err := os.Lstat(p); err == nil {
+			return p
+		}
+	}
+	return ""
 }
 
 // publishCodexConfig puts content in place of the live Codex config (backing up what
