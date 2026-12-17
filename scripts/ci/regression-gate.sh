@@ -15,6 +15,15 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 
+# A dispatched run takes the facts of its one validated pull request from the file
+# gate-dispatch.sh wrote, and evaluates the dispatched commit itself.
+if [ -n "${GATE_FACTS:-}" ]; then
+  PR_TITLE="$(jq -r .title "$GATE_FACTS")"
+  PR_LABELS="$(jq -c .labels "$GATE_FACTS")"
+  BASE_SHA="$(jq -r .base_sha "$GATE_FACTS")"
+  HEAD_SHA="${GITHUB_SHA:?GITHUB_SHA is not set}"
+fi
+
 # The exemption matches a whole label name, ignoring case: what GitHub's contains()
 # over the labels array did when the workflow checked the label itself. A look-alike
 # such as no-skip-regression-test-here is not the label. A malformed list exempts

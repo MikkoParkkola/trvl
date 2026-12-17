@@ -27,17 +27,17 @@ fi
 head="$(gh pr view "$branch" --json headRefOid --jq .headRefOid)"
 
 # rule_outcome_recorded RUNS_JSON: succeeds when a failed gate run got as far as the
-# rule: its job carries the rule's error annotation. Such a failure is the answer
-# (the change needs a test), so a retry would only repeat it. A run that failed
-# before the rule (eligibility, infrastructure) has no such annotation.
+# rule and the rule failed: the conclusion of its step named "Regression rule" is
+# `failure`. That failure is the answer (the change needs a test), so a retry would
+# only repeat it. A run that failed before the rule (eligibility, infrastructure) has
+# that step skipped or absent. The step name is set in regression-test-gate.yml.
 rule_outcome_recorded() {
-  local id job
+  local id
   for id in $(jq -r '.[] | select(.conclusion == "failure") | .databaseId' <<<"$1"); do
-    for job in $(gh run view "$id" --json jobs --jq '.jobs[].databaseId'); do
-      if gh api "repos/{owner}/{repo}/check-runs/$job/annotations" --jq '.[].title' | grep -x 'Regression test required' >/dev/null; then
-        return 0
-      fi
-    done
+    if gh run view "$id" --json jobs |
+      jq -e 'any(.jobs[]?.steps[]?; .name == "Regression rule" and .conclusion == "failure")' >/dev/null 2>&1; then
+      return 0
+    fi
   done
   return 1
 }

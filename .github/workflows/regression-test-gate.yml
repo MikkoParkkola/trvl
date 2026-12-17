@@ -57,24 +57,30 @@ jobs:
         with:
           fetch-depth: 0
       # A dispatched run reports for exactly the commit it runs on, only for the
-      # sentinel's open bump PR: scripts/ci/gate-dispatch.sh proves eligibility
-      # (and fails the check if it cannot), checks out that commit and runs the
-      # rule. Anything ineligible fails here, under the required name.
-      - name: Evaluate a dispatched run
+      # sentinel's open bump PR: scripts/ci/gate-dispatch.sh proves eligibility and
+      # checks out that commit, and fails the check if it cannot. This step is
+      # separate from the rule so the dispatcher can tell a run that failed before
+      # the rule from one whose rule failed.
+      - name: Eligibility and checkout
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/ci/gate-dispatch.sh
-      - name: Require a same-package regression test for fix changes
-        if: github.event_name == 'pull_request'
+      # The rule. Its step name is read by scripts/ci/dispatch-sentinel-ci.sh: a run
+      # whose "Regression rule" step failed has its answer and is not retried.
+      - name: Regression rule
+        if: github.event_name != 'merge_group'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GATE_FACTS: ${{ github.event_name == 'workflow_dispatch' && format('{0}/gate-facts.json', runner.temp) || '' }}
         run: |
           set -euo pipefail
           # No --depth: the checkout is full history, and a shallow fetch could
           # cut off the merge base the diff needs.
-          git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
+          if [ -z "$GATE_FACTS" ]; then
+            git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
+          fi
           scripts/ci/regression-gate.sh
