@@ -124,6 +124,24 @@ func SkipWithReason(t testing.TB, format string, args ...any) {
 	t.Skip(SkipReasonText(format, args...))
 }
 
+// notCompleteSkipText is the skip text for a search whose completeness is not
+// complete: the state and the providers that did not answer.
+func notCompleteSkipText(c models.Completeness) string {
+	return SkipReasonText("search %s, missing %v; an absent result is not evidence of drift", c.State, c.Missing)
+}
+
+// SkipIfNotComplete skips the test when a search says it is partial or blocked.
+// A live probe that finds zero results calls this BEFORE failing: a provider that
+// did not answer (refused, rate-limited, HTTP 403) is no evidence the thing is
+// gone. A complete search, or one with no completeness state, falls through so a
+// real absence still fails.
+func SkipIfNotComplete(t testing.TB, c models.Completeness) {
+	t.Helper()
+	if c.State == models.CompletenessPartial || c.State == models.CompletenessBlocked {
+		t.Skip(notCompleteSkipText(c))
+	}
+}
+
 // ProbeRetryDelay returns the jittered wait before the single retry that
 // RetryTransient performs. It defaults to 20-60s, which outlasts a short
 // throttle burst without hammering the provider. TRVL_PROBE_RETRY_DELAY (a Go
