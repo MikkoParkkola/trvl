@@ -15,16 +15,26 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 cat >"$tmp/gh" <<'FAKE'
 #!/usr/bin/env bash
-# Records every call; answers the read calls from the environment, per workflow.
+# Records every call; answers the read calls from the environment, per workflow. A
+# run list must name the current PR head with --commit and gets only the runs of that
+# commit (a run without a headSha belongs to the current head), as GitHub's filter does.
 printf '%s\n' "$*" >>"$FAKE_GH_LOG"
 case "$1 $2" in
   "pr view") echo "abc123" ;;
   "run list")
+    commit=""
+    prev=""
+    for a in "$@"; do
+      [ "$prev" = "--commit" ] && commit=$a
+      prev=$a
+    done
+    [ -n "$commit" ] || { echo "run list without --commit: $*" >&2; exit 9; }
     case "$*" in
-      *"--workflow ci.yaml"*) echo "${FAKE_CI_RUNS:-[]}" ;;
-      *"--workflow regression-test-gate.yml"*) echo "${FAKE_GATE_RUNS:-[]}" ;;
+      *"--workflow ci.yaml"*) runs="${FAKE_CI_RUNS:-[]}" ;;
+      *"--workflow regression-test-gate.yml"*) runs="${FAKE_GATE_RUNS:-[]}" ;;
       *) echo "unexpected run list: $*" >&2; exit 9 ;;
-    esac ;;
+    esac
+    printf '%s\n' "$runs" | jq -c --arg c "$commit" 'map(select((.headSha // "abc123") == $c))' ;;
   "workflow run") ;;
   *) echo "unexpected gh call: $*" >&2; exit 9 ;;
 esac
@@ -32,7 +42,8 @@ FAKE
 chmod +x "$tmp/gh"
 
 fail=0
-dispatched() { grep -c "^workflow run $1 --ref " "$tmp/log" || true; }
+# The exact ref passed to each dispatch: the sentinel branch, nothing else.
+dispatched() { grep -cFx "workflow run $1 --ref ${BRANCH:-$branch}" "$tmp/log" || true; }
 
 run_case() { # name want_ci want_gate want_exit env...
   local name=$1 want_ci=$2 want_gate=$3 want_exit=$4 rc=0
@@ -73,6 +84,13 @@ run_case "three dispatches already: the fourth is refused" 0 0 0 FAKE_CI_RUNS="$
 run_case "two dispatches and a held run: one more is allowed" 0 1 0 FAKE_CI_RUNS="$ok" FAKE_GATE_RUNS="$failed2_held"
 run_case "the bound counts per workflow: CI at three, gate none" 0 1 0 FAKE_CI_RUNS="$failed3" FAKE_GATE_RUNS='[]'
 run_case "PAT set: the PR starts everything itself, none" 0 0 0 HAVE_PAT=yes FAKE_CI_RUNS='[]' FAKE_GATE_RUNS='[]'
+# A run for an OLD head of the branch proves nothing about the current head.
+old_ok='[{"status":"completed","conclusion":"success","event":"workflow_dispatch","headSha":"old999"}]'
+old_active='[{"status":"in_progress","conclusion":"","event":"workflow_dispatch","headSha":"old999"}]'
+old_failed3='[{"status":"completed","conclusion":"failure","event":"workflow_dispatch","headSha":"old999"},{"status":"completed","conclusion":"failure","event":"workflow_dispatch","headSha":"old999"},{"status":"completed","conclusion":"failure","event":"workflow_dispatch","headSha":"old999"}]'
+run_case "a success on an old head does not stop the dispatch" 1 1 0 FAKE_CI_RUNS="$old_ok" FAKE_GATE_RUNS="$old_ok"
+run_case "an active run on an old head does not stop the dispatch" 1 1 0 FAKE_CI_RUNS="$old_active" FAKE_GATE_RUNS="$old_active"
+run_case "three dispatches on an old head do not use up the bound" 1 1 0 FAKE_CI_RUNS="$old_failed3" FAKE_GATE_RUNS="$old_failed3"
 BRANCH=feature/not-automation run_case "a non-sentinel branch is refused" 0 0 2 FAKE_CI_RUNS='[]' FAKE_GATE_RUNS='[]'
 
 exit "$fail"
