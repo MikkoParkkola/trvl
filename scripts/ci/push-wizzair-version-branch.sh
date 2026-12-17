@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# shellcheck source=sentinel-branch.sh
+source "$(cd "$(dirname "$0")" && pwd)/sentinel-branch.sh"
+
 branch=${1:?usage: push-wizzair-version-branch.sh <auto/wizzair-version-X.Y.Z>}
-if [[ ! $branch =~ ^auto/wizzair-version-[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+if ! is_sentinel_branch "$branch"; then
   echo "refusing to update non-sentinel branch: $branch" >&2
   exit 2
 fi
