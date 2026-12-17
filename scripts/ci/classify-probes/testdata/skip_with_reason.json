@@ -1,0 +1,11 @@
+{"Action":"start","Package":"github.com/MikkoParkkola/trvl/internal/ground"}
+{"Action":"run","Package":"github.com/MikkoParkkola/trvl/internal/ground","Test":"TestLiveProbe_OebbShopClientSignature"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/ground","Test":"TestLiveProbe_OebbShopClientSignature","Output":"=== RUN   TestLiveProbe_OebbShopClientSignature\n"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/ground","Test":"TestLiveProbe_OebbShopClientSignature","Output":"    oebb_probe_test.go:78: arm=go-default-ua at=03:52:25 status=403 token=false title=\"Access temporarily restricted\"\n"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/ground","Test":"TestLiveProbe_OebbShopClientSignature","Output":"    oebb_probe_test.go:107: SKIPPED, NOT PASSED: the shop answered every arm with its 403 block page.\n"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/ground","Test":"TestLiveProbe_OebbShopClientSignature","Output":"--- SKIP: TestLiveProbe_OebbShopClientSignature (9.10s)\n"}
+{"Action":"skip","Package":"github.com/MikkoParkkola/trvl/internal/ground","Test":"TestLiveProbe_OebbShopClientSignature","Elapsed":9.1}
+{"Action":"run","Package":"github.com/MikkoParkkola/trvl/internal/ground","Test":"TestLiveProbe_OebbStationIDs"}
+{"Action":"output","Package":"github.com/MikkoParkkola/trvl/internal/ground","Test":"TestLiveProbe_OebbStationIDs","Output":"--- PASS: TestLiveProbe_OebbStationIDs (1.20s)\n"}
+{"Action":"pass","Package":"github.com/MikkoParkkola/trvl/internal/ground","Test":"TestLiveProbe_OebbStationIDs","Elapsed":1.2}
+{"Action":"pass","Package":"github.com/MikkoParkkola/trvl/internal/ground","Elapsed":10.4}

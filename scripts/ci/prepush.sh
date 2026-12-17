@@ -73,28 +73,16 @@ if [ "${PREPUSH_SKIP_REGRESSION:-}" = 1 ]; then
   echo "SKIPPED: regression-test gate (PREPUSH_SKIP_REGRESSION=1)"
   label_skip=1
 else
-  # Same logic as the workflow: commit subjects are BASE..HEAD, the changed
-  # files are the PR's own (merge base to HEAD), and the same-package rule is
-  # scripts/ci/missing-test-packages.sh.
+  # The same script CI runs (scripts/ci/regression-gate.sh): commit subjects are
+  # BASE..HEAD, the changed files are the PR's own (merge base to HEAD), and the
+  # same-package rule is scripts/ci/missing-test-packages.sh. The label exemption
+  # is PREPUSH_SKIP_REGRESSION above, so no labels are passed here.
   base="$(git rev-parse --verify "${base_ref}")" || fail "cannot resolve ${base_ref}; run git fetch"
   if [ -z "${PREPUSH_TITLE:-}" ]; then
     echo "note: PREPUSH_TITLE is unset, so only commit subjects can mark this a fix; set it to the PR title to check what CI checks"
   fi
-  # grep reads its whole input (no -q), so pipefail never sees a broken pipe.
-  is_fix=false
-  if printf '%s\n' "${PREPUSH_TITLE:-}" | grep -iE '^(fix|hotfix|bugfix)(\(|:| )' >/dev/null; then
-    is_fix=true
-  fi
-  subjects="$(git log --format=%s "${base}..HEAD")" || fail "git log ${base}..HEAD failed"
-  if printf '%s\n' "${subjects}" | grep -iE '^(fix|hotfix|bugfix)(\(|:| )' >/dev/null; then
-    is_fix=true
-  fi
-  changed="$(git -c core.quotePath=false diff --name-status --no-renames "${base}...HEAD")" || fail "git diff ${base}...HEAD failed"
-  missing="$(printf '%s\n' "${changed}" | scripts/ci/missing-test-packages.sh | sort | tr '\n' ' ')" || fail "the same-package check failed"
-  echo "is_fix=${is_fix}; packages with source changes and no test change: ${missing:-none}"
-  if [ "${is_fix}" = true ] && [ -n "${missing}" ]; then
-    fail "a fix changes Go source in ${missing}with no *_test.go change in the same package; add a regression test beside the fix"
-  fi
+  PR_TITLE="${PREPUSH_TITLE:-}" PR_LABELS="[]" BASE_SHA="${base}" HEAD_SHA="$(git rev-parse HEAD)" \
+    scripts/ci/regression-gate.sh || fail "a fix changes Go source with no *_test.go change in the same package; add a regression test beside the fix"
 fi
 
 step "release and installer checks"

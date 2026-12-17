@@ -1,0 +1,15 @@
+{"Action":"run","Package":"example.com/p","Test":"TestAllChildrenSkipProbe"}
+{"Action":"run","Package":"example.com/p","Test":"TestAllChildrenSkipProbe/a"}
+{"Action":"output","Package":"example.com/p","Test":"TestAllChildrenSkipProbe/a","Output":"    p_test.go:12: child a reason\n"}
+{"Action":"skip","Package":"example.com/p","Test":"TestAllChildrenSkipProbe/a"}
+{"Action":"run","Package":"example.com/p","Test":"TestAllChildrenSkipProbe/b"}
+{"Action":"output","Package":"example.com/p","Test":"TestAllChildrenSkipProbe/b","Output":"    p_test.go:13: child b reason\n"}
+{"Action":"skip","Package":"example.com/p","Test":"TestAllChildrenSkipProbe/b"}
+{"Action":"pass","Package":"example.com/p","Test":"TestAllChildrenSkipProbe"}
+{"Action":"run","Package":"example.com/p","Test":"TestSomeChildrenRunProbe"}
+{"Action":"run","Package":"example.com/p","Test":"TestSomeChildrenRunProbe/a"}
+{"Action":"skip","Package":"example.com/p","Test":"TestSomeChildrenRunProbe/a"}
+{"Action":"run","Package":"example.com/p","Test":"TestSomeChildrenRunProbe/b"}
+{"Action":"pass","Package":"example.com/p","Test":"TestSomeChildrenRunProbe/b"}
+{"Action":"pass","Package":"example.com/p","Test":"TestSomeChildrenRunProbe"}
+{"Action":"pass","Package":"example.com/p"}

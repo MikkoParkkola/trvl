@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- FlixBus stops carry station coordinates when FlixBus's stations lookup lists them; a failed lookup leaves the stop with its id only.
+- trvl serves its skill over the MCP Skills extension (protocol 2026-07-28 only: `skills/list`, `skills/get` and `skill://trvl/SKILL.md`), and `trvl mcp install --client claude-code` also installs it as `~/.claude/skills/trvl/SKILL.md`. An existing config entry and a differing skill file are left alone without `--force`; `--force` replaces both. Claude Code loads served skills in interactive sessions only, not in headless runs or sessions with a custom `ANTHROPIC_BASE_URL`; the installed copy covers those.
+
+### Changed
+
+- The skill's `allowed-tools` is one space-separated string instead of a YAML list.
+- `trvl mcp install --client codex` now uses the Codex CLI when it is on PATH: it lets `codex mcp add` edit a temporary copy of `config.toml` (comments and other settings stay as they are, an existing trvl entry is replaced in place, so `--force` no longer leaves two trvl tables) and publishes the result only if Codex succeeded. The config location follows `CODEX_HOME`. A config Codex cannot load stops the install with Codex's own message and writes nothing. Without the Codex CLI, trvl writes the entry only into a missing or empty `config.toml`; any existing content is left alone and the entry to add by hand is printed.
+- `trvl mcp install` publishes the client config and its `.trvl.bak` backup from staged owner-only files instead of writing in place: an existing file is replaced by rename, a new one is created by hard link (so a file that appeared in the meantime is never replaced), and a failed step leaves the old file intact. Before publishing it checks again that the config (and an existing backup) still resolve to the same file with the same mode, and the config has the same bytes, and aborts with a retry message if not. If the config cannot be published, the config is untouched, but the backup may already hold the pre-install config. Replacing an existing config by rename breaks hard-link aliases of it: the link keeps the old file. The backup is always mode 0600; an existing config keeps its mode, a new one is 0600. It refuses a backup that is the config itself or a destination that is not a regular file, stops when the config cannot be read, and follows a symlinked config to its real file. Group ownership and extended ACLs of a replaced config are not preserved.
+
 ## [1.33.0] - 2026-12-14
 
 ### Security

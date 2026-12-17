@@ -6,11 +6,19 @@ name: regression-test-gate
 # exercises the fixed path. -race only catches races a test actually drives. This
 # gate requires every fix-type PR that touches Go source to also change a
 # *_test.go in the SAME package, so the escaped class gets a permanent regression
-# guard instead of recurring.
+# guard instead of recurring. The rule lives in scripts/ci/regression-gate.sh.
 #
 # Escape hatch: add the label "skip-regression-test" for a genuinely untestable
 # fix (e.g. a pure dependency bump). The label is visible in history, so the
-# exception is auditable rather than silent.
+# exception is auditable rather than silent. It is honoured inside the rule
+# script, not by skipping the job: GitHub counts a skipped required job as
+# satisfied, so the job named require-test-for-fix must never be skippable.
+#
+# workflow_dispatch: the Wizz Air sentinel opens its bump PR with GITHUB_TOKEN, so
+# GitHub holds the PR's own pull_request runs for approval. The sentinel dispatches
+# this workflow on its branch instead (scripts/ci/dispatch-sentinel-ci.sh). The job
+# then proves the dispatch is eligible (scripts/ci/gate-eligibility.sh) and FAILS if
+# it is not: one job, the required name, fail closed.
 
 on:
   pull_request:
@@ -18,12 +26,14 @@ on:
   # The merge queue needs this required check to report on its groups too.
   merge_group:
     types: [checks_requested]
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 # A newer event on a pull request cancels that PR's superseded run; merge-queue
-# groups get a group of their own and are never cancelled.
+# groups and dispatched runs get a group of their own and are never cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -31,7 +41,7 @@ concurrency:
 jobs:
   require-test-for-fix:
     runs-on: ubuntu-latest
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-regression-test') }}
+    timeout-minutes: 15
     steps:
       # The gate reads the pull request (title, commits, base..head diff), which
       # a merge-queue event does not carry. It already ran on the PR, and a PR
@@ -43,55 +53,35 @@ jobs:
         if: github.event_name == 'merge_group'
         run: echo "require-test-for-fix passed on the pull request before it entered the merge queue."
       - name: Checkout (full history for base..head diff)
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'merge_group'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Require a same-package regression test for fix PRs
-        if: github.event_name == 'pull_request'
+      # A dispatched run reports for exactly the commit it runs on, only for the
+      # sentinel's open bump PR: scripts/ci/gate-dispatch.sh proves eligibility and
+      # checks out that commit, and fails the check if it cannot. This step is
+      # separate from the rule so the dispatcher can tell a run that failed before
+      # the rule from one whose rule failed.
+      - name: Eligibility and checkout
+        if: github.event_name == 'workflow_dispatch'
         env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci/gate-dispatch.sh
+      # The rule. Its step name is read by scripts/ci/dispatch-sentinel-ci.sh: a run
+      # whose "Regression rule" step failed has its answer and is not retried.
+      - name: Regression rule
+        if: github.event_name != 'merge_group'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          GATE_FACTS: ${{ github.event_name == 'workflow_dispatch' && format('{0}/gate-facts.json', runner.temp) || '' }}
         run: |
           set -euo pipefail
           # No --depth: the checkout is full history, and a shallow fetch could
-          # cut off the merge base the diff below needs.
-          git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
-
-          # Is this a fix-type PR? Check the title and every commit subject.
-          # grep reads its whole input (no -q): quitting at the first match
-          # would break the pipe, which pipefail turns into "not a fix".
-          is_fix=false
-          if printf '%s\n' "$PR_TITLE" | grep -iE '^(fix|hotfix|bugfix)(\(|:| )' >/dev/null; then
-            is_fix=true
+          # cut off the merge base the diff needs.
+          if [ -z "$GATE_FACTS" ]; then
+            git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA" 2>/dev/null || true
           fi
-          subjects="$(git log --format=%s "${BASE_SHA}..${HEAD_SHA}")"
-          if printf '%s\n' "$subjects" | grep -iE '^(fix|hotfix|bugfix)(\(|:| )' >/dev/null; then
-            is_fix=true
-          fi
-
-          # The PR's own changes: merge base to head, so base-branch commits the
-          # PR has not merged are not counted against it.
-          changed="$(git -c core.quotePath=false diff --name-status --no-renames "${BASE_SHA}...${HEAD_SHA}")"
-
-          # Per-package check: every package (directory) with changed source must
-          # also have an added or modified *_test.go in the SAME directory. A test
-          # change in an unrelated package does not count. This is exactly how
-          # #144 slipped: the race fix was in internal/providers/, but the only
-          # test touched was the docs-claim oracle in cmd/trvl/. Same-package is
-          # a heuristic and cannot prove the test exercises the fixed path
-          # (undecidable statically), but it forces the fix to land a test beside
-          # the code it changed. scripts/ci/missing-test-packages.sh holds the
-          # rule; scripts/ci/prepush.sh runs the same script locally.
-          missing="$(printf '%s\n' "$changed" | scripts/ci/missing-test-packages.sh | sort | tr '\n' ' ')"
-
-          echo "is_fix=$is_fix"
-          echo "packages with source changes and no test change: ${missing:-none}"
-
-          if [ "$is_fix" = true ] && [ -n "$missing" ]; then
-            echo "::error title=Regression test required::This fix PR changes Go source in package(s): ${missing}with no matching *_test.go change in the same package(s). A bug fix must ship a regression test beside the code it fixes (fail-before / pass-after); the -race gate only catches races a test actually drives. Add the test, or label the PR 'skip-regression-test' with a justification if genuinely untestable."
-            exit 1
-          fi
-
-          echo "regression-test-gate: ok"
+          scripts/ci/regression-gate.sh

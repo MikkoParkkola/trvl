@@ -17,13 +17,15 @@ curl -fsSL https://github.com/MikkoParkkola/trvl/releases/latest/download/trvl_$
 Command: trvl mcp
 Transport: stdio
 
-Claude Code: claude mcp add trvl --transport stdio -- trvl mcp
-Claude Desktop: Add {"mcpServers":{"trvl":{"command":"trvl","args":["mcp"]}}} to config
+Claude Code: trvl mcp install --client claude-code (registers the MCP server and installs the trvl skill; --force replaces a differing skill file and the config entry)
+Claude Desktop: Add {"mcpServers":{"trvl":{"command":"trvl","args":["mcp"]}}} to config, or trvl mcp install --client claude-desktop
 
 ## Skills (install after MCP setup)
 
+The trvl skill is installed by trvl mcp install --client claude-code. Optional providers skill:
+
 mkdir -p ~/.claude/skills
-for s in trvl providers; do
+for s in providers; do
   curl -fsSL "https://raw.githubusercontent.com/MikkoParkkola/trvl/main/.claude/skills/$s.md" -o "$HOME/.claude/skills/$s.md"
 done
 

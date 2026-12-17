@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,6 +12,9 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/MikkoParkkola/trvl"
+	"github.com/MikkoParkkola/trvl/internal/skillinstall"
 )
 
 // mcpInstallCmd adds trvl to Claude Desktop's MCP configuration file.
@@ -48,6 +53,11 @@ MCP-aware clients:
   trvl mcp install --client lm-studio       # LM Studio
   trvl mcp install --client --list          # show all supported clients
   trvl mcp install --dry-run                # show what would change
+
+--client claude-code also installs the trvl skill as
+~/.claude/skills/trvl/SKILL.md. An existing config entry is left alone without
+--force; a skill file that differs from this version is never replaced without
+--force. With --force both are replaced.
 `,
 		Aliases: []string{"install-claude-desktop"},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -56,7 +66,7 @@ MCP-aware clients:
 	}
 
 	cmd.Flags().StringVar(&client, "client", "claude-desktop", "MCP client: claude-desktop, cursor, claude-code, windsurf, codex, vscode, gemini, amazon-q, zed, lm-studio")
-	cmd.Flags().BoolVar(&force, "force", false, "Overwrite existing trvl entry without asking")
+	cmd.Flags().BoolVar(&force, "force", false, "Rewrite an existing trvl config entry, and replace a differing skill file (claude-code)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Print the planned change without writing the file")
 
 	return cmd
@@ -89,7 +99,7 @@ func clientConfigPath(client string) (string, error) {
 	case "windsurf":
 		return filepath.Join(home, ".codeium", "windsurf", "mcp_config.json"), nil
 	case "codex":
-		return filepath.Join(home, ".codex", "config.toml"), nil
+		return codexConfigPath(home), nil
 	case "vscode", "vs-code", "copilot":
 		return filepath.Join(".vscode", "mcp.json"), nil // workspace-relative
 	case "gemini":
@@ -142,25 +152,206 @@ func isCodexTOML(client string) bool {
 	return strings.ToLower(client) == "codex"
 }
 
-// runInstall wires trvl into the target client's MCP config.
+// sameFile reports whether a and b are both existing files and the same file
+// (device and inode; links and hard links included). A path that does not exist is
+// not the same as anything: writes to it are checked after the fact.
+func sameFile(a, b string) bool {
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
+}
+
+// configPlanError marks a failure while reading or planning the config, before
+// anything was written: the skill half must not write after one.
+// collision is set when the failure is the config file (or its backup) being the
+// same file as a skill file.
+type configPlanError struct {
+	err       error
+	collision bool
+}
+
+func (e *configPlanError) Error() string { return e.err.Error() }
+func (e *configPlanError) Unwrap() error { return e.err }
+
+// applySkillPlan reports and, unless dryRun, performs the skill half. A skill that
+// is refused, differs without --force, or fails to write is an error (the exit
+// status is non-zero); installed, up to date and replaced are not.
+func applySkillPlan(out *bytes.Buffer, p skillinstall.Plan, dryRun bool) error {
+	var err error
+	switch p.Action {
+	case skillinstall.ActionRefused:
+		fmt.Fprintf(out, "skill: refused: %s\n", p.Refusal)
+		err = fmt.Errorf("skill not installed: %s", p.Refusal)
+	case skillinstall.ActionDiffers:
+		fmt.Fprintf(out, "skill: %s %s\n", p.Action, p.Path)
+		fmt.Fprintln(out, "  the file differs from this version of the skill (older, or edited).")
+		fmt.Fprintln(out, "  Rerun with --force to replace it, or move the file away and rerun.")
+		err = fmt.Errorf("skill not installed: %s differs from this version", p.Path)
+	case skillinstall.ActionUpToDate:
+		fmt.Fprintf(out, "skill: %s %s\n", p.Action, p.Path)
+	default: // write or replace
+		if dryRun {
+			fmt.Fprintf(out, "skill: would be %s: %s\n", p.Action, p.Path)
+			break
+		}
+		if applyErr := p.Apply(); applyErr != nil {
+			fmt.Fprintf(out, "skill: failed %s\n", p.Path)
+			err = fmt.Errorf("skill not installed: %w", applyErr)
+			break
+		}
+		fmt.Fprintf(out, "skill: %s %s\n", p.Action, p.Path)
+	}
+	if p.Legacy != "" {
+		fmt.Fprintf(out, "  note: %s is a second copy of the skill; remove it if you do not want both.\n", p.Legacy)
+	}
+	if dryRun {
+		return nil // a dry run reports what a real run would hit, and exits clean
+	}
+	return err
+}
+
+// runInstall wires trvl into the target client's MCP config and, for Claude Code,
+// installs the skill. Both halves are planned before either is applied: a plan
+// error stops everything before a write. The config is applied first, then the
+// skill; a failed config write still lets the skill install. Each half reports its
+// own line, and the exit status is non-zero when either half did not finish.
 func runInstall(client string, force, dryRun bool) error {
 	cfgPath, err := clientConfigPath(client)
 	if err != nil {
 		return err
+	}
+
+	// Codex uses TOML, not JSON: it is installed through the Codex CLI when present.
+	if isCodexTOML(client) {
+		return runInstallCodex(cfgPath, force, dryRun)
 	}
 	binary, err := trvlBinaryPath()
 	if err != nil {
 		return err
 	}
 
-	// Codex uses TOML, not JSON.
-	if isCodexTOML(client) {
-		return runInstallCodexTOML(cfgPath, binary, force, dryRun)
+	// The skill half applies to Claude Code only (~/.claude/skills is its folder).
+	var skill *skillinstall.Plan
+	var protect []string
+	if strings.EqualFold(client, "claude-code") {
+		home, homeErr := os.UserHomeDir()
+		if homeErr != nil {
+			return fmt.Errorf("resolve home directory: %w", homeErr)
+		}
+		plan, planErr := skillinstall.PlanInstall(home, trvl.SkillMarkdown(), force)
+		if planErr != nil {
+			return planErr
+		}
+		skill = &plan
+		protect = []string{plan.Path, plan.LegacyPath}
 	}
 
-	cfg, existingData, err := loadJSONConfig(cfgPath, force)
+	if skill == nil {
+		var plain bytes.Buffer
+		_, err := installClientConfig(&plain, client, cfgPath, binary, force, dryRun, nil)
+		return errors.Join(err, flushOutput(&plain))
+	}
+
+	// Each half reports its own lines into buf. The combined success text is held
+	// until read-back verification passes: a run that cannot prove the files landed
+	// reports only the failure, never "installed". A half that failed on its own
+	// reports normally and exits non-zero.
+	var buf bytes.Buffer
+	backup, cfgErr := installClientConfig(&buf, client, cfgPath, binary, force, dryRun, protect)
+	var planErr *configPlanError
+	if errors.As(cfgErr, &planErr) {
+		if dryRun && planErr.collision {
+			// A dry run reports what a real run would hit, and exits clean.
+			fmt.Printf("config: refused (planned): %v\nskill: skipped (config refused)\n", cfgErr)
+			return nil
+		}
+		return cfgErr
+	}
+	skillErr := applySkillPlan(&buf, *skill, dryRun)
+	err = errors.Join(cfgErr, skillErr)
+	if err == nil && !dryRun {
+		if verr := verifyInstall(client, cfgPath, backup, *skill); verr != nil {
+			return verr
+		}
+	}
+	return errors.Join(err, flushOutput(&buf))
+}
+
+// flushOutput copies the held install report to stdout and returns the write
+// error, so a report that could not be shown (closed pipe, full disk) is not lost
+// silently.
+func flushOutput(buf *bytes.Buffer) error {
+	if _, err := buf.WriteTo(os.Stdout); err != nil {
+		return fmt.Errorf("write install report: %w", err)
+	}
+	return nil
+}
+
+// verifyInstall reads the files back after the writes. Destinations that did not
+// exist when planned cannot be compared by identity, so the proof is the content:
+// the config must parse as JSON holding the trvl entry, the backup (when one was
+// written) must hold the old config, and the skill path must hold the skill. If one
+// write landed on another's file, one of these fails.
+func verifyInstall(client, cfgPath string, backup []byte, p skillinstall.Plan) error {
+	fail := func(what string, cause error) error {
+		return fmt.Errorf("verification failed: %s (config %s, skill %s; they may be the same file): %w", what, cfgPath, p.Path, cause)
+	}
+	// #nosec G304 -- paths come from the installer's resolved client locations.
+	data, err := os.ReadFile(cfgPath)
 	if err != nil {
-		return err
+		return fail("config not readable", err)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return fail("config is not JSON", err)
+	}
+	servers, _ := cfg[mcpConfigKey(client)].(map[string]any)
+	if _, ok := servers["trvl"]; !ok {
+		return fail("config has no trvl entry", errors.New("entry missing"))
+	}
+	if backup != nil {
+		// #nosec G304 -- see above.
+		got, err := os.ReadFile(cfgPath + ".trvl.bak")
+		if err != nil {
+			return fail("backup not readable", err)
+		}
+		if !bytes.Equal(got, backup) {
+			return fail("backup differs from the old config", errors.New("content mismatch"))
+		}
+	}
+	// #nosec G304 -- see above.
+	got, err := os.ReadFile(p.Path)
+	if err != nil {
+		return fail("skill not readable", err)
+	}
+	if !bytes.Equal(got, trvl.SkillMarkdown()) {
+		return fail("skill file does not hold the skill", errors.New("content mismatch"))
+	}
+	return nil
+}
+
+// installClientConfig writes trvl into a JSON client config and returns the bytes of
+// the backup it published (nil when none). An error before the first write is a
+// *configPlanError. protect lists skill files the config file and its backup must
+// not be the same file as. Destinations are validated once, before the config is
+// read (see validateDestination), and published from staged files (see
+// publishFiles).
+func installClientConfig(out *bytes.Buffer, client, cfgPath, binary string, force, dryRun bool, protect []string) ([]byte, error) {
+	// Validate first: a config that is a skill file, a FIFO or a directory must be
+	// refused before it is read.
+	cfgDest, err := validateDestination(cfgPath, protect)
+	if err != nil {
+		return nil, err
+	}
+	afterValidate()
+	// A config recorded as absent is not read: whatever appears there later is not
+	// ours to back up or build on.
+	cfg, existingData := map[string]any{}, []byte(nil)
+	if cfgDest.exists {
+		cfg, existingData, err = loadJSONConfig(cfgPath, force)
+		if err != nil {
+			return nil, &configPlanError{err: err}
+		}
 	}
 
 	key := mcpConfigKey(client)
@@ -174,11 +365,22 @@ func runInstall(client string, force, dryRun bool) error {
 	// Check for existing trvl entry.
 	if existing, ok := servers["trvl"]; ok && !force {
 		if dryRun {
-			fmt.Printf("trvl is already installed in %s\n  existing: %v\n  would not change (use --force to overwrite)\n", cfgPath, existing)
-			return nil
+			fmt.Fprintf(out, "trvl is already installed in %s\n  existing: %v\n  would not change (use --force to overwrite)\n", cfgPath, existing)
+			return nil, nil
 		}
-		fmt.Printf("trvl is already installed in %s\nUse --force to overwrite.\n", cfgPath)
-		return nil
+		fmt.Fprintf(out, "trvl is already installed in %s\nUse --force to overwrite.\n", cfgPath)
+		return nil, nil
+	}
+
+	// The backup is validated only when this run publishes one. It must not be the
+	// config itself, nor a skill file.
+	var bakDest *destination
+	if len(existingData) > 0 {
+		d, err := validateBackup(cfgPath+".trvl.bak", cfgDest, protect)
+		if err != nil {
+			return nil, err
+		}
+		bakDest = &d
 	}
 
 	// Write the trvl entry.
@@ -188,38 +390,38 @@ func runInstall(client string, force, dryRun bool) error {
 	}
 	cfg[key] = servers
 
-	out, err := json.MarshalIndent(cfg, "", "  ")
+	enc, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
-		return fmt.Errorf("encode config: %w", err)
+		return nil, fmt.Errorf("encode config: %w", err)
 	}
 
 	if dryRun {
-		fmt.Printf("Would write to %s:\n\n%s\n", cfgPath, out)
-		return nil
+		fmt.Fprintf(out, "Would write to %s:\n\n%s\n", cfgPath, enc)
+		return nil, nil
 	}
 
-	// Create parent directory if missing.
+	// Create parent directory if missing, then publish the backup and the config.
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o700); err != nil {
-		return fmt.Errorf("create config directory: %w", err)
+		return nil, fmt.Errorf("create config directory: %w", err)
 	}
-
-	// Backup existing file if present.
-	if len(existingData) > 0 {
-		backup := cfgPath + ".trvl.bak"
-		_ = os.WriteFile(backup, existingData, 0o600)
+	var backupData []byte
+	if bakDest != nil {
+		backupData = existingData
 	}
-
-	if err := os.WriteFile(cfgPath, out, 0o600); err != nil {
-		return fmt.Errorf("write config %s: %w", cfgPath, err)
+	warnings, err := publishFiles(cfgDest, enc, existingData, bakDest, backupData)
+	if err != nil {
+		return nil, err
 	}
-
-	fmt.Printf("Installed trvl as MCP server for %s.\n", client)
-	fmt.Printf("  config: %s\n", cfgPath)
-	fmt.Printf("  binary: %s\n", binary)
-	fmt.Println()
-	fmt.Println("Restart your AI client to pick up the change.")
-	fmt.Println("Then ask: \"Use trvl to find flights from AMS to BCN next month.\"")
-	return nil
+	for _, w := range warnings {
+		fmt.Fprintf(out, "warning: %s\n", w)
+	}
+	fmt.Fprintf(out, "Installed trvl as MCP server for %s.\n", client)
+	fmt.Fprintf(out, "  config: %s\n", cfgPath)
+	fmt.Fprintf(out, "  binary: %s\n", binary)
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, "Restart your AI client to pick up the change.")
+	fmt.Fprintln(out, "Then ask: \"Use trvl to find flights from AMS to BCN next month.\"")
+	return backupData, nil
 }
 
 func loadJSONConfig(cfgPath string, force bool) (map[string]any, []byte, error) {
@@ -244,58 +446,4 @@ func loadJSONConfig(cfgPath string, force bool) (map[string]any, []byte, error) 
 		return nil, data, fmt.Errorf("parse existing config %s: %w (fix the file or use --force to overwrite)", cfgPath, err)
 	}
 	return cfg, data, nil
-}
-
-// runInstallCodexTOML writes trvl config in OpenAI Codex's TOML format.
-func runInstallCodexTOML(cfgPath, binary string, force, dryRun bool) error {
-	// Codex uses: [mcp_servers.trvl]
-	// command = "/usr/local/bin/trvl"
-	// args = ["mcp"]
-	entry := fmt.Sprintf("\n[mcp_servers.trvl]\ncommand = %q\nargs = [\"mcp\"]\n", binary)
-
-	// #nosec G304 -- cfgPath is the resolved local Codex config path.
-	existing, _ := os.ReadFile(cfgPath)
-	content := string(existing)
-
-	if strings.Contains(content, "[mcp_servers.trvl]") && !force {
-		if dryRun {
-			fmt.Printf("trvl is already in %s (use --force to overwrite)\n", cfgPath)
-			return nil
-		}
-		fmt.Printf("trvl is already installed in %s\nUse --force to overwrite.\n", cfgPath)
-		return nil
-	}
-
-	if dryRun {
-		fmt.Printf("Would append to %s:\n%s\n", cfgPath, entry)
-		return nil
-	}
-
-	if err := os.MkdirAll(filepath.Dir(cfgPath), 0o700); err != nil {
-		return fmt.Errorf("create config directory: %w", err)
-	}
-
-	// Backup existing.
-	if len(existing) > 0 {
-		// #nosec G703 -- cfgPath is one of the installer's resolved client config
-		// paths; the fixed suffix cannot escape its directory.
-		_ = os.WriteFile(cfgPath+".trvl.bak", existing, 0o600)
-	}
-
-	// #nosec G304 -- cfgPath is the resolved local Codex config path; 0600 keeps
-	// any adjacent client settings owner-only.
-	f, err := os.OpenFile(cfgPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return fmt.Errorf("open config %s: %w", cfgPath, err)
-	}
-	defer func() { _ = f.Close() }()
-
-	if _, err := f.WriteString(entry); err != nil {
-		return fmt.Errorf("write config %s: %w", cfgPath, err)
-	}
-
-	fmt.Printf("Installed trvl as MCP server for Codex.\n")
-	fmt.Printf("  config: %s\n", cfgPath)
-	fmt.Printf("  binary: %s\n", binary)
-	return nil
 }
