@@ -51,14 +51,13 @@ func flightQueryKey(ctx context.Context, client *batchexec.Client, origin, desti
 }
 
 // callerFlagsKey is the part of a query that lives in the caller's context:
-// whether the search attaches savings, whether a round-trip leg skips one-way
-// Skiplagged or a prefetch spawned it, and which search command it belongs to
-// (the command's Google decline memory). A search is shared only within one
-// command: a search skipped because its command was declined must never give
-// its result to another command, and a decline learned by one command must
-// not reach another through a shared search. Searches that differ in any of
-// these never share an in-flight call or a memo entry.
+// whether the search attaches savings, and whether a round-trip leg skips
+// one-way Skiplagged or a prefetch spawned it. Searches that differ in any of
+// these never share an in-flight call or a memo entry. The key does not name the
+// search command: callers of different commands share an in-flight search, as
+// they did before (MIK-11488 keeps them out of each other's way differently:
+// a shared execution runs under a memory of its own, see searchFlightsWithClient).
 func callerFlagsKey(ctx context.Context, opts SearchOptions) string {
-	return fmt.Sprintf("|savingsoff=%v|skip1w=%v|prefetch=%v|command=%s",
-		searchctx.SavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx), searchctx.GoogleDeclineMemoryID(ctx))
+	return fmt.Sprintf("|savingsoff=%v|skip1w=%v|prefetch=%v",
+		searchctx.SavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx))
 }

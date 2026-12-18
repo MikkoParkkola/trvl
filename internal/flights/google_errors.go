@@ -3,6 +3,7 @@ package flights
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -45,6 +46,29 @@ func googleWrbError(code int) error {
 	}
 	return fmt.Errorf("google flights declined the request (code %d): %w", code, models.ErrRateLimited)
 }
+
+// googleDeclinedIn reports whether a finished flight search records that Google
+// itself refused or declined it, and the text it gave. It reads the
+// google_flights provider status of a search that was really sent: a status that
+// only says the search was not sent (a skip inside this command) is not a decline
+// of its own and is not reported here. A search that joined another's in-flight
+// search learns of its decline this way.
+func googleDeclinedIn(res *models.FlightSearchResult) (string, bool) {
+	if res == nil {
+		return "", false
+	}
+	for _, s := range res.ProviderStatuses {
+		if s.ID == "google_flights" && s.Status == models.StatusRateLimited &&
+			!strings.HasPrefix(s.Error, googleNotSentPrefix) {
+			return s.Error, true
+		}
+	}
+	return "", false
+}
+
+// googleNotSentPrefix starts the message of a search skipped because its
+// command already met a decline.
+const googleNotSentPrefix = "google flights not sent"
 
 // googleDeclinedEarlierError is returned, without a request, for a Google search
 // of a command whose earlier Google search was refused, declined or skipped for

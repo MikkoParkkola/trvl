@@ -2,7 +2,6 @@ package searchctx
 
 import (
 	"context"
-	"fmt"
 	"sync/atomic"
 )
 
@@ -28,6 +27,15 @@ func WithGoogleDeclineMemory(ctx context.Context) context.Context {
 	if _, ok := ctx.Value(googleDeclineKey{}).(*googleDecline); ok {
 		return ctx
 	}
+	return WithFreshGoogleDeclineMemory(ctx)
+}
+
+// WithFreshGoogleDeclineMemory returns ctx carrying a new, undeclined memory in
+// place of any it carries. A search execution that several commands share runs
+// under one, so a decline recorded inside it concerns that execution only: each
+// command that took part reads the outcome afterwards and records it in its own
+// memory, and no command's earlier decline reaches an execution it did not start.
+func WithFreshGoogleDeclineMemory(ctx context.Context) context.Context {
 	memory := &googleDecline{turn: make(chan struct{}, 1)}
 	memory.turn <- struct{}{}
 	return context.WithValue(ctx, googleDeclineKey{}, memory)
@@ -62,18 +70,6 @@ func GoogleDeclineCause(ctx context.Context) string {
 	}
 	cause, _ := d.cause.Load().(string)
 	return cause
-}
-
-// GoogleDeclineMemoryID names the command's decline memory, or "" when ctx
-// carries none. Two contexts of one command give the same id; two commands never
-// do. Searches are shared only within one command, so a decline in one command
-// cannot reach another through a shared in-flight search.
-func GoogleDeclineMemoryID(ctx context.Context) string {
-	d, ok := ctx.Value(googleDeclineKey{}).(*googleDecline)
-	if !ok {
-		return ""
-	}
-	return fmt.Sprintf("%p", d)
 }
 
 // AwaitGoogleTurn waits for this command's turn to send a Google flights

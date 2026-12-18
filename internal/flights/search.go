@@ -228,13 +228,36 @@ func searchFlightsWithClient(ctx context.Context, client *batchexec.Client, orig
 		return labelFlightLinks(searchRoundTripComposed(ctx, client, origin, destination, date, opts))
 	}
 
-	key := flightQueryKey(ctx, client, origin, destination, date, opts)
-	result, err := doFlightSearchSingleflight(ctx, key, func(sharedCtx context.Context) (*models.FlightSearchResult, error) {
-		// Labelled before the result is shared, so every caller gets the links
-		// already labelled and nothing writes to a shared result later.
-		return labelFlightLinks(searchFlightsCore(sharedCtx, client, origin, destination, date, opts))
-	})
+	// Labelled before the result is shared, so every caller gets the links
+	// already labelled and nothing writes to a shared result later.
+	run := func(execCtx context.Context) (*models.FlightSearchResult, error) {
+		return labelFlightLinks(searchFlightsCore(execCtx, client, origin, destination, date, opts))
+	}
 
+	var result *models.FlightSearchResult
+	var err error
+	if searchctx.GoogleDeclined(ctx) {
+		// Google already declined a search of this command. Its search runs on
+		// its own, never through the shared call: a search that skips Google must
+		// not become the result another command receives. It keeps the budget the
+		// shared call has.
+		own, cancel := context.WithTimeout(ctx, sharedFlightSearchTimeout)
+		result, err = run(own)
+		cancel()
+	} else {
+		key := flightQueryKey(ctx, client, origin, destination, date, opts)
+		result, err = doFlightSearchSingleflight(ctx, key, func(sharedCtx context.Context) (*models.FlightSearchResult, error) {
+			// The shared execution runs under a decline memory of its own, not the
+			// first caller's: a decline inside it concerns this execution, and no
+			// command's earlier decline can make it skip a request for the others.
+			return run(searchctx.WithFreshGoogleDeclineMemory(sharedCtx))
+		})
+		// Every command that took part, the one that started the execution and
+		// those that joined it, learns of a decline from the result.
+		if cause, declined := googleDeclinedIn(result); declined {
+			searchctx.MarkGoogleDeclined(ctx, cause)
+		}
+	}
 	// Speculative prefetch: warm the cache for the likely next query (return leg
 	// and +/-1 day around this date). Best-effort and non-blocking — it never
 	// affects the result we just computed. Disabled inside prefetch-spawned and

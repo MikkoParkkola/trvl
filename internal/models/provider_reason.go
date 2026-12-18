@@ -58,8 +58,9 @@ func ClassifyProviderReason(msg string) string {
 		return ReasonTimeout
 	case hasCode(func(c string) bool { return c == "429" }) || containsAny(m, "too many requests", "rate limit", "rate-limit", "ratelimit", "quota", "cooldown", "cooling down",
 		// Google Flights messages that name a refusal and no cause: Google gives
-		// no reason for a refused or declined request (MIK-11488).
-		"google flights refused", "google flights declined"):
+		// no reason for a refused request (MIK-11488). A rejection with another
+		// status ("declined the request (code 3)") stays "other".
+		"google flights refused"):
 		return ReasonRateLimited
 	case hasCode(func(c string) bool { return c == "403" }) || containsAny(m, "forbidden", "blocked", "captcha", "challenge", "bot detect", "datadome", "akamai", "cloudfront"):
 		return ReasonBlocked
