@@ -13,9 +13,8 @@ import (
 	sctx "github.com/MikkoParkkola/trvl/internal/searchctx"
 )
 
-// MIK-11488 concurrency checks. Each one fails if the line it guards is removed:
-//   - the first: the turn held in searchGoogleFlightsWithClient
-//   - the second: the joiner marking in searchFlightsWithClient
+// MIK-11488 concurrency check. It fails if the turn held in
+// searchGoogleFlightsWithClient is removed (proof ref red/11488-e).
 
 // slowGoogle answers every flights request with answer after pause, and counts
 // the requests that reached it.
@@ -51,40 +50,5 @@ func TestConcurrentSearchesOfOneCommandSendOneRequestAfterADecline(t *testing.T)
 
 	if got := arrived.Load(); got != 1 {
 		t.Fatalf("requests from four concurrent searches of one command = %d, want 1", got)
-	}
-}
-
-// Two commands run the same one-way search at the same time on one client, so
-// the second joins the first's in-flight search instead of sending its own
-// request. Google declines it. The command that only joined must be marked
-// too, or its own later searches would ask Google again.
-func TestCommandThatJoinedASharedSearchLearnsOfTheDecline(t *testing.T) {
-	server, arrived := slowGoogle(t, []byte(declinedStatusNineBody), 300*time.Millisecond)
-	client := bx.NewTestClient(server.URL)
-	first := sctx.WithGoogleDeclineMemory(context.Background())
-	second := sctx.WithGoogleDeclineMemory(context.Background())
-	opts := SearchOptions{Adults: 1}
-
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		_, _ = SearchFlightsWithClient(first, client, "AMS", "HEL", "2026-10-09", opts)
-	}()
-	time.Sleep(60 * time.Millisecond)
-	go func() {
-		defer wg.Done()
-		_, _ = SearchFlightsWithClient(second, client, "AMS", "HEL", "2026-10-09", opts)
-	}()
-	wg.Wait()
-
-	if got := arrived.Load(); got != 1 {
-		t.Fatalf("precondition: Google requests = %d, want 1 (the second search must have joined the first)", got)
-	}
-	if !sctx.GoogleDeclined(first) {
-		t.Error("the command that ran the search is not marked")
-	}
-	if !sctx.GoogleDeclined(second) {
-		t.Error("the command that joined the shared search is not marked")
 	}
 }

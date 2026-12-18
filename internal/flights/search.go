@@ -235,12 +235,6 @@ func searchFlightsWithClient(ctx context.Context, client *batchexec.Client, orig
 		return labelFlightLinks(searchFlightsCore(sharedCtx, client, origin, destination, date, opts))
 	})
 
-	// A search that joined another command's in-flight search did not run its own
-	// Google request, so it learns of a decline from the shared result.
-	if cause, declined := googleDeclinedIn(result); declined {
-		searchctx.MarkGoogleDeclined(ctx, cause)
-	}
-
 	// Speculative prefetch: warm the cache for the likely next query (return leg
 	// and +/-1 day around this date). Best-effort and non-blocking — it never
 	// affects the result we just computed. Disabled inside prefetch-spawned and

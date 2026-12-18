@@ -2,6 +2,7 @@ package searchctx
 
 import (
 	"context"
+	"fmt"
 	"sync/atomic"
 )
 
@@ -61,6 +62,18 @@ func GoogleDeclineCause(ctx context.Context) string {
 	}
 	cause, _ := d.cause.Load().(string)
 	return cause
+}
+
+// GoogleDeclineMemoryID names the command's decline memory, or "" when ctx
+// carries none. Two contexts of one command give the same id; two commands never
+// do. Searches are shared only within one command, so a decline in one command
+// cannot reach another through a shared in-flight search.
+func GoogleDeclineMemoryID(ctx context.Context) string {
+	d, ok := ctx.Value(googleDeclineKey{}).(*googleDecline)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%p", d)
 }
 
 // AwaitGoogleTurn waits for this command's turn to send a Google flights

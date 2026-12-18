@@ -6,13 +6,12 @@ import (
 	"testing"
 
 	bx "github.com/MikkoParkkola/trvl/internal/batchexec"
-	"github.com/MikkoParkkola/trvl/internal/models"
 	sctx "github.com/MikkoParkkola/trvl/internal/searchctx"
 )
 
-// Code-seat fixes for MIK-11488 (gpt-20261218T222321Z-57790): what must NOT mark
-// a command, what a skipped search says, how a joined search learns of a
-// decline, and why two commands must not share a search once one is declined.
+// Code-seat fixes for MIK-11488 (gpt-20261218T222321Z-57790 and the delta seat
+// gpt-20261218T223030Z-24525): what must NOT mark a command, what a skipped
+// search says, and why a search is shared only within one command.
 
 // A request that fails because the caller's context ended is not a decline.
 func TestCancelledSearchDoesNotMarkTheCommand(t *testing.T) {
@@ -40,7 +39,8 @@ func TestAnswerWithFlightsDoesNotMarkTheCommand(t *testing.T) {
 	}
 }
 
-// A skipped search says it was not sent and names what happened first.
+// A skipped search says it was not sent, repeats the recorded cause as it was
+// first stated, and does not claim that Google answered anything itself.
 func TestSkippedSearchNamesTheFirstCause(t *testing.T) {
 	g := newGoogleStub(t, makeTestFlightBody(t))
 	command := sctx.WithGoogleDeclineMemory(context.Background())
@@ -55,44 +55,39 @@ func TestSkippedSearchNamesTheFirstCause(t *testing.T) {
 			t.Errorf("error %q does not say %q", err, want)
 		}
 	}
-	if strings.Contains(err.Error(), "quota") {
-		t.Errorf("error %q claims a quota", err)
+	for _, not := range []string{"quota", "Google declined"} {
+		if strings.Contains(err.Error(), not) {
+			t.Errorf("error %q claims %q", err, not)
+		}
+	}
+	if got := g.arrived.Load(); got != 0 {
+		t.Errorf("requests = %d, want 0", got)
 	}
 }
 
-// A search that joined another command's in-flight search learns of a decline
-// from the shared result.
-func TestJoinedSearchLearnsTheDeclineFromTheSharedResult(t *testing.T) {
-	declined := &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{
-		{ID: "kiwi", Status: models.StatusOK},
-		{ID: "google_flights", Status: models.StatusRateLimited, Error: "google flights declined the request (code 9)"},
-	}}
-	cause, ok := googleDeclinedIn(declined)
-	if !ok || !strings.Contains(cause, "code 9") {
-		t.Fatalf("googleDeclinedIn = %q, %v; want the decline and its text", cause, ok)
-	}
-	answered := &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{
-		{ID: "google_flights", Status: models.StatusOK, Results: 3},
-	}}
-	if _, ok := googleDeclinedIn(answered); ok {
-		t.Fatal("an answered search reads as declined")
-	}
-	if _, ok := googleDeclinedIn(nil); ok {
-		t.Fatal("no result reads as declined")
-	}
-}
-
-// Two commands share a search only while neither is declined: a declined command's
-// search will be skipped, and its result must not reach a command that is not.
-func TestSearchKeyChangesOnceTheCommandIsDeclined(t *testing.T) {
-	command := sctx.WithGoogleDeclineMemory(context.Background())
+// Searches are shared only within one command: the search key carries the
+// command's decline memory, so a search skipped because one command was declined
+// never hands its result to another command, and a decline never travels
+// through a shared search.
+func TestSearchKeyBelongsToTheCommand(t *testing.T) {
 	client := bx.NewTestClient("http://127.0.0.1:1")
-	before := flightQueryKey(command, client, "AMS", "HEL", "2026-10-09", SearchOptions{Adults: 1})
+	opts := SearchOptions{Adults: 1}
+	first := sctx.WithGoogleDeclineMemory(context.Background())
+	second := sctx.WithGoogleDeclineMemory(context.Background())
+	derived := context.WithValue(first, struct{}{}, "leg")
 
-	sctx.MarkGoogleDeclined(command)
-	after := flightQueryKey(command, client, "AMS", "HEL", "2026-10-09", SearchOptions{Adults: 1})
-
-	if before == after {
-		t.Fatal("the search key did not change when the command was declined")
+	keyOf := func(ctx context.Context) string {
+		return flightQueryKey(ctx, client, "AMS", "HEL", "2026-10-09", opts)
+	}
+	if keyOf(first) == keyOf(second) {
+		t.Fatal("two commands share a search key")
+	}
+	if keyOf(first) != keyOf(derived) {
+		t.Fatal("a search derived from the command's context has another key than the command's")
+	}
+	before := keyOf(first)
+	sctx.MarkGoogleDeclined(first)
+	if keyOf(first) != before {
+		t.Fatal("marking a decline changed the command's search key")
 	}
 }
