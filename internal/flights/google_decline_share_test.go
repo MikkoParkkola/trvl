@@ -65,6 +65,50 @@ func TestSearchOfADeclinedCommandDoesNotJoinAnotherCommandsSearch(t *testing.T) 
 	}
 }
 
+// The leader's command is declined while the shared search is already in
+// flight (another search of that command met a decline): the follower, whose
+// command is healthy, must still get the real answer, not a skip. The shared
+// execution runs under a memory of its own, so the leader's later mark cannot
+// reach it.
+func TestFollowerGetsTheRealResultWhenTheLeadersCommandIsDeclinedMidFlight(t *testing.T) {
+	release := make(chan struct{})
+	server, arrived := heldGoogle(t, makeTestFlightBody(t), release)
+	client := bx.NewTestClient(server.URL)
+	leader := sctx.WithGoogleDeclineMemory(context.Background())
+	follower := sctx.WithGoogleDeclineMemory(context.Background())
+	opts := SearchOptions{Adults: 1}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		_, _ = SearchFlightsWithClient(leader, client, "AMS", "HEL", "2026-10-09", opts)
+	}()
+	for arrived.Load() < 1 {
+		time.Sleep(5 * time.Millisecond)
+	}
+	var got *models.FlightSearchResult
+	var gotErr error
+	go func() {
+		defer wg.Done()
+		got, gotErr = SearchFlightsWithClient(follower, client, "AMS", "HEL", "2026-10-09", opts)
+	}()
+	time.Sleep(300 * time.Millisecond)
+	sctx.MarkGoogleDeclined(leader, "another search of the leader's command was declined")
+	close(release)
+	wg.Wait()
+
+	if n := arrived.Load(); n != 1 {
+		t.Fatalf("precondition: Google requests = %d, want 1 (the follower must have joined the leader)", n)
+	}
+	if gotErr != nil || got == nil || len(got.Flights) == 0 {
+		t.Fatalf("the follower did not get the real result: err %v, result %+v", gotErr, got)
+	}
+	if sctx.GoogleDeclined(follower) {
+		t.Error("the follower's command was marked although Google answered it")
+	}
+}
+
 // Two commands run the same one-way search at the same time on one client, so
 // the second joins the first's in-flight search: one upstream request. Google
 // declines it. The command that only joined must be marked too, or its own later

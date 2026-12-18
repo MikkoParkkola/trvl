@@ -65,29 +65,25 @@ func TestSkippedSearchNamesTheFirstCause(t *testing.T) {
 	}
 }
 
-// Searches are shared only within one command: the search key carries the
-// command's decline memory, so a search skipped because one command was declined
-// never hands its result to another command, and a decline never travels
-// through a shared search.
-func TestSearchKeyBelongsToTheCommand(t *testing.T) {
+// Callers of different commands share a search again, as before this ticket: the
+// search key does not name the command, and a decline does not change it. A
+// declined command stays out of the shared call by running on its own, not by
+// a different key (see google_decline_share_test.go).
+func TestSearchKeyIsTheSameAcrossCommands(t *testing.T) {
 	client := bx.NewTestClient("http://127.0.0.1:1")
 	opts := SearchOptions{Adults: 1}
 	first := sctx.WithGoogleDeclineMemory(context.Background())
 	second := sctx.WithGoogleDeclineMemory(context.Background())
-	derived := context.WithValue(first, struct{}{}, "leg")
 
 	keyOf := func(ctx context.Context) string {
 		return flightQueryKey(ctx, client, "AMS", "HEL", "2026-10-09", opts)
 	}
-	if keyOf(first) == keyOf(second) {
-		t.Fatal("two commands share a search key")
-	}
-	if keyOf(first) != keyOf(derived) {
-		t.Fatal("a search derived from the command's context has another key than the command's")
+	if keyOf(first) != keyOf(second) {
+		t.Fatal("two commands with the same query have different search keys")
 	}
 	before := keyOf(first)
 	sctx.MarkGoogleDeclined(first)
 	if keyOf(first) != before {
-		t.Fatal("marking a decline changed the command's search key")
+		t.Fatal("marking a decline changed the search key")
 	}
 }
