@@ -234,24 +234,39 @@ func searchFlightsWithClient(ctx context.Context, client *batchexec.Client, orig
 		return labelFlightLinks(searchFlightsCore(execCtx, client, origin, destination, date, opts))
 	}
 
+	// The search of one caller alone: its own command, the time budget of the
+	// shared call, and it stops when the caller's context stops.
+	solo := func() (*models.FlightSearchResult, error) {
+		if cerr := ctx.Err(); cerr != nil {
+			return nil, cerr
+		}
+		own, cancel := context.WithTimeout(ctx, sharedFlightSearchTimeout)
+		defer cancel()
+		res, serr := run(own)
+		if cerr := ctx.Err(); cerr != nil {
+			return nil, cerr
+		}
+		return res, serr
+	}
+
 	var result *models.FlightSearchResult
 	var err error
 	if searchctx.GoogleDeclined(ctx) {
-		// Google already declined a search of this command. Its search runs on
-		// its own, never through the shared call: a search that skips Google must
-		// not become the result another command receives. It keeps the budget the
-		// shared call has.
-		own, cancel := context.WithTimeout(ctx, sharedFlightSearchTimeout)
-		result, err = run(own)
-		cancel()
+		// This command met a Google decline: it searches alone and never takes
+		// part in the shared call, so a skipped Google part is never handed to
+		// another command.
+		result, err = solo()
 	} else {
 		key := flightQueryKey(ctx, client, origin, destination, date, opts)
 		result, err = doFlightSearchSingleflight(ctx, key, func(sharedCtx context.Context) (*models.FlightSearchResult, error) {
-			// The shared execution runs under a decline memory of its own, not the
-			// first caller's: a decline inside it concerns this execution, and no
-			// command's earlier decline can make it skip a request for the others.
-			return run(searchctx.WithFreshGoogleDeclineMemory(sharedCtx))
+			return run(sharedCtx)
 		})
+		if googleSkippedIn(result) && !searchctx.GoogleDeclined(ctx) {
+			// The shared run belonged to a leader whose command was declined before
+			// its Google request, and handed this caller that skip although its own
+			// command was not declined. It searches again alone.
+			result, err = solo()
+		}
 		// Every command that took part, the one that started the execution and
 		// those that joined it, learns of a decline from the result.
 		if cause, declined := googleDeclinedIn(result); declined {

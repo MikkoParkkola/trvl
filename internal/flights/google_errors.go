@@ -38,8 +38,10 @@ func googleNonFlightError(body []byte) error {
 // googleWrbError describes a Google Flights rejection carried as a wrb.fr
 // status. Nobody has recorded what Google means by status 13, so the message
 // says that Google refused the request and that it gave no reason; it does not
-// call it a quota (MIK-11488). Every code wraps the rate-limited sentinel, so the
-// provider reason and the probe gate read it as a throttle.
+// call it a quota (MIK-11488). Every code wraps the rate-limited sentinel, which
+// is the typed retry status and what the probe gate reads. The reason shown to
+// the user is classified apart, from the message text: a refusal (code 13) reads
+// rate_limited and any other rejected code reads other.
 func googleWrbError(code int) error {
 	if code == 13 {
 		return fmt.Errorf("google flights refused the request (code %d, reason not published): %w", code, models.ErrRateLimited)
@@ -64,6 +66,20 @@ func googleDeclinedIn(res *models.FlightSearchResult) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// googleSkippedIn reports whether a finished flight search shows that its Google
+// part was skipped, not asked: the command it ran under had met a decline.
+func googleSkippedIn(res *models.FlightSearchResult) bool {
+	if res == nil {
+		return false
+	}
+	for _, s := range res.ProviderStatuses {
+		if s.ID == "google_flights" && strings.HasPrefix(s.Error, googleNotSentPrefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // googleNotSentPrefix starts the message of a search skipped because its

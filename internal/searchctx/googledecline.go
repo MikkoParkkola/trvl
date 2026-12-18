@@ -27,15 +27,6 @@ func WithGoogleDeclineMemory(ctx context.Context) context.Context {
 	if _, ok := ctx.Value(googleDeclineKey{}).(*googleDecline); ok {
 		return ctx
 	}
-	return WithFreshGoogleDeclineMemory(ctx)
-}
-
-// WithFreshGoogleDeclineMemory returns ctx carrying a new, undeclined memory in
-// place of any it carries. A search execution that several commands share runs
-// under one, so a decline recorded inside it concerns that execution only: each
-// command that took part reads the outcome afterwards and records it in its own
-// memory, and no command's earlier decline reaches an execution it did not start.
-func WithFreshGoogleDeclineMemory(ctx context.Context) context.Context {
 	memory := &googleDecline{turn: make(chan struct{}, 1)}
 	memory.turn <- struct{}{}
 	return context.WithValue(ctx, googleDeclineKey{}, memory)
