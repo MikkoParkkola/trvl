@@ -133,7 +133,7 @@ func TestAlertGroupsAreSeparatedByBlankLines(t *testing.T) {
 		got := runWith(t, d, "blocked a.X\tgoogle-refusal\nblocked a.Y\trate-limited\n", state)
 		state, alert = &got.Comment, got.Alert
 	}
-	want := "probe-blind, night of 2026-12-03:\n" +
+	want := "probe-blind, night of 2026-12-03:\n\n" +
 		"google-refusal (1):\n\n- a.X: blocked on 3 observed nights\n\n" +
 		"rate-limited (1):\n\n- a.Y: blocked on 3 observed nights"
 	if alert != want {
@@ -155,35 +155,65 @@ func TestABlockedNightWithoutAReasonClearsTheOldOne(t *testing.T) {
 	}
 }
 
-// A reason that reads like the recovery heading is still a blocked probe's reason: it
-// never lands in the recovery group.
-func TestAReasonCalledLikeTheRecoveryHeadingStaysBlocked(t *testing.T) {
-	nights := []string{
-		"blocked a.Z\tgoogle-refusal\n",
-		"blocked a.X\tpassed again\nblocked a.Z\tgoogle-refusal\n",
-		"blocked a.X\tpassed again\nblocked a.Z\tgoogle-refusal\n",
-		"passed a.Z\nblocked a.X\tpassed again\n",
-	}
-	var state *string
-	var alert string
-	for i, text := range nights {
-		got := runWith(t, "2026-12-0"+string(rune('1'+i)), text, state)
-		state, alert = &got.Comment, got.Alert
-	}
-	first := strings.Index(alert, "passed again (1):")
-	second := strings.LastIndex(alert, "passed again (1):")
-	x := strings.Index(alert, "- a.X: blocked on 3 observed nights")
-	z := strings.Index(alert, "- a.Z: recovered")
-	if first < 0 || first == second || x < first || x > second || z < second {
-		t.Fatalf("the blocked probe and the recovered one are not in separate groups:\n%s", alert)
+// A reason that reads like the recovery group (the old heading word "recovered", or the
+// new one, "passed again") is still a blocked probe's reason: it never lands in the
+// recovery group, and a probe that really recovered never lands in its group.
+func TestAReasonCalledLikeTheRecoveryGroupStaysBlocked(t *testing.T) {
+	for _, reason := range []string{"passed again", "recovered"} {
+		t.Run(reason, func(t *testing.T) {
+			nights := []string{
+				"blocked a.Z\tgoogle-refusal\n",
+				"blocked a.X\t" + reason + "\nblocked a.Z\tgoogle-refusal\n",
+				"blocked a.X\t" + reason + "\nblocked a.Z\tgoogle-refusal\n",
+				"passed a.Z\nblocked a.X\t" + reason + "\n",
+			}
+			var state *string
+			var alert string
+			for i, text := range nights {
+				got := runWith(t, "2026-12-0"+string(rune('1'+i)), text, state)
+				state, alert = &got.Comment, got.Alert
+			}
+			hx := strings.Index(alert, reason+" (1):")
+			hz := strings.LastIndex(alert, "passed again (1):")
+			x := strings.Index(alert, "- a.X: blocked on 3 observed nights")
+			z := strings.Index(alert, "- a.Z: recovered")
+			if hx < 0 || hz < 0 || hx == hz || x < hx || x > hz || z < hz {
+				t.Fatalf("the blocked probe and the recovered one are not in separate groups:\n%s", alert)
+			}
+		})
 	}
 }
 
-// A stored reason cannot add markup: links, HTML and table breaks are neutralised.
+// A literal reason "no reason given" and a probe with no reason at all are different
+// groups: the label for a missing reason is chosen when printing, not part of the key.
+func TestALiteralNoReasonGivenDoesNotMergeWithNoReason(t *testing.T) {
+	var state *string
+	var alert string
+	for _, d := range []string{"2026-12-01", "2026-12-02", "2026-12-03"} {
+		got := runWith(t, d, "blocked a.X\tno reason given\nblocked a.Y\nblocked a.Z\tgoogle-refusal\n", state)
+		state, alert = &got.Comment, got.Alert
+	}
+	if n := strings.Count(alert, "no reason given (1):"); n != 2 {
+		t.Errorf("want two separate groups headed no reason given (1), found %d:\n%s", n, alert)
+	}
+}
+
+// A stored reason cannot add markup: links, HTML, emphasis, headings, list marks and
+// table breaks are all neutralised, and it starts with a letter.
 func TestAReasonCannotAddMarkup(t *testing.T) {
-	got := runWith(t, "2026-12-01", "blocked a.B\t[x](http://e.test)<b>y</b>\n", nil)
-	row := rowOf(got.Comment, "a.B")
-	if row == "" || strings.ContainsAny(row[len("| a.B |"):], "[]<>") {
-		t.Errorf("row = %q", row)
+	for _, bad := range []string{"[x](http://e.test)<b>y</b>", "**bold** words", "# heading", "- item", "1. item", "~~gone~~ _it_ ![i](p)"} {
+		got := runWith(t, "2026-12-01", "blocked a.B\t"+bad+"\n", nil)
+		row := rowOf(got.Comment, "a.B")
+		cells := strings.Split(strings.Trim(row, "| "), " | ")
+		if row == "" || len(cells) != 3 {
+			t.Fatalf("bad reason %q: row = %q", bad, row)
+		}
+		reason := cells[2]
+		if strings.ContainsAny(reason, "[]<>*#~_!`|\\") {
+			t.Errorf("bad reason %q kept markup: %q", bad, reason)
+		}
+		if reason != "" && reason != "unknown" && !(reason[0] >= 'a' && reason[0] <= 'z' || reason[0] >= 'A' && reason[0] <= 'Z') {
+			t.Errorf("bad reason %q does not start with a letter: %q", bad, reason)
+		}
 	}
 }

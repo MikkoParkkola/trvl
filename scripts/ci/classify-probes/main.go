@@ -197,9 +197,21 @@ func blockedLine(l string) bool {
 // rateLimitSpelling folds the usual spellings of a rate limit into one.
 var rateLimitSpelling = strings.NewReplacer("rate limit", "rate-limit", "rate_limit", "rate-limit", "ratelimit", "rate-limit")
 
+// goFraming says whether a line is go test's own framing ("=== RUN TestX", "--- SKIP:
+// TestX", "PASS", "ok pkg"). It carries test NAMES, which can say "Google" or "Quota"
+// without any provider having refused anything, so it never names a cause.
+func goFraming(l string) bool {
+	t := strings.TrimSpace(l)
+	return strings.HasPrefix(t, "=== ") || strings.HasPrefix(t, "--- ") || t == "PASS" || t == "FAIL" ||
+		strings.HasPrefix(t, "ok ") || strings.HasPrefix(t, "FAIL\t") || strings.HasPrefix(t, "PASS\t")
+}
+
 // lineCause names the cause one line of output points to, or "" when it points to
 // none. It never names a cause the text does not state.
 func lineCause(l string) string {
+	if goFraming(l) {
+		return ""
+	}
 	low := rateLimitSpelling.Replace(strings.ToLower(l))
 	switch {
 	case strings.Contains(low, "google") && (strings.Contains(low, "refus") ||

@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Two named constants, not settings: one or two skipped nights are normal noise on
@@ -73,28 +74,29 @@ type stateJSON struct {
 // anything else (a hand edit, a future wording) is cut and made safe for the table.
 const reasonMax = 40
 
-// cleanReason makes a reason one short line that cannot break a Markdown table row or
-// add markup: control characters become spaces, a pipe a slash, a backtick an
-// apostrophe, and brackets, angle brackets (links, HTML) round brackets.
+// cleanReason makes a reason one short plain line that cannot break a Markdown table
+// row or add markup: only letters, digits and a few plain marks survive (everything
+// else, control characters, pipes, backticks, asterisks, hashes, becomes a space, with
+// pipes shown as slashes and brackets and angle brackets as round brackets), and it
+// starts with a letter so it cannot open a list or a heading.
 func cleanReason(s string) string {
 	var b strings.Builder
 	for _, r := range s {
 		switch {
-		case r < 0x20 || r == 0x7f:
-			b.WriteByte(' ')
 		case r == '|':
 			b.WriteByte('/')
-		case r == '`':
-			b.WriteByte('\'')
 		case r == '[' || r == '<':
 			b.WriteByte('(')
 		case r == ']' || r == '>':
 			b.WriteByte(')')
-		default:
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(" -.,:()/'", r):
 			b.WriteRune(r)
+		default:
+			b.WriteByte(' ')
 		}
 	}
-	out := strings.TrimSpace(b.String())
+	out := strings.TrimLeftFunc(b.String(), func(r rune) bool { return !unicode.IsLetter(r) })
+	out = strings.TrimSpace(out)
 	if r := []rune(out); len(r) > reasonMax {
 		out = strings.TrimSpace(string(r[:reasonMax]))
 	}
@@ -325,9 +327,6 @@ func renderAlert(items []alertItem) string {
 	by := map[groupKey][]string{}
 	for _, it := range items {
 		k := groupKey{it.recovered, it.reason}
-		if !it.recovered && k.reason == "" {
-			k.reason = "no reason given"
-		}
 		by[k] = append(by[k], it.line)
 	}
 	groups := make([]groupKey, 0, len(by))
@@ -340,11 +339,14 @@ func renderAlert(items []alertItem) string {
 		}
 		return groups[i].reason < groups[j].reason
 	})
-	var out []string
+	out := []string{""} // a blank line after the alert's first line starts the first group's own block
 	for _, k := range groups {
 		heading := k.reason
-		if k.recovered {
+		switch {
+		case k.recovered:
 			heading = recoveredHeading
+		case heading == "":
+			heading = "no reason given"
 		}
 		sort.Strings(by[k])
 		out = append(out, fmt.Sprintf("%s (%d):", heading, len(by[k])), "")

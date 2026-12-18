@@ -134,6 +134,50 @@ func TestTraceKeepsOrderTimingAndMarkersOnly(t *testing.T) {
 	}
 }
 
+// go test's own framing lines ("=== RUN TestX", "--- SKIP: TestX") carry test NAMES,
+// which can say Google or Quota without any provider having refused anything: they
+// never name a cause.
+func TestGoTestFramingNeverNamesACause(t *testing.T) {
+	const pkg = "github.com/x/trvl/internal/flights"
+	rep, err := classify(streamEvents(t,
+		event{Action: "output", Package: pkg, Test: "TestGoogleQuotaProbe", Output: "=== RUN   TestGoogleQuotaProbe\n"},
+		event{Action: "output", Package: pkg, Test: "TestGoogleQuotaProbe", Output: "    x_test.go:1: skip reason: transient provider noise: try later\n"},
+		event{Action: "output", Package: pkg, Test: "TestGoogleQuotaProbe", Output: "--- SKIP: TestGoogleQuotaProbe (0.10s)\n"},
+		event{Action: "skip", Package: pkg, Test: "TestGoogleQuotaProbe"},
+	), "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "blocked flights.TestGoogleQuotaProbe\ttransient\n"; rep.Nights != want {
+		t.Errorf("nights = %q, want %q", rep.Nights, want)
+	}
+}
+
+// The trace holds only these keys, whatever else a future change tries to add.
+func TestTraceRecordsCarryOnlyTheAllowedKeys(t *testing.T) {
+	const pkg = "github.com/x/trvl/internal/flights"
+	rep, err := classify(streamEvents(t,
+		event{Action: "run", Package: pkg, Test: "TestAProbe", Time: "2026-12-18T03:47:40Z"},
+		event{Action: "output", Package: pkg, Test: "TestAProbe", Time: "2026-12-18T03:47:41Z", Output: "x quota refusal y\n"},
+		event{Action: "skip", Package: pkg, Test: "TestAProbe", Time: "2026-12-18T03:47:42Z", Elapsed: 1.5},
+	), "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := map[string]bool{"time": true, "action": true, "package": true, "test": true, "elapsed": true, "marker": true}
+	for _, l := range strings.Split(strings.TrimSpace(rep.Trace), "\n") {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("not JSON: %q", l)
+		}
+		for k := range m {
+			if !allowed[k] {
+				t.Errorf("trace record %q has the key %q", l, k)
+			}
+		}
+	}
+}
+
 // The cause is the strongest one stated on ANY line of a skip: a Google refusal logged
 // on a line of its own counts even when another line is what made the skip blocked.
 func TestCategoryIsRankedAcrossTheLinesOfASkip(t *testing.T) {
