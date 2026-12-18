@@ -22,7 +22,7 @@ func TestDecodeAEReadsRowsAndChecksTheDayCounts(t *testing.T) {
 		t.Errorf("a day with fewer rows than counted must be refused: %v", err)
 	}
 	sampled := `{"install":"i1","day":"2026-12-03","nonce":"aaaaaaaaaaaaaaaa","usage":"other:1:0:0","si":10}`
-	if _, err := decodeAE([]byte(sampled), []byte(`{"day":"2026-12-03","n":1}`)); err == nil || !strings.Contains(err.Error(), "sampled") {
+	if _, err := decodeAE([]byte(sampled), []byte(`{"day":"2026-12-03","n":1}`)); err == nil || !strings.Contains(err.Error(), "sample interval") {
 		t.Errorf("sampled input must be refused: %v", err)
 	}
 	if _, err := decodeAE([]byte("not json"), nil); err == nil {
