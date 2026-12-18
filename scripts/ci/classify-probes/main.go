@@ -67,6 +67,7 @@ type probeRun struct {
 	testFailPkgs map[string]bool     // packages with at least one failing test
 	logs         map[key][]string    // output lines per test (or package)
 	buildLogs    map[string][]string // compiler output per import path
+	trace        []string            // allowlisted events, one JSON object each
 }
 
 func readEvents(r io.Reader) (*probeRun, error) {
@@ -89,6 +90,7 @@ func readEvents(r io.Reader) (*probeRun, error) {
 }
 
 func (run *probeRun) add(ev event) {
+	run.addTrace(ev)
 	k := key{ev.Package, ev.Test}
 	switch ev.Action {
 	case "output":
@@ -170,17 +172,124 @@ func hasFailingSubtest(all []key, f key) bool {
 	return false
 }
 
+// blockedCategories is the closed set of reasons a probe is blocked, strongest
+// first. A probe with several skips takes the strongest; the probe-blind issue shows
+// it, so five probes skipped by one Google refusal read as one cause.
+var blockedCategories = []string{"google-refusal", "rate-limited", "incomplete", "transient", "throttled"}
+
+func categoryRank(c string) int {
+	for i, b := range blockedCategories {
+		if b == c {
+			return i
+		}
+	}
+	return len(blockedCategories)
+}
+
+// lineCategory says whether one line of a skip's output marks it as blocked and why.
+// Which lines count is exactly the three phrases the nightly has always used
+// (provider noise, a throttle, an incomplete search); the category only names the
+// cause and falls back to "throttled" or "transient", never to a more specific one.
+func lineCategory(l string) string {
+	if !(strings.Contains(l, "transient provider noise") || strings.Contains(l, "throttled") ||
+		strings.Contains(l, testutil.IncompleteSkipPhrase)) {
+		return ""
+	}
+	low := strings.ToLower(l)
+	switch {
+	case strings.Contains(low, "google") && (strings.Contains(low, "refus") ||
+		strings.Contains(low, "throttl") || strings.Contains(low, "quota") || strings.Contains(low, "cooldown")):
+		return "google-refusal"
+	case strings.Contains(low, "rate-limit"):
+		return "rate-limited"
+	case strings.Contains(l, testutil.IncompleteSkipPhrase):
+		return "incomplete"
+	case strings.Contains(l, "transient provider noise"):
+		return "transient"
+	}
+	return "throttled"
+}
+
+// skipCategory is the strongest category among the lines of one skip's output; the
+// bool is false when no line marks it blocked.
+func skipCategory(logs []string) (string, bool) {
+	best := ""
+	for _, l := range logs {
+		if c := lineCategory(l); c != "" && (best == "" || categoryRank(c) < categoryRank(best)) {
+			best = c
+		}
+	}
+	return best, best != ""
+}
+
+// traceMarkers are the output lines worth keeping in the run artifact: where Google or
+// a provider refused or throttled, and where a probe says why it skipped.
+var traceMarkers = []string{"google_refused", "quota refusal", "throttled", "rate-limit",
+	"transient provider noise", testutil.IncompleteSkipPhrase}
+
+// traceOutputMax cuts a kept output line, in characters.
+const traceOutputMax = 300
+
+type traceEvent struct {
+	Time    string  `json:"time,omitempty"`
+	Action  string  `json:"action"`
+	Package string  `json:"package"`
+	Test    string  `json:"test,omitempty"`
+	Elapsed float64 `json:"elapsed,omitempty"`
+	Output  string  `json:"output,omitempty"`
+}
+
+// addTrace keeps what the run artifact may hold, an allowlist: when each test started
+// and how it ended (time, action, package, test, elapsed), and an output line only
+// when it carries a marker. Any other output (provider diagnostics) is dropped here,
+// before anything is written. The artifact answers WHICH call drew the first refusal
+// and when; it does not say why.
+func (run *probeRun) addTrace(ev event) {
+	out := traceEvent{Time: ev.Time, Action: ev.Action, Package: ev.Package, Test: ev.Test, Elapsed: ev.Elapsed}
+	switch ev.Action {
+	case "run", "pass", "fail", "skip":
+		if ev.Test == "" {
+			return
+		}
+	case "output":
+		line := strings.TrimRight(ev.Output, "\r\n")
+		found := false
+		for _, m := range traceMarkers {
+			if strings.Contains(line, m) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return
+		}
+		if r := []rune(line); len(r) > traceOutputMax {
+			line = string(r[:traceOutputMax])
+		}
+		out.Output = escapeControls(line)
+	default:
+		return
+	}
+	if b, err := json.Marshal(out); err == nil {
+		run.trace = append(run.trace, string(b))
+	}
+}
+
+// traceText is the trace as JSON lines, or "" when nothing was kept.
+func (run *probeRun) traceText() string {
+	if len(run.trace) == 0 {
+		return ""
+	}
+	return strings.Join(run.trace, "\n") + "\n"
+}
+
 // throttledSkips are skips whose output says the provider throttled us, or that
 // the search was partial or blocked (the probes' shared incomplete-search wording).
 func (run *probeRun) throttledSkips() []key {
 	var out []key
 	for _, s := range run.skips {
-		for _, l := range run.logs[s] {
-			if strings.Contains(l, "transient provider noise") || strings.Contains(l, "throttled") ||
-				strings.Contains(l, testutil.IncompleteSkipPhrase) {
-				out = append(out, s)
-				break
-			}
+		if _, ok := skipCategory(run.logs[s]); ok {
+			out = append(out, s)
 		}
 	}
 	return out
@@ -188,10 +297,11 @@ func (run *probeRun) throttledSkips() []key {
 
 func pkgBase(p string) string { return p[strings.LastIndex(p, "/")+1:] }
 
-// nights is what the probe-blind counter reads: "blocked <probe>" for every top-level
-// probe with a throttled, transient or incomplete-search skip under it, and
-// "passed <probe>" for every top-level probe that ran and passed with none. Another
-// skip reason, a failure or a parent whose every subtest skipped is in neither list.
+// nights is what the probe-blind counter reads: "blocked <probe><TAB><category>" for
+// every top-level probe with a throttled, transient or incomplete-search skip under
+// it (the category is the strongest of its skips), and "passed <probe>" for every
+// top-level probe that ran and passed with none. Another skip reason, a failure or a
+// parent whose every subtest skipped is in neither list.
 func (run *probeRun) nights(throttled []key) string {
 	name := func(k key) string { return pkgBase(k.pkg) + "." + strings.SplitN(k.test, "/", 2)[0] }
 	failedTop := map[string]bool{}
@@ -199,9 +309,15 @@ func (run *probeRun) nights(throttled []key) string {
 		failedTop[name(k)] = true
 	}
 	blocked := map[string]bool{}
+	category := map[string]string{}
 	for _, k := range throttled {
-		if !failedTop[name(k)] {
-			blocked[name(k)] = true
+		n := name(k)
+		if failedTop[n] {
+			continue
+		}
+		blocked[n] = true
+		if c, _ := skipCategory(run.logs[k]); c != "" && (category[n] == "" || categoryRank(c) < categoryRank(category[n])) {
+			category[n] = c
 		}
 	}
 	passed := map[string]bool{}
@@ -215,7 +331,7 @@ func (run *probeRun) nights(throttled []key) string {
 	}
 	var lines []string
 	for _, n := range sortedKeys(blocked) {
-		lines = append(lines, "blocked "+n)
+		lines = append(lines, "blocked "+n+"\t"+category[n])
 	}
 	for _, n := range sortedKeys(passed) {
 		lines = append(lines, "passed "+n)
@@ -382,6 +498,7 @@ func render(run *probeRun, leaf, throttled []key) report {
 		Alert:   strings.Join(body, "\n"),
 		Lines:   strings.Join(probeLines, "\n"),
 		Nights:  run.nights(throttled),
+		Trace:   run.traceText(),
 	}
 }
 
@@ -506,6 +623,10 @@ func main() {
 	if err := writeNights(rep.Nights); err != nil {
 		// The counter is a side report: its input missing must not fail the night.
 		fmt.Println("::warning::probe-blind: could not write probe-nights.txt:", err)
+	}
+	if err := os.WriteFile("probe-trace.jsonl", []byte(rep.Trace), 0o600); err != nil {
+		// The run artifact is a side report too.
+		fmt.Println("::warning::probe-blind: could not write probe-trace.jsonl:", err)
 	}
 	if err := os.WriteFile("alert_body.md", []byte(rep.Alert), 0o600); err != nil {
 		fmt.Fprintln(os.Stderr, err)
