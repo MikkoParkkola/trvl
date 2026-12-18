@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Two named constants, not settings: one or two skipped nights are normal noise on
@@ -32,16 +33,19 @@ const (
 
 // State is what the standing issue's state comment remembers.
 type State struct {
-	Last      string         // UTC date (2006-01-02) of the last night counted
-	Counts    map[string]int // probe -> consecutive nights skipped as blocked
-	Restarted bool           // the previous state was unreadable and counting restarted
+	Last      string            // UTC date (2006-01-02) of the last night counted
+	Counts    map[string]int    // probe -> consecutive nights skipped as blocked
+	Reasons   map[string]string // probe -> reason of its latest blocked night (may be absent)
+	Restarted bool              // the previous state was unreadable and counting restarted
 }
 
 // Night is one nightly run: its UTC date, the probes that skipped as throttled,
-// transient or incomplete, and the probes that ran and passed.
+// transient or incomplete, why each did (when the run said), and the probes that ran
+// and passed.
 type Night struct {
 	Date    string
 	Blocked []string
+	Reasons map[string]string
 	Passed  []string
 }
 
@@ -61,8 +65,42 @@ const restartNote = "the previous state comment was missing or unreadable; count
 var markerRE = regexp.MustCompile(`<!-- probe-blind v(\d+) (\{.*\}) -->`)
 
 type stateJSON struct {
-	Last   string         `json:"last"`
-	Counts map[string]int `json:"counts"`
+	Last    string            `json:"last"`
+	Counts  map[string]int    `json:"counts"`
+	Reasons map[string]string `json:"reasons,omitempty"`
+}
+
+// reasonMax bounds a stored reason; the nightly writes short category words, and
+// anything else (a hand edit, a future wording) is cut and made safe for the table.
+const reasonMax = 40
+
+// cleanReason makes a reason one short plain line that cannot break a Markdown table
+// row or add markup: only letters, digits and a few plain marks survive (everything
+// else, control characters, pipes, backticks, asterisks, hashes, becomes a space, with
+// pipes shown as slashes and brackets and angle brackets as round brackets), and it
+// starts with a letter so it cannot open a list or a heading.
+func cleanReason(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '|':
+			b.WriteByte('/')
+		case r == '[' || r == '<':
+			b.WriteByte('(')
+		case r == ']' || r == '>':
+			b.WriteByte(')')
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(" -.,:()/'", r):
+			b.WriteRune(r)
+		default:
+			b.WriteByte(' ')
+		}
+	}
+	out := strings.TrimLeftFunc(b.String(), func(r rune) bool { return !unicode.IsLetter(r) })
+	out = strings.TrimSpace(out)
+	if r := []rune(out); len(r) > reasonMax {
+		out = strings.TrimSpace(string(r[:reasonMax]))
+	}
+	return out
 }
 
 func unreadable(why string) (State, []string) {
@@ -103,18 +141,30 @@ func ParseState(body string, exists bool) (State, []string) {
 			return unreadable("count out of range")
 		}
 	}
-	return State{Last: j.Last, Counts: j.Counts}, nil
+	reasons := map[string]string{}
+	for name, why := range j.Reasons {
+		if _, counted := j.Counts[name]; counted {
+			if clean := cleanReason(why); clean != "" {
+				reasons[name] = clean
+			}
+		}
+	}
+	return State{Last: j.Last, Counts: j.Counts, Reasons: reasons}, nil
 }
 
 const dateLayout = "2006-01-02"
 
 // Render is the state comment text for s: the machine line, then a table for people.
 func Render(s State) string {
-	line, _ := json.Marshal(stateJSON{Last: s.Last, Counts: s.Counts})
+	line, _ := json.Marshal(stateJSON{Last: s.Last, Counts: s.Counts, Reasons: s.Reasons})
 	var b strings.Builder
-	fmt.Fprintf(&b, "<!-- probe-blind v1 %s -->\nprobe-blind state (last night counted: %s)\n\n| probe | observed blocked nights |\n|---|---|\n", line, s.Last)
+	fmt.Fprintf(&b, "<!-- probe-blind v1 %s -->\nprobe-blind state (last night counted: %s)\n\n| probe | observed blocked nights | latest reason |\n|---|---|---|\n", line, s.Last)
 	for _, name := range sortedNames(s.Counts) {
-		fmt.Fprintf(&b, "| %s | %d |\n", name, s.Counts[name])
+		why := s.Reasons[name]
+		if why == "" {
+			why = "unknown"
+		}
+		fmt.Fprintf(&b, "| %s | %d | %s |\n", name, s.Counts[name], cleanReason(why))
 	}
 	if s.Restarted {
 		fmt.Fprintf(&b, "\nNote: %s.\n", restartNote)
@@ -132,7 +182,7 @@ func sortedNames(m map[string]int) []string {
 }
 
 func sameState(a, b State) bool {
-	return a.Last == b.Last && maps.Equal(a.Counts, b.Counts)
+	return a.Last == b.Last && maps.Equal(a.Counts, b.Counts) && maps.Equal(a.Reasons, b.Reasons)
 }
 
 // Step applies one night to the previous state. A rerun of the same night, or an older
@@ -153,27 +203,37 @@ func Step(prev State, n Night) Result {
 		return Result{State: prev}
 	}
 
-	var lines []string
+	reasons := maps.Clone(prev.Reasons)
+	if reasons == nil {
+		reasons = map[string]string{}
+	}
+
+	var items []alertItem
 	for _, p := range n.Blocked {
 		counts[p] = min(counts[p]+1, blindMaxCount)
+		if why := n.Reasons[p]; why != "" {
+			reasons[p] = why // the latest reason wins
+		} else {
+			delete(reasons, p) // blocked tonight with no reason given: an old one must not stand in
+		}
 		if c := counts[p]; c == blindFirstReport || c == blindSecondReport {
-			lines = append(lines, fmt.Sprintf("- %s: blocked on %d observed nights", p, c))
+			items = append(items, alertItem{reason: reasons[p], line: fmt.Sprintf("- %s: blocked on %d observed nights", p, c)})
 		}
 	}
 	for _, p := range n.Passed {
 		if c, ok := counts[p]; ok && !slices.Contains(n.Blocked, p) {
 			delete(counts, p)
+			delete(reasons, p)
 			if c >= blindFirstReport {
-				lines = append(lines, fmt.Sprintf("- %s: recovered (passed tonight after %d observed nights)", p, c))
+				items = append(items, alertItem{recovered: true, line: fmt.Sprintf("- %s: recovered (passed tonight after %d observed nights)", p, c)})
 			}
 		}
 	}
-	sort.Strings(lines)
 
-	next := State{Last: n.Date, Counts: counts, Restarted: prev.Restarted}
+	next := State{Last: n.Date, Counts: counts, Reasons: reasons, Restarted: prev.Restarted}
 	res := Result{State: next}
-	if len(lines) > 0 {
-		res.Alert = "probe-blind, night of " + n.Date + ":\n" + strings.Join(lines, "\n")
+	if alert := renderAlert(items); alert != "" {
+		res.Alert = "probe-blind, night of " + n.Date + ":\n" + alert
 	}
 	if prev.Restarted {
 		res.Warnings = []string{"::warning::probe-blind: " + restartNote}
@@ -225,8 +285,79 @@ func runCLI(args []string, out io.Writer) error {
 	})
 }
 
-// parseNights reads "blocked <probe>" and "passed <probe>" lines; any other line is a
-// warning and is skipped.
+// recoveredHeading is the alert heading for probes that passed again.
+const recoveredHeading = "passed again"
+
+// alertItem is one alert line with its group: a blocked probe belongs to its latest
+// reason ("" when none was given), a recovered one to the recovery group. Recovery is
+// its own flag, so a reason that reads like the recovery heading can never join it.
+type alertItem struct {
+	reason    string
+	recovered bool
+	line      string
+}
+
+// renderAlert lists the night's alert lines. When any blocked probe came with a reason
+// the lines are grouped under "<reason> (<n>):" headings, alphabetically with the
+// recovery group last, so probes that share a cause read as one; each heading and each
+// list has a blank line around it so GitHub shows them as separate blocks. With no
+// reason anywhere (the old nights file) the list is the plain sorted lines it always was.
+func renderAlert(items []alertItem) string {
+	if len(items) == 0 {
+		return ""
+	}
+	grouped := false
+	for _, it := range items {
+		if !it.recovered && it.reason != "" {
+			grouped = true
+		}
+	}
+	if !grouped {
+		lines := make([]string, 0, len(items))
+		for _, it := range items {
+			lines = append(lines, it.line)
+		}
+		sort.Strings(lines)
+		return strings.Join(lines, "\n")
+	}
+	type groupKey struct {
+		recovered bool
+		reason    string
+	}
+	by := map[groupKey][]string{}
+	for _, it := range items {
+		k := groupKey{it.recovered, it.reason}
+		by[k] = append(by[k], it.line)
+	}
+	groups := make([]groupKey, 0, len(by))
+	for k := range by {
+		groups = append(groups, k)
+	}
+	sort.Slice(groups, func(i, j int) bool {
+		if groups[i].recovered != groups[j].recovered {
+			return groups[j].recovered
+		}
+		return groups[i].reason < groups[j].reason
+	})
+	out := []string{""} // a blank line after the alert's first line starts the first group's own block
+	for _, k := range groups {
+		heading := k.reason
+		switch {
+		case k.recovered:
+			heading = recoveredHeading
+		case heading == "":
+			heading = "no reason given"
+		}
+		sort.Strings(by[k])
+		out = append(out, fmt.Sprintf("%s (%d):", heading, len(by[k])), "")
+		out = append(out, by[k]...)
+		out = append(out, "")
+	}
+	return strings.TrimRight(strings.Join(out, "\n"), "\n")
+}
+
+// parseNights reads "blocked <probe>[<TAB><reason>]" and "passed <probe>" lines; any
+// other line is a warning and is skipped. A file without reasons is the old shape.
 func parseNights(date, text string) (Night, []string) {
 	n := Night{Date: date}
 	var warns []string
@@ -235,12 +366,20 @@ func parseNights(date, text string) (Night, []string) {
 		if line == "" {
 			continue
 		}
-		kind, probe, ok := strings.Cut(line, " ")
+		kind, rest, ok := strings.Cut(line, " ")
 		switch {
 		case ok && kind == "blocked":
+			probe, why, _ := strings.Cut(rest, "\t")
+			probe = strings.TrimSpace(probe)
 			n.Blocked = append(n.Blocked, probe)
+			if why = cleanReason(why); why != "" {
+				if n.Reasons == nil {
+					n.Reasons = map[string]string{}
+				}
+				n.Reasons[probe] = why
+			}
 		case ok && kind == "passed":
-			n.Passed = append(n.Passed, probe)
+			n.Passed = append(n.Passed, rest)
 		default:
 			warns = append(warns, fmt.Sprintf("::warning::probe-blind: ignored an unreadable line in probe-nights.txt: %q", line))
 		}

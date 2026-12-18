@@ -44,7 +44,7 @@ func TestNightsListBlockedAndPassedProbes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "blocked flights.TestAllianceProbe\nblocked flights.TestUnitedCanaryProbe\npassed flights.TestFlightsProbe\n"
+	want := "blocked flights.TestAllianceProbe\ttransient\nblocked flights.TestUnitedCanaryProbe\tincomplete\npassed flights.TestFlightsProbe\n"
 	if rep.Nights != want {
 		t.Errorf("nights =\n%s\nwant\n%s", rep.Nights, want)
 	}
