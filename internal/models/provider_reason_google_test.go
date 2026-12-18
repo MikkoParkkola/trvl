@@ -7,19 +7,24 @@ import (
 
 // MIK-11488: the reason is read from the message text (the wrapped sentinel's own
 // text is stripped first), so a message that drops the word "quota" must still
-// read as rate_limited. These are the Google Flights messages the code produces
-// now: a refusal with a status and no reason, a decline, and a search that was
-// not sent because its command already met one.
+// read as rate_limited. These are the Google Flights messages that read as a
+// throttle: a refusal with a status and no reason (code 13), and a search that
+// was not sent because its command already met one. A plain "declined" rejection
+// (a status other than 13, such as 3 or 9) keeps reading as "other", as the table
+// in provider_reason_test.go pins.
 func TestGoogleFlightsRefusalMessagesReadAsRateLimited(t *testing.T) {
 	for _, msg := range []string{
 		fmt.Errorf("google flights refused the request (code 13, reason not published): %w", ErrRateLimited).Error(),
-		fmt.Errorf("google flights declined the request (code 9): %w", ErrRateLimited).Error(),
 		fmt.Errorf("google flights not sent: an earlier Google search of this command was not answered (google flights declined the request (code 9)): %w", ErrRateLimited).Error(),
 		fmt.Errorf("google flights not sent: an earlier Google search of this command was not answered: %w", ErrRateLimited).Error(),
 	} {
 		if got := ClassifyProviderReason(msg); got != ReasonRateLimited {
 			t.Errorf("reason for %q = %q, want %q", msg, got, ReasonRateLimited)
 		}
+	}
+	declined := fmt.Errorf("google flights declined the request (code 9): %w", ErrRateLimited).Error()
+	if got := ClassifyProviderReason(declined); got != ReasonOther {
+		t.Errorf("reason for %q = %q, want %q (a rejection that is not code 13)", declined, got, ReasonOther)
 	}
 }
 
