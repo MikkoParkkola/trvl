@@ -44,7 +44,7 @@ Every provider has a client-side token-bucket rate limiter implemented via Go's 
 | Eurostar | 1 req/20s (0.05 req/s) | `internal/ground/eurostar.go` |
 | Transitous | 1 req/6s (~0.17 req/s) | `internal/ground/transitous.go` |
 
-Google server errors (5xx) retry with exponential backoff (base 1s, max 3 retries). A Google HTTP 429, or an HTTP 200 quota refusal such as a wrb.fr status 13, is not retried: trvl records a cooldown (Google's Retry-After when the response carries one) and skips further Google calls, including from the next trvl process on the same machine, until the cooldown ends. Non-Google hosts still retry HTTP 429. The in-memory cache (5-minute TTL for flights, 10-minute for hotels, 1-hour for destinations) further reduces request volume, and a refusal body is not cached as a successful fare.
+Google server errors (5xx) retry with exponential backoff (base 1s, max 3 retries). A Google HTTP 429, or an HTTP 200 refusal such as a wrb.fr status 13 (Google gives no reason), is not retried: trvl records a cooldown (Google's Retry-After when the response carries one) and skips further Google calls, including from the next trvl process on the same machine, until the cooldown ends. Non-Google hosts still retry HTTP 429. The in-memory cache (5-minute TTL for flights, 10-minute for hotels, 1-hour for destinations) further reduces request volume, and a refusal body is not cached as a successful fare.
 
 ## Provider-specific notes
 

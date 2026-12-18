@@ -35,11 +35,19 @@ func googleNonFlightError(body []byte) error {
 }
 
 // googleWrbError describes a Google Flights rejection carried as a wrb.fr
-// status. Status 13 is the quota refusal and is named as one, so the provider
-// reason reads rate_limited; any other code is a plain rejection.
+// status. Nobody has recorded what Google means by status 13, so the message
+// says that Google refused the request and that it gave no reason; it does not
+// call it a quota (MIK-11488). Every code wraps the rate-limited sentinel, so the
+// provider reason and the probe gate read it as a throttle.
 func googleWrbError(code int) error {
 	if code == 13 {
-		return fmt.Errorf("google flights quota refusal (code %d): %w", code, models.ErrRateLimited)
+		return fmt.Errorf("google flights refused the request (code %d, reason not published): %w", code, models.ErrRateLimited)
 	}
 	return fmt.Errorf("google flights declined the request (code %d): %w", code, models.ErrRateLimited)
+}
+
+// googleDeclinedEarlierError is returned, without a request, for a Google search
+// of a command in which Google already declined one.
+func googleDeclinedEarlierError() error {
+	return fmt.Errorf("google flights not asked again: Google declined an earlier search of this command: %w", models.ErrRateLimited)
 }

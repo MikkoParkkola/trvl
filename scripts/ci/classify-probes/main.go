@@ -256,7 +256,7 @@ func skipCategory(logs []string) (string, bool) {
 // traceMarkers are the phrases whose presence in an output line is worth a record in
 // the run artifact: where Google or a provider refused or throttled, and where a probe
 // says why it skipped. The record carries the phrase, never the line around it.
-var traceMarkers = []string{"google_refused", "quota refusal", "throttled", "rate-limit", "rate limit",
+var traceMarkers = []string{"google_refused", "quota refusal", "refused the request", "throttled", "rate-limit", "rate limit",
 	"rate_limit", "transient provider noise", testutil.IncompleteSkipPhrase, skipMarker}
 
 type traceEvent struct {
