@@ -30,8 +30,8 @@ func TestSearchGoogleFlights_Code13OneUpstreamCall(t *testing.T) {
 	if !errors.Is(err, models.ErrRateLimited) {
 		t.Fatalf("first err = %v, want rate limited", err)
 	}
-	if !strings.Contains(err.Error(), "quota refusal (code 13)") {
-		t.Fatalf("first err = %q, want the wrb code", err)
+	if !strings.Contains(err.Error(), "refused the request (code 13") || strings.Contains(err.Error(), "quota") {
+		t.Fatalf("first err = %q, want the wrb code and no claim of a quota", err)
 	}
 
 	_, err = searchGoogleFlightsWithClient(context.Background(), client, "AMS", "HEL", "2026-10-10", opts)

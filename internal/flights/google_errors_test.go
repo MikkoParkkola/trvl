@@ -27,8 +27,17 @@ func TestGoogleThrottleErrorsWrapSentinel(t *testing.T) {
 			t.Errorf("%s: %v not classified transient by the probe gate", name, err)
 		}
 	}
-	if msg := googleWrbError(13).Error(); !strings.Contains(msg, "quota refusal (code 13)") {
-		t.Errorf("code 13 message changed: %q", msg)
+	// Status 13 has no published meaning (MIK-11488): the message says Google
+	// refused the request and does not call it a quota.
+	msg := googleWrbError(13).Error()
+	if !strings.Contains(msg, "refused the request (code 13") || strings.Contains(msg, "quota") {
+		t.Errorf("code 13 message = %q, want it to name the refusal and not claim a quota", msg)
+	}
+	if !testutil.IsTransientMsg(msg) {
+		t.Errorf("code 13 message %q is not read as transient noise by the probe gate", msg)
+	}
+	if got := models.ClassifyProviderReason(msg); got != models.ReasonRateLimited {
+		t.Errorf("code 13 message reason = %q, want rate_limited", got)
 	}
 }
 
