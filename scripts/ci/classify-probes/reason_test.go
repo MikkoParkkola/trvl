@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/testutil"
@@ -76,29 +75,31 @@ type traceLine struct {
 	Package string  `json:"package"`
 	Test    string  `json:"test"`
 	Elapsed float64 `json:"elapsed"`
+	Marker  string  `json:"marker"`
 	Output  string  `json:"output"`
 }
 
 // The run artifact is an allowlist of go test -json: order and timing of every test
-// event, and the output line only where it is a refusal or skip marker, cut to 300
-// characters. Other output (provider diagnostics) never leaves the run.
-func TestTraceKeepsOrderTimingAndMarkerLinesOnly(t *testing.T) {
+// event, and for an output line that holds a refusal or skip phrase ONLY the phrase
+// (the "marker") and the time of the line, never the line. Provider text that shares a
+// line with a phrase therefore never leaves the run.
+func TestTraceKeepsOrderTimingAndMarkersOnly(t *testing.T) {
 	const pkg = "github.com/x/trvl/internal/flights"
-	long := "    x_test.go:9: skip reason: transient provider noise: quota refusal " + strings.Repeat("é", 400) + "\n"
 	rep, err := classify(streamEvents(t,
 		event{Action: "start", Package: pkg, Time: "2026-12-18T03:47:30Z"},
 		event{Action: "run", Package: pkg, Test: "TestAllianceProbe", Time: "2026-12-18T03:47:40Z"},
-		event{Action: "output", Package: pkg, Test: "TestAllianceProbe", Time: "2026-12-18T03:47:41Z", Output: "    x_test.go:1: google_refused status=200 cooldown_s=900\n"},
-		event{Action: "output", Package: pkg, Test: "TestAllianceProbe", Time: "2026-12-18T03:47:42Z", Output: "token=SECRET-VALUE other provider chatter\n"},
-		event{Action: "output", Package: pkg, Test: "TestAllianceProbe", Time: "2026-12-18T03:47:43Z", Output: long},
+		event{Action: "output", Package: pkg, Test: "TestAllianceProbe", Time: "2026-12-18T03:47:41Z", Output: "    x_test.go:1: google_refused status=200 token=SECRET-VALUE cooldown_s=900\n"},
+		event{Action: "output", Package: pkg, Test: "TestAllianceProbe", Time: "2026-12-18T03:47:42Z", Output: "token=SECRET-OTHER provider chatter\n"},
+		event{Action: "output", Package: pkg, Test: "TestAllianceProbe", Time: "2026-12-18T03:47:43Z", Output: "    x_test.go:9: skip reason: because the provider said so https://p.test/?key=SECRET-URL\n"},
+		event{Action: "output", Package: pkg, Test: "TestAllianceProbe", Time: "2026-12-18T03:47:43Z", Output: "the provider hit its rate_limit today\n"},
 		event{Action: "skip", Package: pkg, Test: "TestAllianceProbe", Time: "2026-12-18T03:47:44Z", Elapsed: 4.25},
 		event{Action: "pause", Package: pkg, Test: "TestOtherProbe", Time: "2026-12-18T03:47:45Z"},
 	), "0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(rep.Trace, "SECRET") {
-		t.Errorf("the trace carries provider chatter: %q", rep.Trace)
+	if strings.Contains(rep.Trace, "SECRET") || strings.Contains(rep.Trace, "cooldown_s") {
+		t.Errorf("the trace carries text of a provider line: %q", rep.Trace)
 	}
 	var got []traceLine
 	for _, l := range strings.Split(strings.TrimSpace(rep.Trace), "\n") {
@@ -111,7 +112,7 @@ func TestTraceKeepsOrderTimingAndMarkerLinesOnly(t *testing.T) {
 		}
 		got = append(got, tl)
 	}
-	wantActions := []string{"run", "output", "output", "skip"}
+	wantActions := []string{"run", "output", "output", "output", "skip"}
 	if len(got) != len(wantActions) {
 		t.Fatalf("trace has %d events, want %d: %q", len(got), len(wantActions), rep.Trace)
 	}
@@ -119,11 +120,37 @@ func TestTraceKeepsOrderTimingAndMarkerLinesOnly(t *testing.T) {
 		if got[i].Action != a || got[i].Test != "TestAllianceProbe" || got[i].Package != pkg {
 			t.Errorf("event %d = %+v, want action %s of TestAllianceProbe", i, got[i], a)
 		}
+		if got[i].Output != "" {
+			t.Errorf("event %d keeps text of the line: %+v", i, got[i])
+		}
 	}
-	if got[0].Time != "2026-12-18T03:47:40Z" || got[3].Elapsed != 4.25 {
+	if got[0].Time != "2026-12-18T03:47:40Z" || got[4].Elapsed != 4.25 {
 		t.Errorf("order or timing lost: %+v", got)
 	}
-	if n := utf8.RuneCountInString(got[2].Output); n > 300 || n < 100 {
-		t.Errorf("the long marker line has %d characters, want it cut to at most 300", n)
+	for i, want := range map[int]string{1: "google_refused", 2: "skip reason:", 3: "rate_limit"} {
+		if got[i].Marker != want || got[i].Time == "" {
+			t.Errorf("event %d marker = %q at %q, want %q with its time", i, got[i].Marker, got[i].Time, want)
+		}
+	}
+}
+
+// The cause is the strongest one stated on ANY line of a skip: a Google refusal logged
+// on a line of its own counts even when another line is what made the skip blocked.
+func TestCategoryIsRankedAcrossTheLinesOfASkip(t *testing.T) {
+	const pkg = "github.com/x/trvl/internal/flights"
+	rep, err := classify(streamEvents(t,
+		event{Action: "output", Package: pkg, Test: "TestAProbe", Output: "    google_refused status=200 cooldown_s=900\n"},
+		event{Action: "output", Package: pkg, Test: "TestAProbe", Output: "    x_test.go:1: skip reason: transient provider noise: try later\n"},
+		event{Action: "skip", Package: pkg, Test: "TestAProbe"},
+		event{Action: "output", Package: pkg, Test: "TestBProbe", Output: "    the providers hit a rate limit\n"},
+		event{Action: "output", Package: pkg, Test: "TestBProbe", Output: "    x_test.go:1: skip reason: transient provider noise: try later\n"},
+		event{Action: "skip", Package: pkg, Test: "TestBProbe"},
+	), "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "blocked flights.TestAProbe\tgoogle-refusal\nblocked flights.TestBProbe\trate-limited\n"
+	if rep.Nights != want {
+		t.Errorf("nights =\n%s\nwant\n%s", rep.Nights, want)
 	}
 }

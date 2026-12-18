@@ -43,7 +43,7 @@ type report struct {
 	Summary string // step summary markdown
 	Alert   string // alert issue body
 	Lines   string // one PASS/FAIL/SKIP line per top-level probe
-	Nights  string // "blocked <probe>" / "passed <probe>" lines for the probe-blind counter
+	Nights  string // "blocked <probe><TAB><category>" / "passed <probe>" lines for the probe-blind counter
 	Trace   string // allowlisted per-test events, one JSON object per line (run artifact)
 }
 
@@ -186,16 +186,21 @@ func categoryRank(c string) int {
 	return len(blockedCategories)
 }
 
-// lineCategory says whether one line of a skip's output marks it as blocked and why.
-// Which lines count is exactly the three phrases the nightly has always used
-// (provider noise, a throttle, an incomplete search); the category only names the
-// cause and falls back to "throttled" or "transient", never to a more specific one.
-func lineCategory(l string) string {
-	if !(strings.Contains(l, "transient provider noise") || strings.Contains(l, "throttled") ||
-		strings.Contains(l, testutil.IncompleteSkipPhrase)) {
-		return ""
-	}
-	low := strings.ToLower(l)
+// blockedLine says whether one line of a skip's output marks the skip as blocked:
+// exactly the three phrases the nightly has always used (provider noise, a throttle,
+// an incomplete search).
+func blockedLine(l string) bool {
+	return strings.Contains(l, "transient provider noise") || strings.Contains(l, "throttled") ||
+		strings.Contains(l, testutil.IncompleteSkipPhrase)
+}
+
+// rateLimitSpelling folds the usual spellings of a rate limit into one.
+var rateLimitSpelling = strings.NewReplacer("rate limit", "rate-limit", "rate_limit", "rate-limit", "ratelimit", "rate-limit")
+
+// lineCause names the cause one line of output points to, or "" when it points to
+// none. It never names a cause the text does not state.
+func lineCause(l string) string {
+	low := rateLimitSpelling.Replace(strings.ToLower(l))
 	switch {
 	case strings.Contains(low, "google") && (strings.Contains(low, "refus") ||
 		strings.Contains(low, "throttl") || strings.Contains(low, "quota") || strings.Contains(low, "cooldown")):
@@ -206,29 +211,41 @@ func lineCategory(l string) string {
 		return "incomplete"
 	case strings.Contains(l, "transient provider noise"):
 		return "transient"
+	case strings.Contains(l, "throttled"):
+		return "throttled"
 	}
-	return "throttled"
+	return ""
 }
 
-// skipCategory is the strongest category among the lines of one skip's output; the
-// bool is false when no line marks it blocked.
+// skipCategory is the cause of one skip: the skip is blocked when any line of its
+// output carries one of the three phrases, and its category is the strongest cause
+// stated on ANY of its lines (a refusal on a line of its own still counts). The bool
+// is false when the skip is not blocked.
 func skipCategory(logs []string) (string, bool) {
+	blocked := false
 	best := ""
 	for _, l := range logs {
-		if c := lineCategory(l); c != "" && (best == "" || categoryRank(c) < categoryRank(best)) {
+		if blockedLine(l) {
+			blocked = true
+		}
+		if c := lineCause(l); c != "" && (best == "" || categoryRank(c) < categoryRank(best)) {
 			best = c
 		}
 	}
-	return best, best != ""
+	if !blocked {
+		return "", false
+	}
+	if best == "" {
+		best = "throttled"
+	}
+	return best, true
 }
 
-// traceMarkers are the output lines worth keeping in the run artifact: where Google or
-// a provider refused or throttled, and where a probe says why it skipped.
-var traceMarkers = []string{"google_refused", "quota refusal", "throttled", "rate-limit",
-	"transient provider noise", testutil.IncompleteSkipPhrase}
-
-// traceOutputMax cuts a kept output line, in characters.
-const traceOutputMax = 300
+// traceMarkers are the phrases whose presence in an output line is worth a record in
+// the run artifact: where Google or a provider refused or throttled, and where a probe
+// says why it skipped. The record carries the phrase, never the line around it.
+var traceMarkers = []string{"google_refused", "quota refusal", "throttled", "rate-limit", "rate limit",
+	"rate_limit", "transient provider noise", testutil.IncompleteSkipPhrase, skipMarker}
 
 type traceEvent struct {
 	Time    string  `json:"time,omitempty"`
@@ -236,14 +253,15 @@ type traceEvent struct {
 	Package string  `json:"package"`
 	Test    string  `json:"test,omitempty"`
 	Elapsed float64 `json:"elapsed,omitempty"`
-	Output  string  `json:"output,omitempty"`
+	Marker  string  `json:"marker,omitempty"`
 }
 
 // addTrace keeps what the run artifact may hold, an allowlist: when each test started
-// and how it ended (time, action, package, test, elapsed), and an output line only
-// when it carries a marker. Any other output (provider diagnostics) is dropped here,
-// before anything is written. The artifact answers WHICH call drew the first refusal
-// and when; it does not say why.
+// and how it ended (time, action, package, test, elapsed), and, for an output line
+// that carries one of the marker phrases, the phrase itself and the time of the line.
+// No text of the line is kept, so provider diagnostics never leave the run. The
+// artifact shows the first refusal marker seen and the test Go attached it to (none
+// for package-level output); it does not say which request drew it.
 func (run *probeRun) addTrace(ev event) {
 	out := traceEvent{Time: ev.Time, Action: ev.Action, Package: ev.Package, Test: ev.Test, Elapsed: ev.Elapsed}
 	switch ev.Action {
@@ -252,21 +270,15 @@ func (run *probeRun) addTrace(ev event) {
 			return
 		}
 	case "output":
-		line := strings.TrimRight(ev.Output, "\r\n")
-		found := false
 		for _, m := range traceMarkers {
-			if strings.Contains(line, m) {
-				found = true
+			if strings.Contains(ev.Output, m) {
+				out.Marker = strings.TrimSpace(m)
 				break
 			}
 		}
-		if !found {
+		if out.Marker == "" {
 			return
 		}
-		if r := []rune(line); len(r) > traceOutputMax {
-			line = string(r[:traceOutputMax])
-		}
-		out.Output = escapeControls(line)
 	default:
 		return
 	}

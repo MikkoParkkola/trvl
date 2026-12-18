@@ -73,8 +73,9 @@ type stateJSON struct {
 // anything else (a hand edit, a future wording) is cut and made safe for the table.
 const reasonMax = 40
 
-// cleanReason makes a reason one short line that cannot break a Markdown table row:
-// control characters become spaces, a pipe becomes a slash, a backtick an apostrophe.
+// cleanReason makes a reason one short line that cannot break a Markdown table row or
+// add markup: control characters become spaces, a pipe a slash, a backtick an
+// apostrophe, and brackets, angle brackets (links, HTML) round brackets.
 func cleanReason(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -85,6 +86,10 @@ func cleanReason(s string) string {
 			b.WriteByte('/')
 		case r == '`':
 			b.WriteByte('\'')
+		case r == '[' || r == '<':
+			b.WriteByte('(')
+		case r == ']' || r == '>':
+			b.WriteByte(')')
 		default:
 			b.WriteRune(r)
 		}
@@ -205,10 +210,12 @@ func Step(prev State, n Night) Result {
 	for _, p := range n.Blocked {
 		counts[p] = min(counts[p]+1, blindMaxCount)
 		if why := n.Reasons[p]; why != "" {
-			reasons[p] = why // the latest reason wins; a night that gave none keeps the old one
+			reasons[p] = why // the latest reason wins
+		} else {
+			delete(reasons, p) // blocked tonight with no reason given: an old one must not stand in
 		}
 		if c := counts[p]; c == blindFirstReport || c == blindSecondReport {
-			items = append(items, alertItem{group: reasons[p], line: fmt.Sprintf("- %s: blocked on %d observed nights", p, c)})
+			items = append(items, alertItem{reason: reasons[p], line: fmt.Sprintf("- %s: blocked on %d observed nights", p, c)})
 		}
 	}
 	for _, p := range n.Passed {
@@ -216,7 +223,7 @@ func Step(prev State, n Night) Result {
 			delete(counts, p)
 			delete(reasons, p)
 			if c >= blindFirstReport {
-				items = append(items, alertItem{group: recoveredGroup, line: fmt.Sprintf("- %s: recovered (passed tonight after %d observed nights)", p, c)})
+				items = append(items, alertItem{recovered: true, line: fmt.Sprintf("- %s: recovered (passed tonight after %d observed nights)", p, c)})
 			}
 		}
 	}
@@ -276,22 +283,30 @@ func runCLI(args []string, out io.Writer) error {
 	})
 }
 
-// recoveredGroup is the alert heading for probes that passed again.
-const recoveredGroup = "recovered"
+// recoveredHeading is the alert heading for probes that passed again.
+const recoveredHeading = "passed again"
 
-type alertItem struct{ group, line string }
+// alertItem is one alert line with its group: a blocked probe belongs to its latest
+// reason ("" when none was given), a recovered one to the recovery group. Recovery is
+// its own flag, so a reason that reads like the recovery heading can never join it.
+type alertItem struct {
+	reason    string
+	recovered bool
+	line      string
+}
 
 // renderAlert lists the night's alert lines. When any blocked probe came with a reason
 // the lines are grouped under "<reason> (<n>):" headings, alphabetically with the
-// recovered group last, so probes that share a cause read as one; with no reason
-// anywhere (the old nights file) the list is the plain sorted lines it always was.
+// recovery group last, so probes that share a cause read as one; each heading and each
+// list has a blank line around it so GitHub shows them as separate blocks. With no
+// reason anywhere (the old nights file) the list is the plain sorted lines it always was.
 func renderAlert(items []alertItem) string {
 	if len(items) == 0 {
 		return ""
 	}
 	grouped := false
 	for _, it := range items {
-		if it.group != "" && it.group != recoveredGroup {
+		if !it.recovered && it.reason != "" {
 			grouped = true
 		}
 	}
@@ -303,31 +318,40 @@ func renderAlert(items []alertItem) string {
 		sort.Strings(lines)
 		return strings.Join(lines, "\n")
 	}
-	by := map[string][]string{}
-	for _, it := range items {
-		g := it.group
-		if g == "" {
-			g = "unknown"
-		}
-		by[g] = append(by[g], it.line)
+	type groupKey struct {
+		recovered bool
+		reason    string
 	}
-	groups := make([]string, 0, len(by))
-	for g := range by {
-		groups = append(groups, g)
+	by := map[groupKey][]string{}
+	for _, it := range items {
+		k := groupKey{it.recovered, it.reason}
+		if !it.recovered && k.reason == "" {
+			k.reason = "no reason given"
+		}
+		by[k] = append(by[k], it.line)
+	}
+	groups := make([]groupKey, 0, len(by))
+	for k := range by {
+		groups = append(groups, k)
 	}
 	sort.Slice(groups, func(i, j int) bool {
-		if (groups[i] == recoveredGroup) != (groups[j] == recoveredGroup) {
-			return groups[j] == recoveredGroup
+		if groups[i].recovered != groups[j].recovered {
+			return groups[j].recovered
 		}
-		return groups[i] < groups[j]
+		return groups[i].reason < groups[j].reason
 	})
 	var out []string
-	for _, g := range groups {
-		sort.Strings(by[g])
-		out = append(out, fmt.Sprintf("%s (%d):", g, len(by[g])))
-		out = append(out, by[g]...)
+	for _, k := range groups {
+		heading := k.reason
+		if k.recovered {
+			heading = recoveredHeading
+		}
+		sort.Strings(by[k])
+		out = append(out, fmt.Sprintf("%s (%d):", heading, len(by[k])), "")
+		out = append(out, by[k]...)
+		out = append(out, "")
 	}
-	return strings.Join(out, "\n")
+	return strings.TrimRight(strings.Join(out, "\n"), "\n")
 }
 
 // parseNights reads "blocked <probe>[<TAB><reason>]" and "passed <probe>" lines; any

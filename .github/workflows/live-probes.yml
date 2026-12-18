@@ -110,14 +110,14 @@ jobs:
       - name: Keep the probe trace
         # LAST, so nothing before it can be skipped or failed by it: an upload problem
         # is a warning, never a lost alert or count. The file is the allowlist written by
-        # classify-probes (when each test ran and ended, and only the refusal and skip
-        # marker lines), never the whole go test output. It lets any night's first
-        # Google refusal be read afterwards (MIK-11474).
+        # classify-probes (when each test ran and ended, and which refusal or skip phrase
+        # appeared when, never the text around it), not the whole go test output. It lets
+        # any night's first Google refusal be read afterwards (MIK-11474).
         if: always()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: probe-trace
+          name: probe-trace-${{ github.run_attempt }}
           path: probe-trace.jsonl
           if-no-files-found: ignore
           retention-days: 14

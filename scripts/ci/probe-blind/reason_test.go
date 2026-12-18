@@ -122,3 +122,68 @@ func TestAnExtraReasonsFieldDoesNotHideTheCounts(t *testing.T) {
 		t.Errorf("state = %+v warnings %v", s, warns)
 	}
 }
+
+// Each group heading and its list are separate Markdown blocks: a blank line after the
+// heading and one before the next heading (GitHub would fold a heading that follows a
+// list item into that item).
+func TestAlertGroupsAreSeparatedByBlankLines(t *testing.T) {
+	var state *string
+	var alert string
+	for _, d := range []string{"2026-12-01", "2026-12-02", "2026-12-03"} {
+		got := runWith(t, d, "blocked a.X\tgoogle-refusal\nblocked a.Y\trate-limited\n", state)
+		state, alert = &got.Comment, got.Alert
+	}
+	want := "probe-blind, night of 2026-12-03:\n" +
+		"google-refusal (1):\n\n- a.X: blocked on 3 observed nights\n\n" +
+		"rate-limited (1):\n\n- a.Y: blocked on 3 observed nights"
+	if alert != want {
+		t.Errorf("alert =\n%q\nwant\n%q", alert, want)
+	}
+}
+
+// A probe that is blocked tonight with no reason given does not keep an old one: the
+// alert and the row must not blame yesterday's cause.
+func TestABlockedNightWithoutAReasonClearsTheOldOne(t *testing.T) {
+	first := runWith(t, "2026-12-01", "blocked a.X\tgoogle-refusal\n", nil)
+	second := runWith(t, "2026-12-02", "blocked a.X\n", &first.Comment)
+	if row := rowOf(second.Comment, "a.X"); row != "| a.X | 2 | unknown |" {
+		t.Errorf("row = %q, want the reason cleared", row)
+	}
+	third := runWith(t, "2026-12-03", "blocked a.X\n", &second.Comment)
+	if strings.Contains(third.Alert, "google-refusal") {
+		t.Errorf("alert names an old reason: %q", third.Alert)
+	}
+}
+
+// A reason that reads like the recovery heading is still a blocked probe's reason: it
+// never lands in the recovery group.
+func TestAReasonCalledLikeTheRecoveryHeadingStaysBlocked(t *testing.T) {
+	nights := []string{
+		"blocked a.Z\tgoogle-refusal\n",
+		"blocked a.X\tpassed again\nblocked a.Z\tgoogle-refusal\n",
+		"blocked a.X\tpassed again\nblocked a.Z\tgoogle-refusal\n",
+		"passed a.Z\nblocked a.X\tpassed again\n",
+	}
+	var state *string
+	var alert string
+	for i, text := range nights {
+		got := runWith(t, "2026-12-0"+string(rune('1'+i)), text, state)
+		state, alert = &got.Comment, got.Alert
+	}
+	first := strings.Index(alert, "passed again (1):")
+	second := strings.LastIndex(alert, "passed again (1):")
+	x := strings.Index(alert, "- a.X: blocked on 3 observed nights")
+	z := strings.Index(alert, "- a.Z: recovered")
+	if first < 0 || first == second || x < first || x > second || z < second {
+		t.Fatalf("the blocked probe and the recovered one are not in separate groups:\n%s", alert)
+	}
+}
+
+// A stored reason cannot add markup: links, HTML and table breaks are neutralised.
+func TestAReasonCannotAddMarkup(t *testing.T) {
+	got := runWith(t, "2026-12-01", "blocked a.B\t[x](http://e.test)<b>y</b>\n", nil)
+	row := rowOf(got.Comment, "a.B")
+	if row == "" || strings.ContainsAny(row[len("| a.B |"):], "[]<>") {
+		t.Errorf("row = %q", row)
+	}
+}

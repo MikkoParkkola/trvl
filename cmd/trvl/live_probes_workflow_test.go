@@ -3,11 +3,15 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
 )
+
+// pinnedAction is an action reference pinned to a full commit.
+var pinnedAction = regexp.MustCompile(`^actions/upload-artifact@[0-9a-f]{40}$`)
 
 // MIK-11474: the nightly live-probe run keeps its per-test trace as an artifact, so
 // the call that drew the first Google refusal can be read from any night. The upload
@@ -40,14 +44,17 @@ func TestLiveProbesWorkflowKeepsTheTraceAsAnArtifact(t *testing.T) {
 	if !strings.HasPrefix(last.Uses, "actions/upload-artifact@") {
 		t.Fatalf("the last step is %q (uses %q), want an upload-artifact step", last.Name, last.Uses)
 	}
-	if !strings.Contains(last.Uses, "@") || len(strings.SplitN(last.Uses, "@", 2)[1]) < 40 {
-		t.Errorf("the action %q is not pinned to a commit", last.Uses)
+	if !pinnedAction.MatchString(last.Uses) {
+		t.Errorf("the action %q is not pinned to a full 40-digit commit", last.Uses)
 	}
-	if !strings.Contains(last.If, "always()") {
-		t.Errorf("the upload step has if %q, want always(): a night that failed is the one to read", last.If)
+	if strings.TrimSpace(last.If) != "always()" {
+		t.Errorf("the upload step has if %q, want exactly always(): a night that failed is the one to read", last.If)
 	}
 	if last.ContinueOnError != true {
 		t.Errorf("continue-on-error = %v, want true: an upload problem must not fail the job", last.ContinueOnError)
+	}
+	if got, _ := last.With["name"].(string); !strings.Contains(got, "github.run_attempt") {
+		t.Errorf("name = %v, want it to carry the run attempt so a rerun can upload its own trace", last.With["name"])
 	}
 	if got := last.With["path"]; got != "probe-trace.jsonl" {
 		t.Errorf("path = %v, want probe-trace.jsonl (the allowlisted trace, never probes.json)", got)
