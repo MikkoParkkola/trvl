@@ -1,0 +1,124 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// MIK-11474: the state comment and the alert say WHY a probe is blocked, so one
+// Google refusal that blinds five probes reads as one cause. The reason travels in the
+// nights file after a tab; a file without it (the old shape) still works.
+
+func rowOf(comment, name string) string {
+	for _, l := range strings.Split(comment, "\n") {
+		if strings.HasPrefix(l, "| "+name+" |") {
+			return l
+		}
+	}
+	return ""
+}
+
+func TestStateCommentShowsTheLatestReason(t *testing.T) {
+	first := runWith(t, "2026-12-01", "blocked a.X\tgoogle-refusal\nblocked a.Y\ttransient\n", nil)
+	if !strings.Contains(first.Comment, "latest reason") {
+		t.Errorf("the table has no reason column: %q", first.Comment)
+	}
+	if got := rowOf(first.Comment, "a.X"); got != "| a.X | 1 | google-refusal |" {
+		t.Errorf("row a.X = %q", got)
+	}
+	if got := rowOf(first.Comment, "a.Y"); got != "| a.Y | 1 | transient |" {
+		t.Errorf("row a.Y = %q", got)
+	}
+	// The reason changes during a streak: the latest wins; a probe absent from the
+	// night holds its count and its reason.
+	second := runWith(t, "2026-12-02", "blocked a.X\trate-limited\n", &first.Comment)
+	if got := rowOf(second.Comment, "a.X"); got != "| a.X | 2 | rate-limited |" {
+		t.Errorf("row a.X after a new reason = %q", got)
+	}
+	if got := rowOf(second.Comment, "a.Y"); got != "| a.Y | 1 | transient |" {
+		t.Errorf("row a.Y after an absent night = %q", got)
+	}
+}
+
+func TestAlertGroupsProbesByTheirLatestReason(t *testing.T) {
+	var nights strings.Builder
+	for i := 1; i <= 5; i++ {
+		fmt.Fprintf(&nights, "blocked flights.P%d\tgoogle-refusal\n", i)
+	}
+	nights.WriteString("blocked flights.P6\trate-limited\n")
+	var state *string
+	var alert string
+	for _, d := range []string{"2026-12-01", "2026-12-02", "2026-12-03"} {
+		got := runWith(t, d, nights.String(), state)
+		state, alert = &got.Comment, got.Alert
+	}
+	g := strings.Index(alert, "google-refusal (5):")
+	r := strings.Index(alert, "rate-limited (1):")
+	if g < 0 || r < 0 || g > r {
+		t.Fatalf("alert lacks the two groups in order:\n%s", alert)
+	}
+	for i := 1; i <= 5; i++ {
+		line := fmt.Sprintf("- flights.P%d: blocked on 3 observed nights", i)
+		if at := strings.Index(alert, line); at < g || at > r {
+			t.Errorf("%q is not under the google-refusal group:\n%s", line, alert)
+		}
+	}
+	if at := strings.Index(alert, "- flights.P6: blocked on 3 observed nights"); at < r {
+		t.Errorf("P6 is not under the rate-limited group:\n%s", alert)
+	}
+}
+
+// A state comment written before this change (no reasons) is read as it was and the
+// counts continue; the first reason arrives with the next night.
+func TestAnOldStateCommentKeepsCountingAndGainsAReason(t *testing.T) {
+	old := `<!-- probe-blind v1 {"last":"2026-12-01","counts":{"a.B":2}} -->` + "\nprobe-blind state\n"
+	got := runWith(t, "2026-12-02", "blocked a.B\tgoogle-refusal\n", &old)
+	if len(got.Warnings) != 0 {
+		t.Errorf("warnings = %v", got.Warnings)
+	}
+	if !strings.Contains(got.Alert, "3 observed nights") || !strings.Contains(got.Alert, "google-refusal") {
+		t.Errorf("alert = %q", got.Alert)
+	}
+	if row := rowOf(got.Comment, "a.B"); row != "| a.B | 3 | google-refusal |" {
+		t.Errorf("row = %q", row)
+	}
+}
+
+// A night file in the old shape, with no reasons anywhere, keeps the old alert: no
+// group headings for a reason nobody gave.
+func TestNightsWithoutReasonsKeepTheOldAlertShape(t *testing.T) {
+	var state *string
+	var alert string
+	for _, d := range []string{"2026-12-01", "2026-12-02", "2026-12-03"} {
+		got := runWith(t, d, "blocked a.B\n", state)
+		state, alert = &got.Comment, got.Alert
+	}
+	if strings.Contains(alert, "unknown (") || !strings.Contains(alert, "- a.B: blocked on 3 observed nights") {
+		t.Errorf("alert = %q", alert)
+	}
+}
+
+// A reason that is not one of the usual words is kept short and cannot break the
+// table row: no extra column separators, no backticks, no line breaks.
+func TestAnUnusualReasonCannotBreakTheTable(t *testing.T) {
+	got := runWith(t, "2026-12-01", "blocked a.B\tx|y`z "+strings.Repeat("w", 80)+"\n", nil)
+	row := rowOf(got.Comment, "a.B")
+	if row == "" || strings.Count(row, "|") != 4 || strings.Contains(row, "`") {
+		t.Fatalf("row = %q", row)
+	}
+	cells := strings.Split(strings.Trim(row, "| "), " | ")
+	if len(cells) != 3 || len([]rune(cells[2])) > 40 {
+		t.Errorf("reason cell = %q, want at most 40 characters", cells[len(cells)-1])
+	}
+}
+
+// A state comment written by the new version still reads in a reader that knows
+// nothing of reasons: the extra field is ignored and the counts are intact.
+func TestAnExtraReasonsFieldDoesNotHideTheCounts(t *testing.T) {
+	body := `<!-- probe-blind v1 {"last":"2026-12-01","counts":{"a.B":4},"reasons":{"a.B":"transient"}} -->`
+	s, warns := ParseState(body, true)
+	if len(warns) != 0 || s.Counts["a.B"] != 4 || s.Restarted {
+		t.Errorf("state = %+v warnings %v", s, warns)
+	}
+}

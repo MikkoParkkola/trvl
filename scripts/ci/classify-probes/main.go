@@ -25,12 +25,14 @@ import (
 )
 
 type event struct {
-	Action      string `json:"Action"`
-	Package     string `json:"Package"`
-	ImportPath  string `json:"ImportPath"`  // build-output events
-	FailedBuild string `json:"FailedBuild"` // package fail caused by a build
-	Test        string `json:"Test"`
-	Output      string `json:"Output"`
+	Time        string  `json:"Time"`
+	Action      string  `json:"Action"`
+	Package     string  `json:"Package"`
+	ImportPath  string  `json:"ImportPath"`  // build-output events
+	FailedBuild string  `json:"FailedBuild"` // package fail caused by a build
+	Test        string  `json:"Test"`
+	Elapsed     float64 `json:"Elapsed"`
+	Output      string  `json:"Output"`
 }
 
 type key struct{ pkg, test string }
@@ -42,6 +44,7 @@ type report struct {
 	Alert   string // alert issue body
 	Lines   string // one PASS/FAIL/SKIP line per top-level probe
 	Nights  string // "blocked <probe>" / "passed <probe>" lines for the probe-blind counter
+	Trace   string // allowlisted per-test events, one JSON object per line (run artifact)
 }
 
 func classify(r io.Reader, exitCode string) (report, error) {
