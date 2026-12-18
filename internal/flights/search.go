@@ -235,12 +235,6 @@ func searchFlightsWithClient(ctx context.Context, client *batchexec.Client, orig
 		return labelFlightLinks(searchFlightsCore(sharedCtx, client, origin, destination, date, opts))
 	})
 
-	// A search that joined another command's in-flight search did not run its own
-	// Google request, so it learns of a decline from the shared result.
-	if cause, declined := googleDeclinedIn(result); declined {
-		searchctx.MarkGoogleDeclined(ctx, cause)
-	}
-
 	// Speculative prefetch: warm the cache for the likely next query (return leg
 	// and +/-1 day around this date). Best-effort and non-blocking — it never
 	// affects the result we just computed. Disabled inside prefetch-spawned and
@@ -717,15 +711,7 @@ func searchGoogleFlightsWithClient(ctx context.Context, client *batchexec.Client
 	// Google declined an earlier search of this command: do not ask again. The
 	// check is here, where every Google flights request passes, so the legs of a
 	// round trip, the savings pass and a prefetch are covered without each one
-	// carrying its own guard (MIK-11488). The command's turn is held from the
-	// check to the classified answer, so two searches cannot both pass the check
-	// before either has recorded a decline.
-	release, turnErr := searchctx.AwaitGoogleTurn(ctx)
-	if turnErr != nil {
-		reqErr := googleRequestError(turnErr)
-		return &models.FlightSearchResult{Error: reqErr.Error()}, reqErr
-	}
-	defer release()
+	// carrying its own guard (MIK-11488).
 	if searchctx.GoogleDeclined(ctx) {
 		declined := googleDeclinedEarlierError(searchctx.GoogleDeclineCause(ctx))
 		return &models.FlightSearchResult{Error: declined.Error()}, declined
