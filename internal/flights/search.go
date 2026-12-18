@@ -235,6 +235,12 @@ func searchFlightsWithClient(ctx context.Context, client *batchexec.Client, orig
 		return labelFlightLinks(searchFlightsCore(sharedCtx, client, origin, destination, date, opts))
 	})
 
+	// A search that joined another command's in-flight search did not run its own
+	// Google request, so it learns of a decline from the shared result.
+	if cause, declined := googleDeclinedIn(result); declined {
+		searchctx.MarkGoogleDeclined(ctx, cause)
+	}
+
 	// Speculative prefetch: warm the cache for the likely next query (return leg
 	// and +/-1 day around this date). Best-effort and non-blocking — it never
 	// affects the result we just computed. Disabled inside prefetch-spawned and
@@ -711,9 +717,17 @@ func searchGoogleFlightsWithClient(ctx context.Context, client *batchexec.Client
 	// Google declined an earlier search of this command: do not ask again. The
 	// check is here, where every Google flights request passes, so the legs of a
 	// round trip, the savings pass and a prefetch are covered without each one
-	// carrying its own guard (MIK-11488).
+	// carrying its own guard (MIK-11488). The command's turn is held from the
+	// check to the classified answer, so two searches cannot both pass the check
+	// before either has recorded a decline.
+	release, turnErr := searchctx.AwaitGoogleTurn(ctx)
+	if turnErr != nil {
+		reqErr := googleRequestError(turnErr)
+		return &models.FlightSearchResult{Error: reqErr.Error()}, reqErr
+	}
+	defer release()
 	if searchctx.GoogleDeclined(ctx) {
-		declined := googleDeclinedEarlierError()
+		declined := googleDeclinedEarlierError(searchctx.GoogleDeclineCause(ctx))
 		return &models.FlightSearchResult{Error: declined.Error()}, declined
 	}
 
@@ -729,10 +743,10 @@ func searchGoogleFlightsWithClient(ctx context.Context, client *batchexec.Client
 	gl := CurrencyToGL(opts.Currency)
 	status, body, err := client.SearchFlightsGLStealth(ctx, encoded, gl, opts.Stealth)
 	if err != nil {
-		if errors.Is(err, batchexec.ErrRefused) {
-			searchctx.MarkGoogleDeclined(ctx)
-		}
 		reqErr := googleRequestError(err)
+		if errors.Is(err, batchexec.ErrRefused) {
+			searchctx.MarkGoogleDeclined(ctx, reqErr.Error())
+		}
 		return &models.FlightSearchResult{Error: reqErr.Error()}, reqErr
 	}
 
@@ -742,7 +756,7 @@ func searchGoogleFlightsWithClient(ctx context.Context, client *batchexec.Client
 	// than a generic "unexpected status" or hard block) is what lets the round-trip
 	// composer degrade to a soft WARN instead of hard-failing the search (#228).
 	if rlErr := googleUpstreamStatusError(status); rlErr != nil {
-		searchctx.MarkGoogleDeclined(ctx)
+		searchctx.MarkGoogleDeclined(ctx, rlErr.Error())
 		return &models.FlightSearchResult{Error: rlErr.Error()}, rlErr
 	}
 	if status != 200 {
@@ -769,8 +783,8 @@ func searchGoogleFlightsWithClient(ctx context.Context, client *batchexec.Client
 	// survives only in a debug log.
 	if !isFlightPayload(inner) {
 		slog.Debug("google flights returned non-flight payload", "detail", "unexpected flight data format")
-		searchctx.MarkGoogleDeclined(ctx)
 		rlErr := googleNonFlightError(body)
+		searchctx.MarkGoogleDeclined(ctx, rlErr.Error())
 		return &models.FlightSearchResult{Error: rlErr.Error()}, rlErr
 	}
 

@@ -46,8 +46,29 @@ func googleWrbError(code int) error {
 	return fmt.Errorf("google flights declined the request (code %d): %w", code, models.ErrRateLimited)
 }
 
+// googleDeclinedIn reports whether a finished flight search records that Google
+// declined it, and the text it gave. It reads the google_flights provider
+// status, so it also sees a decline that happened in a search this command
+// joined instead of running.
+func googleDeclinedIn(res *models.FlightSearchResult) (string, bool) {
+	if res == nil {
+		return "", false
+	}
+	for _, s := range res.ProviderStatuses {
+		if s.ID == "google_flights" && s.Status == models.StatusRateLimited {
+			return s.Error, true
+		}
+	}
+	return "", false
+}
+
 // googleDeclinedEarlierError is returned, without a request, for a Google search
-// of a command in which Google already declined one.
-func googleDeclinedEarlierError() error {
-	return fmt.Errorf("google flights not asked again: Google declined an earlier search of this command: %w", models.ErrRateLimited)
+// of a command in which Google already declined one. It names what happened
+// first (a refusal in this command or a cooldown already running), so a skipped
+// leg is not read as a fresh refusal of its own.
+func googleDeclinedEarlierError(cause string) error {
+	if cause == "" {
+		return fmt.Errorf("google flights not sent: Google declined an earlier search of this command: %w", models.ErrRateLimited)
+	}
+	return fmt.Errorf("google flights not sent: Google declined an earlier search of this command (%s): %w", cause, models.ErrRateLimited)
 }

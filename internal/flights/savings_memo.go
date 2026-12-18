@@ -51,10 +51,12 @@ func flightQueryKey(ctx context.Context, client *batchexec.Client, origin, desti
 }
 
 // callerFlagsKey is the part of a query that lives in the caller's context:
-// whether the search attaches savings, and whether a round-trip leg skips
-// one-way Skiplagged or a prefetch spawned it. Searches that differ in any of
-// these never share an in-flight call or a memo entry.
+// whether the search attaches savings, whether a round-trip leg skips one-way
+// Skiplagged or a prefetch spawned it, and whether Google already declined a
+// search of the caller's command (a search that will be skipped for that reason
+// must not share its result with a command that will not be). Searches that
+// differ in any of these never share an in-flight call or a memo entry.
 func callerFlagsKey(ctx context.Context, opts SearchOptions) string {
-	return fmt.Sprintf("|savingsoff=%v|skip1w=%v|prefetch=%v",
-		searchctx.SavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx))
+	return fmt.Sprintf("|savingsoff=%v|skip1w=%v|prefetch=%v|googledeclined=%v",
+		searchctx.SavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx), searchctx.GoogleDeclined(ctx))
 }
