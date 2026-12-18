@@ -80,7 +80,8 @@ func (e *WindowError) Error() string {
 const maxCount = 99999
 
 func number(s string) (int, bool) {
-	if s == "" || len(s) > 5 {
+	// Canonical decimal: digits only, no leading zero, as the receivers read it.
+	if s == "" || len(s) > 5 || (len(s) > 1 && s[0] == '0') {
 		return 0, false
 	}
 	for _, r := range s {
@@ -149,6 +150,11 @@ func Compute(rows []Row, endDay string, days int, today string) (Result, error) 
 	installDays := map[string]map[string]bool{}
 	for _, r := range rows {
 		if r.Day < start || r.Day > endDay {
+			continue
+		}
+		// Only a real UTC day counts: a damaged export cannot invent one.
+		if d, err := time.Parse(time.DateOnly, r.Day); err != nil || d.Format(time.DateOnly) != r.Day {
+			res.BadRows++
 			continue
 		}
 		entries, ok := ParseUsage(r.Usage)

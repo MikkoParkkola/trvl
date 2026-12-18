@@ -31,7 +31,7 @@ func TestParseUsage(t *testing.T) {
 		"", "search_flights", "search_flights:3:1", "search_flights:3:1:0:0",
 		"nope:1:0:0", "search_flights:0:0:0", "search_flights:3:2:2",
 		"search_flights:100000:0:0", "search_flights:-1:0:0", "search_flights:1:0:0,search_flights:2:0:0",
-		"search_flights:1:0:0,", "search_flights:a:0:0",
+		"search_flights:1:0:0,", "search_flights:a:0:0", "search_flights:01:0:0",
 	} {
 		if _, ok := ParseUsage(bad); ok {
 			t.Errorf("%q was accepted", bad)

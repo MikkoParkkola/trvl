@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -56,6 +57,16 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	endDay, perr := time.Parse(time.DateOnly, *end)
+	if perr != nil || endDay.Format(time.DateOnly) != *end {
+		_, _ = fmt.Fprintf(stderr, "trvl-readout: -end %q is not a UTC day (YYYY-MM-DD)\n", *end)
+		return 1
+	}
+	if *end >= today {
+		_, _ = fmt.Fprintln(stderr, "trvl-readout: the window may not contain today: its reports are still arriving")
+		return 3
+	}
+	first := endDay.AddDate(0, 0, -(windowDays - 1))
 	var rows []Row
 	var err error
 	if *file != "" {
@@ -66,17 +77,13 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 		}
 	} else {
 		token := os.Getenv("CLOUDFLARE_API_TOKEN")
-		start, perr := time.Parse(time.DateOnly, *end)
 		switch {
 		case token == "":
 			err = errors.New("CLOUDFLARE_API_TOKEN is not set (a token with Account Analytics Read)")
-		case perr != nil:
-			err = perr
-		case start.AddDate(0, 0, -(windowDays - 1)).Before(now.AddDate(0, 0, -aeRetentionDays)):
+		case first.Before(now.AddDate(0, 0, -aeRetentionDays)):
 			err = fmt.Errorf("the window starts more than %d days ago: the Analytics Engine may have dropped points", aeRetentionDays)
 		default:
-			first := start.AddDate(0, 0, -(windowDays - 1)).Format(time.DateOnly)
-			rows, err = readAnalyticsEngine(context.Background(), token, first, *end)
+			rows, err = readAnalyticsEngine(context.Background(), token, first.Format(time.DateOnly), *end)
 		}
 	}
 	if err != nil {
@@ -93,6 +100,11 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 		_, _ = fmt.Fprintln(stderr, "trvl-readout:", err)
 		return 1
 	}
-	printReadout(stdout, res)
+	var text strings.Builder
+	printReadout(&text, res)
+	if _, err := io.WriteString(stdout, text.String()); err != nil {
+		_, _ = fmt.Fprintln(stderr, "trvl-readout: writing the readout failed:", err)
+		return 1
+	}
 	return 0
 }
