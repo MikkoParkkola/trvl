@@ -23,6 +23,29 @@ func TestGoogleFlightsRefusalMessagesReadAsRateLimited(t *testing.T) {
 	}
 }
 
+// A skipped search keeps the reason of the cause it names: a block stays a
+// block and an outage stays an outage; only a skip with no readable cause reads
+// as a throttle. The first cause is what the user needs.
+func TestSkippedSearchKeepsTheReasonOfItsCause(t *testing.T) {
+	skipped := func(cause string) string {
+		return fmt.Errorf("google flights not sent: an earlier Google search of this command was not answered (%s): %w", cause, ErrRateLimited).Error()
+	}
+	for _, tc := range []struct {
+		cause string
+		want  string
+	}{
+		{fmt.Errorf("google flights blocked the request (HTTP 403): %w", ErrRateLimited).Error(), ReasonBlocked},
+		{fmt.Errorf("google flights temporarily unavailable (HTTP 503): %w", ErrRateLimited).Error(), ReasonUnavailable},
+		{fmt.Errorf("google flights returned a non-flight error/challenge payload: %w", ErrRateLimited).Error(), ReasonBlocked},
+		{fmt.Errorf("google flights cooling down: %w: retry after 05:00:00 UTC", ErrRateLimited).Error(), ReasonRateLimited},
+		{fmt.Errorf("google flights declined the request (code 9): %w", ErrRateLimited).Error(), ReasonRateLimited},
+	} {
+		if got := ClassifyProviderReason(skipped(tc.cause)); got != tc.want {
+			t.Errorf("skip with cause %q reads %q, want %q", tc.cause, got, tc.want)
+		}
+	}
+}
+
 // Guard: an unrelated message that merely says "refused" is not swept in.
 func TestOtherRefusalsKeepTheirReason(t *testing.T) {
 	if got := ClassifyProviderReason("dial tcp 10.0.0.1:443: connect: connection refused"); got != ReasonNetwork {

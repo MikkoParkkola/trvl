@@ -18,9 +18,10 @@ import (
 //
 // Timing: the test never fails because a goroutine is slow; with the turn in
 // place the answer is 1 request however the goroutines are scheduled. The wait
-// below only keeps the first answer back until every caller has been started, so
+// below only gives the other callers up to a second to show a second request, so
 // that without the turn they would all be past the check; a slow runner makes the
-// proof weaker, not the test flaky.
+// proof weaker (the seat asked for a signal that the callers have reached the
+// turn, which only production code could give), not the test flaky.
 
 // heldGoogle answers every flights request with answer once release is closed,
 // and counts the requests that reached it.
@@ -60,8 +61,13 @@ func TestConcurrentSearchesOfOneCommandSendOneRequestAfterADecline(t *testing.T)
 		}()
 	}
 	started.Wait()
-	// Give the started callers time to reach the check or the turn.
-	time.Sleep(100 * time.Millisecond)
+	// Without the turn the other callers dial at once, so a second request shows
+	// up within moments: wait up to a second for one, then let the first answer
+	// go. With the turn this waits the whole second and the answer is still 1.
+	deadline := time.Now().Add(time.Second)
+	for arrived.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
 	close(release)
 	finished.Wait()
 

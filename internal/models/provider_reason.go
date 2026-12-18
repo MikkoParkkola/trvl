@@ -11,7 +11,7 @@ import (
 // cloud IP is not confused with an outage, a DNS problem or "no results".
 const (
 	ReasonBlocked     = "blocked"      // 403, bot wall, captcha: the provider refused this client
-	ReasonRateLimited = "rate_limited" // 429 or an explicit rate limit
+	ReasonRateLimited = "rate_limited" // 429, an explicit rate limit, or a Google Flights refusal that gave no reason
 	ReasonUnavailable = "unavailable"  // 5xx: the provider itself is failing
 	ReasonDNS         = "dns"          // the provider's host name did not resolve
 	ReasonNetwork     = "network"      // connection refused/reset, TLS or routing failure
@@ -57,10 +57,9 @@ func ClassifyProviderReason(msg string) string {
 	case containsAny(m, "timeout", "timed out", "deadline exceeded"):
 		return ReasonTimeout
 	case hasCode(func(c string) bool { return c == "429" }) || containsAny(m, "too many requests", "rate limit", "rate-limit", "ratelimit", "quota", "cooldown", "cooling down",
-		// Google Flights messages that name the refusal and not a cause: Google
-		// gives no reason for a refused or declined request, and a search of the
-		// same command that was not sent because of one (MIK-11488).
-		"google flights refused", "google flights declined", "google flights not sent"):
+		// Google Flights messages that name a refusal and no cause: Google gives
+		// no reason for a refused or declined request (MIK-11488).
+		"google flights refused", "google flights declined"):
 		return ReasonRateLimited
 	case hasCode(func(c string) bool { return c == "403" }) || containsAny(m, "forbidden", "blocked", "captcha", "challenge", "bot detect", "datadome", "akamai", "cloudfront"):
 		return ReasonBlocked
@@ -68,6 +67,11 @@ func ClassifyProviderReason(msg string) string {
 		return ReasonUnavailable
 	case containsAny(m, "connection refused", "connection reset", "no route to host", "network is unreachable", "tls:", "eof"):
 		return ReasonNetwork
+	case containsAny(m, "google flights not sent"):
+		// A search of a command that already met a Google refusal, skipped. Its
+		// message carries the first cause, which the cases above have already
+		// read; a skip with no readable cause is a throttle, as the sentinel says.
+		return ReasonRateLimited
 	default:
 		return ReasonOther
 	}
