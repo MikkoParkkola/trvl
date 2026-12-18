@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // MIK-11474: the state comment and the alert say WHY a probe is blocked, so one
@@ -212,7 +213,7 @@ func TestAReasonCannotAddMarkup(t *testing.T) {
 		if strings.ContainsAny(reason, "[]<>*#~_!`|\\") {
 			t.Errorf("bad reason %q kept markup: %q", bad, reason)
 		}
-		if reason != "" && reason != "unknown" && !(reason[0] >= 'a' && reason[0] <= 'z' || reason[0] >= 'A' && reason[0] <= 'Z') {
+		if reason != "" && reason != "unknown" && !unicode.IsLetter(rune(reason[0])) {
 			t.Errorf("bad reason %q does not start with a letter: %q", bad, reason)
 		}
 	}
