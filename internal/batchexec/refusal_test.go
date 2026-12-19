@@ -259,11 +259,12 @@ func TestGoogleCode13NotCached(t *testing.T) {
 	if err != nil || status != http.StatusOK {
 		t.Fatalf("first search status=%d err=%v", status, err)
 	}
-	c.refuseUntil = time.Time{}
-	if err := os.Remove(filepath.Join(dir, googleRefusalFilename)); err != nil {
-		t.Fatalf("clear cooldown: %v", err)
-	}
-	if _, _, err := c.SearchFlights(context.Background(), "payload"); err != nil {
+	// A second client shares the response cache but not the cooldown, so the
+	// call reaches the cache check (MIK-11488 gives Flights its own deadline file).
+	second := NewTestClient(ts.URL)
+	second.refusalDir = t.TempDir()
+	second.cache = c.cache
+	if _, _, err := second.SearchFlights(context.Background(), "payload"); err != nil {
 		t.Fatalf("second search: %v", err)
 	}
 	if hits.Load() != 2 {
