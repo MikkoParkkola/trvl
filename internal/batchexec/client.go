@@ -76,6 +76,9 @@ type Client struct {
 	googleMu    sync.Mutex
 	refuseUntil time.Time
 	refusalDir  string
+	// flightsRefuseUntil is the in-process Google Flights deadline, which only
+	// Flights endpoints read (MIK-11488).
+	flightsRefuseUntil time.Time
 
 	// stealthHTTP is the opt-in, operator-authorized stealth transport. It is
 	// the full Chrome 146 HTTP/2 fingerprint client (ChromeHTTPClient), which
@@ -324,8 +327,10 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 		_ = probe.Body.Close()
 	}
 	google := probe != nil && probe.URL != nil && isGoogleHost(probe.URL.Hostname())
+	key := keyGoogle
 	if google {
-		release, refusedUntil, err := c.beginGoogle(ctx)
+		key = refusalKeyFor(probe.URL)
+		release, refusedUntil, err := c.beginGoogleFor(ctx, key)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -378,11 +383,12 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 		_ = resp.Body.Close()
 		elapsed := time.Since(start)
 
-		// A Google 429 is a refusal even when its body cannot be read; the
-		// body is only needed for the wait hint, so stop before the retry path.
-		if google && readErr != nil && resp.StatusCode == http.StatusTooManyRequests {
+		// A Google 429, or a Flights 403, is a refusal even when its body
+		// cannot be read; the body is only needed for the wait hint, so stop
+		// before the retry path.
+		if stopKey, stop := googleStopKey(key, resp.StatusCode, nil); google && readErr != nil && stop {
 			wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), nil, time.Now())
-			c.armGoogleRefusal(wait)
+			c.armRefusal(stopKey, wait)
 			slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
 			return resp.StatusCode, nil, nil
 		}
@@ -406,11 +412,12 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 		lastBody = body
 		lastErr = nil
 
-		// A Google 429 or quota body is the stop, not a cue to call again.
-		// 5xx stays on the retry path below. Non-Google 429 stays there too.
-		if google && shouldStopGoogle(resp.StatusCode, body) {
+		// A Google refusal is the stop, not a cue to call again: a rate limit
+		// arms every Google call's cooldown, a Flights refusal (9, 13 or 403)
+		// only the Flights one. 5xx and non-Google 429 stay on the retry path.
+		if stopKey, stop := googleStopKey(key, resp.StatusCode, body); google && stop {
 			wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), body, time.Now())
-			c.armGoogleRefusal(wait)
+			c.armRefusal(stopKey, wait)
 			slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
 			return resp.StatusCode, body, nil
 		}

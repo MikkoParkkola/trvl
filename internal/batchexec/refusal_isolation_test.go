@@ -29,7 +29,7 @@ func TestNewClientIgnoresRealCooldownFileUnderTest(t *testing.T) {
 	if c.refusalDir != "" {
 		t.Fatalf("NewClient under go test must not use a shared cooldown directory, got %q", c.refusalDir)
 	}
-	if _, ok := c.readRefusalDeadline(); ok {
+	if _, ok := c.readRefusalDeadline(keyGoogle); ok {
 		t.Fatal("a cooldown file in the home folder must not reach a client built during tests")
 	}
 }
