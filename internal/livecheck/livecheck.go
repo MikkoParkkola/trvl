@@ -249,10 +249,13 @@ func outage(transient bool, format string, args ...any) error {
 }
 
 // transientOutageError shows its own text and unwraps to both the outage and
-// models.ErrRateLimited.
+// models.ErrRateLimited. A provider error inside it may already end in the
+// sentinel's sentence; that sentence is cut from the text, the chain keeps it.
 type transientOutageError struct{ err error }
 
-func (e transientOutageError) Error() string   { return e.err.Error() }
+func (e transientOutageError) Error() string {
+	return strings.ReplaceAll(e.err.Error(), ": "+models.ErrRateLimited.Error(), "")
+}
 func (e transientOutageError) Unwrap() []error { return []error{models.ErrRateLimited, e.err} }
 
 // anyProviderAnswered reports whether a queried provider returned without error.
