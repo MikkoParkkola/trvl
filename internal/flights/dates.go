@@ -93,6 +93,8 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 		dp  models.DatePriceResult
 		ok  bool
 		idx int // original index for stable ordering
+		// fail is set when the day priced nothing and did not finish.
+		fail *dayFail
 	}
 
 	results := make([]dateResult, len(searchDates))
@@ -125,10 +127,12 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 
 			result, err := searchDateFlights(ctx, client, origin, destination, dateStr, searchOpts)
 			if err != nil {
+				results[idx].fail = dayFailure(dateStr, nil, err)
 				return
 			}
 
 			if !result.Success || len(result.Flights) == 0 {
+				results[idx].fail = dayFailure(dateStr, result, nil)
 				return
 			}
 
@@ -142,6 +146,7 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 			// lost to a cheaper foreign-currency quote at this stage.
 			cheapest := cheapestFlightByCurrency(result.Flights)
 			if cheapest == nil {
+				results[idx].fail = dayFailure(dateStr, result, nil)
 				return // no priced flights for this date
 			}
 
@@ -162,10 +167,29 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 
 	// Collect successful results in date order.
 	var dates []models.DatePriceResult
+	var fails []*dayFail
 	for _, r := range results {
 		if r.ok {
 			dates = append(dates, r.dp)
 		}
+		fails = append(fails, r.fail)
+	}
+
+	tripType := "one_way"
+	if opts.RoundTrip {
+		tripType = "round_trip"
+	}
+	dateRange := fmt.Sprintf("%s to %s", opts.FromDate, opts.ToDate)
+
+	// No day priced while some day did not finish: a failed search, not an
+	// empty one, so a price watch does not record "nothing found" (MIK-11488).
+	// The error is returned in the result, where callers read why it failed.
+	if f := rangeFailure(fails); len(dates) == 0 && f != nil {
+		return &models.DateSearchResult{
+			TripType:  tripType,
+			DateRange: dateRange,
+			Error:     "no date priced; " + f.date + ": " + f.msg,
+		}, nil
 	}
 
 	// Sort by date (already in order from results array, but be explicit).
@@ -173,16 +197,11 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 		return dates[i].Date < dates[j].Date
 	})
 
-	tripType := "one_way"
-	if opts.RoundTrip {
-		tripType = "round_trip"
-	}
-
 	return &models.DateSearchResult{
 		Success:   true,
 		Count:     len(dates),
 		TripType:  tripType,
-		DateRange: fmt.Sprintf("%s to %s", opts.FromDate, opts.ToDate),
+		DateRange: dateRange,
 		Dates:     dates,
 	}, nil
 }

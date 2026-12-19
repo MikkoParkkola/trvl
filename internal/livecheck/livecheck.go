@@ -291,12 +291,10 @@ func failuresTransient(statuses []models.ProviderStatus) bool {
 		if !queried(st) || st.Error == "" {
 			continue
 		}
-		switch st.EffectiveReason() {
-		case models.ReasonRateLimited, models.ReasonBlocked, models.ReasonTimeout:
-			failed = true
-		default:
+		if !models.TransientReason(st.EffectiveReason()) {
 			return false
 		}
+		failed = true
 	}
 	return failed
 }
@@ -312,11 +310,7 @@ func calendarFailure(result *models.DateSearchResult, err error) error {
 	case result == nil:
 		return errors.New("calendar search returned no result")
 	case !result.Success:
-		switch models.ClassifyProviderReason(result.Error) {
-		case models.ReasonRateLimited, models.ReasonBlocked, models.ReasonTimeout:
-			return outage(true, "calendar search failed: %s", result.Error)
-		}
-		return outage(false, "calendar search failed: %s", result.Error)
+		return outage(models.TransientReason(models.ClassifyProviderReason(result.Error)), "calendar search failed: %s", result.Error)
 	}
 	return nil
 }
