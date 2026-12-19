@@ -386,11 +386,13 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 		// A Google 429, or a Flights 403, is a refusal even when its body
 		// cannot be read; the body is only needed for the wait hint, so stop
 		// before the retry path.
-		if stopKey, stop := googleStopKey(key, resp.StatusCode, nil); google && readErr != nil && stop {
-			wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), nil, time.Now())
-			c.armRefusal(stopKey, wait)
-			slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
-			return resp.StatusCode, nil, nil
+		if google && readErr != nil {
+			if stopKey, stop := googleStopKey(key, resp.StatusCode, nil); stop {
+				wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), nil, time.Now())
+				c.armRefusal(stopKey, wait)
+				slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
+				return resp.StatusCode, nil, nil
+			}
 		}
 
 		if readErr != nil {
@@ -415,11 +417,13 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 		// A Google refusal is the stop, not a cue to call again: a rate limit
 		// arms every Google call's cooldown, a Flights refusal (9, 13 or 403)
 		// only the Flights one. 5xx and non-Google 429 stay on the retry path.
-		if stopKey, stop := googleStopKey(key, resp.StatusCode, body); google && stop {
-			wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), body, time.Now())
-			c.armRefusal(stopKey, wait)
-			slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
-			return resp.StatusCode, body, nil
+		if google {
+			if stopKey, stop := googleStopKey(key, resp.StatusCode, body); stop {
+				wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), body, time.Now())
+				c.armRefusal(stopKey, wait)
+				slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
+				return resp.StatusCode, body, nil
+			}
 		}
 
 		// Don't retry on success or non-retryable client errors.

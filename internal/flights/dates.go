@@ -110,8 +110,10 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			// Check if context is cancelled before starting.
-			if ctx.Err() != nil {
+			// Check if context is cancelled before starting. A skipped day did
+			// not finish, so a cancelled scan is not an empty range.
+			if err := ctx.Err(); err != nil {
+				results[idx].fail = dayFailure(date.Format("2006-01-02"), nil, err)
 				return
 			}
 
@@ -127,7 +129,7 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 
 			result, err := searchDateFlights(ctx, client, origin, destination, dateStr, searchOpts)
 			if err != nil {
-				results[idx].fail = dayFailure(dateStr, nil, err)
+				results[idx].fail = dayFailure(dateStr, result, err)
 				return
 			}
 
