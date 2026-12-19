@@ -17,6 +17,10 @@ import (
 // still providing ~3x speedup over sequential execution.
 const maxConcurrentDateSearches = 3
 
+// searchDateFlights is the per-day search SearchDates runs. Tests replace it
+// so a date range can be checked offline (SearchDates builds its own client).
+var searchDateFlights = SearchFlightsWithClient
+
 // DateSearchOptions configures a date-range price search.
 type DateSearchOptions struct {
 	FromDate  string // Start of date range (YYYY-MM-DD); default: tomorrow
@@ -119,7 +123,7 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 				searchOpts.ReturnDate = returnDate.Format("2006-01-02")
 			}
 
-			result, err := SearchFlightsWithClient(ctx, client, origin, destination, dateStr, searchOpts)
+			result, err := searchDateFlights(ctx, client, origin, destination, dateStr, searchOpts)
 			if err != nil {
 				return
 			}
