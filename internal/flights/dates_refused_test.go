@@ -2,6 +2,7 @@ package flights
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
@@ -71,5 +72,31 @@ func TestSearchDates_CompleteEmptyAndPricedStayAsToday(t *testing.T) {
 	stubDays(t, map[string]*models.FlightSearchResult{"2027-03-01": priced, "2027-03-02": refusedDay()})
 	if res, _ := SearchDates(context.Background(), "HEL", "LHR", rangeOpts); !res.Success || len(res.Dates) != 1 {
 		t.Fatalf("one day priced: want Success and that date, got %+v", res)
+	}
+}
+
+// A scan cancelled before its days start did not finish: not an empty range.
+func TestSearchDates_CancelledScanIsNotEmpty(t *testing.T) {
+	stubDays(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if res, _ := SearchDates(ctx, "HEL", "LHR", rangeOpts); res.Success {
+		t.Fatalf("cancelled scan: want a failed search, got %+v", res)
+	}
+}
+
+// A day that returns both a result and an error is judged on both: a hard
+// provider failure inside the result wins over a refusal in the error.
+func TestSearchDates_ResultAndErrorBothCount(t *testing.T) {
+	prev := searchDateFlights
+	t.Cleanup(func() { searchDateFlights = prev })
+	searchDateFlights = func(context.Context, *batchexec.Client, string, string, string, SearchOptions) (*models.FlightSearchResult, error) {
+		return &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{
+			{ID: "kiwi", Name: "Kiwi", Status: models.StatusError, Error: "extract flights: unexpected flight data format"},
+		}}, errors.New(blockedText)
+	}
+	res, _ := SearchDates(context.Background(), "HEL", "LHR", rangeOpts)
+	if res.Success || models.ClassifyProviderReason(res.Error) != models.ReasonOther {
+		t.Fatalf("want a failed search read as other, got Success=%v Error=%q", res.Success, res.Error)
 	}
 }
