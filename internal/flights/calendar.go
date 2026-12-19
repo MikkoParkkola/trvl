@@ -153,7 +153,10 @@ func calendarGoogleStop(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, batchexec.ErrRefused) || errors.Is(err, batchexec.ErrDeclined) {
+	if errors.Is(err, batchexec.ErrRefused) {
+		return googleNotAsked(err)
+	}
+	if errors.Is(err, batchexec.ErrDeclined) {
 		return fmt.Errorf("%w: %w", err, models.ErrRateLimited)
 	}
 	return nil

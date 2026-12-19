@@ -3,21 +3,55 @@ package flights
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // Google Flights error wording lives here so every path names a refusal the
-// same way, and the provider reason reads rate_limited for a quota refusal or
-// cooldown rather than other or blocked (MIK-8036).
+// same way. Google turns away automated flight searches (wrb.fr status 9 or
+// 13, HTTP 403) while serving a person's browser, so those read "blocked"
+// (MIK-11488). MIK-8036 had made them read rate_limited on the premise that
+// status 13 means a quota; nothing on record supports that premise.
+
+// googleBlockedError is a Google Flights refusal. Error() is trvl's own
+// sentence only, so the shared sentinel's "rate-limited or temporarily
+// unavailable" text never reaches the user; Unwrap keeps
+// models.ErrRateLimited (retryable status, probe skip, round-trip soft
+// degrade) and the cause, such as batchexec.ErrRefused for a skipped call.
+type googleBlockedError struct {
+	msg   string
+	cause error
+}
+
+func (e googleBlockedError) Error() string { return e.msg }
+
+func (e googleBlockedError) Unwrap() []error {
+	if e.cause == nil {
+		return []error{models.ErrRateLimited}
+	}
+	return []error{models.ErrRateLimited, e.cause}
+}
+
+// googleNotAsked describes a Google Flights call that was not sent because an
+// earlier Google refusal on this machine still holds. The gate is shared with
+// other Google endpoints, so it does not claim Flights was the one refused.
+// The retry clock batchexec appends ("; retry after ...") is kept.
+func googleNotAsked(err error) error {
+	msg := err.Error()
+	clock := ""
+	if i := strings.Index(msg, "; retry after "); i >= 0 {
+		clock = msg[i:]
+	}
+	return googleBlockedError{msg: "google flights not asked: Google blocked an earlier request from this machine" + clock, cause: err}
+}
 
 // googleRequestError describes a Google Flights request that was not answered:
-// skipped during a cooldown, or failed in transport. A cooldown skip keeps the
-// batchexec error in the chain, so its retry time reaches the user.
+// skipped while an earlier refusal holds, or failed in transport.
 func googleRequestError(err error) error {
 	if errors.Is(err, batchexec.ErrRefused) {
-		return fmt.Errorf("google flights cooling down: %w: %w", models.ErrRateLimited, err)
+		return googleNotAsked(err)
 	}
 	return fmt.Errorf("request failed: %w", err)
 }
@@ -35,11 +69,11 @@ func googleNonFlightError(body []byte) error {
 }
 
 // googleWrbError describes a Google Flights rejection carried as a wrb.fr
-// status. Status 13 is the quota refusal and is named as one, so the provider
-// reason reads rate_limited; any other code is a plain rejection.
+// status. Status 9 and 13 are Google turning the automated search away; any
+// other code is a plain rejection.
 func googleWrbError(code int) error {
-	if code == 13 {
-		return fmt.Errorf("google flights quota refusal (code %d): %w", code, models.ErrRateLimited)
+	if code == 9 || code == 13 {
+		return googleBlockedError{msg: fmt.Sprintf("google flights blocked the request (code %d); Google turns away automated flight searches", code)}
 	}
 	return fmt.Errorf("google flights declined the request (code %d): %w", code, models.ErrRateLimited)
 }
