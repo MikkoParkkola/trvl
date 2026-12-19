@@ -78,6 +78,17 @@ func containsAny(s string, subs ...string) bool {
 	return false
 }
 
+// TransientReason reports whether a provider failure with this Reason is
+// expected to pass by itself (a throttle, a block or a timeout), so a check
+// that failed only for such reasons is noise rather than drift.
+func TransientReason(reason string) bool {
+	switch reason {
+	case ReasonRateLimited, ReasonBlocked, ReasonTimeout:
+		return true
+	}
+	return false
+}
+
 // EffectiveReason is the explicit Reason, else the one derived from Error.
 // Text renderers use it so their wording matches the JSON.
 func (p ProviderStatus) EffectiveReason() string {

@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A flight price check (the watch daemon and the MCP `check_watches` tool) that got no priced fare while some sources failed now reports a failed check instead of "found nothing" at price 0, so a price watch no longer records an empty result when, for example, Google and Skiplagged refused the search. A search where every asked source answered and none had a fare still reports nothing found. Date-range watches are not covered yet.
+- A flight price check (the watch daemon and the MCP `check_watches` tool) that got no priced fare while some sources failed now reports a failed check instead of "found nothing" at price 0, so a price watch no longer records an empty result when, for example, Google and Skiplagged refused the search. A search where every asked source answered and none had a fare still reports nothing found. A date-range search by per-day scan (what `trvl dates --legacy` runs, and what the calendar search behind `trvl dates`, MCP `search_dates` and date-range watches falls back to) where no day was priced and at least one day's search did not finish now reports a failed search instead of an empty one; the error names the day whose failure was not a refusal, if any.
 
 ## [1.33.0] - 2026-12-14
 
