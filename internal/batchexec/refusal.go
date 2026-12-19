@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -33,7 +34,52 @@ const (
 	googleRefusalCap = 15 * time.Minute
 
 	googleRefusalFilename = "google-refusal"
+
+	// googleFlightsRefusalFilename holds the Google Flights deadline, which
+	// only Flights calls read (MIK-11488).
+	googleFlightsRefusalFilename = "google-flights-refusal"
 )
+
+// refusalKey names which Google cooldown a call reads and arms. A Google
+// Flights refusal (wrb.fr 9 or 13 on HTTP 200, or HTTP 403) arms keyFlights,
+// which only Flights endpoints read, so Hotels and the city lookup keep
+// working. A rate limit arms keyGoogle, which every Google call reads.
+type refusalKey int
+
+const (
+	keyGoogle refusalKey = iota
+	keyFlights
+)
+
+// flightsServicePath prefixes every Google Flights price endpoint: shopping
+// results, explore, calendar graph and calendar grid (client.go endpoints).
+// The city lookup is a batchexecute call outside it and is served.
+const flightsServicePath = "/_/FlightsFrontendUi/data/travel.frontend.flights.FlightsFrontendService/"
+
+func refusalKeyFor(u *url.URL) refusalKey {
+	if strings.HasPrefix(u.Path, flightsServicePath) {
+		return keyFlights
+	}
+	return keyGoogle
+}
+
+// googleStopKey reports which cooldown a Google answer arms, if any. A rate
+// limit (HTTP 429 or a rate-limit object) arms keyGoogle even on a Flights
+// endpoint; a Flights refusal arms keyFlights only; any other answer, a
+// positive status such as 3 included, arms nothing.
+func googleStopKey(key refusalKey, status int, body []byte) (refusalKey, bool) {
+	if status == http.StatusTooManyRequests || (status == http.StatusOK && rateLimitObject(body)) {
+		return keyGoogle, true
+	}
+	if key != keyFlights {
+		return keyGoogle, shouldStopGoogle(status, body)
+	}
+	if status == http.StatusForbidden {
+		return keyFlights, true
+	}
+	code, ok := WrbStatus(body)
+	return keyFlights, status == http.StatusOK && ok && (code == 9 || code == 13)
+}
 
 // ErrRefused means this Google call was not sent. An earlier refusal on this
 // machine is still inside its cooldown.
@@ -109,6 +155,13 @@ const lockPoll = 10 * time.Millisecond
 // future: the caller must not dial. err is the context's error if it ended
 // while waiting.
 func (c *Client) beginGoogle(ctx context.Context) (release func(), refusedUntil time.Time, err error) {
+	return c.beginGoogleFor(ctx, keyGoogle)
+}
+
+// beginGoogleFor is beginGoogle for a call of the given key: every call reads
+// the general deadline, a Flights call also reads the Flights deadline, and
+// the later of the two is returned.
+func (c *Client) beginGoogleFor(ctx context.Context, key refusalKey) (release func(), refusedUntil time.Time, err error) {
 	for !c.googleMu.TryLock() {
 		if err := waitPoll(ctx); err != nil {
 			return func() {}, time.Time{}, err
@@ -124,25 +177,47 @@ func (c *Client) beginGoogle(ctx context.Context) (release func(), refusedUntil 
 		c.googleMu.Unlock()
 	}
 	now := time.Now()
-	if now.Before(c.refuseUntil) {
-		until := c.refuseUntil
+	until := c.activeDeadline(keyGoogle, now)
+	if key == keyFlights {
+		if f := c.activeDeadline(keyFlights, now); f.After(until) {
+			until = f
+		}
+	}
+	if !until.IsZero() {
 		done()
 		return func() {}, until, nil
 	}
-	if deadline, ok := c.readRefusalDeadline(); ok && now.Before(deadline) {
-		// A deadline further out than the cap can only come from a clock that
-		// moved backwards or a damaged file; bound it and store the bound.
-		if limit := now.Add(googleRefusalCap); deadline.After(limit) {
-			deadline = limit
-			if err := c.writeRefusalDeadline(deadline); err != nil {
-				slog.Debug("google refusal persist", "error", logredact.Err(err))
-			}
-		}
-		c.refuseUntil = deadline
-		done()
-		return func() {}, deadline, nil
-	}
 	return done, time.Time{}, nil
+}
+
+// activeDeadline returns key's deadline while it is still in the future
+// (memory first, then the shared file), else the zero time.
+func (c *Client) activeDeadline(key refusalKey, now time.Time) time.Time {
+	mem := c.deadlineField(key)
+	if now.Before(*mem) {
+		return *mem
+	}
+	deadline, ok := c.readRefusalDeadline(key)
+	if !ok || !now.Before(deadline) {
+		return time.Time{}
+	}
+	// A deadline further out than the cap can only come from a clock that
+	// moved backwards or a damaged file; bound it and store the bound.
+	if limit := now.Add(googleRefusalCap); deadline.After(limit) {
+		deadline = limit
+		if err := c.writeRefusalDeadline(key, deadline); err != nil {
+			slog.Debug("google refusal persist", "error", logredact.Err(err))
+		}
+	}
+	*mem = deadline
+	return deadline
+}
+
+func (c *Client) deadlineField(key refusalKey) *time.Time {
+	if key == keyFlights {
+		return &c.flightsRefuseUntil
+	}
+	return &c.refuseUntil
 }
 
 func waitPoll(ctx context.Context) error {
@@ -179,17 +254,23 @@ func lockRefusalDir(ctx context.Context, dir string) (func(), error) {
 // configured, in that directory. A disk failure leaves the in-memory deadline
 // in place and does not fail the search.
 func (c *Client) armGoogleRefusal(wait time.Duration) {
+	c.armRefusal(keyGoogle, wait)
+}
+
+// armRefusal is armGoogleRefusal for the given key's deadline and file.
+func (c *Client) armRefusal(key refusalKey, wait time.Duration) {
 	if wait <= 0 {
 		wait = googleRefusalFloor
 	}
 	until := time.Now().Add(wait)
-	if disk, ok := c.readRefusalDeadline(); ok && disk.After(until) {
+	if disk, ok := c.readRefusalDeadline(key); ok && disk.After(until) {
 		until = disk
 	}
-	if until.After(c.refuseUntil) {
-		c.refuseUntil = until
+	mem := c.deadlineField(key)
+	if until.After(*mem) {
+		*mem = until
 	}
-	if err := c.writeRefusalDeadline(c.refuseUntil); err != nil {
+	if err := c.writeRefusalDeadline(key, *mem); err != nil {
 		slog.Debug("google refusal persist", "error", logredact.Err(err))
 	}
 }
@@ -209,15 +290,18 @@ func defaultRefusalDir() string {
 	return filepath.Join(home, ".trvl", "cache")
 }
 
-func (c *Client) refusalPath() string {
+func (c *Client) refusalPath(key refusalKey) string {
 	if c.refusalDir == "" {
 		return ""
+	}
+	if key == keyFlights {
+		return filepath.Join(c.refusalDir, googleFlightsRefusalFilename)
 	}
 	return filepath.Join(c.refusalDir, googleRefusalFilename)
 }
 
-func (c *Client) readRefusalDeadline() (time.Time, bool) {
-	path := c.refusalPath()
+func (c *Client) readRefusalDeadline(key refusalKey) (time.Time, bool) {
+	path := c.refusalPath(key)
 	if path == "" {
 		return time.Time{}, false
 	}
@@ -232,8 +316,8 @@ func (c *Client) readRefusalDeadline() (time.Time, bool) {
 	return deadline, true
 }
 
-func (c *Client) writeRefusalDeadline(until time.Time) error {
-	path := c.refusalPath()
+func (c *Client) writeRefusalDeadline(key refusalKey, until time.Time) error {
+	path := c.refusalPath(key)
 	if path == "" {
 		return nil
 	}
