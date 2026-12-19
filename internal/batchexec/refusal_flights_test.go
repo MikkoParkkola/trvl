@@ -201,31 +201,122 @@ func TestFlightsRecoveryAfterTheWindow(t *testing.T) {
 	}
 }
 
-// T12: with both deadlines active, Flights waits for the later one and Hotels
-// sees only the general one. Each deadline takes a turn as the later.
+// T12: Flights calls wait for the later of the two deadlines; Hotels calls see
+// only the general one. Deadlines are preset in the shared files, so no
+// sleeping; the retry clock in the skip error shows which deadline held.
 func TestFlightsAndGeneralDeadlinesTakeTheLater(t *testing.T) {
+	now := time.Now().UTC()
+	short, long := now.Add(5*time.Minute), now.Add(10*time.Minute)
 	for _, tc := range []struct {
-		name                       string
-		general                    time.Duration
-		flights                    string // Retry-After seconds on the Flights 13
-		hotelsSent, flightsRefused bool   // after 1.2 s
+		name             string
+		general, flights time.Time // zero = no file
+		hotelsClock      string    // "" = Hotels call is sent
+		flightsClock     string
 	}{
-		{"Flights later", time.Second, "2", true, true},
-		{"general later", 2 * time.Second, "1", false, true},
+		{"Flights only", time.Time{}, long, "", clock(long)},
+		{"Flights later", short, long, clock(short), clock(long)},
+		{"general later", long, short, clock(long), clock(long)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			g := &splitGoogle{status: http.StatusOK, body: wrbCode13, retryAfter: tc.flights}
+			g := &splitGoogle{status: http.StatusOK, body: "served"}
 			c := NewTestClient(g.start(t).URL)
 			c.refusalDir = t.TempDir()
-			_ = flightsCall(c)             // 13: arms the Flights deadline
-			c.armGoogleRefusal(tc.general) // a general deadline beside it
-			time.Sleep(1200 * time.Millisecond)
-			if err := hotelsCall(c); (err == nil) != tc.hotelsSent {
-				t.Fatalf("Hotels err = %v, want sent=%v", err, tc.hotelsSent)
-			}
-			if err := flightsCall(c); errors.Is(err, ErrRefused) != tc.flightsRefused {
-				t.Fatalf("Flights err = %v, want refused=%v", err, tc.flightsRefused)
-			}
+			preset(t, c.refusalDir, googleRefusalFilename, tc.general)
+			preset(t, c.refusalDir, "google-flights-refusal", tc.flights)
+			checkSkip(t, "Hotels", hotelsCall(c), tc.hotelsClock)
+			checkSkip(t, "Flights", flightsCall(c), tc.flightsClock)
 		})
+	}
+}
+
+func clock(d time.Time) string { return "retry after " + d.Format("15:04:05 MST") }
+
+func preset(t *testing.T, dir, name string, until time.Time) {
+	t.Helper()
+	if until.IsZero() {
+		return
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(until.Format(time.RFC3339Nano)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkSkip(t *testing.T, who string, err error, wantClock string) {
+	t.Helper()
+	switch {
+	case wantClock == "" && err != nil:
+		t.Fatalf("%s call: err = %v, want it sent", who, err)
+	case wantClock != "" && (!errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), wantClock)):
+		t.Fatalf("%s call: err = %v, want ErrRefused with %q", who, err, wantClock)
+	}
+}
+
+// Caller families on the one dial path. After a Flights refusal: explore
+// (a Flights endpoint) is skipped; Google Maps (destinations), the city lookup
+// and Hotels are sent. After a rate limit: all of them are skipped, as before.
+func TestCallerFamiliesAfterFlightsRefusalAndRateLimit(t *testing.T) {
+	const maps = "https://www.google.com/maps/search/cafe+near+HEL"
+	const city = "https://www.google.com/_/FlightsFrontendUi/data/batchexecute?rpcids=H028ib"
+	get := func(c *Client, u string) error { _, _, err := c.Get(context.Background(), u); return err }
+
+	g := &splitGoogle{status: http.StatusOK, body: wrbCode13}
+	c := NewTestClient(g.start(t).URL)
+	c.refusalDir = t.TempDir()
+	_ = flightsCall(c)
+	if _, _, err := c.PostForm(context.Background(), ExploreURL, "f.req=e"); !errors.Is(err, ErrRefused) {
+		t.Errorf("explore after a Flights refusal: err = %v, want ErrRefused", err)
+	}
+	for name, u := range map[string]string{"maps": maps, "city lookup": city} {
+		if err := get(c, u); err != nil {
+			t.Errorf("%s after a Flights refusal: err = %v, want it sent", name, err)
+		}
+	}
+
+	r := &splitGoogle{status: http.StatusTooManyRequests}
+	rc := NewTestClient(r.start(t).URL)
+	rc.refusalDir = t.TempDir()
+	_ = flightsCall(rc)
+	for name, u := range map[string]string{"maps": maps, "city lookup": city, "explore": ExploreURL} {
+		if err := get(rc, u); !errors.Is(err, ErrRefused) {
+			t.Errorf("%s after a rate limit: err = %v, want ErrRefused", name, err)
+		}
+	}
+}
+
+// A Flights 403 that carries a rate-limit object is a rate limit: Hotels stop.
+func TestFlights403WithRateLimitObjectStopsEveryGoogleCall(t *testing.T) {
+	const obj = ")]}'\n\n[[\"wrb.fr\",\"rpc\",\"{\\\"error\\\":{\\\"code\\\":429,\\\"status\\\":\\\"RESOURCE_EXHAUSTED\\\"}}\",null,null,null]]"
+	g := &splitGoogle{status: http.StatusForbidden, body: obj}
+	c := NewTestClient(g.start(t).URL)
+	c.refusalDir = t.TempDir()
+	_ = flightsCall(c)
+	if err := hotelsCall(c); !errors.Is(err, ErrRefused) {
+		t.Fatalf("Hotels after a Flights 403 rate limit: err = %v, want ErrRefused", err)
+	}
+}
+
+// A Flights 403 whose body cannot be read arms the Flights deadline at once:
+// no retry, and Hotels still go out.
+func TestFlights403UnreadableBodyArmsWithoutRetry(t *testing.T) {
+	var flights atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Path, "FlightsFrontendService") {
+			_, _ = w.Write([]byte("ok"))
+			return
+		}
+		flights.Add(1)
+		w.Header().Set("Content-Length", "100") // promise more than is sent
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte("x"))
+	}))
+	t.Cleanup(ts.Close)
+	c := NewTestClient(ts.URL)
+	c.refusalDir = t.TempDir()
+	_ = flightsCall(c)
+	if err := flightsCall(c); !errors.Is(err, ErrRefused) || flights.Load() != 1 {
+		t.Fatalf("after an unreadable 403: err = %v, Flights requests %d; want ErrRefused and 1", err, flights.Load())
+	}
+	if err := hotelsCall(c); err != nil {
+		t.Fatalf("Hotels after an unreadable Flights 403: %v, want it sent", err)
 	}
 }
