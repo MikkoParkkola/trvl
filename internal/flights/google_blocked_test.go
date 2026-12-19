@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
@@ -65,7 +66,9 @@ func TestGoogleFlightsRefusalsReadBlocked(t *testing.T) {
 // google_refusal_test.go): one upstream call, reported as blocked.
 func TestSearchGoogleFlights_Code9ReadsBlocked(t *testing.T) {
 	const body = ")]}'\n\n[[\"wrb.fr\",null,null,null,null,[9]],[\"di\",34]]"
+	var hits atomic.Int32
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(body))
 	}))
@@ -82,5 +85,8 @@ func TestSearchGoogleFlights_Code9ReadsBlocked(t *testing.T) {
 	}
 	if res == nil || models.ClassifyProviderReason(res.Error) != models.ReasonBlocked {
 		t.Fatalf("result error %v does not read blocked", res)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("upstream calls = %d, want 1 (a refusal is not retried)", hits.Load())
 	}
 }

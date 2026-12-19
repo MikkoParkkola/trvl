@@ -2,6 +2,7 @@ package livecheck
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -51,6 +52,36 @@ func TestCheckPrice_IncompleteEmptyWithRealFailureIsNotTransient(t *testing.T) {
 	_, _, _, err := Checker{}.CheckPrice(context.Background(), dated)
 	if err == nil || transientOutage(err) {
 		t.Fatalf("format drift next to an empty answer must fail the probe, got %v", err)
+	}
+}
+
+// A refusal beside a parser failure and an empty answer: the parser failure
+// decides, so the probe must not skip.
+func TestCheckPrice_IncompleteBlockedPlusParserFailureIsNotTransient(t *testing.T) {
+	stubSearches(t, &models.FlightSearchResult{Success: true, ProviderStatuses: []models.ProviderStatus{
+		status("Google", "error", googleBlocked13),
+		status("Skiplagged", "error", "extract flights: unexpected flight data format"),
+		status("Kiwi", "ok", ""),
+	}}, nil, nil, nil)
+	_, _, _, err := Checker{}.CheckPrice(context.Background(), dated)
+	if err == nil || transientOutage(err) {
+		t.Fatalf("a parser failure among the failures must fail the probe, got %v", err)
+	}
+}
+
+// A provider error that already carries the shared sentinel sentence must not
+// show it in the outage text, and the outage stays transient.
+func TestCheckPrice_TransientOutageTextDropsNestedSentinel(t *testing.T) {
+	cause := fmt.Errorf("google flights rate-limited (HTTP 429): %w", models.ErrRateLimited)
+	stubSearches(t, &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{
+		status("Google", "error", cause.Error()),
+	}}, cause, nil, nil)
+	_, _, _, err := Checker{}.CheckPrice(context.Background(), dated)
+	if err == nil || !transientOutage(err) {
+		t.Fatalf("want a transient outage, got %v", err)
+	}
+	if strings.Contains(err.Error(), models.ErrRateLimited.Error()) {
+		t.Errorf("outage text repeats the shared rate-limit sentence: %q", err)
 	}
 }
 
