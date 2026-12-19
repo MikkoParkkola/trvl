@@ -12,35 +12,47 @@ type dayFail struct {
 
 // dayFailure reads one day's search. It returns nil when the day finished:
 // it has a priced fare (the caller checks that first) or every asked source
-// answered. Otherwise it returns the first non-transient provider failure,
-// else the first transient one, so mixed failures are not read as noise.
+// answered. Otherwise it returns the first non-transient failure among the
+// providers and the search error, else the first transient one, so mixed
+// failures are not read as noise. Transience is judged from the failure
+// text, as livecheck later judges the range error, so the two agree.
 func dayFailure(date string, res *models.FlightSearchResult, err error) *dayFail {
-	if err != nil {
-		return newDayFail(date, err.Error())
-	}
-	if res == nil {
-		return &dayFail{date: date, msg: "flight search returned no result"}
-	}
-	if res.Success && models.ComputeCompleteness(res.ProviderStatuses).MayClaimExhaustive() {
+	if err == nil && res != nil && res.Success && models.ComputeCompleteness(res.ProviderStatuses).MayClaimExhaustive() {
 		return nil
 	}
 	var first *dayFail
-	for _, st := range res.ProviderStatuses {
-		if st.Error == "" || !dayStatusAsked(st.Status) {
-			continue
-		}
-		f := &dayFail{date: date, msg: st.Error, transient: models.TransientReason(st.EffectiveReason())}
+	consider := func(msg string) *dayFail {
+		f := newDayFail(date, msg)
 		if !f.transient {
 			return f
 		}
 		if first == nil {
 			first = f
 		}
+		return nil
+	}
+	if res != nil {
+		for _, st := range res.ProviderStatuses {
+			if st.Error == "" || !dayStatusAsked(st.Status) {
+				continue
+			}
+			if f := consider(st.Error); f != nil {
+				return f
+			}
+		}
+	}
+	if err != nil {
+		if f := consider(err.Error()); f != nil {
+			return f
+		}
 	}
 	if first != nil {
 		return first
 	}
-	if res.Error != "" {
+	switch {
+	case res == nil:
+		return &dayFail{date: date, msg: "flight search returned no result"}
+	case res.Error != "":
 		return newDayFail(date, res.Error)
 	}
 	return &dayFail{date: date, msg: "flight search failed"}

@@ -75,6 +75,10 @@ func googleStopKey(key refusalKey, status int, body []byte) (refusalKey, bool) {
 		return keyGoogle, shouldStopGoogle(status, body)
 	}
 	if status == http.StatusForbidden {
+		// A 403 that carries a rate-limit object is a rate limit.
+		if rateLimitObject(body) {
+			return keyGoogle, true
+		}
 		return keyFlights, true
 	}
 	code, ok := WrbStatus(body)
