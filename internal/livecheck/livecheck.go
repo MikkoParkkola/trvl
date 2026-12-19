@@ -238,13 +238,25 @@ func flightFailure(result *models.FlightSearchResult, err error) error {
 }
 
 // outage builds the outage error; a transient outage (throttle, edge block or
-// timeout only) wraps models.ErrRateLimited so the live probe skips it.
+// timeout only) also unwraps to models.ErrRateLimited so the live probe skips
+// it, without printing that sentinel's rate-limit sentence.
 func outage(transient bool, format string, args ...any) error {
+	err := fmt.Errorf(format, args...)
 	if transient {
-		return fmt.Errorf("%w: "+format, append([]any{models.ErrRateLimited}, args...)...)
+		return transientOutageError{err}
 	}
-	return fmt.Errorf(format, args...)
+	return err
 }
+
+// transientOutageError shows its own text and unwraps to both the outage and
+// models.ErrRateLimited. A provider error inside it may already end in the
+// sentinel's sentence; that sentence is cut from the text, the chain keeps it.
+type transientOutageError struct{ err error }
+
+func (e transientOutageError) Error() string {
+	return strings.ReplaceAll(e.err.Error(), ": "+models.ErrRateLimited.Error(), "")
+}
+func (e transientOutageError) Unwrap() []error { return []error{models.ErrRateLimited, e.err} }
 
 // anyProviderAnswered reports whether a queried provider returned without error.
 func anyProviderAnswered(statuses []models.ProviderStatus) bool {
@@ -267,14 +279,17 @@ func queried(st models.ProviderStatus) bool {
 // outageIsTransient reports whether at least one provider failed and every
 // provider that was queried failed by throttling, an edge block or a timeout.
 func outageIsTransient(statuses []models.ProviderStatus) bool {
+	return !anyProviderAnswered(statuses) && failuresTransient(statuses)
+}
+
+// failuresTransient reports whether at least one queried provider failed and
+// every queried provider that failed did so by throttling, an edge block or a
+// timeout. Providers that answered are ignored.
+func failuresTransient(statuses []models.ProviderStatus) bool {
 	failed := false
 	for _, st := range statuses {
-		if !queried(st) {
+		if !queried(st) || st.Error == "" {
 			continue
-		}
-		if st.Error == "" {
-			// A queried provider answered, so this is not an outage of everyone.
-			return false
 		}
 		switch st.EffectiveReason() {
 		case models.ReasonRateLimited, models.ReasonBlocked, models.ReasonTimeout:
@@ -333,10 +348,15 @@ func checkFlight(ctx context.Context, w watch.Watch) (float64, string, string, e
 		return 0, "", "", err
 	}
 	if len(result.Flights) == 0 {
-		return 0, "", "", nil
+		return 0, "", "", noFareCheck(result)
 	}
 
 	cheapest := cheapestByCurrency(result.Flights, func(f models.FlightResult) float64 { return f.Price }, func(f models.FlightResult) string { return f.Currency }, w.Currency)
+	if cheapest.Price <= 0 {
+		if err := noFareCheck(result); err != nil {
+			return 0, "", "", err
+		}
+	}
 	return cheapest.Price, cheapest.Currency, w.DepartDate, nil
 }
 

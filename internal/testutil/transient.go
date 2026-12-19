@@ -35,6 +35,8 @@ var transientMarkers = []string{
 	"rate limited",
 	"rate-limited",
 	"quota refusal",
+	"google flights blocked the request",
+	"google flights not asked",
 	"cooling down",
 	"cooldown",
 	"temporarily unavailable",

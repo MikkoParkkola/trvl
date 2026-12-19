@@ -26,6 +26,9 @@ func TestIsTransientMsg(t *testing.T) {
 		// Google Flights throttling of CI runner IPs (trvl#720).
 		"google flights quota refusal (code 13): upstream provider rate-limited or temporarily unavailable",
 		"google flights cooling down: upstream provider rate-limited or temporarily unavailable",
+		// MIK-11488 wording, as plain text with no typed error behind it.
+		"google flights blocked the request (code 9); Google turns away automated flight searches",
+		"google flights not asked: Google blocked an earlier request from this machine; retry after 14:32:05 CET (in 812s)",
 		"upstream provider rate-limited",
 		"service temporarily unavailable",
 	}

@@ -696,7 +696,7 @@ func googleUpstreamStatusError(status int) error {
 	case 429:
 		return fmt.Errorf("google flights rate-limited (HTTP 429): %w", models.ErrRateLimited)
 	case 403:
-		return fmt.Errorf("google flights blocked the request (HTTP 403): %w", models.ErrRateLimited)
+		return googleBlockedError{msg: "google flights blocked the request (HTTP 403)"}
 	case 503:
 		return fmt.Errorf("google flights temporarily unavailable (HTTP 503): %w", models.ErrRateLimited)
 	}

@@ -27,7 +27,7 @@ func TestGoogleThrottleErrorsWrapSentinel(t *testing.T) {
 			t.Errorf("%s: %v not classified transient by the probe gate", name, err)
 		}
 	}
-	if msg := googleWrbError(13).Error(); !strings.Contains(msg, "quota refusal (code 13)") {
+	if msg := googleWrbError(13).Error(); !strings.Contains(msg, "blocked the request (code 13)") {
 		t.Errorf("code 13 message changed: %q", msg)
 	}
 }

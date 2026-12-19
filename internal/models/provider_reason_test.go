@@ -37,6 +37,9 @@ func TestClassifyProviderReason(t *testing.T) {
 		{fmt.Errorf("google flights cooling down: %w", ErrRateLimited).Error(), ReasonRateLimited},
 		{fmt.Errorf("google refused further requests until the cooldown ends: %w", ErrRateLimited).Error(), ReasonRateLimited},
 		{fmt.Errorf("google flights quota refusal (code 13): %w", ErrRateLimited).Error(), ReasonRateLimited},
+		// MIK-11488: Google refusing automated flight searches reads blocked.
+		{"google flights blocked the request (code 9); Google turns away automated flight searches", ReasonBlocked},
+		{"google flights not asked: Google blocked an earlier request from this machine; retry after 14:32:05 CET (in 812s)", ReasonBlocked},
 		// A non-quota rejection is not a rate limit.
 		{fmt.Errorf("google flights declined the request (code 3): %w", ErrRateLimited).Error(), ReasonOther},
 		// 429 wins wherever it appears.

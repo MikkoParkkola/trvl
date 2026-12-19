@@ -214,8 +214,9 @@ func lineCause(l string) string {
 	}
 	low := rateLimitSpelling.Replace(strings.ToLower(l))
 	switch {
-	case strings.Contains(low, "google") && (strings.Contains(low, "refus") ||
-		strings.Contains(low, "throttl") || strings.Contains(low, "quota") || strings.Contains(low, "cooldown")):
+	case strings.Contains(low, "google flights blocked the request") || strings.Contains(low, "google flights not asked") ||
+		strings.Contains(low, "google") && (strings.Contains(low, "refus") ||
+			strings.Contains(low, "throttl") || strings.Contains(low, "quota") || strings.Contains(low, "cooldown")):
 		return "google-refusal"
 	case strings.Contains(low, "rate-limit"):
 		return "rate-limited"
@@ -255,8 +256,11 @@ func skipCategory(logs []string) (string, bool) {
 
 // traceMarkers are the phrases whose presence in an output line is worth a record in
 // the run artifact: where Google or a provider refused or throttled, and where a probe
-// says why it skipped. The record carries the phrase, never the line around it.
-var traceMarkers = []string{"google_refused", "quota refusal", "throttled", "rate-limit", "rate limit",
+// says why it skipped. The record carries the phrase, never the line around it. The
+// Google Flights refusal phrases come first: the first match on a line is recorded,
+// and a skip line also carries the generic skip phrase.
+var traceMarkers = []string{"google flights blocked the request", "google flights not asked",
+	"google_refused", "quota refusal", "throttled", "rate-limit", "rate limit",
 	"rate_limit", "transient provider noise", testutil.IncompleteSkipPhrase, skipMarker}
 
 type traceEvent struct {

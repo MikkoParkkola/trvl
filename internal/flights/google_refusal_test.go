@@ -30,13 +30,13 @@ func TestSearchGoogleFlights_Code13OneUpstreamCall(t *testing.T) {
 	if !errors.Is(err, models.ErrRateLimited) {
 		t.Fatalf("first err = %v, want rate limited", err)
 	}
-	if !strings.Contains(err.Error(), "quota refusal (code 13)") {
+	if !strings.Contains(err.Error(), "blocked the request (code 13)") {
 		t.Fatalf("first err = %q, want the wrb code", err)
 	}
 
 	_, err = searchGoogleFlightsWithClient(context.Background(), client, "AMS", "HEL", "2026-10-10", opts)
-	if !errors.Is(err, models.ErrRateLimited) || !strings.Contains(err.Error(), "cooling down") {
-		t.Fatalf("second err = %v, want cooling down", err)
+	if !errors.Is(err, models.ErrRateLimited) || !strings.Contains(err.Error(), "google flights not asked") {
+		t.Fatalf("second err = %v, want not asked", err)
 	}
 	if hits.Load() != 1 {
 		t.Fatalf("upstream calls = %d, want 1", hits.Load())
@@ -69,8 +69,8 @@ func TestSearchGoogleFlights_RateLimitEnvelopeArmsCooldown(t *testing.T) {
 		t.Fatalf("envelope err reason = %q, want rate_limited", got)
 	}
 	_, err = searchGoogleFlightsWithClient(context.Background(), client, "HEL", "AMS", "2026-10-16", opts)
-	if !strings.Contains(err.Error(), "cooling down") {
-		t.Fatalf("second err = %v, want cooling down", err)
+	if !strings.Contains(err.Error(), "google flights not asked") {
+		t.Fatalf("second err = %v, want not asked", err)
 	}
 	if hits.Load() != 1 {
 		t.Fatalf("upstream calls = %d, want 1", hits.Load())
