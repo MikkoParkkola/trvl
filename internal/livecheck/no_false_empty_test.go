@@ -93,3 +93,15 @@ func TestCheckPrice_NoStatusesNoFlightsStaysZeroNil(t *testing.T) {
 		t.Fatalf("want 0 and no error, got price=%v err=%v", price, err)
 	}
 }
+
+// Row 1.6 (control): a date-range search reported as failed because every day
+// was refused reaches the watch as a transient failed check, not price 0.
+func TestCheckPrice_RefusedDateRangeIsATransientFailedCheck(t *testing.T) {
+	w := dated
+	w.DepartDate, w.DepartFrom, w.DepartTo = "", "2027-01-10", "2027-01-20"
+	stubSearches(t, nil, nil, &models.DateSearchResult{Error: "no date priced: 2027-01-10: " + googleBlocked13}, nil)
+	price, _, _, err := Checker{}.CheckPrice(context.Background(), w)
+	if err == nil || price != 0 || !transientOutage(err) {
+		t.Fatalf("want a transient failed check, got price=%v err=%v", price, err)
+	}
+}
