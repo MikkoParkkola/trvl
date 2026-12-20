@@ -130,6 +130,13 @@ type statedReason struct{ msg, reason string }
 func (e statedReason) Error() string          { return e.msg }
 func (e statedReason) ProviderReason() string { return e.reason }
 
+// quietDeadline wraps the deadline sentinel behind text with no timeout words,
+// so only the errors.Is check can read it as a timeout.
+type quietDeadline struct{}
+
+func (quietDeadline) Error() string { return "slow upstream" }
+func (quietDeadline) Unwrap() error { return context.DeadlineExceeded }
+
 // ReasonOf prefers the reason an error states over its words (MIK-11488).
 func TestReasonOf(t *testing.T) {
 	for _, tc := range []struct {
@@ -141,6 +148,7 @@ func TestReasonOf(t *testing.T) {
 		{"stated, no class word", statedReason{"turned away", ReasonBlocked}, ReasonBlocked},
 		{"stated, wrapped", fmt.Errorf("search: %w", statedReason{"HTTP 429", ReasonBlocked}), ReasonBlocked},
 		{"deadline", fmt.Errorf("kiwi: %w", context.DeadlineExceeded), ReasonTimeout},
+		{"deadline, no timeout words", quietDeadline{}, ReasonTimeout},
 		{"plain text falls back", errors.New("HTTP 403 forbidden"), ReasonBlocked},
 		{"plain other", errors.New("unexpected JSON shape"), ReasonOther},
 	} {

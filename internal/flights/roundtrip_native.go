@@ -331,6 +331,9 @@ func searchAFKLMNativeRoundTrip(ctx context.Context, origin, destination, date, 
 		slog.Debug("afklm: daily quota reached; skipping default merge inclusion")
 		st := afklmFailureStatus(nil, "daily request budget exhausted")
 		st.Status = models.StatusRateLimited
+		// Stated so the raw field is set; "other" is what this text has
+		// always read as, and PR 4 changes no emitted reason.
+		st.Reason = models.ReasonOther
 		st.FixHint = "retry after the daily reset"
 		return nil, []models.ProviderStatus{st}
 	}
