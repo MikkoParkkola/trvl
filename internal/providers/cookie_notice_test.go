@@ -89,3 +89,31 @@ func TestDeclinedCookieReadNeitherAnnouncesNorReads(t *testing.T) {
 		t.Fatalf("a declined read produced %q, want nothing", log.events)
 	}
 }
+
+// Site-wide invalidation and the notice share one site rule: two shops under
+// .co.uk are two sites, so forgetting one keeps the other's warm cookies.
+func TestSiteInvalidationKeepsAnotherCoUkSite(t *testing.T) {
+	const browser = "notice-test-browser"
+	keep := browser + "\x00https://www.shop-two.co.uk/search"
+	drop := browser + "\x00https://www.shop-one.co.uk/search"
+	warmCache.mu.Lock()
+	warmCache.entries[keep] = &warmCacheEntry{}
+	warmCache.entries[drop] = &warmCacheEntry{}
+	warmCache.mu.Unlock()
+	t.Cleanup(func() {
+		warmCache.mu.Lock()
+		delete(warmCache.entries, keep)
+		delete(warmCache.entries, drop)
+		warmCache.mu.Unlock()
+	})
+
+	InvalidateWarmCacheForSite("https://secure.shop-one.co.uk/basket", browser)
+
+	warmCache.mu.Lock()
+	_, kept := warmCache.entries[keep]
+	_, dropped := warmCache.entries[drop]
+	warmCache.mu.Unlock()
+	if dropped || !kept {
+		t.Fatalf("after invalidating shop-one.co.uk: shop-one present=%v (want false), shop-two present=%v (want true)", dropped, kept)
+	}
+}

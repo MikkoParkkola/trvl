@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -120,18 +121,35 @@ func TestUnreadableRecordIsNotOverwritten(t *testing.T) {
 	}
 }
 
-// A record that cannot be written still leaves the notice once per process.
-func TestUnwritableRecordStillAnnouncesOncePerProcess(t *testing.T) {
+// The lock is taken and the record is readable (absent), but the atomic writer
+// cannot create its file: the notice shows once in this process, is not
+// recorded, and a later process says it again.
+func TestRecordWriteFailureAfterTheLock(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory the test user cannot write")
+	}
 	rec, dir := useTemp(t)
-	blocker := filepath.Join(dir, "file")
-	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+	lockPath := filepath.Join(dir, fileName+".lock")
+	if err := os.WriteFile(lockPath, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	stateDir = func() (string, error) { return filepath.Join(blocker, "sub"), nil }
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
 	Announce("booking.com")
 	Announce("booking.com")
 	if n := len(rec.notices()); n != 1 {
-		t.Fatalf("got %d notices with no writable record, want 1", n)
+		t.Fatalf("got %d notices in one process, want 1", n)
+	}
+	if _, err := os.Stat(filepath.Join(dir, fileName)); err == nil {
+		t.Fatal("the record exists although its directory was read-only")
+	}
+	resetProcessMemory()
+	Announce("booking.com")
+	if n := len(rec.notices()); n != 2 {
+		t.Fatalf("got %d notices after a new process, want 2 (nothing was recorded)", n)
 	}
 }
 

@@ -451,7 +451,7 @@ func InvalidateWarmCacheForSite(targetURL, browserHint string) {
 	if err != nil || u.Hostname() == "" {
 		return
 	}
-	site := registrableSuffix(u.Hostname())
+	site := cookienotice.Site(u.Hostname())
 	warmCache.mu.Lock()
 	defer warmCache.mu.Unlock()
 	for key := range warmCache.entries {
@@ -460,7 +460,7 @@ func InvalidateWarmCacheForSite(targetURL, browserHint string) {
 			continue
 		}
 		cachedURL, parseErr := url.Parse(parts[1])
-		if parseErr == nil && registrableSuffix(cachedURL.Hostname()) == site {
+		if parseErr == nil && cookienotice.Site(cachedURL.Hostname()) == site {
 			delete(warmCache.entries, key)
 		}
 	}

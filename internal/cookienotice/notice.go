@@ -63,7 +63,7 @@ func resetProcessMemory() {
 // secure.booking.com are one site). The record is per home directory; when it
 // cannot be read, locked or written, the fallback is once per process.
 func Announce(host string) {
-	site := siteOf(host)
+	site := Site(host)
 	if site == "" {
 		return
 	}
@@ -117,9 +117,11 @@ func warn(site string) bool {
 	return h.Handle(ctx, rec) == nil
 }
 
-// siteOf reduces a host (or a bare domain) to its registrable domain. An IP
-// address or a name the public-suffix list cannot place stays as it is.
-func siteOf(host string) string {
+// Site reduces a host (or a bare domain) to its registrable domain, the one
+// site key trvl uses for both this notice and site-wide cookie-cache
+// invalidation. An IP address or a name the public-suffix list cannot place
+// stays as it is.
+func Site(host string) string {
 	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
