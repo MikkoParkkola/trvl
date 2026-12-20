@@ -294,7 +294,8 @@ func TestSingleAttemptRequestIsNotResentOverHTTP1(t *testing.T) {
 	rt := &chromeRoundTripper{
 		//lint:ignore SA1019 the same transport type ChromeHTTPClient builds
 		h2: &http2.Transport{ //nolint:staticcheck // see ChromeHTTPClient
-			DialTLSContext: func(ctx context.Context, _, _ string, _ *tls.Config) (net.Conn, error) {
+			//lint:ignore SA1019 staticcheck reports the field, as in ChromeHTTPClient
+			DialTLSContext: func(ctx context.Context, _, _ string, _ *tls.Config) (net.Conn, error) { //nolint:staticcheck // see above
 				return (&net.Dialer{}).DialContext(ctx, "tcp", ln.Addr().String())
 			},
 		},

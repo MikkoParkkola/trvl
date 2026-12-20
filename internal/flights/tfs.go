@@ -126,9 +126,9 @@ func buildTfs(segments []tfsSegment, oneWay bool, passengers []int, cabin int) s
 		passengers = []int{tfsPassengerAdult}
 	}
 	for _, kind := range passengers {
-		p = appendVarintField(p, tfsFieldPassenger, uint64(kind))
+		p = appendVarintField(p, tfsFieldPassenger, varint(kind))
 	}
-	p = appendVarintField(p, tfsFieldCabin, uint64(cabin))
+	p = appendVarintField(p, tfsFieldCabin, varint(cabin))
 	p = appendVarintField(p, tfsFieldConst14, tfsConst14Value)
 	trip := uint64(tfsTripRoundTrip)
 	if oneWay {
@@ -144,7 +144,7 @@ func encodeTfsSegment(s tfsSegment) []byte {
 	var b []byte
 	b = appendBytesField(b, tfsSegDate, []byte(s.Date))
 	if s.MaxStops != nil {
-		b = appendVarintField(b, tfsSegMaxStops, uint64(*s.MaxStops))
+		b = appendVarintField(b, tfsSegMaxStops, varint(*s.MaxStops))
 	}
 	for _, l := range s.Legs {
 		var leg []byte
@@ -179,13 +179,23 @@ func appendVarint(b []byte, v uint64) []byte {
 	return append(b, byte(v))
 }
 
+// varint widens a protobuf field number, enum or length for the wire. Every
+// value written here is a small constant or a count, never negative; a
+// negative one would be a bug, so it encodes as 0 rather than wrapping.
+func varint(n int) uint64 {
+	if n < 0 {
+		return 0
+	}
+	return uint64(n)
+}
+
 func appendVarintField(b []byte, field int, v uint64) []byte {
-	b = appendVarint(b, uint64(field)<<3|wireVarint)
+	b = appendVarint(b, varint(field)<<3|wireVarint)
 	return appendVarint(b, v)
 }
 
 func appendBytesField(b []byte, field int, data []byte) []byte {
-	b = appendVarint(b, uint64(field)<<3|wireBytes)
-	b = appendVarint(b, uint64(len(data)))
+	b = appendVarint(b, varint(field)<<3|wireBytes)
+	b = appendVarint(b, varint(len(data)))
 	return append(b, data...)
 }
