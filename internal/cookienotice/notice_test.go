@@ -2,6 +2,7 @@ package cookienotice
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -131,6 +132,27 @@ func TestUnwritableRecordStillAnnouncesOncePerProcess(t *testing.T) {
 	Announce("booking.com")
 	if n := len(rec.notices()); n != 1 {
 		t.Fatalf("got %d notices with no writable record, want 1", n)
+	}
+}
+
+// failingHandler accepts every level and fails every write.
+type failingHandler struct{ records }
+
+func (*failingHandler) Handle(context.Context, slog.Record) error { return errors.New("stderr closed") }
+
+// A notice the logger could not write is not recorded, so the next read says
+// it again (round-2 seat finding, HIGH).
+func TestFailedWriteIsNotRecorded(t *testing.T) {
+	rec, dir := useTemp(t)
+	slog.SetDefault(slog.New(&failingHandler{}))
+	Announce("booking.com")
+	if _, err := os.Stat(filepath.Join(dir, fileName)); err == nil {
+		t.Fatal("a notice that failed to write was recorded on disk")
+	}
+	slog.SetDefault(slog.New(rec))
+	Announce("booking.com")
+	if n := len(rec.notices()); n != 1 {
+		t.Fatalf("got %d notices after the failed write, want 1", n)
 	}
 }
 

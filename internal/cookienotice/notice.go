@@ -90,14 +90,31 @@ func Announce(host string) {
 	// Warn, through the program's logger, so it lands on stderr and a
 	// default handler keeps it. Said once per site; the Keychain hint is
 	// there because on macOS the read can raise a prompt that names no app.
-	slog.Warn("about to read your browser's cookie store for this site (said once per site; macOS may show a Keychain prompt)",
-		"site", site,
-		"decline_with", "TRVL_NO_BROWSER_COOKIES=1")
+	// The handler is called directly because, unlike slog.Warn, it reports
+	// whether the line was written: a site is recorded only once the user
+	// could have seen it.
+	if !warn(site) {
+		return
+	}
 	announced[site] = true
 	if canStore && readable {
 		sites[site] = true
 		writeSites(path, sites)
 	}
+}
+
+// warn logs the notice at Warn and reports whether it was written: false
+// when the logger drops Warn or its write fails.
+func warn(site string) bool {
+	ctx := context.Background()
+	h := slog.Default().Handler()
+	if !h.Enabled(ctx, slog.LevelWarn) {
+		return false
+	}
+	rec := slog.NewRecord(time.Now(), slog.LevelWarn,
+		"about to read your browser's cookie store for this site (said once per site; macOS may show a Keychain prompt)", 0)
+	rec.AddAttrs(slog.String("site", site), slog.String("decline_with", "TRVL_NO_BROWSER_COOKIES=1"))
+	return h.Handle(ctx, rec) == nil
 }
 
 // siteOf reduces a host (or a bare domain) to its registrable domain. An IP
