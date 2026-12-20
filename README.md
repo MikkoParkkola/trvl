@@ -173,6 +173,22 @@ trvl calls travel sites directly, and many of them treat cloud and datacenter IP
 
 One user measured this from a Kubernetes cluster in October 2026: SNCF, Trainline and Rome2Rio answered 403, Wizz Air answered 503, and Italo's host did not resolve on some DNS resolvers. Only the 403s point to IP blocking; a 503 or a DNS failure can have other causes. A home or office connection, or the proxy support above, usually improves coverage but cannot guarantee it.
 
+What trvl's own nightly live checks saw from a GitHub-hosted runner (a datacenter address), as of 2026-12-20, from the Live Probes runs [50577329415](https://github.com/MikkoParkkola/trvl/actions/runs/50577329415) (2026-12-20) and [50439514560](https://github.com/MikkoParkkola/trvl/actions/runs/50439514560) (2026-12-19). "Works" means the provider's own check passed on that run; it says nothing about later days.
+
+| Provider | From a hosted machine |
+|---|---|
+| Google Flights | Refused (status 9 or 13; reads `blocked`) on every night since 2026-12-17 |
+| Kiwi, Wizz Air | Works |
+| Skiplagged | Refused (HTTP 403) on 2026-12-19; no check of its own on 2026-12-20 |
+| easyJet, Air France–KLM, Transavia | Not checked (needs an opt-in base URL or a credential) |
+| Google Hotels, Booking.com, Airbnb, Hostelworld, Blueground | Works |
+| HomeToGo | Refused (edge block) on 2026-12-20 |
+| HousingAnywhere | Check skipped on 2026-12-20, no reason recorded |
+| Deutsche Bahn, ÖBB, FlixBus, European Sleeper, Ferryhopper | Works |
+| SNCF, Trainline, Rome2Rio, Italo and the other providers | Not checked by the nightly run (see the user measurement above) |
+
+To see today's state, open the [Live Probes workflow](https://github.com/MikkoParkkola/trvl/actions/workflows/live-probes.yml) and read the latest scheduled run, or run the same checks yourself from your server with `make test-live-probes`. That sends real requests to each provider.
+
 ### How much price history trvl keeps
 
 **Price watching is experimental.** It works, and it keeps data — your watches and their whole price history live under `~/.trvl`. Treat that history as something you could lose. The store is backed up before any migration and the legacy files are kept afterwards, so a bad outcome is recoverable; but the feature is younger than the rest of trvl and is being changed more often.
