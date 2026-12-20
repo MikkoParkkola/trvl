@@ -63,6 +63,7 @@ type FlightsPage struct {
 	Status   int
 	Location string // redirect target when Status is 3xx; empty otherwise
 	Data     any    // the decoded ds:1 data when Shape is PageResults
+	Query    any    // the decoded ds:0 block: Google's echo of the search it answered; nil if absent
 	Body     []byte // the raw answer, kept so a captured page can become a test page
 }
 
@@ -177,6 +178,7 @@ func classifyFlightsPage(status int, location string, body []byte) FlightsPage {
 	default:
 		page.Shape = PageResults
 		page.Data = data
+		page.Query, _ = extractCallbackData(body, "ds:0")
 	}
 	return page
 }

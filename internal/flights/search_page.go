@@ -144,15 +144,23 @@ func DecodeGooglePage(page batchexec.FlightsPage, origin, destination, date stri
 	if !wellFormedFlightsBlock(page.Data) {
 		return failedPageSearch(errors.New("google flights results page has an unexpected data shape (layout changed?)"))
 	}
+	if err := queryEchoMatches(page.Query, origin, destination, date); err != nil {
+		return failedPageSearch(err)
+	}
 	rows, err := batchexec.ExtractFlightData(page.Data)
 	if err != nil {
-		// The page decoded but both buckets are empty: Google has no
-		// flights for this search, which is an answer, not a failure.
+		// For a block that passed wellFormedFlightsBlock, the only error
+		// ExtractFlightData can return is "no flight data" (batchexec
+		// decode.go:179): its other error needs a non-array, which the shape
+		// check refused. So this is Google listing no flights: an answer.
 		return &models.FlightSearchResult{Success: true, TripType: tripTypeForSearch(opts)}, nil
 	}
 	parsed := parseFlights(rows)
 	if perr := parseFailureIfAllDropped(len(parsed), len(rows)); perr != nil {
 		return failedPageSearch(perr)
+	}
+	if merr := rowsMatchRequest(parsed, origin, destination, date, opts.ReturnDate != ""); merr != nil {
+		return failedPageSearch(merr)
 	}
 	link := buildFlightBookingURL(origin, destination, date, "", "")
 	for i := range parsed {

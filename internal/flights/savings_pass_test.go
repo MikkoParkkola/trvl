@@ -100,11 +100,11 @@ func concurrentPair(t *testing.T, firstIn <-chan struct{}, first, second func() 
 func TestSearchFlights_SameQueryOncePerSavingsPass(t *testing.T) {
 	client, reqs := countingFlightsServer(t)
 	pass := searchctx.StartSavingsPass(context.Background())
-	first, err := SearchFlightsWithClient(pass, client, "HEL", "NRT", "2026-12-01", SearchOptions{})
+	first, err := SearchFlightsWithClient(pass, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err != nil || first == nil || len(first.Flights) == 0 {
 		t.Fatalf("first search: %+v, %v", first, err)
 	}
-	second, err := SearchFlightsWithClient(pass, client, "HEL", "NRT", "2026-12-01", SearchOptions{})
+	second, err := SearchFlightsWithClient(pass, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err != nil || second == nil || len(second.Flights) == 0 {
 		t.Fatalf("second search: %+v, %v", second, err)
 	}
@@ -117,7 +117,7 @@ func TestSearchFlights_SameQueryOncePerSavingsPass(t *testing.T) {
 			t.Error("callers share flight legs: one detector's edit leaks into another's result")
 		}
 	}
-	if _, err := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-12-01", SearchOptions{}); err != nil || reqs.Load() != 2 {
+	if _, err := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil || reqs.Load() != 2 {
 		t.Errorf("a search outside the pass was memoized: %d requests, err %v", reqs.Load(), err)
 	}
 }
@@ -207,11 +207,11 @@ func TestSearchFlights_SuppressedSearchNotSharedWithTopLevel(t *testing.T) {
 	client, firstIn, reqs := holdFirstFlightsServer(t)
 	supRes, topRes := concurrentPair(t, firstIn,
 		func() *models.FlightSearchResult {
-			r, _ := SearchFlightsWithClient(searchctx.StartSavingsPass(context.Background()), client, "HEL", "NRT", "2026-12-03", SearchOptions{})
+			r, _ := SearchFlightsWithClient(searchctx.StartSavingsPass(context.Background()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 			return r
 		},
 		func() *models.FlightSearchResult {
-			r, _ := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-12-03", SearchOptions{})
+			r, _ := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 			return r
 		})
 	if n := reqs.Load(); n != 2 {

@@ -26,18 +26,26 @@ func flightsTestServer(t *testing.T, statusCode int, body []byte) *httptest.Serv
 
 func makeFlightResponseBody(t *testing.T) []byte {
 	t.Helper()
+	return makeFlightResponseBodyFor(t, "HEL", "NRT", 2026, 6, 15)
+}
+
+// makeFlightResponseBodyFor is makeFlightResponseBody for a given route and
+// departure day. A results page is checked against the search it answers
+// (MIK-11488), so a test asking another route or day needs rows for it.
+func makeFlightResponseBodyFor(t *testing.T, from, to string, year, month, day float64) []byte {
+	t.Helper()
 	// Build a valid Google Flights response structure.
 	// inner data: index [2] has flight data
 	leg := make([]any, 23)
-	leg[3] = "HEL"
+	leg[3] = from
 	leg[4] = "Helsinki"
 	leg[5] = "Tokyo Narita"
-	leg[6] = "NRT"
+	leg[6] = to
 	leg[8] = []any{10.0, 30.0}
 	leg[10] = []any{7.0, 15.0}
 	leg[11] = 780.0
-	leg[20] = []any{2026.0, 6.0, 15.0}
-	leg[21] = []any{2026.0, 6.0, 16.0}
+	leg[20] = []any{year, month, day}
+	leg[21] = []any{year, month, day + 1}
 	leg[22] = []any{"AY", "79", nil, "Finnair"}
 
 	flightInfo := make([]any, 13)

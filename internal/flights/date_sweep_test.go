@@ -76,8 +76,8 @@ func TestSweepMarkedSearchSendsNoGoogleRequest(t *testing.T) {
 	g := &googleStub{status: http.StatusOK, body: page}
 	c := g.start(t)
 	ctx := withDateSweep(context.Background())
-	for _, ret := range []string{"", "2026-07-08"} {
-		res, _ := SearchFlightsWithClient(ctx, c, "HEL", "NRT", "2026-07-01", SearchOptions{ReturnDate: ret, NoHacks: true, afklmNewProvider: noAFKLM})
+	for _, ret := range []string{"", "2026-08-25"} {
+		res, _ := SearchFlightsWithClient(ctx, c, "BER", "BCN", "2026-08-18", SearchOptions{ReturnDate: ret, NoHacks: true, afklmNewProvider: noAFKLM})
 		if g.pages.Load() != 0 {
 			t.Fatalf("return %q: %d Google page requests from a sweep day, want 0", ret, g.pages.Load())
 		}
@@ -107,16 +107,16 @@ func TestSweepDayAndRealSearchDoNotShare(t *testing.T) {
 	g := &googleStub{status: http.StatusOK, body: page}
 	c := g.start(t)
 	sweep := withDateSweep(context.Background())
-	if flightQueryKey(sweep, c, "HEL", "NRT", "2026-07-01", opts) == flightQueryKey(context.Background(), c, "HEL", "NRT", "2026-07-01", opts) {
+	if flightQueryKey(sweep, c, "BER", "BCN", "2026-08-18", opts) == flightQueryKey(context.Background(), c, "BER", "BCN", "2026-08-18", opts) {
 		t.Fatal("a sweep day and a real search share one singleflight key")
 	}
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		_, _ = SearchFlightsWithClient(sweep, c, "HEL", "NRT", "2026-07-01", opts)
+		_, _ = SearchFlightsWithClient(sweep, c, "BER", "BCN", "2026-08-18", opts)
 	}()
-	res, _ := SearchFlightsWithClient(context.Background(), c, "HEL", "NRT", "2026-07-01", opts)
+	res, _ := SearchFlightsWithClient(context.Background(), c, "BER", "BCN", "2026-08-18", opts)
 	wg.Wait()
 	if len(res.Flights) == 0 || g.pages.Load() != 1 {
 		t.Fatalf("real search beside a sweep day: %d rows, %d page requests; want rows and 1", len(res.Flights), g.pages.Load())

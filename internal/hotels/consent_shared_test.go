@@ -7,20 +7,26 @@ import (
 )
 
 // MIK-11488: Google Hotels and the Flights results page use one consent-page
-// check. Every marker either recognises must give the same answer on both
-// paths, so the two can no longer drift apart.
+// check. Each page has an explicit expected answer, so the test does not take
+// either check as its own oracle; both must give that answer.
 func TestHotelsConsentCheckIsTheSharedOne(t *testing.T) {
-	for _, page := range []string{
-		"<html>consent.google.com</html>",
-		`<form action="https://consent.google.com/save">`,
-		`<input id="SOCS">`,
-		"<html>SOCS consentheading</html>",
-		"<html>normal hotel search results</html>",
-		"<html>SOCS alone is not a consent page</html>",
+	for _, tc := range []struct {
+		page    string
+		consent bool
+	}{
+		{"<html>consent.google.com</html>", true},
+		// A regional consent host: only the form-action rule matches it.
+		{`<form action="https://consent.google.de/save" method="POST">`, true},
+		{`<input id="SOCS">`, true},
+		{"<html>SOCS consentheading</html>", true},
+		{"<html>normal hotel search results</html>", false},
+		{"<html>SOCS alone is not a consent page</html>", false},
 	} {
-		hotels, shared := isGoogleConsentPage([]byte(page)), batchexec.GoogleConsentPage([]byte(page))
-		if hotels != shared {
-			t.Errorf("%q: hotels says %v, the shared check says %v", page, hotels, shared)
+		if got := isGoogleConsentPage([]byte(tc.page)); got != tc.consent {
+			t.Errorf("hotels %q = %v, want %v", tc.page, got, tc.consent)
+		}
+		if got := batchexec.GoogleConsentPage([]byte(tc.page)); got != tc.consent {
+			t.Errorf("shared %q = %v, want %v", tc.page, got, tc.consent)
 		}
 	}
 }

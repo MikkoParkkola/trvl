@@ -98,7 +98,7 @@ func (g *googleStub) start(t *testing.T) *batchexec.Client {
 func TestGoogleOneWaySearchReadsTheResultsPage(t *testing.T) {
 	page, want := livePage(t)
 	g := &googleStub{status: http.StatusOK, body: page}
-	res, err := searchGoogleFlightsWithClient(context.Background(), g.start(t), "HEL", "NRT", "2026-07-01", SearchOptions{})
+	res, err := searchGoogleFlightsWithClient(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", SearchOptions{})
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -177,20 +177,20 @@ func askedLeg(tfs []byte, from, to, date, notDate string) bool {
 func TestRoundTripAsksNativePageFirstThenTwoOneWays(t *testing.T) {
 	page, _ := livePage(t)
 	g := &seqGoogle{statuses: []int{200, 200, 500}, body: page}
-	res, _ := SearchFlightsWithClient(context.Background(), g.start(t), "HEL", "NRT", "2026-07-01", SearchOptions{ReturnDate: "2026-07-08", afklmNewProvider: noAFKLM})
+	res, _ := SearchFlightsWithClient(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", SearchOptions{ReturnDate: "2026-08-25", afklmNewProvider: noAFKLM})
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if len(g.tfs) != 3 || g.rpc.Load() != 0 {
 		t.Fatalf("page requests %d, RPC requests %d; want 3 and 0", len(g.tfs), g.rpc.Load())
 	}
 	native := g.tfs[0]
-	if !bytes.Contains(native, []byte("2026-07-01")) || !bytes.Contains(native, []byte("2026-07-08")) {
+	if !bytes.Contains(native, []byte("2026-08-18")) || !bytes.Contains(native, []byte("2026-08-25")) {
 		t.Errorf("first page is not the native round trip: %q", native)
 	}
-	if !askedLeg(g.tfs[1], "HEL", "NRT", "2026-07-01", "2026-07-08") {
+	if !askedLeg(g.tfs[1], "BER", "BCN", "2026-08-18", "2026-08-25") {
 		t.Errorf("second page is not the outbound one-way: %q", g.tfs[1])
 	}
-	if !askedLeg(g.tfs[2], "NRT", "HEL", "2026-07-08", "2026-07-01") {
+	if !askedLeg(g.tfs[2], "BCN", "BER", "2026-08-25", "2026-08-18") {
 		t.Errorf("third page is not the inbound one-way: %q", g.tfs[2])
 	}
 	var kept int
@@ -230,13 +230,20 @@ func TestRealPageRowsMatchTheRequest(t *testing.T) {
 // the only place that extracts ds:1.
 func mustPageData(t *testing.T, body []byte) any {
 	t.Helper()
+	return mustPage(t, body).Data
+}
+
+// mustPage classifies a saved page and returns all of it, the ds:0 echo
+// included.
+func mustPage(t *testing.T, body []byte) batchexec.FlightsPage {
+	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
 	t.Cleanup(ts.Close)
 	page, err := batchexec.NewTestClient(ts.URL).FetchFlightsPage(context.Background(), batchexec.FlightsPageURL+"?tfs=x")
 	if err != nil {
 		t.Fatalf("saved page did not classify as results: %v (shape %d)", err, page.Shape)
 	}
-	return page.Data
+	return page
 }
 
 // A results page carrying Google's ErrorResponse is a refusal: it reads as
@@ -306,7 +313,7 @@ func TestUnsupportedFiltersAreStatedOnTheGoogleStatus(t *testing.T) {
 	page, _ := livePage(t)
 	g := &googleStub{status: http.StatusOK, body: page}
 	opts := SearchOptions{LessEmissions: true, CheckedBags: 1, ExcludeBasic: true}
-	res, _ := SearchFlightsWithClient(context.Background(), g.start(t), "HEL", "NRT", "2026-07-01", opts)
+	res, _ := SearchFlightsWithClient(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", opts)
 	var google *models.ProviderStatus
 	for i := range res.ProviderStatuses {
 		if res.ProviderStatuses[i].ID == "google_flights" {
@@ -347,11 +354,11 @@ func TestNativeRoundTripFaresAreFilteredLocally(t *testing.T) {
 	page, _ := livePage(t)
 	g := &googleStub{status: http.StatusOK, body: page}
 	opts := SearchOptions{MaxPrice: 1}
-	native, _ := searchGoogleNativeRoundTrip(context.Background(), g.start(t), "HEL", "NRT", "2026-07-01", "2026-07-08", opts, "")
+	native, _ := searchGoogleNativeRoundTrip(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", "2026-08-25", opts, "")
 	if len(native) != 0 {
 		t.Fatalf("%d native fares passed a price ceiling of 1", len(native))
 	}
-	if all, _ := searchGoogleNativeRoundTrip(context.Background(), g.start(t), "HEL", "NRT", "2026-07-01", "2026-07-08", SearchOptions{}, ""); len(all) == 0 {
+	if all, _ := searchGoogleNativeRoundTrip(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", "2026-08-25", SearchOptions{}, ""); len(all) == 0 {
 		t.Fatal("no native fares without a filter; the test proves nothing")
 	}
 }
@@ -381,12 +388,12 @@ func TestPrefetchWarmSkipsGoogleAndTheRealSearchStillAsks(t *testing.T) {
 	page, _ := livePage(t)
 	g := &googleStub{status: http.StatusOK, body: page}
 	c := g.start(t)
-	targets := []flightPrefetchTarget{{origin: "HEL", destination: "NRT", date: "2026-07-01"}}
+	targets := []flightPrefetchTarget{{origin: "BER", destination: "BCN", date: "2026-08-18"}}
 	runFlightPrefetch(context.Background(), c, targets, SearchOptions{NoHacks: true, afklmNewProvider: noAFKLM})
 	if got := g.pages.Load(); got != 0 {
 		t.Fatalf("a prefetch warm sent %d Google page requests, want 0", got)
 	}
-	res, _ := SearchFlightsWithClient(context.Background(), c, "HEL", "NRT", "2026-07-01", SearchOptions{NoHacks: true, afklmNewProvider: noAFKLM})
+	res, _ := SearchFlightsWithClient(context.Background(), c, "BER", "BCN", "2026-08-18", SearchOptions{NoHacks: true, afklmNewProvider: noAFKLM})
 	var google int
 	for _, f := range res.Flights {
 		if f.Provider == "google_flights" || slices.ContainsFunc(f.Sources, func(s models.PriceSource) bool { return s.Provider == "google_flights" }) {
@@ -408,16 +415,16 @@ func TestOverlappingWarmAndForegroundSearchDoNotShare(t *testing.T) {
 	g := &googleStub{status: http.StatusOK, body: page}
 	c := g.start(t)
 	warmCtx := context.WithValue(context.Background(), prefetchCtxKey{}, struct{}{})
-	if flightQueryKey(warmCtx, c, "HEL", "NRT", "2026-07-01", opts) == flightQueryKey(context.Background(), c, "HEL", "NRT", "2026-07-01", opts) {
+	if flightQueryKey(warmCtx, c, "BER", "BCN", "2026-08-18", opts) == flightQueryKey(context.Background(), c, "BER", "BCN", "2026-08-18", opts) {
 		t.Fatal("a warm and a foreground search share one singleflight key")
 	}
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		_, _ = SearchFlightsWithClient(warmCtx, c, "HEL", "NRT", "2026-07-01", opts)
+		_, _ = SearchFlightsWithClient(warmCtx, c, "BER", "BCN", "2026-08-18", opts)
 	}()
-	res, _ := SearchFlightsWithClient(context.Background(), c, "HEL", "NRT", "2026-07-01", opts)
+	res, _ := SearchFlightsWithClient(context.Background(), c, "BER", "BCN", "2026-08-18", opts)
 	wg.Wait()
 	var google int
 	for _, f := range res.Flights {
