@@ -93,7 +93,7 @@ func TestTagNativeRoundTrip_KeepsProviderDeepLink(t *testing.T) {
 	src := owFlight("kiwi", "EUR", 296, "HEL", "BCN")
 	src.BookingURL = "https://kiwi.com/deep/link?return=2026-07-08"
 
-	got := tagNativeRoundTrip([]models.FlightResult{src}, kiwiNativeRoundTripWarning, "", "2026-07-01", "2026-07-08")
+	got := tagNativeRoundTrip([]models.FlightResult{src}, kiwiNativeRoundTripWarning, "", "BCN", "2026-07-01", "2026-07-08")
 	if len(got) != 1 {
 		t.Fatalf("count: got %d, want 1", len(got))
 	}
@@ -130,7 +130,7 @@ func TestTagNativeRoundTrip_TagsInboundByDate(t *testing.T) {
 			{DepartureAirport: models.AirportInfo{Code: "LON"}, ArrivalAirport: models.AirportInfo{Code: "HEL"}, DepartureTime: "2026-07-22T18:40"},
 		},
 	}
-	got := tagNativeRoundTrip([]models.FlightResult{src}, googleNativeRoundTripWarning, "https://book", "2026-07-15", "2026-07-22")
+	got := tagNativeRoundTrip([]models.FlightResult{src}, googleNativeRoundTripWarning, "https://book", "LON", "2026-07-15", "2026-07-22")
 	if len(got) != 1 {
 		t.Fatalf("count: got %d, want 1", len(got))
 	}
@@ -160,7 +160,7 @@ func TestDirectionTaggedLegs_SameDayReturn(t *testing.T) {
 		{DepartureTime: "2026-07-15T08:05"},
 		{DepartureTime: "2026-07-15T20:40"},
 	}
-	tagged, hasInbound := directionTaggedLegs(legs, "2026-07-15", "2026-07-15")
+	tagged, hasInbound := directionTaggedLegs(legs, "", "2026-07-15", "2026-07-15")
 	if hasInbound {
 		t.Errorf("same-day return must not produce an inbound leg")
 	}
@@ -179,7 +179,7 @@ func TestDirectionTaggedLegs_InvertedDates(t *testing.T) {
 		{DepartureTime: "2026-07-22T08:05"}, // departure-date leg
 		{DepartureTime: "2026-07-22T20:40"},
 	}
-	tagged, hasInbound := directionTaggedLegs(legs, "2026-07-22", "2026-07-15")
+	tagged, hasInbound := directionTaggedLegs(legs, "", "2026-07-22", "2026-07-15")
 	if hasInbound {
 		t.Errorf("inverted dates must not produce an inbound leg")
 	}

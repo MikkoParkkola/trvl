@@ -127,7 +127,7 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 // mutates the source legs (taggedLegs copies) so cached one-way responses stay
 // untouched. Pure and deterministic so it can be unit-tested without the network.
 func tagGoogleNativeRoundTrip(flights []models.FlightResult, origin, destination, date, returnDate, currency string) []models.FlightResult {
-	return tagNativeRoundTrip(flights, googleNativeRoundTripWarning, buildFlightBookingURL(origin, destination, date, returnDate, currency), date, returnDate)
+	return tagNativeRoundTrip(flights, googleNativeRoundTripWarning, buildFlightBookingURL(origin, destination, date, returnDate, currency), destination, date, returnDate)
 }
 
 const (
@@ -146,13 +146,13 @@ const (
 // ("return selected at booking") deliberately keep empty FareType so users
 // are not misled. The warning is added only for the outbound-only case.
 // Never mutates source legs. Pure/deterministic for tests.
-func tagNativeRoundTrip(flights []models.FlightResult, warning, bookingURL, departDate, returnDate string) []models.FlightResult {
+func tagNativeRoundTrip(flights []models.FlightResult, warning, bookingURL, destination, departDate, returnDate string) []models.FlightResult {
 	if len(flights) == 0 {
 		return nil
 	}
 	out := make([]models.FlightResult, 0, len(flights))
 	for _, f := range flights {
-		legs, hasInbound := directionTaggedLegs(f.Legs, departDate, returnDate)
+		legs, hasInbound := directionTaggedLegs(f.Legs, destination, departDate, returnDate)
 		f.Legs = legs
 		if hasInbound {
 			f.FareType = models.FareRoundTrip
@@ -175,23 +175,31 @@ func tagNativeRoundTrip(flights []models.FlightResult, warning, bookingURL, depa
 // turn (returnDate==departDate, not splittable by date), inverted input
 // (returnDate<departDate), and unparseable leg times all keep the leg
 // "outbound" — the safe, non-fabricating default. hasInbound reports whether
-// any inbound leg was found.
-func directionTaggedLegs(legs []models.FlightLeg, departDate, returnDate string) (tagged []models.FlightLeg, hasInbound bool) {
+// any inbound leg was found. The return starts at the first leg on or after
+// returnDate that departs from the destination (MIK-11488): a connection on
+// the way out that happens to depart on the return date stays outbound.
+func directionTaggedLegs(legs []models.FlightLeg, destination, departDate, returnDate string) (tagged []models.FlightLeg, hasInbound bool) {
 	out := make([]models.FlightLeg, len(legs))
 	copy(out, legs)
 	// ISO calendar dates compare correctly as plain strings, so a strict
 	// ">" rejects both same-day (==) and inverted (<) date pairs in one check.
 	splittable := returnDate != "" && returnDate > departDate
-	for i := range out {
-		dir := "outbound"
-		if splittable {
-			// ISO calendar dates compare correctly as plain strings.
-			if d, ok := legDepartDate(out[i]); ok && d >= returnDate {
-				dir = "inbound"
-				hasInbound = true
-			}
+	split := -1 // index of the first return leg
+	if splittable {
+		split = returnSplit(out, destination, returnDate, true)
+		if split < 0 {
+			// No leg departs from a place matching the destination (a city
+			// code such as LON, say): fall back to the date alone; the
+			// return-to-start check below still guards it.
+			split = returnSplit(out, destination, returnDate, false)
 		}
-		out[i].Direction = dir
+	}
+	for i := range out {
+		out[i].Direction = "outbound"
+		if split >= 0 && i >= split {
+			out[i].Direction = "inbound"
+			hasInbound = true
+		}
 	}
 	if hasInbound && !returnsToStart(out) {
 		// The date alone said "return", but the trip does not come back to
@@ -204,6 +212,19 @@ func directionTaggedLegs(legs []models.FlightLeg, departDate, returnDate string)
 		hasInbound = false
 	}
 	return out, hasInbound
+}
+
+// returnSplit is the index of the first leg departing on or after returnDate,
+// and, when atDestination is set, departing from the destination; -1 if none.
+// ISO calendar dates compare correctly as plain strings.
+func returnSplit(legs []models.FlightLeg, destination, returnDate string, atDestination bool) int {
+	for i, l := range legs {
+		d, ok := legDepartDate(l)
+		if ok && d >= returnDate && (!atDestination || samePlace(l.DepartureAirport.Code, destination)) {
+			return i
+		}
+	}
+	return -1
 }
 
 // returnsToStart reports whether date-tagged legs form a real round trip: the
@@ -290,7 +311,7 @@ func searchKiwiNativeRoundTrip(ctx context.Context, client *batchexec.Client, or
 	}
 
 	// Keep Kiwi's own deep link (bookingURL=="") — it already encodes the return.
-	native := tagNativeRoundTrip(flights, kiwiNativeRoundTripWarning, "", date, returnDate)
+	native := tagNativeRoundTrip(flights, kiwiNativeRoundTripWarning, "", destination, date, returnDate)
 	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
 
 	status := models.ProviderStatus{

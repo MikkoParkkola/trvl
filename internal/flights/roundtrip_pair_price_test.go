@@ -38,7 +38,7 @@ func TestNativeQuoteShowsNoUnpricedReturn(t *testing.T) {
 	raw := []models.FlightResult{outboundQuote("733", "2027-04-08T06:00", 453), outboundQuote("733", "2027-04-08T06:00", 470)}
 	for name, shells := range map[string][]models.FlightResult{
 		"Google": tagGoogleNativeRoundTrip(raw, "MEL", "LST", "2027-04-08", "2027-04-11", "AUD"),
-		"Kiwi":   tagNativeRoundTrip(raw, kiwiNativeRoundTripWarning, "", "2027-04-08", "2027-04-11"),
+		"Kiwi":   tagNativeRoundTrip(raw, kiwiNativeRoundTripWarning, "", "LST", "2027-04-08", "2027-04-11"),
 	} {
 		wantPrice := make([]float64, len(shells))
 		for i, s := range shells {
@@ -72,7 +72,7 @@ func TestOvernightOutboundIsNotTheReturn(t *testing.T) {
 		pairLeg("JQ", "501", "MEL", "SYD", "2027-04-08T22:00"),
 		pairLeg("JQ", "733", "SYD", "LST", "2027-04-09T07:00"),
 	}
-	if _, hasInbound := directionTaggedLegs(legs, "2027-04-08", "2027-04-09"); hasInbound {
+	if _, hasInbound := directionTaggedLegs(legs, "LST", "2027-04-08", "2027-04-09"); hasInbound {
 		t.Fatal("an overnight outbound connection was tagged as the return")
 	}
 	// Control: a real round trip that comes back to MEL keeps its return.
@@ -80,7 +80,7 @@ func TestOvernightOutboundIsNotTheReturn(t *testing.T) {
 		pairLeg("JQ", "733", "MEL", "LST", "2027-04-08T06:00"),
 		pairLeg("JQ", "738", "LST", "MEL", "2027-04-11T09:00"),
 	}
-	if tagged, hasInbound := directionTaggedLegs(rt, "2027-04-08", "2027-04-11"); !hasInbound || tagged[1].Direction != "inbound" {
+	if tagged, hasInbound := directionTaggedLegs(rt, "LST", "2027-04-08", "2027-04-11"); !hasInbound || tagged[1].Direction != "inbound" {
 		t.Fatalf("a real return leg lost its direction: %+v", tagged)
 	}
 	// Two London airports are one city: Heathrow out, Gatwick back.
@@ -88,7 +88,7 @@ func TestOvernightOutboundIsNotTheReturn(t *testing.T) {
 		{DepartureAirport: models.AirportInfo{Code: "HEL"}, ArrivalAirport: models.AirportInfo{Code: "LHR"}, DepartureTime: "2027-05-02T08:00"},
 		{DepartureAirport: models.AirportInfo{Code: "LGW"}, ArrivalAirport: models.AirportInfo{Code: "HEL"}, DepartureTime: "2027-05-06T18:00"},
 	}
-	if _, back := directionTaggedLegs(london, "2027-05-02", "2027-05-06"); !back {
+	if _, back := directionTaggedLegs(london, "LON", "2027-05-02", "2027-05-06"); !back {
 		t.Fatal("Heathrow out, Gatwick back must keep its return leg")
 	}
 }
