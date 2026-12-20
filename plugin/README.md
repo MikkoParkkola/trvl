@@ -100,7 +100,7 @@ Ground and multimodal:
 
 The default flight merge uses Google Flights, Kiwi, and Skiplagged. Google
 Flights currently refuses automated searches; its status then reads `blocked`
-and the other sources carry the results. AFKLM and
+and fares come from the other sources that serve the search and answer. AFKLM and
 the low-cost-carrier integrations are solo or opt-in paths; see
 [`docs/PROVIDERS.md`](../docs/PROVIDERS.md) for their current requirements.
 

@@ -177,17 +177,17 @@ What trvl's own nightly live checks saw from a GitHub-hosted runner (a datacente
 
 | Provider | From a hosted machine |
 |---|---|
-| Google Flights | Refused (status 9 or 13; reads `blocked`) on every night since 2026-12-17 |
+| Google Flights | Refused (status 9 or 13; trvl's status reads `blocked`) on 2026-12-19 and 2026-12-20 |
 | Kiwi, Wizz Air | Works |
-| Skiplagged | Refused (HTTP 403) on 2026-12-19; no check of its own on 2026-12-20 |
+| Skiplagged | Refused (HTTP 403) on 2026-12-19 and 2026-12-20, seen inside the combined flight checks |
 | easyJet, Air France–KLM, Transavia | Not checked (needs an opt-in base URL or a credential) |
 | Google Hotels, Booking.com, Airbnb, Hostelworld, Blueground | Works |
 | HomeToGo | Refused (edge block) on 2026-12-20 |
-| HousingAnywhere | Check skipped on 2026-12-20, no reason recorded |
+| HousingAnywhere | Not checked (its check runs only with `TRVL_TEST_LIVE_INTEGRATIONS=1`) |
 | Deutsche Bahn, ÖBB, FlixBus, European Sleeper, Ferryhopper | Works |
-| SNCF, Trainline, Rome2Rio, Italo and the other providers | Not checked by the nightly run (see the user measurement above) |
+| SNCF, Trainline, Rome2Rio, Italo and other providers without a nightly check | Not checked (see the user measurement above) |
 
-To see today's state, open the [Live Probes workflow](https://github.com/MikkoParkkola/trvl/actions/workflows/live-probes.yml) and read the latest scheduled run, or run the same checks yourself from your server with `make test-live-probes`. That sends real requests to each provider.
+To see today's state, open the [Live Probes workflow](https://github.com/MikkoParkkola/trvl/actions/workflows/live-probes.yml) and read the latest scheduled run, or run the same checks yourself from your server with `make test-live-probes`. That sends real requests for every check the suite runs.
 
 ### How much price history trvl keeps
 
@@ -271,7 +271,7 @@ Local stdio is the default and safest transport. `trvl mcp --http` binds to `127
 ## Troubleshooting
 
 - **No tools showing?** Restart your AI client after `trvl mcp install`; confirm `which trvl` is on `$PATH`.
-- **No Google Flights results?** Since December 2026 Google turns away automated flight searches. Its provider status reads `blocked`; trvl then pauses Google Flights for up to 15 minutes on that machine, Kiwi, Skiplagged and the airline sources carry the results, and the first search after the pause asks Google again. On a route those sources do not serve, the search finds no fare and says which providers failed.
+- **No Google Flights results?** Since December 2026 Google turns away automated flight searches. Its provider status reads `blocked`; trvl then pauses Google Flights for up to 15 minutes on that machine, any fares come from the other sources that serve the search and answer, and the next Google Flights call after the pause asks again. On a route those sources do not serve, the search finds no fare and says which providers failed.
 - **Ground transport times out?** Rail/ferry providers throttle; retry after 30s or pass `--timeout 3m`.
 
 Full troubleshooting: [docs/CLI.md](docs/CLI.md).

@@ -181,7 +181,7 @@ conn := tls.UClient(rawConn, tlsConfig, tls.HelloChrome_Auto)
 
 ### 4.6 Rate Limiting
 
-Token bucket: 10 requests/second (matching fli's rate limit). Configurable via `--rate-limit` flag. Server errors (5xx) retry with exponential backoff (3 attempts, 1s/2s/4s). A Google HTTP 429 or rate-limit error stops further Google calls until a cooldown instead of retrying; a Google Flights refusal (wrb.fr status 9 or 13, or HTTP 403) stops further Google Flights calls only.
+Token bucket: 10 requests/second (matching fli's rate limit). Configurable via `--rate-limit` flag. Server errors (5xx) retry with exponential backoff (3 attempts, 1s/2s/4s). A Google HTTP 429 or rate-limit error stops further Google calls until a cooldown instead of retrying; a Google Flights refusal (wrb.fr status 9 or 13, or HTTP 403) stops further Google Flights calls only. The cooldown is shared by every trvl process on the machine; it follows Google's retry hint up to 15 minutes, otherwise 15 minutes, or 60 seconds for a 429 with no hint.
 
 ### 4.7 MCP Server
 
