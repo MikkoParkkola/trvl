@@ -30,7 +30,9 @@ import (
 // round-trip naturally outranks a pricier composed pair. FareType keeps the two
 // honestly distinguishable: composed itineraries are explicitly two separate
 // one-way tickets (FareSplitTickets) and carry a warning so callers never mistake
-// the summed price for a single bookable fare; native fares are FareRoundTrip.
+// the summed price for a single bookable fare. A native fare is FareRoundTrip
+// only when it carries both directions with their price; a native quote for an
+// outbound alone keeps an empty FareType and says the return is chosen at booking.
 
 const (
 	// roundTripLegCandidates bounds how many of the cheapest priced one-way
@@ -132,16 +134,14 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	statuses = append(statuses, afklmSt...)
 	nativeRT = append(nativeRT, afklmRT...)
 
-	// One hop further: native fares that priced the return "at booking" carry
-	// only an outbound leg, so there is nothing for a return-leg condition filter
-	// (carrier, stops, times) to act on. Enrich them with REAL return-leg detail
-	// reused from the inbound one-ways already fetched above (no extra network),
-	// bounded to the cheapest few and reported in status so nothing is silently
-	// dropped. Native fares that already carry both legs are left untouched.
+	// Native fares that priced the return "at booking" carry only an outbound
+	// leg and their starting round-trip total. They are shown that way: no
+	// separately searched return is attached, because its price was never
+	// quoted with that fare (nativeWithReturns, MIK-11488).
 	if len(nativeRT) > 0 {
-		var enrichStatus models.ProviderStatus
-		nativeRT, enrichStatus = enrichNativeReturnLegs(nativeRT, inFlights, roundTripNativeReturnCandidates)
-		statuses = append(statuses, enrichStatus)
+		var nativeStatuses []models.ProviderStatus
+		nativeRT, nativeStatuses = nativeWithReturns(nativeRT, inFlights)
+		statuses = append(statuses, nativeStatuses...)
 	}
 
 	// The native fares never went through the one-way pass: judge them (return
