@@ -63,9 +63,6 @@ func resetProcessMemory() {
 // secure.booking.com are one site). The record is per home directory; when it
 // cannot be read, locked or written, the fallback is once per process.
 func Announce(host string) {
-	if true { // RED PROOF ONLY: the notice is switched off; removed in the next commit
-		return
-	}
 	site := siteOf(host)
 	if site == "" {
 		return
