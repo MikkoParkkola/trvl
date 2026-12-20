@@ -169,15 +169,15 @@ func tagNativeRoundTrip(flights []models.FlightResult, warning, bookingURL, dest
 }
 
 // directionTaggedLegs returns a copy of legs with each leg's Direction set to
-// "outbound"/"inbound" by comparing its departure date to returnDate: a leg
-// departing on or after returnDate is the return half. The split only applies
-// when returnDate is strictly after departDate. Empty returnDate, a same-day
-// turn (returnDate==departDate, not splittable by date), inverted input
-// (returnDate<departDate), and unparseable leg times all keep the leg
-// "outbound" — the safe, non-fabricating default. hasInbound reports whether
-// any inbound leg was found. The return starts at the first leg on or after
-// returnDate that departs from the destination (MIK-11488): a connection on
-// the way out that happens to depart on the return date stays outbound.
+// "outbound" or "inbound". The departure dates pick one split point: the first
+// leg on or after returnDate that departs from the destination (MIK-11488), or,
+// when no leg leaves a place matching the destination, the first leg on or after
+// returnDate. That leg and every leg after it are inbound; the rest are
+// outbound. No split applies when returnDate is empty, the same day as
+// departDate or before it, or when no leg's date qualifies; then every leg is
+// "outbound", the safe, non-fabricating default. A split that does not bring the
+// trip back to its start is undone (returnsToStart). hasInbound reports whether
+// any inbound leg was found.
 func directionTaggedLegs(legs []models.FlightLeg, destination, departDate, returnDate string) (tagged []models.FlightLeg, hasInbound bool) {
 	out := make([]models.FlightLeg, len(legs))
 	copy(out, legs)
