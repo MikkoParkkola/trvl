@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 )
 
 // FlightsPageURL is the public Google Flights results page.
@@ -24,11 +23,11 @@ const FlightsPageURL = "https://www.google.com/travel/flights"
 // flightsPagePath is the page's path; its answers share the Flights cooldown.
 const flightsPagePath = "/travel/flights"
 
-// GoogleConsentCookie is trvl's single consent answer for Google pages: a
-// fixed SOCS/CONSENT pair that records "reject all" (no ad tracking). It is a
-// constant in trvl, never read from anyone's browser. Google Hotels sends it on
-// the retry after a consent page; the Flights results page sends it on every
-// request, because from EU connections the page otherwise redirects to
+// GoogleConsentCookie is trvl's single consent answer for Google pages: the
+// fixed SOCS/CONSENT pair Google Hotels has long sent. It is a constant in
+// trvl, never read from anyone's browser. Google Hotels sends it on the retry
+// after a consent page; the Flights results page sends it on every request,
+// because from EU connections the page otherwise redirects to
 // consent.google.com (lead decision 2026-12-20, MIK-11488).
 const GoogleConsentCookie = "SOCS=CAESNQgDEitib3FfdW5kZWZpbmVkX2NvbnNlbnRfYm9keV9lbl9nYl92M18xNzI2NjI4MDgQlYoBGgYIgJCLsgY; CONSENT=YES+srp.gws-20230810-0-RC1.en+FX"
 
@@ -41,7 +40,8 @@ const (
 	PageResults FlightsPageShape = iota + 1
 	// PageBotCheck: a redirect to Google's "Verifying..." check (/sgsync).
 	PageBotCheck
-	// PageConsent: Google's consent interstitial; trvl sends no consent cookie.
+	// PageConsent: Google's consent interstitial, in place or as a redirect
+	// to consent.google.com, even though the consent cookie was sent.
 	PageConsent
 	// PageUnsupported: a redirect to /travel/flights/unsupported.
 	PageUnsupported
@@ -51,7 +51,7 @@ const (
 	// changed or the page is something trvl does not know.
 	PageNoData
 	// PageHTTPStatus: any other status (a 403 or 429 has already armed the
-	// cooldown in the retry loop).
+	// cooldown in the shared Google refusal check).
 	PageHTTPStatus
 )
 
@@ -73,7 +73,8 @@ var ErrFlightsPageRefused = errors.New("google flights did not serve its results
 // in-flight Google lock and the Flights cooldown with the RPC calls.
 //
 // A bot check, a consent page or an ErrorResponse arms the Flights cooldown
-// and returns ErrFlightsPageRefused. Nothing is retried.
+// inside the shared retry loop, while the Google lock is held, and returns
+// ErrFlightsPageRefused. Nothing is retried.
 func (c *Client) FetchFlightsPage(ctx context.Context, pageURL string) (FlightsPage, error) {
 	return c.FetchFlightsPageStealth(ctx, pageURL, false)
 }
@@ -82,17 +83,23 @@ func (c *Client) FetchFlightsPage(ctx context.Context, pageURL string) (FlightsP
 // stealth toggle, as GetStealth is to Get: honoured only for an allowlisted
 // host, otherwise the normal transport with one refusal log line.
 func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, stealthRequested bool) (FlightsPage, error) {
-	var location string
+	var page FlightsPage
 	base, _ := c.transportForStealth(stealthRequested, pageURL)
 	noFollow := &http.Client{
 		Transport: base.Transport,
 		Timeout:   base.Timeout,
-		CheckRedirect: func(next *http.Request, _ []*http.Request) error {
-			location = next.URL.String()
+		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	status, body, err := c.doWithRetriesVia(ctx, noFollow, 0, func() (*http.Request, error) {
+	// The loop classifies the answer while it still holds the Google lock and
+	// arms the cooldown itself for a refusal; the Location header is read for
+	// every 3xx, whether or not Go would have followed it.
+	classify := func(status int, location string, body []byte) bool {
+		page = classifyFlightsPage(status, location, body)
+		return refusedPage(page.Shape)
+	}
+	status, body, err := c.doWithRetriesVia(ctx, noFollow, 0, classify, func() (*http.Request, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
 		if err != nil {
 			return nil, err
@@ -106,17 +113,23 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 	if err != nil {
 		return FlightsPage{}, err
 	}
-	page := classifyFlightsPage(status, location, body)
-	page.Body = body
-	switch page.Shape {
-	case PageBotCheck, PageConsent, PageErrorResponse:
-		c.armRefusal(keyFlights, googleRefusalWait(status, "", nil, time.Now()))
-		return page, ErrFlightsPageRefused
-	case PageResults:
-		return page, nil
-	default:
-		return page, ErrFlightsPageRefused
+	if page.Shape == 0 {
+		// The loop stopped before asking (a 429, or a 403, already armed by
+		// the shared Google refusal check).
+		page = classifyFlightsPage(status, "", body)
 	}
+	page.Body = body
+	if page.Shape == PageResults {
+		return page, nil
+	}
+	return page, ErrFlightsPageRefused
+}
+
+// refusedPage names the shapes that are Google saying no to this machine:
+// they arm the Flights cooldown. Unsupported, no-data and other statuses fail
+// the search without a pause.
+func refusedPage(shape FlightsPageShape) bool {
+	return shape == PageBotCheck || shape == PageConsent || shape == PageErrorResponse
 }
 
 // classifyFlightsPage names one answer's shape. It is pure, so every shape is
@@ -131,7 +144,7 @@ func classifyFlightsPage(status int, location string, body []byte) FlightsPage {
 		page.Shape = PageHTTPStatus
 		return page
 	}
-	if consentPage(body) {
+	if GoogleConsentPage(body) {
 		page.Shape = PageConsent
 		return page
 	}
@@ -164,18 +177,22 @@ func redirectShape(location string) FlightsPageShape {
 	return PageHTTPStatus
 }
 
-// consentPage reports Google's consent interstitial served in place (the
-// same markers the hotels page check uses).
-func consentPage(body []byte) bool {
-	return bytes.Contains(body, []byte(`action="https://consent.google.`)) ||
-		bytes.Contains(body, []byte(`id="SOCS"`))
+// GoogleConsentPage reports Google's EU consent interstitial served in place
+// of a page. It is the one check for Google Hotels and the Flights results
+// page; none of its markers occurs on a captured results page.
+func GoogleConsentPage(body []byte) bool {
+	return bytes.Contains(body, []byte("consent.google.com")) ||
+		bytes.Contains(body, []byte(`action="https://consent.google.`)) ||
+		bytes.Contains(body, []byte(`id="SOCS"`)) ||
+		(bytes.Contains(body, []byte("SOCS")) && bytes.Contains(body, []byte("consentheading")))
 }
 
 // errorResponseData reports a ds:1 block that holds Google's typed
-// ErrorResponse rather than flight rows.
+// ErrorResponse rather than flight rows: its full type identifier, not just
+// the word, so text inside ordinary rows cannot match.
 func errorResponseData(data any) bool {
 	raw, err := json.Marshal(data)
-	return err == nil && bytes.Contains(raw, []byte("ErrorResponse"))
+	return err == nil && bytes.Contains(raw, []byte("travel.frontend.flights.ErrorResponse"))
 }
 
 // extractCallbackData returns the decoded data array of the
@@ -206,11 +223,18 @@ func extractCallbackData(page []byte, name string) (any, bool) {
 			return nil, false
 		}
 		var data any
-		dec := json.NewDecoder(bytes.NewReader(bytes.TrimLeft(rest[d+len("data:"):], " \n\t")))
+		raw := bytes.TrimLeft(rest[d+len("data:"):], " \n\t")
+		dec := json.NewDecoder(bytes.NewReader(raw))
 		if err := dec.Decode(&data); err != nil {
 			return nil, false
 		}
 		if _, isArray := data.([]any); !isArray {
+			return nil, false
+		}
+		// The value must end where the callback's next property or its close
+		// begins; anything else means "data:" was not this block's property.
+		after := bytes.TrimLeft(raw[dec.InputOffset():], " \n\t")
+		if len(after) == 0 || (after[0] != ',' && after[0] != '}') {
 			return nil, false
 		}
 		return data, true

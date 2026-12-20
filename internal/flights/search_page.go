@@ -10,6 +10,8 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
+const maxPagePassengers = 9
+
 // GooglePageURL addresses Google's public results page for a one-way search
 // (MIK-11488). tfs carries the itinerary, passengers, cabin and stop ceiling;
 // hl, gl and curr are the only other parameters the page needs.
@@ -19,7 +21,7 @@ func GooglePageURL(origin, destination, date string, opts SearchOptions) string 
 	if opts.ReturnDate != "" {
 		segments = append(segments, tfsSegment{Origin: destination, Dest: origin, Date: opts.ReturnDate, MaxStops: seg.MaxStops})
 	}
-	travellers := max(opts.Adults, 1)
+	travellers := min(max(opts.Adults, 1), maxPagePassengers)
 	passengers := make([]int, travellers)
 	for i := range passengers {
 		passengers[i] = tfsPassengerAdult
@@ -31,18 +33,15 @@ func GooglePageURL(origin, destination, date string, opts SearchOptions) string 
 	q := url.Values{}
 	q.Set("tfs", buildTfs(segments, opts.ReturnDate == "", passengers, cabin))
 	q.Set("hl", "en")
-	q.Set("gl", pageCountry(opts.Currency))
+	// No currency asked: no gl either, so Google picks the market from the
+	// connection, as the RPC route did.
+	if gl := CurrencyToGL(opts.Currency); gl != "" {
+		q.Set("gl", gl)
+	}
 	if opts.Currency != "" {
 		q.Set("curr", opts.Currency)
 	}
 	return batchexec.FlightsPageURL + "?" + q.Encode()
-}
-
-func pageCountry(currency string) string {
-	if gl := CurrencyToGL(currency); gl != "" {
-		return gl
-	}
-	return "US"
 }
 
 // unsupportedPageFilters names the requested filters the results page cannot
@@ -75,6 +74,11 @@ func pageStopCeiling(m models.MaxStops) *int {
 // results page. The page's rows go through the same row parser the RPC
 // answer used. A page that is not a results page fails with its shape named.
 func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	// Nine travellers is Google's ceiling, and the URL builder makes one
+	// entry per adult, so a larger count fails here.
+	if opts.Adults > maxPagePassengers {
+		return failedPageSearch(fmt.Errorf("google flights takes at most %d passengers, got %d", maxPagePassengers, opts.Adults))
+	}
 	page, err := client.FetchFlightsPageStealth(ctx, GooglePageURL(origin, destination, date, opts), opts.Stealth)
 	if err != nil {
 		return failedPageSearch(pageError(page, err))
@@ -87,8 +91,9 @@ func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, des
 // "No flights on this route" and "Google changed the page" must never read the
 // same (lead ruling, MIK-11488): only a well-formed ds:1 block (an array of at
 // least four entries whose two flight buckets, [2] and [3], are each empty or
-// a list) with zero rows is an empty answer. A block of any other shape is a
-// failure that names a possible layout change.
+// a list whose first entry is empty or the row list) with zero rows is an
+// empty answer. A block of any other shape is a failure that names a possible
+// layout change.
 func DecodeGooglePage(page batchexec.FlightsPage, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	if !wellFormedFlightsBlock(page.Data) {
 		return failedPageSearch(errors.New("google flights results page has an unexpected data shape (layout changed?)"))
@@ -122,8 +127,16 @@ func wellFormedFlightsBlock(data any) bool {
 		return false
 	}
 	for _, bucket := range arr[2:4] {
-		if _, isList := bucket.([]any); bucket != nil && !isList {
+		list, isList := bucket.([]any)
+		if bucket != nil && !isList {
 			return false
+		}
+		// A bucket that holds anything holds its rows as a list in [0]; any
+		// other first entry is a layout change, not an empty answer.
+		if len(list) > 0 {
+			if _, rowsList := list[0].([]any); list[0] != nil && !rowsList {
+				return false
+			}
 		}
 	}
 	return true
@@ -152,6 +165,10 @@ func pageError(page batchexec.FlightsPage, err error) error {
 		return errors.New("google flights does not support this search")
 	case batchexec.PageNoData:
 		return errors.New("google flights results page carried no flight data (layout changed?)")
+	}
+	// 429, 403 and 503 keep the typed reasons the RPC route gave them.
+	if typed := googleUpstreamStatusError(page.Status); typed != nil {
+		return typed
 	}
 	return fmt.Errorf("google flights results page: unexpected status %d", page.Status)
 }

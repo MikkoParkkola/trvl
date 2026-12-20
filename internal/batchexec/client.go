@@ -321,10 +321,16 @@ func (c *Client) doWithRetry(ctx context.Context, buildReq func() (*http.Request
 // through doWithRetriesVia, so a round trip stays within its page budget
 // (MIK-11488).
 func (c *Client) doWithRetryVia(ctx context.Context, hc *http.Client, build func() (*http.Request, error)) (int, []byte, error) {
-	return c.doWithRetriesVia(ctx, hc, defaultMaxRetries, build)
+	return c.doWithRetriesVia(ctx, hc, defaultMaxRetries, nil, build)
 }
 
-func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, retries int, buildReq func() (*http.Request, error)) (int, []byte, error) {
+// pageRefusal reports whether one answer (status, Location header, body) is a
+// refusal that must arm the Flights cooldown. The loop asks it while the
+// in-flight Google lock is still held, so no concurrent call can go out
+// between the refusal and the pause (MIK-11488). nil for every RPC caller.
+type pageRefusal func(status int, location string, body []byte) bool
+
+func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, retries int, refused pageRefusal, buildReq func() (*http.Request, error)) (int, []byte, error) {
 	// Callers rebuild the body inside buildReq, so this probe only names the
 	// host. It is not sent.
 	probe, err := buildReq()
@@ -432,6 +438,12 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 				slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
 				return resp.StatusCode, body, nil
 			}
+		}
+		if google && refused != nil && refused(resp.StatusCode, resp.Header.Get("Location"), body) {
+			wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), nil, time.Now())
+			c.armRefusal(keyFlights, wait)
+			slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
+			return resp.StatusCode, body, nil
 		}
 
 		// Don't retry on success or non-retryable client errors.

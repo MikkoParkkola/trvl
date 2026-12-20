@@ -1,13 +1,17 @@
 package flights
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -118,22 +122,84 @@ func TestRoundTripStopsAfterARefusedOutboundPage(t *testing.T) {
 	}
 }
 
-// Route A (lead, 2026-12-20): a served round trip asks the native round-trip
-// page first, then the two one-way pages, one after another, and no RPC. The
-// native rows survive, labelled as native round-trip fares.
+// seqGoogle answers results-page requests in order from statuses (200 serves
+// body) and keeps each request's decoded tfs, so a test can read which
+// itinerary was asked for and when.
+type seqGoogle struct {
+	mu       sync.Mutex
+	statuses []int
+	body     string
+	tfs      [][]byte
+	rpc      atomic.Int32
+}
+
+func (g *seqGoogle) start(t *testing.T) *batchexec.Client {
+	t.Helper()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/travel/flights" {
+			if strings.Contains(r.URL.Path, "FlightsFrontendService") {
+				g.rpc.Add(1)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte("ok"))
+			return
+		}
+		raw, _ := base64.RawURLEncoding.DecodeString(r.URL.Query().Get("tfs"))
+		g.mu.Lock()
+		n := len(g.tfs)
+		g.tfs = append(g.tfs, raw)
+		g.mu.Unlock()
+		status := http.StatusInternalServerError
+		if n < len(g.statuses) {
+			status = g.statuses[n]
+		}
+		w.WriteHeader(status)
+		if status == http.StatusOK {
+			_, _ = w.Write([]byte(g.body))
+		}
+	}))
+	t.Cleanup(ts.Close)
+	return batchexec.NewTestClient(ts.URL)
+}
+
+// askedLeg reports whether a decoded tfs asks for from -> to on date and
+// nothing on the other date.
+func askedLeg(tfs []byte, from, to, date, notDate string) bool {
+	i, j := bytes.Index(tfs, []byte(from)), bytes.Index(tfs, []byte(to))
+	return i >= 0 && j > i && bytes.Contains(tfs, []byte(date)) && !bytes.Contains(tfs, []byte(notDate))
+}
+
+// Route A (lead, 2026-12-20): a round trip asks the native round-trip page
+// first (both dates), then outbound HEL-NRT, then inbound NRT-HEL, in that
+// order, and no RPC. When the last page fails, the native rows survive.
 func TestRoundTripAsksNativePageFirstThenTwoOneWays(t *testing.T) {
 	page, _ := livePage(t)
-	g := &googleStub{status: http.StatusOK, body: page}
+	g := &seqGoogle{statuses: []int{200, 200, 500}, body: page}
 	res, _ := SearchFlightsWithClient(context.Background(), g.start(t), "HEL", "NRT", "2026-07-01", SearchOptions{ReturnDate: "2026-07-08", afklmNewProvider: noAFKLM})
-	if p, r := g.pages.Load(), g.rpc.Load(); p != 3 || r != 0 {
-		t.Fatalf("page requests %d, RPC requests %d; want 3 and 0", p, r)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.tfs) != 3 || g.rpc.Load() != 0 {
+		t.Fatalf("page requests %d, RPC requests %d; want 3 and 0", len(g.tfs), g.rpc.Load())
 	}
-	var native bool
-	for _, st := range res.ProviderStatuses {
-		native = native || (st.ID == "native_roundtrip:google_flights" && st.Error == "")
+	native := g.tfs[0]
+	if !bytes.Contains(native, []byte("2026-07-01")) || !bytes.Contains(native, []byte("2026-07-08")) {
+		t.Errorf("first page is not the native round trip: %q", native)
 	}
-	if !native {
-		t.Fatalf("no answered native_roundtrip:google_flights status in %+v", res.ProviderStatuses)
+	if !askedLeg(g.tfs[1], "HEL", "NRT", "2026-07-01", "2026-07-08") {
+		t.Errorf("second page is not the outbound one-way: %q", g.tfs[1])
+	}
+	if !askedLeg(g.tfs[2], "NRT", "HEL", "2026-07-08", "2026-07-01") {
+		t.Errorf("third page is not the inbound one-way: %q", g.tfs[2])
+	}
+	var kept int
+	for _, f := range res.Flights {
+		if slices.Contains(f.Warnings, googleNativeRoundTripWarning) {
+			kept++
+		}
+	}
+	if kept == 0 {
+		t.Fatalf("native round-trip rows lost when the inbound page failed: %d flights", len(res.Flights))
 	}
 }
 
@@ -271,5 +337,44 @@ func TestGooglePageURLCarriesTheSearch(t *testing.T) {
 		if !strings.Contains(raw, want) {
 			t.Fatalf("URL %q lacks %q", raw, want)
 		}
+	}
+}
+
+// With no currency asked, the page URL names no market, so Google picks it
+// from the connection as the RPC route did (no US default).
+func TestGooglePageURLWithoutCurrencyNamesNoMarket(t *testing.T) {
+	raw := GooglePageURL("AMS", "BCN", "2027-04-08", SearchOptions{})
+	if strings.Contains(raw, "gl=") || strings.Contains(raw, "curr=") {
+		t.Fatalf("URL %q names a market or currency nobody asked for", raw)
+	}
+}
+
+// A plain HTTP 403 on the page keeps the typed blocked reason it had on the
+// RPC route, rather than an untyped "unexpected status".
+func TestPlainForbiddenPageIsBlocked(t *testing.T) {
+	g := &googleStub{status: http.StatusForbidden}
+	_, err := searchGoogleFlightsWithClient(context.Background(), g.start(t), "AMS", "BCN", "2027-04-08", SearchOptions{})
+	if reason := models.ReasonOf(err); reason != models.ReasonBlocked {
+		t.Fatalf("403 page gave %v with reason %q; want blocked", err, reason)
+	}
+}
+
+// A bucket whose first entry is not the row list is a layout change, not an
+// empty answer.
+func TestMalformedRowContainerIsALayoutFailure(t *testing.T) {
+	data := []any{nil, nil, []any{"not rows"}, nil}
+	page := batchexec.FlightsPage{Shape: batchexec.PageResults, Status: http.StatusOK, Data: data}
+	res, err := DecodeGooglePage(page, "AMS", "BCN", "2027-04-08", SearchOptions{})
+	if err == nil || res.Success || !strings.Contains(err.Error(), "layout changed") {
+		t.Fatalf("malformed bucket gave %+v, err %v; want a layout-change failure", res, err)
+	}
+}
+
+// More travellers than Google books fails before any request is sent.
+func TestTooManyPassengersSendsNothing(t *testing.T) {
+	g := &googleStub{status: http.StatusOK}
+	_, err := searchGoogleFlightsWithClient(context.Background(), g.start(t), "AMS", "BCN", "2027-04-08", SearchOptions{Adults: 1 << 30})
+	if err == nil || g.pages.Load() != 0 {
+		t.Fatalf("huge passenger count gave %v after %d pages; want an error and no request", err, g.pages.Load())
 	}
 }

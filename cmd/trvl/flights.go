@@ -392,6 +392,11 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 
 	if result.Count == 0 {
 		fmt.Println(flightsEmptyMessage(result))
+		// An empty answer under filters a source could not apply is not a
+		// "no flights" for the search asked (MIK-11488).
+		if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {
+			fmt.Println(notes)
+		}
 		return nil
 	}
 

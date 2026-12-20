@@ -40,6 +40,9 @@ func TestClassifyFlightsPage(t *testing.T) {
 		{"unsupported redirect", http.StatusFound, "https://www.google.com/travel/flights/unsupported", "", PageUnsupported},
 		{"other redirect", http.StatusFound, "https://www.google.com/somewhere", "", PageHTTPStatus},
 		{"server error", http.StatusInternalServerError, "", "", PageHTTPStatus},
+		{"the word ErrorResponse inside a row", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:1', hash: '2', data:[null,null,[[["ErrorResponse Airways"]]],null], sideChannel: {}});</script>`, PageResults},
+		{"data value not ending the property", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:1', hash: '2', data:[null,null,null,null] trailing});</script>`, PageNoData},
+		{"consent heading served in place", http.StatusOK, "", `<html><div id="consentheading">x</div><input name="SOCS"></html>`, PageConsent},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

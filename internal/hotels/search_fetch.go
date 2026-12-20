@@ -225,11 +225,7 @@ const googleConsentCookie = batchexec.GoogleConsentCookie
 // isGoogleConsentPage reports whether the response body is Google's EU
 // consent/cookie-wall page rather than a real search-results page.
 func isGoogleConsentPage(body []byte) bool {
-	s := string(body)
-	return strings.Contains(s, "consent.google.com") ||
-		strings.Contains(s, "action=\"https://consent.google.") ||
-		strings.Contains(s, "id=\"SOCS\"") ||
-		(strings.Contains(s, "SOCS") && strings.Contains(s, "consentheading"))
+	return batchexec.GoogleConsentPage(body)
 }
 
 // fetchHotelPageFull fetches a single page and returns the full parseResult
