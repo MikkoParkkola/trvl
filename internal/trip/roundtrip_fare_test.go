@@ -158,3 +158,20 @@ func TestRoundTripRoute(t *testing.T) {
 		})
 	}
 }
+
+// MIK-11488: a native quote for an outbound alone (its price is the starting
+// round-trip total, its return chosen at booking) carries no fare type, so a
+// trip plan's round-trip fares list only fares priced for both directions.
+func TestTripRoundTripFaresSkipOutboundOnlyQuotes(t *testing.T) {
+	leg := func(from, to, at, dir string) models.FlightLeg {
+		return models.FlightLeg{DepartureAirport: models.AirportInfo{Code: from}, ArrivalAirport: models.AirportInfo{Code: to}, DepartureTime: at, Direction: dir}
+	}
+	quote := models.FlightResult{Price: 453, Currency: "AUD", Provider: "Google Flights",
+		Legs: []models.FlightLeg{leg("MEL", "LST", "2027-04-08T06:00", "outbound")}}
+	pair := models.FlightResult{Price: 600, Currency: "AUD", Provider: "Skiplagged", FareType: models.FareRoundTrip,
+		Legs: []models.FlightLeg{leg("MEL", "LST", "2027-04-08T06:00", "outbound"), leg("LST", "MEL", "2027-04-11T09:00", "inbound")}}
+	got := extractTopRoundTripFares([]models.FlightResult{quote, pair}, 5)
+	if len(got) != 1 || got[0].Price != 600 {
+		t.Fatalf("round-trip fares = %+v, want only the two-direction fare at 600", got)
+	}
+}

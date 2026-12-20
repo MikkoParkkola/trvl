@@ -95,3 +95,34 @@ func TestTwoLegNativeFaresUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// Control: the reporter's JQ733 out + QF2096 back pair is still listed, as two
+// one-way tickets at the sum of their own prices (243 + 540).
+func TestReporterPairListedAtItsOwnPrice(t *testing.T) {
+	out := []models.FlightResult{{Price: 243, Currency: "AUD", Provider: "Google Flights", Legs: []models.FlightLeg{pairLeg("JQ", "733", "MEL", "LST", "2027-04-08T06:00")}}}
+	for _, f := range composeAllRoundTrips(out, returnOneWays(), SearchOptions{ReturnDate: "2027-04-11"}) {
+		if len(f.Legs) == 2 && f.Legs[1].FlightNumber == "2096" {
+			if f.Price != 783 || f.FareType != models.FareSplitTickets {
+				t.Fatalf("JQ733 + QF2096 listed at %.0f (%s), want 783 split_tickets", f.Price, f.FareType)
+			}
+			return
+		}
+	}
+	t.Fatal("the JQ733 + QF2096 pair is not listed among the composed pairs")
+}
+
+// The return starts where the outbound ended. Here the outbound connects in
+// Sydney and reaches Lord Howe Island on the return date, and the trip later
+// comes home: the Sydney-Lord Howe flight is still outbound.
+func TestReturnStartsAtTheDestination(t *testing.T) {
+	fare := models.FlightResult{Price: 700, Currency: "AUD", Legs: []models.FlightLeg{
+		pairLeg("JQ", "501", "MEL", "SYD", "2027-04-08T22:00"),
+		pairLeg("QF", "2094", "SYD", "LDH", "2027-04-09T07:00"),
+		pairLeg("QF", "2097", "LDH", "MEL", "2027-04-09T18:00"),
+	}}
+	got := tagGoogleNativeRoundTrip([]models.FlightResult{fare}, "MEL", "LDH", "2027-04-08", "2027-04-09", "AUD")
+	dirs := []string{got[0].Legs[0].Direction, got[0].Legs[1].Direction, got[0].Legs[2].Direction}
+	if dirs[0] != "outbound" || dirs[1] != "outbound" || dirs[2] != "inbound" {
+		t.Fatalf("directions %v, want outbound, outbound, inbound", dirs)
+	}
+}
