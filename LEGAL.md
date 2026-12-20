@@ -25,7 +25,7 @@ Three cases are directly relevant:
 
 - **No authentication bypass** -- trvl never logs in, never supplies credentials, never accesses content behind a login wall
 - **No CAPTCHA solving** -- if Google or any provider presents a CAPTCHA, trvl returns an error
-- **No rate limit circumvention** -- trvl includes its own rate limiters that are more conservative than what the providers would allow; it backs off exponentially on 5xx responses and, after a Google HTTP 429 or a Google refusal (wrb.fr status 13), makes no further Google calls until a cooldown ends
+- **No rate limit circumvention** -- trvl includes its own rate limiters that are more conservative than what the providers would allow; it backs off exponentially on 5xx responses; after a Google HTTP 429 or rate-limit error it makes no further Google calls until a cooldown ends, and after Google Flights refuses a request (wrb.fr status 9 or 13, or HTTP 403) it makes no further Google Flights calls until a cooldown ends
 - **No personal data collection** -- trvl searches for flights, hotels, and transport routes; it does not collect, store, or process personal information about individuals
 - **No content behind login** -- every endpoint trvl accesses is reachable by an unauthenticated browser visit
 - **No Terms of Service circumvention** -- trvl does not agree to any ToS (it never visits a page with a ToS clickwrap), so there is no contractual obligation to breach
@@ -44,7 +44,7 @@ Every provider has a client-side token-bucket rate limiter implemented via Go's 
 | Eurostar | 1 req/20s (0.05 req/s) | `internal/ground/eurostar.go` |
 | Transitous | 1 req/6s (~0.17 req/s) | `internal/ground/transitous.go` |
 
-Google server errors (5xx) retry with exponential backoff (base 1s, max 3 retries). A Google HTTP 429, or an HTTP 200 answer carrying wrb.fr status 13 (Google gives no reason), is not retried: trvl records a cooldown (Google's Retry-After when the response carries one) and skips further Google calls, including from the next trvl process on the same machine, until the cooldown ends. Non-Google hosts still retry HTTP 429. The in-memory cache (5-minute TTL for flights, 10-minute for hotels, 1-hour for destinations) further reduces request volume, and a refusal body is not cached as a successful fare.
+Google server errors (5xx) retry with exponential backoff (base 1s, max 3 retries). A Google refusal is not retried: trvl records a cooldown (Google's retry hint when the response carries one, capped at 15 minutes; otherwise 15 minutes, or 60 seconds for HTTP 429) and keeps it for the next trvl process on the same machine too. An HTTP 429, or a rate-limit error object on an HTTP 200 or on a Google Flights HTTP 403, pauses every Google call. A Google Flights answer carrying wrb.fr status 9 or 13 (Google gives no reason) on an HTTP 200, or a Google Flights HTTP 403 without a rate-limit object, pauses Google Flights calls only; Google Hotels and the other Google pages keep working. Non-Google hosts still retry HTTP 429. The in-memory cache (5-minute TTL for flights, 10-minute for hotels, 1-hour for destinations) further reduces request volume, and a refusal body is not cached as a successful fare.
 
 ## Provider-specific notes
 

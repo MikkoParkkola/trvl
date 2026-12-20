@@ -93,7 +93,7 @@ trvl ships with **Google Flights** (hand-rolled protobuf) on the default code pa
 
 | Provider | Protocol | Strength | Activation | Auth |
 |----------|----------|----------|------------|------|
-| **Google Flights** | hand-rolled protobuf | Broadest coverage, server-side filters | default | None |
+| **Google Flights** | hand-rolled protobuf | Broadest coverage, server-side filters; currently refused for automated callers (see below) | default | None |
 | **Kiwi** | REST | Virtual-interlining + self-connect candidates | default (one-way merge) | None |
 | **AFKLM Flying Blue** | Offers API v3 + Award API | Cash + miles cabin search on KL/AF metal; native round-trip fares (both legs, one ticket) | `--provider afklm` (cash) / `--award` (miles), both opt-in | API credential (cash) / Flying Blue session cookie (award). `AFKLM_KEY` env only on the default merge; Keychain and 1Password (`AFKLM_OP_REF`) under `--provider afklm` only — see [#507](https://github.com/MikkoParkkola/trvl/issues/507) |
 | **Skiplagged** | Streamable HTTP MCP (`@skiplagged/mcp` v0.0.4, protocol 2025-06-18) | Genre-defining hidden-city + virtual-interlining defaults | default (one-way merge) / `--provider skiplagged` for solo | None |
@@ -105,6 +105,8 @@ trvl ships with **Google Flights** (hand-rolled protobuf) on the default code pa
 | **Norwegian** | Availability API | Scandinavian low-cost | `--provider norwegian`, opt-in (`NORWEGIAN_API_BASE`) | None (public path is Cloudflare bot-defended) |
 
 The default flight search merges results from Google Flights, Kiwi, and Skiplagged into a single sorted list, so plain `trvl flights HEL BCN 2027-07-01` already includes hidden-city / virtual-interlining options. Use `--provider skiplagged` to query Skiplagged on its own when you want to cross-validate or see only the hidden-city candidates.
+
+Since December 2026 Google turns away automated flight searches (wrb.fr status 9 or 13, or HTTP 403), while it still answers a person's browser and trvl's Google Hotels requests. While it does, the Google Flights status reads `blocked`, trvl pauses Google Flights for up to 15 minutes on that machine (other trvl processes on it included), and any fares come from the other sources that serve the search and answer. Google Hotels is not paused by a flights refusal. The next Google Flights call after the pause asks again, so results come back without a new release when Google answers again.
 
 trvl never signs in, books or pays on an airline's site, and makes no automated use of united.com. It reads fares from the sources above and hands the traveller a link to book themselves. The nightly live check `TestUnitedCanaryProbe` runs one New York (EWR)–San Francisco search and fails if no itinerary includes a United flight.
 
