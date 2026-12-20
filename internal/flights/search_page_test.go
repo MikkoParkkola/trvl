@@ -49,6 +49,16 @@ func livePage(t *testing.T) (string, []models.FlightResult) {
 	return page, parseFlights(raw)
 }
 
+// liveRoundTripPage is livePage as Google's native round-trip page for
+// BER-BCN out 2026-08-18, back 2026-08-25: its ds:0 echoes both segments, as
+// the captured round-trip page does.
+func liveRoundTripPage(t *testing.T) string {
+	t.Helper()
+	page, _ := livePage(t)
+	echo := echoBlock(t, [3]string{"BER", "BCN", "2026-08-18"}, [3]string{"BCN", "BER", "2026-08-25"})
+	return strings.Replace(page, `<script>AF_initDataCallback({key: 'ds:0', hash: '1', data:[1], sideChannel: {}});</script>`, echo, 1)
+}
+
 // rpcBodyAsPage turns a saved RPC flight answer into the results page that
 // carries the same rows (MIK-11488), so tests written against RPC answers keep
 // testing the same behaviour on the page route. A body that is not a flight
@@ -130,6 +140,7 @@ type seqGoogle struct {
 	mu       sync.Mutex
 	statuses []int
 	body     string
+	bodies   []string // when set, the n-th request gets bodies[n] instead of body
 	tfs      [][]byte
 	rpc      atomic.Int32
 }
@@ -157,7 +168,11 @@ func (g *seqGoogle) start(t *testing.T) *batchexec.Client {
 		}
 		w.WriteHeader(status)
 		if status == http.StatusOK {
-			_, _ = w.Write([]byte(g.body))
+			body := g.body
+			if n < len(g.bodies) {
+				body = g.bodies[n]
+			}
+			_, _ = w.Write([]byte(body))
 		}
 	}))
 	t.Cleanup(ts.Close)
@@ -176,7 +191,7 @@ func askedLeg(tfs []byte, from, to, date, notDate string) bool {
 // order, and no RPC. When the last page fails, the native rows survive.
 func TestRoundTripAsksNativePageFirstThenTwoOneWays(t *testing.T) {
 	page, _ := livePage(t)
-	g := &seqGoogle{statuses: []int{200, 200, 500}, body: page}
+	g := &seqGoogle{statuses: []int{200, 200, 500}, body: page, bodies: []string{liveRoundTripPage(t)}}
 	res, _ := SearchFlightsWithClient(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", SearchOptions{ReturnDate: "2026-08-25", afklmNewProvider: noAFKLM})
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -351,7 +366,7 @@ func TestGooglePageURLCarriesTheSearch(t *testing.T) {
 // The native round-trip fares get the local filters too: the page applied
 // none of them, so a price ceiling below every fare leaves no native row.
 func TestNativeRoundTripFaresAreFilteredLocally(t *testing.T) {
-	page, _ := livePage(t)
+	page := liveRoundTripPage(t)
 	g := &googleStub{status: http.StatusOK, body: page}
 	opts := SearchOptions{MaxPrice: 1}
 	native, _ := searchGoogleNativeRoundTrip(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", "2026-08-25", opts, "")

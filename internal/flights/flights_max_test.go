@@ -1,7 +1,9 @@
 package flights
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -27,6 +29,35 @@ func flightsTestServer(t *testing.T, statusCode int, body []byte) *httptest.Serv
 func makeFlightResponseBody(t *testing.T) []byte {
 	t.Helper()
 	return makeFlightResponseBodyFor(t, "HEL", "NRT", 2026, 6, 15)
+}
+
+// roundTripTestServer answers a round trip HEL-NRT out 2026-06-15, back
+// 2026-06-22, the way Google does (MIK-11488): the native page (the tfs
+// carries both dates) echoes both segments over outbound rows, the outbound
+// page has HEL-NRT rows on 06-15 and the inbound page NRT-HEL rows on 06-22.
+// Every other path gets the outbound RPC body.
+func roundTripTestServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	out := makeFlightResponseBodyFor(t, "HEL", "NRT", 2026, 6, 15)
+	in := makeFlightResponseBodyFor(t, "NRT", "HEL", 2026, 6, 22)
+	native := strings.Replace(string(rpcBodyAsPage(out)), "<html>",
+		"<html>"+echoBlock(t, [3]string{"HEL", "NRT", "2026-06-15"}, [3]string{"NRT", "HEL", "2026-06-22"}), 1)
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/travel/flights" {
+			_, _ = w.Write(out)
+			return
+		}
+		tfs, _ := base64.RawURLEncoding.DecodeString(r.URL.Query().Get("tfs"))
+		hasOut, hasBack := bytes.Contains(tfs, []byte("2026-06-15")), bytes.Contains(tfs, []byte("2026-06-22"))
+		switch {
+		case hasOut && hasBack:
+			_, _ = w.Write([]byte(native))
+		case hasBack:
+			_, _ = w.Write(rpcBodyAsPage(in))
+		default:
+			_, _ = w.Write(rpcBodyAsPage(out))
+		}
+	}))
 }
 
 // makeFlightResponseBodyFor is makeFlightResponseBody for a given route and
@@ -140,8 +171,7 @@ func TestSearchFlightsWithClient_Success(t *testing.T) {
 }
 
 func TestSearchFlightsWithClient_RoundTrip(t *testing.T) {
-	body := makeFlightResponseBody(t)
-	ts := flightsTestServer(t, 200, body)
+	ts := roundTripTestServer(t)
 	defer ts.Close()
 
 	client := batchexec.NewTestClient(ts.URL)

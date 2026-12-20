@@ -46,7 +46,9 @@ func TestSearchFlightsPathsLabelTheirLinks(t *testing.T) {
 		}
 	})
 	t.Run("round trip composed", func(t *testing.T) {
-		res, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{ReturnDate: "2026-06-22"})
+		rt := roundTripTestServer(t)
+		defer rt.Close()
+		res, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(rt.URL), "HEL", "NRT", "2026-06-15", SearchOptions{ReturnDate: "2026-06-22"})
 		requireKinds(t, "round trip", res, err)
 	})
 }

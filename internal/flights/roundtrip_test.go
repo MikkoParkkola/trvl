@@ -436,8 +436,7 @@ func TestSearchRoundTrip_DefaultMerge_IncludesAFKLMWhenCredential(t *testing.T) 
 }
 
 func TestSearchRoundTrip_DefaultMerge_SilentSkipNoCredential(t *testing.T) {
-	body := makeTestFlightBody(t)
-	ts := makeTestFlightServer(t, 200, body)
+	ts := roundTripTestServer(t)
 	defer ts.Close()
 	bx := batchexec.NewTestClient(ts.URL)
 
