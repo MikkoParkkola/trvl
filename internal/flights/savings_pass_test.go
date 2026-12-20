@@ -82,10 +82,15 @@ func holdFirstFlightsServer(t *testing.T) (*batchexec.Client, <-chan struct{}, *
 
 // concurrentPair starts first, waits until its request is held upstream, then
 // starts second, and returns both results.
-func concurrentPair(firstIn <-chan struct{}, first, second func() *models.FlightSearchResult) (*models.FlightSearchResult, *models.FlightSearchResult) {
+func concurrentPair(t *testing.T, firstIn <-chan struct{}, first, second func() *models.FlightSearchResult) (*models.FlightSearchResult, *models.FlightSearchResult) {
+	t.Helper()
 	a, b := make(chan *models.FlightSearchResult, 1), make(chan *models.FlightSearchResult, 1)
 	go func() { a <- first() }()
-	<-firstIn
+	select {
+	case <-firstIn:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the first search's request never reached the fake upstream within 30 s")
+	}
 	go func() { b <- second() }()
 	return <-a, <-b
 }
@@ -155,7 +160,7 @@ const skiplaggedSuppressedMsg = "one-way Skiplagged skipped"
 func TestSearchFlights_SkiplaggedSuppressedLegNotSharedWithOneWay(t *testing.T) {
 	client, firstIn, reqs := holdFirstFlightsServer(t)
 	pass := searchctx.StartSavingsPass(context.Background())
-	legRes, oneWayRes := concurrentPair(firstIn,
+	legRes, oneWayRes := concurrentPair(t, firstIn,
 		func() *models.FlightSearchResult {
 			r, _ := SearchFlightsWithClient(disableSkiplaggedOneWay(pass), client, "HEL", "NRT", "2026-12-04", SearchOptions{})
 			return r
@@ -200,7 +205,7 @@ func TestSearchFlights_SuppressedSearchNotSharedWithTopLevel(t *testing.T) {
 		return &models.HackSaving{Type: "stub"}
 	})
 	client, firstIn, reqs := holdFirstFlightsServer(t)
-	supRes, topRes := concurrentPair(firstIn,
+	supRes, topRes := concurrentPair(t, firstIn,
 		func() *models.FlightSearchResult {
 			r, _ := SearchFlightsWithClient(searchctx.StartSavingsPass(context.Background()), client, "HEL", "NRT", "2026-12-03", SearchOptions{})
 			return r
@@ -224,7 +229,7 @@ func TestSearchFlights_SuppressedSearchNotSharedWithTopLevel(t *testing.T) {
 // concurrent searches that differ only in it do not share a call.
 func TestSearchFlights_DifferentFlexDaysDoNotJoin(t *testing.T) {
 	client, firstIn, reqs := holdFirstFlightsServer(t)
-	concurrentPair(firstIn,
+	concurrentPair(t, firstIn,
 		func() *models.FlightSearchResult {
 			r, _ := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-12-06", SearchOptions{})
 			return r
