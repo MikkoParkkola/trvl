@@ -13,9 +13,6 @@ import (
 
 const maxPagePassengers = 9
 
-// redProofPageRouteOff switches the page route off for the red-proof head.
-const redProofPageRouteOff = true
-
 // GooglePageURL addresses Google's public results page for a one-way search
 // (MIK-11488). tfs carries the itinerary, passengers, cabin and stop ceiling;
 // hl, gl and curr are the only other parameters the page needs.
@@ -131,11 +128,6 @@ func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, des
 	page, err := client.FetchFlightsPageStealth(ctx, GooglePageURL(origin, destination, date, opts), opts.Stealth)
 	if err != nil {
 		return failedPageSearch(pageError(page, err))
-	}
-	// Red-proof head only: the page is fetched (so tests holding a request
-	// still get one) but its answer is dropped; the next commit reverts this.
-	if redProofPageRouteOff {
-		return failedPageSearch(errors.New("red proof: page route switched off"))
 	}
 	return DecodeGooglePage(page, origin, destination, date, opts)
 }
