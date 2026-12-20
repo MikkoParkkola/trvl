@@ -74,9 +74,10 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 // Google's round-trip flow is two-stage: stage 1 returns the outbound itinerary
 // carrying the round-trip total; the specific matched return flight is chosen at
 // booking (Google's stage-2 return-leg RPC is undocumented and even mature
-// reverse-engineered clients punt on it). So each result is tagged FareRoundTrip
-// with the outbound leg and a clarifying note, never a fabricated inbound leg —
-// honest data: the genuine round-trip FARE, with the return selected at booking.
+// reverse-engineered clients punt on it). So a result that came back with the
+// outbound only keeps an empty FareType, its outbound leg and a note that its
+// price is the starting round-trip total with the return chosen at booking;
+// FareRoundTrip marks only a result that came back with both directions.
 //
 // Verified live (TestProbeNativeRoundTrip): the native request returns HTTP 200
 // with a parseable flight array (74 itineraries on HEL->BCN). Issue #198 was a
@@ -207,7 +208,8 @@ func directionTaggedLegs(legs []models.FlightLeg, departDate, returnDate string)
 
 // returnsToStart reports whether date-tagged legs form a real round trip: the
 // first inbound leg departs where the leg before it arrived, and the last leg
-// arrives where the first departed. Missing airport codes fail the check.
+// arrives where the first departed. Airports of one city count as one place
+// (out to LHR, back from LGW). Missing airport codes fail the check.
 func returnsToStart(legs []models.FlightLeg) bool {
 	k := -1
 	for i, l := range legs {
@@ -222,8 +224,21 @@ func returnsToStart(legs []models.FlightLeg) bool {
 	start := legs[0].DepartureAirport.Code
 	turn := legs[k-1].ArrivalAirport.Code
 	return start != "" && turn != "" &&
-		legs[k].DepartureAirport.Code == turn &&
-		legs[len(legs)-1].ArrivalAirport.Code == start
+		samePlace(legs[k].DepartureAirport.Code, turn) &&
+		samePlace(legs[len(legs)-1].ArrivalAirport.Code, start)
+}
+
+// samePlace reports whether two airport codes are the same airport or two
+// airports trvl maps to one city.
+func samePlace(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	ca, cb := models.ResolveAirportCity(a), models.ResolveAirportCity(b)
+	return ca != a && ca == cb
 }
 
 // legDepartDate extracts the date prefix of a leg's departure time
@@ -238,7 +253,8 @@ func legDepartDate(leg models.FlightLeg) (string, bool) {
 }
 
 // searchKiwiNativeRoundTrip queries Kiwi for a native round-trip fare (returnDate
-// set) and returns honest FareRoundTrip itineraries. Verified live
+// set) and returns its native fares: FareRoundTrip when both legs came back,
+// otherwise an outbound-only quote at the starting round-trip total. Verified live
 // (TestProbeKiwiRoundTrip / TestProbeKiwiOneWayPrice): Kiwi returns the outbound
 // leg priced at the full round-trip total — HEL->BCN one-way is ~102 EUR, the
 // round-trip request's cheapest is ~296 EUR — with the matching return chosen at

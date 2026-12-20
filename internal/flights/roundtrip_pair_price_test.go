@@ -40,6 +40,10 @@ func TestNativeQuoteShowsNoUnpricedReturn(t *testing.T) {
 		"Google": tagGoogleNativeRoundTrip(raw, "MEL", "LST", "2027-04-08", "2027-04-11", "AUD"),
 		"Kiwi":   tagNativeRoundTrip(raw, kiwiNativeRoundTripWarning, "", "2027-04-08", "2027-04-11"),
 	} {
+		wantPrice := make([]float64, len(shells))
+		for i, s := range shells {
+			wantPrice[i] = s.Price
+		}
 		got, _ := nativeWithReturns(shells, returnOneWays())
 		if len(got) != len(shells) {
 			t.Fatalf("%s: %d quotes in, %d out; a quote must not be dropped", name, len(shells), len(got))
@@ -48,7 +52,7 @@ func TestNativeQuoteShowsNoUnpricedReturn(t *testing.T) {
 			if flightHasInboundLeg(f) {
 				t.Errorf("%s quote %d at %.0f %s shows return %s%s it was not priced with", name, i, f.Price, f.Currency, f.Legs[len(f.Legs)-1].AirlineCode, f.Legs[len(f.Legs)-1].FlightNumber)
 			}
-			if f.Price != shells[i].Price || len(f.Legs) != 1 || f.Legs[0].FlightNumber != "733" {
+			if f.Price != wantPrice[i] || len(f.Legs) != 1 || f.Legs[0].FlightNumber != "733" {
 				t.Errorf("%s quote %d changed: price %.0f, %d legs", name, i, f.Price, len(f.Legs))
 			}
 			if f.FareType == models.FareRoundTrip {
@@ -78,6 +82,14 @@ func TestOvernightOutboundIsNotTheReturn(t *testing.T) {
 	}
 	if tagged, hasInbound := directionTaggedLegs(rt, "2027-04-08", "2027-04-11"); !hasInbound || tagged[1].Direction != "inbound" {
 		t.Fatalf("a real return leg lost its direction: %+v", tagged)
+	}
+	// Two London airports are one city: Heathrow out, Gatwick back.
+	london := []models.FlightLeg{
+		{DepartureAirport: models.AirportInfo{Code: "HEL"}, ArrivalAirport: models.AirportInfo{Code: "LHR"}, DepartureTime: "2027-05-02T08:00"},
+		{DepartureAirport: models.AirportInfo{Code: "LGW"}, ArrivalAirport: models.AirportInfo{Code: "HEL"}, DepartureTime: "2027-05-06T18:00"},
+	}
+	if _, back := directionTaggedLegs(london, "2027-05-02", "2027-05-06"); !back {
+		t.Fatal("Heathrow out, Gatwick back must keep its return leg")
 	}
 }
 
