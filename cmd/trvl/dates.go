@@ -178,11 +178,18 @@ func runDateSearch(ctx context.Context, origin, destination string, p dateSearch
 }
 
 // mergeDateResults appends one search's dated prices into the accumulator.
-// Failed sub-searches (Success=false) contribute no prices, but their note
-// (a source not asked) is still carried.
+// Failed sub-searches (Success=false) contribute no prices; their note (a
+// source not asked) and the first failure's error are kept, so
+// finalizeMergedDates can tell a failed range from an empty one.
 func mergeDateResults(into, from *models.DateSearchResult) {
 	if from != nil && into.Note == "" {
 		into.Note = from.Note
+	}
+	if from != nil && !from.Success && into.Error == "" {
+		into.Error = from.Error
+		if into.Error == "" {
+			into.Error = "date search failed"
+		}
 	}
 	if from == nil || !from.Success {
 		return
@@ -211,6 +218,14 @@ func finalizeMergedDates(r *models.DateSearchResult) {
 		return r.Dates[i].Price < r.Dates[j].Price
 	})
 	r.Count = len(r.Dates)
+	// No prices and a sub-search that failed: a failed range, not an empty
+	// one, so it never reads as "no prices" (MIK-11488 row 1.6). Prices from
+	// another duration keep the range a success; the error is then dropped.
+	if r.Count == 0 && r.Error != "" {
+		r.Success = false
+		return
+	}
+	r.Error = ""
 }
 
 // tripTypeLabel maps the round-trip flag to the result's trip_type string.

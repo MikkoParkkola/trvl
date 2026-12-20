@@ -17,7 +17,7 @@ import (
 const maxConcurrentDateSearches = 3
 
 // searchDateFlights is the per-day search SearchDates runs. Tests replace it
-// so a date range can be checked offline (SearchDates builds its own client).
+// so a date range can be checked offline.
 var searchDateFlights = SearchFlightsWithClient
 
 // DateSearchOptions configures a date-range price search.

@@ -162,6 +162,10 @@ func handleSearchDates(ctx context.Context, args map[string]any, elicit ElicitFu
 
 	summary := fmt.Sprintf("Found prices for %d dates from %s to %s (%s to %s).",
 		result.Count, origin, dest, startDate, endDate)
+	// A failed range reads as a failure with its reason, never as "0 dates".
+	if !result.Success {
+		summary = fmt.Sprintf("Date search %s to %s (%s to %s) failed: %s.", origin, dest, startDate, endDate, result.Error)
+	}
 	if result.Count > 0 {
 		cheapest := result.Dates[0]
 		for _, d := range result.Dates[1:] {

@@ -38,3 +38,28 @@ func TestSearchDatesToolCarriesTheSweepNote(t *testing.T) {
 		t.Fatalf("structured result = %#v, want the note", structured)
 	}
 }
+
+// A failed range is rendered as a failure with its reason, plus the note,
+// never as "Found prices for 0 dates".
+func TestSearchDatesToolRendersAFailure(t *testing.T) {
+	prev := searchCalendar
+	t.Cleanup(func() { searchCalendar = prev })
+	searchCalendar = func(context.Context, string, string, flights.CalendarOptions) (*models.DateSearchResult, error) {
+		return &models.DateSearchResult{Error: "no date priced; 2027-03-01: kiwi timed out", Note: "sweep note"}, nil
+	}
+	content, _, err := handleSearchDates(context.Background(), map[string]any{
+		"origin": "HEL", "destination": "BCN", "start_date": "2027-03-01", "end_date": "2027-03-03",
+	}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := content[0].Text
+	for _, want := range []string{"failed", "kiwi timed out", "sweep note"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("summary %q lacks %q", text, want)
+		}
+	}
+	if strings.Contains(text, "Found prices for 0") {
+		t.Fatalf("a failed range reads as empty: %q", text)
+	}
+}
