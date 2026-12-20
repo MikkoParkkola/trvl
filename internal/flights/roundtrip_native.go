@@ -3,7 +3,6 @@ package flights
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sort"
 
@@ -118,10 +117,12 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 }
 
 // tagGoogleNativeRoundTrip converts raw Google Flights itineraries from a native
-// round-trip request into honest FareRoundTrip results: each carries the
-// round-trip total as its price, its leg(s) tagged "outbound" (the matching
-// return flight is selected at booking — Google's stage-2 return-leg RPC is
-// undocumented), a round-trip booking URL, and a clarifying warning. It never
+// round-trip request into results: each carries the starting round-trip total as
+// its price and is FareRoundTrip only when both directions came back (see
+// tagNativeRoundTrip); an outbound-only quote keeps its leg tagged "outbound"
+// (the matching return flight is selected at booking — Google's stage-2
+// return-leg RPC is undocumented), a round-trip booking URL, and a clarifying
+// warning. It never
 // mutates the source legs (taggedLegs copies) so cached one-way responses stay
 // untouched. Pure and deterministic so it can be unit-tested without the network.
 func tagGoogleNativeRoundTrip(flights []models.FlightResult, origin, destination, date, returnDate, currency string) []models.FlightResult {
@@ -129,8 +130,8 @@ func tagGoogleNativeRoundTrip(flights []models.FlightResult, origin, destination
 }
 
 const (
-	googleNativeRoundTripWarning = "native Google round-trip fare: the price is the full round-trip total; the matching return flight is selected at booking"                       // #nosec G101 -- user-facing warning text
-	kiwiNativeRoundTripWarning   = "native Kiwi round-trip fare: the price is the full round-trip total; the matching return flight is selected at booking (open the booking link)" // #nosec G101 -- user-facing warning text
+	googleNativeRoundTripWarning = "native Google round-trip fare: the price is the starting round-trip total for this outbound; the return flight and its exact price are chosen at booking"                       // #nosec G101 -- user-facing warning text
+	kiwiNativeRoundTripWarning   = "native Kiwi round-trip fare: the price is the starting round-trip total for this outbound; the return flight and its exact price are chosen at booking (open the booking link)" // #nosec G101 -- user-facing warning text
 )
 
 // tagNativeRoundTrip converts raw itineraries from a provider's native
@@ -191,7 +192,38 @@ func directionTaggedLegs(legs []models.FlightLeg, departDate, returnDate string)
 		}
 		out[i].Direction = dir
 	}
+	if hasInbound && !returnsToStart(out) {
+		// The date alone said "return", but the trip does not come back to
+		// where it started: an overnight outbound connection departing on the
+		// return date, say. Keep every leg outbound, the safe default
+		// (MIK-11488).
+		for i := range out {
+			out[i].Direction = "outbound"
+		}
+		hasInbound = false
+	}
 	return out, hasInbound
+}
+
+// returnsToStart reports whether date-tagged legs form a real round trip: the
+// first inbound leg departs where the leg before it arrived, and the last leg
+// arrives where the first departed. Missing airport codes fail the check.
+func returnsToStart(legs []models.FlightLeg) bool {
+	k := -1
+	for i, l := range legs {
+		if l.Direction == "inbound" {
+			k = i
+			break
+		}
+	}
+	if k < 1 {
+		return false
+	}
+	start := legs[0].DepartureAirport.Code
+	turn := legs[k-1].ArrivalAirport.Code
+	return start != "" && turn != "" &&
+		legs[k].DepartureAirport.Code == turn &&
+		legs[len(legs)-1].ArrivalAirport.Code == start
 }
 
 // legDepartDate extracts the date prefix of a leg's departure time
@@ -456,15 +488,7 @@ func nativeRoundTripCurrency(opts SearchOptions, composed, outbound []models.Fli
 	return ""
 }
 
-// roundTripNativeReturnCandidates bounds how many native round-trip fares get
-// their return leg enriched with real inbound detail. Native fares that come
-// back outbound-only ("return selected at booking") are enriched cheapest-first
-// and only the top N; the rest keep their honest booking-time note. The cap is
-// reported in provider status so coverage is never silently dropped.
-const roundTripNativeReturnCandidates = 3
-
-// flightHasInboundLeg reports whether a result already carries a tagged return
-// leg, so enrichment skips native fares that genuinely returned both halves.
+// flightHasInboundLeg reports whether a result carries a tagged return leg.
 func flightHasInboundLeg(f models.FlightResult) bool {
 	for _, leg := range f.Legs {
 		if leg.Direction == "inbound" {
@@ -472,134 +496,4 @@ func flightHasInboundLeg(f models.FlightResult) bool {
 		}
 	}
 	return false
-}
-
-// enrichNativeReturnLegs fills in real return-leg detail for native round-trip
-// fares that came back outbound-only (the "return selected at booking" case).
-// It REUSES the inbound one-way results the composer already fetched (D->O on
-// the return date) — no extra network — attaching a real inbound itinerary's
-// legs to each of the top-N cheapest such native fares so downstream per-leg
-// condition filters (carrier, stops, times, aircraft) apply to the return half
-// instead of an empty outbound-only result.
-//
-// The native round-trip TOTAL stays the headline price: it is the single
-// bookable fare and already includes the return, so the inbound one-way price
-// is NOT summed in (that would double-count). Each enriched fare gets an honest
-// warning naming the real return shown and its indicative standalone price, and
-// noting the confirmed return is chosen at booking and may differ; the
-// booking-time-only warning is dropped once a real return is shown.
-//
-// Bounded + logged: only n fares are enriched; the returned status reports how
-// many were enriched vs left capped. With no inbound one-ways fetched this is a
-// no-op and native fares keep their existing warning (the provider could not
-// price the return per-leg without a booking session; composition covers
-// per-leg detail when it found inbound options). Never mutates inbound source
-// legs (taggedLegs copies), and one-way searches never reach this path.
-func enrichNativeReturnLegs(native, inbound []models.FlightResult, n int) ([]models.FlightResult, models.ProviderStatus) {
-	status := models.ProviderStatus{
-		ID:   "native_roundtrip_return_enrich",
-		Name: "Native round-trip return enrichment",
-	}
-
-	returns := topPricedFlights(inbound, n)
-	if len(returns) == 0 {
-		status.Status = models.StatusCheckedNoHit
-		status.FixHint = "no inbound one-way option fetched; native fares keep 'return selected at booking'"
-		return native, status
-	}
-
-	// Index native fares cheapest-first so the top-N enriched are the most
-	// likely to surface; pair each enriched fare with a distinct real return
-	// where available (clamped to the cheapest when fewer returns than fares).
-	order := make([]int, 0, len(native))
-	for i := range native {
-		order = append(order, i)
-	}
-	sort.SliceStable(order, func(a, b int) bool {
-		return compareFlightPrices(native[order[a]].PriceForRanking(), native[order[b]].PriceForRanking()) < 0
-	})
-
-	out := make([]models.FlightResult, len(native))
-	copy(out, native)
-
-	enriched, eligible := 0, 0
-	for _, idx := range order {
-		f := out[idx]
-		if flightHasInboundLeg(f) {
-			continue // already two-legged (full native RT or post-enrich)
-		}
-		// Only enrich outbound-only *native round-trip shells* (Google/Kiwi
-		// "return selected at booking"). These carry the specific booking-time
-		// warning set by tagNativeRoundTrip. Plain one-ways (e.g. from
-		// composition) and full fares do not; they must stay untouched.
-		// (AFKLM always returns both legs for round-trips.)
-		isNativeOutboundShell := false
-		for _, w := range f.Warnings {
-			if w == googleNativeRoundTripWarning || w == kiwiNativeRoundTripWarning {
-				isNativeOutboundShell = true
-				break
-			}
-		}
-		if !isNativeOutboundShell {
-			continue
-		}
-		// We no longer require FareRoundTrip tag here because tagNativeRoundTrip
-		// now sets it only for responses that already carry a real paired leg
-		// (or we set it here after attaching one).
-		eligible++
-		if enriched >= n {
-			continue // capped — reported below, never silently dropped
-		}
-		out[idx] = attachReturnLeg(f, returns[min(enriched, len(returns)-1)])
-		enriched++
-	}
-
-	status.Status = okOrNoHit(enriched)
-	status.Results = enriched
-	switch {
-	case eligible == 0:
-		status.FixHint = "no outbound-only native fare to enrich (all carried both legs)"
-	case eligible > enriched:
-		status.FixHint = fmt.Sprintf("enriched cheapest %d of %d outbound-only native fares with real return-leg detail; the rest keep 'return selected at booking' (search one-way D->O for the full return list)", enriched, eligible)
-	default:
-		status.FixHint = fmt.Sprintf("enriched all %d outbound-only native fares with real return-leg detail", enriched)
-	}
-	return out, status
-}
-
-// attachReturnLeg returns a copy of an outbound-only native round-trip fare with
-// the real inbound itinerary's legs appended (tagged "inbound"), the now-false
-// booking-time warning removed, and an honest warning recording the indicative
-// return shown. The native TOTAL price is unchanged. Inbound source legs are
-// copied (taggedLegs), never mutated.
-func attachReturnLeg(f, ret models.FlightResult) models.FlightResult {
-	legs := make([]models.FlightLeg, 0, len(f.Legs)+len(ret.Legs))
-	legs = append(legs, f.Legs...)
-	legs = append(legs, taggedLegs(ret.Legs, "inbound")...)
-	f.Legs = legs
-
-	// Now that a real paired return leg is attached, tag as genuine round-trip fare.
-	f.FareType = models.FareRoundTrip
-
-	provider := ret.Provider
-	if provider == "" {
-		provider = "unspecified carrier"
-	}
-	price := ""
-	if ret.Price > 0 && ret.Currency != "" {
-		price = fmt.Sprintf(", ~%.0f %s one-way", ret.Price, ret.Currency)
-	}
-	warn := fmt.Sprintf("return leg shown is a real return option via %s%s; the native fare's confirmed return is selected at booking and may differ", provider, price)
-
-	warnings := make([]string, 0, len(f.Warnings)+1)
-	warnings = append(warnings, warn)
-	for _, w := range f.Warnings {
-		// A real return is now shown, so the booking-time-only note is misleading.
-		if w == googleNativeRoundTripWarning || w == kiwiNativeRoundTripWarning {
-			continue
-		}
-		warnings = append(warnings, w)
-	}
-	f.Warnings = warnings
-	return f
 }
