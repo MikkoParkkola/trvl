@@ -105,7 +105,7 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 		return refusedPage(page.Shape)
 	}
 	status, body, err := c.doWithRetriesVia(ctx, noFollow, 0, classify, func() (*http.Request, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
+		req, err := http.NewRequestWithContext(withSingleAttempt(ctx), http.MethodGet, pageURL, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -152,12 +152,13 @@ func classifyFlightsPage(status int, location string, body []byte) FlightsPage {
 		page.Shape = PageHTTPStatus
 		return page
 	}
-	if GoogleConsentPage(body) {
-		page.Shape = PageConsent
-		return page
-	}
+	// The data block decides first: a page carrying a decodable ds:1 is the
+	// results page even if it mentions consent.google.com somewhere. Only a
+	// page without it is checked for the consent interstitial.
 	data, ok := extractCallbackData(body, "ds:1")
 	switch {
+	case !ok && GoogleConsentPage(body):
+		page.Shape = PageConsent
 	case !ok:
 		page.Shape = PageNoData
 	case errorResponseData(data):
@@ -223,7 +224,10 @@ func extractCallbackData(page []byte, name string) (any, bool) {
 		if next := bytes.Index(head, []byte(prefix)); next >= 0 {
 			head = head[:next]
 		}
-		if !bytes.Contains(head, keyMarks[0]) && !bytes.Contains(head, keyMarks[1]) {
+		// The key is the callback's first property; text that merely mentions
+		// it inside another block's data does not count.
+		opening := bytes.TrimLeft(rest, " \n\t")
+		if !bytes.HasPrefix(opening, keyMarks[0]) && !bytes.HasPrefix(opening, keyMarks[1]) {
 			continue
 		}
 		d := bytes.Index(head, []byte("data:"))

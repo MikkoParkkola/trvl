@@ -7,13 +7,19 @@ import "strings"
 // field for it). The FixHint names the filters.
 const FixHintFilterUnsupported = "FILTER_UNSUPPORTED"
 
+// FixHintFilterAppliedLocally marks the other stated limitation: a requested
+// filter the source could not apply was applied by trvl to that source's
+// rows only, so matches outside them were not seen. Used when no filter was
+// left unapplied (FILTER_UNSUPPORTED then wins, its FixHint naming both).
+const FixHintFilterAppliedLocally = "FILTER_APPLIED_LOCALLY"
+
 // ProviderNoteLines lists the providers that answered but could not honour
 // part of the search: a stated limitation, printed whatever the provider's
 // status, never left only in JSON. "" when there is none.
 func ProviderNoteLines(statuses []ProviderStatus) string {
 	var lines []string
 	for _, st := range statuses {
-		if st.FixHintCode != FixHintFilterUnsupported {
+		if st.FixHintCode != FixHintFilterUnsupported && st.FixHintCode != FixHintFilterAppliedLocally {
 			continue
 		}
 		name := st.Name

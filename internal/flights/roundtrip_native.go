@@ -104,6 +104,10 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 		native = tagGoogleNativeRoundTrip(result.Flights, origin, destination, date, returnDate, opts.Currency)
 	}
 	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+	// The results page carries no price, duration, airline, alliance or time
+	// filter (MIK-11488), so the native fares get the same local filters the
+	// one-way rows get in the merge.
+	native = filterFlightResults(native, opts)
 
 	status := models.ProviderStatus{
 		ID:      "native_roundtrip:google_flights",

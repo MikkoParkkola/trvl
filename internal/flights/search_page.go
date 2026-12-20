@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -58,6 +59,51 @@ func unsupportedPageFilters(opts SearchOptions) []string {
 		missing = append(missing, "exclude basic economy")
 	}
 	return missing
+}
+
+// localPageFilters names the requested filters the page cannot carry that trvl
+// applies itself, to the rows the page returned (lead ruling (a), MIK-11488).
+func localPageFilters(opts SearchOptions) []string {
+	var local []string
+	if opts.MaxPrice > 0 {
+		local = append(local, "price")
+	}
+	if opts.MaxDuration > 0 {
+		local = append(local, "duration")
+	}
+	if len(opts.Airlines) > 0 {
+		local = append(local, "airlines")
+	}
+	if len(opts.Alliances) > 0 {
+		local = append(local, "alliances")
+	}
+	if opts.DepartAfter != "" || opts.DepartBefore != "" {
+		local = append(local, "departure time")
+	}
+	return local
+}
+
+// pageFilterNote states, on the Google status, what the page could not do:
+// filters not applied at all, and filters trvl applied to Google's rows only.
+// When the local filters leave none of Google's rows, it gives the count
+// before filtering, so the empty answer is not read as "no such flights".
+func pageFilterNote(opts SearchOptions, googleRows []models.FlightResult) (code, hint string) {
+	var parts []string
+	if missing := unsupportedPageFilters(opts); len(missing) > 0 {
+		code = models.FixHintFilterUnsupported
+		parts = append(parts, "not applied by Google Flights (its results page cannot carry them): "+strings.Join(missing, ", "))
+	}
+	if local := localPageFilters(opts); len(local) > 0 {
+		if code == "" {
+			code = models.FixHintFilterAppliedLocally
+		}
+		note := "applied by trvl to the rows Google returned, not by Google: " + strings.Join(local, ", ")
+		if len(googleRows) > 0 && len(filterFlightResults(googleRows, opts)) == 0 {
+			note += fmt.Sprintf("; Google returned %d rows before filtering", len(googleRows))
+		}
+		parts = append(parts, note)
+	}
+	return code, strings.Join(parts, "; ")
 }
 
 // pageStopCeiling turns trvl's stop filter (0 any, 1 nonstop, 2 one stop, 3

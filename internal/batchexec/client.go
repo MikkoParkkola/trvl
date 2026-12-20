@@ -330,6 +330,18 @@ func (c *Client) doWithRetryVia(ctx context.Context, hc *http.Client, build func
 // between the refusal and the pause (MIK-11488). nil for every RPC caller.
 type pageRefusal func(status int, location string, body []byte) bool
 
+// armIfPageRefused asks refused about one answer and, on a refusal, arms the
+// Flights pause. The caller still holds the Google lock.
+func (c *Client) armIfPageRefused(refused pageRefusal, resp *http.Response, body []byte) bool {
+	if refused == nil || !refused(resp.StatusCode, resp.Header.Get("Location"), body) {
+		return false
+	}
+	wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), nil, time.Now())
+	c.armRefusal(keyFlights, wait)
+	slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
+	return true
+}
+
 func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, retries int, refused pageRefusal, buildReq func() (*http.Request, error)) (int, []byte, error) {
 	// Callers rebuild the body inside buildReq, so this probe only names the
 	// host. It is not sent.
@@ -407,6 +419,11 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 				slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
 				return resp.StatusCode, nil, nil
 			}
+			// A bot-check or consent redirect is told by its status and
+			// Location alone; an unreadable body must not hide it.
+			if c.armIfPageRefused(refused, resp, nil) {
+				return resp.StatusCode, nil, nil
+			}
 		}
 
 		if readErr != nil {
@@ -439,10 +456,7 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 				return resp.StatusCode, body, nil
 			}
 		}
-		if google && refused != nil && refused(resp.StatusCode, resp.Header.Get("Location"), body) {
-			wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), nil, time.Now())
-			c.armRefusal(keyFlights, wait)
-			slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
+		if google && c.armIfPageRefused(refused, resp, body) {
 			return resp.StatusCode, body, nil
 		}
 
@@ -698,8 +712,27 @@ func (t *chromeRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 	if err == nil {
 		return resp, nil
 	}
+	// A request marked single-attempt (the Flights results page, MIK-11488)
+	// is never sent a second time over h1: the h2 try may already have
+	// reached Google.
+	if singleAttempt(req.Context()) {
+		return nil, err
+	}
 	slog.Debug("chrome h2 failed, falling back to h1", "err", logredact.Err(err))
 	return t.h1.RoundTrip(req)
+}
+
+// singleAttemptKey marks a request context whose request must go out at most
+// once, whatever the transport. Every other request keeps the h1 fallback.
+type singleAttemptKey struct{}
+
+func withSingleAttempt(ctx context.Context) context.Context {
+	return context.WithValue(ctx, singleAttemptKey{}, true)
+}
+
+func singleAttempt(ctx context.Context) bool {
+	on, _ := ctx.Value(singleAttemptKey{}).(bool)
+	return on
 }
 
 // dialTLSChromeH2 dials and performs a Chrome 146 TLS handshake advertising

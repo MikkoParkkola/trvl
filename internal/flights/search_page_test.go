@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -337,6 +338,39 @@ func TestGooglePageURLCarriesTheSearch(t *testing.T) {
 		if !strings.Contains(raw, want) {
 			t.Fatalf("URL %q lacks %q", raw, want)
 		}
+	}
+}
+
+// The native round-trip fares get the local filters too: the page applied
+// none of them, so a price ceiling below every fare leaves no native row.
+func TestNativeRoundTripFaresAreFilteredLocally(t *testing.T) {
+	page, _ := livePage(t)
+	g := &googleStub{status: http.StatusOK, body: page}
+	opts := SearchOptions{MaxPrice: 1}
+	native, _ := searchGoogleNativeRoundTrip(context.Background(), g.start(t), "HEL", "NRT", "2026-07-01", "2026-07-08", opts, "")
+	if len(native) != 0 {
+		t.Fatalf("%d native fares passed a price ceiling of 1", len(native))
+	}
+	if all, _ := searchGoogleNativeRoundTrip(context.Background(), g.start(t), "HEL", "NRT", "2026-07-01", "2026-07-08", SearchOptions{}, ""); len(all) == 0 {
+		t.Fatal("no native fares without a filter; the test proves nothing")
+	}
+}
+
+// Filters trvl applies itself are stated as such, and an empty filtered answer
+// gives Google's row count before filtering (lead ruling (a), MIK-11488).
+func TestLocallyAppliedFiltersAreStated(t *testing.T) {
+	_, rows := livePage(t)
+	code, hint := pageFilterNote(SearchOptions{MaxPrice: 1, Airlines: []string{"AY"}}, rows)
+	if code != models.FixHintFilterAppliedLocally {
+		t.Fatalf("code = %q, want %q", code, models.FixHintFilterAppliedLocally)
+	}
+	for _, want := range []string{"applied by trvl to the rows Google returned, not by Google", "price", "airlines", fmt.Sprintf("Google returned %d rows before filtering", len(rows))} {
+		if !strings.Contains(hint, want) {
+			t.Fatalf("hint %q lacks %q", hint, want)
+		}
+	}
+	if code, hint := pageFilterNote(SearchOptions{}, rows); code != "" || hint != "" {
+		t.Fatalf("no filters gave a note: %q %q", code, hint)
 	}
 }
 

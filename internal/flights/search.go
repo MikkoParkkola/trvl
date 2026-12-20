@@ -426,9 +426,8 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		googleStatus.Error = googleErr.Error()
 		googleStatus.Reason = models.ReasonOf(googleErr)
 	}
-	if missing := unsupportedPageFilters(opts); googleSucceeded && len(missing) > 0 {
-		googleStatus.FixHintCode = models.FixHintFilterUnsupported
-		googleStatus.FixHint = "not applied by Google Flights (its results page cannot carry them): " + strings.Join(missing, ", ")
+	if googleSucceeded {
+		googleStatus.FixHintCode, googleStatus.FixHint = pageFilterNote(opts, googleFlights)
 	}
 
 	// Secondary providers depend only on the session currency (derived from the

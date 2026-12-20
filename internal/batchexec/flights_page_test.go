@@ -2,12 +2,16 @@ package batchexec
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"sync/atomic"
 	"testing"
+
+	"golang.org/x/net/http2"
 )
 
 // Hand-made pages for each answer shape (MIK-11488). Pages captured from the
@@ -40,6 +44,8 @@ func TestClassifyFlightsPage(t *testing.T) {
 		{"unsupported redirect", http.StatusFound, "https://www.google.com/travel/flights/unsupported", "", PageUnsupported},
 		{"other redirect", http.StatusFound, "https://www.google.com/somewhere", "", PageHTTPStatus},
 		{"server error", http.StatusInternalServerError, "", "", PageHTTPStatus},
+		{"ds:1 key mentioned inside another block's data", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:0', hash: '1', data:["key: 'ds:1', hash: '2', data:[null,null,null,null]"], sideChannel: {}});</script>`, PageNoData},
+		{"results page with a consent.google.com link", http.StatusOK, "", pageWithRows + `<a href="https://consent.google.com/ml">privacy</a>`, PageResults},
 		{"the word ErrorResponse inside a row", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:1', hash: '2', data:[null,null,[[["ErrorResponse Airways"]]],null], sideChannel: {}});</script>`, PageResults},
 		{"data value not ending the property", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:1', hash: '2', data:[null,null,null,null] trailing});</script>`, PageNoData},
 		{"consent heading served in place", http.StatusOK, "", `<html><div id="consentheading">x</div><input name="SOCS"></html>`, PageConsent},
@@ -180,6 +186,86 @@ func TestRefusedPageArmsThePauseBeforeTheLockIsLetGo(t *testing.T) {
 	}
 	if got := pages.Load(); got != 1 {
 		t.Fatalf("page requests = %d, want 1: the second fetch went out in the gap", got)
+	}
+}
+
+// A bot-check redirect whose body cannot be read still arms the pause: the
+// redirect is told by its status and Location, not its body.
+func TestBotCheckWithUnreadableBodyStillPauses(t *testing.T) {
+	var hits atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		_, _ = buf.WriteString("HTTP/1.1 302 Found\r\nLocation: /sgsync?continue=x\r\nContent-Length: 100\r\n\r\nshort")
+		_ = buf.Flush()
+		_ = conn.Close()
+	}))
+	t.Cleanup(ts.Close)
+	c := NewTestClient(ts.URL)
+	c.refusalDir = t.TempDir()
+	ctx := context.Background()
+	_, _ = c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=x")
+	if _, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=x"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("second fetch err = %v, want ErrRefused: the redirect must arm the pause", err)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("page requests = %d, want 1", got)
+	}
+}
+
+// The stealth transport sends a single-attempt request at most once: when the
+// HTTP/2 try fails after its bytes reached the server, there is no HTTP/1.1
+// resend. A plain request keeps the fallback (lead ruling, MIK-11488).
+func TestSingleAttemptRequestIsNotResentOverHTTP1(t *testing.T) {
+	var h2Sends, h1Hits atomic.Int32
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			buf := make([]byte, 4096)
+			if n, _ := conn.Read(buf); n > 0 {
+				h2Sends.Add(1) // the request reached the server, then the line drops
+			}
+			_ = conn.Close()
+		}
+	}()
+	h1 := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		h1Hits.Add(1)
+	}))
+	t.Cleanup(h1.Close)
+	rt := &chromeRoundTripper{
+		//lint:ignore SA1019 the same transport type ChromeHTTPClient builds
+		h2: &http2.Transport{ //nolint:staticcheck // see ChromeHTTPClient
+			DialTLSContext: func(ctx context.Context, _, _ string, _ *tls.Config) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, "tcp", ln.Addr().String())
+			},
+		},
+		h1: h1.Client().Transport.(*http.Transport),
+	}
+	send := func(ctx context.Context) {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, h1.URL+flightsPagePath, nil)
+		if resp, err := rt.RoundTrip(req); err == nil {
+			_ = resp.Body.Close()
+		}
+	}
+	send(withSingleAttempt(context.Background()))
+	if s, h := h2Sends.Load(), h1Hits.Load(); s+h != 1 || h != 0 {
+		t.Fatalf("single-attempt request: %d HTTP/2 sends, %d HTTP/1.1 sends; want exactly one, on HTTP/2", s, h)
+	}
+	send(context.Background())
+	if h := h1Hits.Load(); h != 1 {
+		t.Fatalf("plain request: %d HTTP/1.1 sends after the HTTP/2 failure, want the usual 1", h)
 	}
 }
 
