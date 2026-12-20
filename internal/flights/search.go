@@ -284,6 +284,25 @@ func prefetchDisabled(ctx context.Context) bool {
 	return ctx.Value(prefetchCtxKey{}) != nil
 }
 
+// dateSweepCtxKey marks the per-day searches of a date sweep (SearchDates).
+type dateSweepCtxKey struct{}
+
+func withDateSweep(ctx context.Context) context.Context {
+	return context.WithValue(ctx, dateSweepCtxKey{}, struct{}{})
+}
+
+func inDateSweep(ctx context.Context) bool {
+	return ctx.Value(dateSweepCtxKey{}) != nil
+}
+
+// googleSkipped reports a search that must not ask Google Flights: a prefetch
+// warm or one day of a date sweep. The results page is not cached and costs
+// one request per date, so a warm or a 31-day sweep would spend the page
+// budget that a user's own searches need (MIK-11488).
+func googleSkipped(ctx context.Context) bool {
+	return prefetchDisabled(ctx) || inDateSweep(ctx)
+}
+
 // flightPrefetchTarget is one likely-next one-way search to warm.
 type flightPrefetchTarget struct {
 	origin      string
@@ -408,11 +427,10 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		googleCtx, cancel = context.WithTimeout(ctx, d)
 		defer cancel()
 	}
-	// A speculative prefetch warm never asks Google (lead ruling, MIK-11488):
-	// the results page is not cached, so a warm would only spend page
-	// requests, three per real search. The warm result is never served as the
-	// user's search; their own search asks Google itself.
-	warm := prefetchDisabled(ctx)
+	// A prefetch warm or a date-sweep day never asks Google (googleSkipped).
+	// Neither result is served as a user's own search: the singleflight key
+	// carries both markers (callerFlagsKey).
+	warm := googleSkipped(ctx)
 	var googleResult *models.FlightSearchResult
 	var googleErr error
 	if !warm {

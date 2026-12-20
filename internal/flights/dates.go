@@ -59,6 +59,9 @@ func (o *DateSearchOptions) defaults() {
 // that is Duration days later.
 func SearchDates(ctx context.Context, origin, destination string, opts DateSearchOptions) (*models.DateSearchResult, error) {
 	opts.defaults()
+	// Every day of the sweep, and every route into it (--legacy, the calendar
+	// fallback, the trip optimizer, smart dates), skips Google Flights.
+	ctx = withDateSweep(ctx)
 
 	if origin == "" || destination == "" {
 		return &models.DateSearchResult{
@@ -191,6 +194,7 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 			TripType:  tripType,
 			DateRange: dateRange,
 			Error:     "no date priced; " + f.date + ": " + f.msg,
+			Note:      dateSweepNote,
 		}, nil
 	}
 
@@ -205,8 +209,12 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 		TripType:  tripType,
 		DateRange: dateRange,
 		Dates:     dates,
+		Note:      dateSweepNote,
 	}, nil
 }
+
+// dateSweepNote is said once per sweep result.
+const dateSweepNote = "Google Flights was not asked in this date range: it answers one results page per date, and a page per day would exceed its request budget. Prices come from the other sources."
 
 // cheapestFlightByCurrency picks a representative flight for one date without
 // ever comparing prices across different currencies. It mirrors

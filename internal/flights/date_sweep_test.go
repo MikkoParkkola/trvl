@@ -1,0 +1,113 @@
+package flights
+
+import (
+	"context"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
+
+// MIK-11488: a per-day date sweep never asks Google Flights. The tests are
+// split by layer, because Kiwi and Skiplagged run only under the production
+// shared client and cannot answer offline:
+//   - every sweep day runs with the sweep marker, and its rows reach the sweep
+//     result (searchDateFlights stubbed);
+//   - a search carrying the marker sends zero Google requests, one-way and
+//     round trip (real search path, stub Google);
+//   - the calendar fallback, the route the trip optimizer and smart dates
+//     take into a sweep, sets the same marker inside SearchDates.
+
+// sweepDays answers every day with one Kiwi row and records whether each day
+// ran with the sweep marker.
+func sweepDays(t *testing.T) (marked, days *atomic.Int32) {
+	t.Helper()
+	marked, days = new(atomic.Int32), new(atomic.Int32)
+	prev := searchDateFlights
+	t.Cleanup(func() { searchDateFlights = prev })
+	searchDateFlights = func(ctx context.Context, _ *batchexec.Client, _, _, _ string, _ SearchOptions) (*models.FlightSearchResult, error) {
+		days.Add(1)
+		if googleSkipped(ctx) {
+			marked.Add(1)
+		}
+		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{
+			{Price: 99, Currency: "EUR", Provider: "kiwi"},
+		}}, nil
+	}
+	return marked, days
+}
+
+func TestDateSweepDaysSkipGoogleAndKeepOtherRows(t *testing.T) {
+	for _, rt := range []bool{false, true} {
+		marked, days := sweepDays(t)
+		opts := DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-31", RoundTrip: rt, Duration: 7}
+		res, err := SearchDates(context.Background(), "HEL", "BCN", opts)
+		if err != nil || !res.Success {
+			t.Fatalf("round trip %v: sweep failed: %v %+v", rt, err, res)
+		}
+		if days.Load() != 31 || marked.Load() != 31 {
+			t.Fatalf("round trip %v: %d of %d days ran with the sweep marker, want all 31", rt, marked.Load(), days.Load())
+		}
+		if res.Count != 31 || res.Note != dateSweepNote {
+			t.Fatalf("round trip %v: %d dates priced, note %q; want 31 and the note", rt, res.Count, res.Note)
+		}
+	}
+}
+
+// The calendar fallback (trip optimizer, smart dates) runs the sweep with the
+// marker set.
+func TestCalendarFallbackSweepCarriesTheMarker(t *testing.T) {
+	marked, days := sweepDays(t)
+	res, _ := searchCalendarFallback(context.Background(), "HEL", "BCN", CalendarOptions{FromDate: "2027-03-01", ToDate: "2027-03-03"})
+	if days.Load() != 3 || marked.Load() != 3 || res.Note != dateSweepNote {
+		t.Fatalf("calendar fallback: %d of %d days marked, note %q", marked.Load(), days.Load(), res.Note)
+	}
+}
+
+// A search carrying the sweep marker sends no Google page request, one-way or
+// round trip, and says Google was skipped.
+func TestSweepMarkedSearchSendsNoGoogleRequest(t *testing.T) {
+	page, _ := livePage(t)
+	g := &googleStub{status: http.StatusOK, body: page}
+	c := g.start(t)
+	ctx := withDateSweep(context.Background())
+	for _, ret := range []string{"", "2026-07-08"} {
+		res, _ := SearchFlightsWithClient(ctx, c, "HEL", "NRT", "2026-07-01", SearchOptions{ReturnDate: ret, NoHacks: true, afklmNewProvider: noAFKLM})
+		if g.pages.Load() != 0 {
+			t.Fatalf("return %q: %d Google page requests from a sweep day, want 0", ret, g.pages.Load())
+		}
+		for _, st := range res.ProviderStatuses {
+			if (st.ID == "google_flights" || st.ID == "native_roundtrip:google_flights" || st.ID == "outbound:google_flights") && st.Status != models.StatusSkipped {
+				t.Fatalf("return %q: %s status %q, want skipped", ret, st.ID, st.Status)
+			}
+		}
+	}
+}
+
+// A sweep day and a user's own search for the same date never share a
+// result: the marker is in the singleflight key. Run side by side, the
+// user's search still carries Google rows.
+func TestSweepDayAndRealSearchDoNotShare(t *testing.T) {
+	opts := SearchOptions{NoHacks: true, afklmNewProvider: noAFKLM}
+	page, _ := livePage(t)
+	g := &googleStub{status: http.StatusOK, body: page}
+	c := g.start(t)
+	sweep := withDateSweep(context.Background())
+	if flightQueryKey(sweep, c, "HEL", "NRT", "2026-07-01", opts) == flightQueryKey(context.Background(), c, "HEL", "NRT", "2026-07-01", opts) {
+		t.Fatal("a sweep day and a real search share one singleflight key")
+	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_, _ = SearchFlightsWithClient(sweep, c, "HEL", "NRT", "2026-07-01", opts)
+	}()
+	res, _ := SearchFlightsWithClient(context.Background(), c, "HEL", "NRT", "2026-07-01", opts)
+	wg.Wait()
+	if len(res.Flights) == 0 || g.pages.Load() != 1 {
+		t.Fatalf("real search beside a sweep day: %d rows, %d page requests; want rows and 1", len(res.Flights), g.pages.Load())
+	}
+}

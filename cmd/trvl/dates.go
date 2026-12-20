@@ -180,6 +180,9 @@ func runDateSearch(ctx context.Context, origin, destination string, p dateSearch
 // mergeDateResults appends one search's dated prices into the accumulator.
 // Failed sub-searches (Success=false) contribute nothing.
 func mergeDateResults(into, from *models.DateSearchResult) {
+	if from != nil && into.Note == "" {
+		into.Note = from.Note
+	}
 	if from == nil || !from.Success {
 		return
 	}
@@ -220,6 +223,11 @@ func tripTypeLabel(roundTrip bool) string {
 // printDatesTable renders date price results as an ASCII table.
 // If targetCurrency is set and differs from API currency, converts prices.
 func printDatesTable(ctx context.Context, targetCurrency string, result *models.DateSearchResult) error {
+	// Said once, whatever follows: a source the range did not ask.
+	if result.Note != "" {
+		fmt.Println(result.Note)
+		fmt.Println()
+	}
 	if !result.Success {
 		_, _ = fmt.Fprintf(os.Stderr, "Search failed: %s\n", result.Error)
 		return nil
