@@ -4,12 +4,16 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/net/http2"
 )
@@ -46,6 +50,8 @@ func TestClassifyFlightsPage(t *testing.T) {
 		{"server error", http.StatusInternalServerError, "", "", PageHTTPStatus},
 		{"ds:1 key mentioned inside another block's data", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:0', hash: '1', data:["key: 'ds:1', hash: '2', data:[null,null,null,null]"], sideChannel: {}});</script>`, PageNoData},
 		{"results page with a consent.google.com link", http.StatusOK, "", pageWithRows + `<a href="https://consent.google.com/ml">privacy</a>`, PageResults},
+		{"callback text inside a string literal", http.StatusOK, "", `<script>var s = "AF_initDataCallback({key: 'ds:1', hash: '2', data:[null,null,null,null], sideChannel: {}});";</script>`, PageNoData},
+		{"ds:1 opening without its own data", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:1', hash: '2'});</script><script>x = {data:[null,null,null,null]}</script>`, PageNoData},
 		{"the word ErrorResponse inside a row", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:1', hash: '2', data:[null,null,[[["ErrorResponse Airways"]]],null], sideChannel: {}});</script>`, PageResults},
 		{"data value not ending the property", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:1', hash: '2', data:[null,null,null,null] trailing});</script>`, PageNoData},
 		{"consent heading served in place", http.StatusOK, "", `<html><div id="consentheading">x</div><input name="SOCS"></html>`, PageConsent},
@@ -189,6 +195,34 @@ func TestRefusedPageArmsThePauseBeforeTheLockIsLetGo(t *testing.T) {
 	}
 }
 
+// An in-page refusal that arrived whole before the connection dropped still
+// arms the pause, though the rest of the body could not be read.
+func TestRefusalInATruncatedPageStillPauses(t *testing.T) {
+	var hits atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n" + pageErrorResp)
+		_ = buf.Flush()
+		_ = conn.Close()
+	}))
+	t.Cleanup(ts.Close)
+	c := NewTestClient(ts.URL)
+	c.refusalDir = t.TempDir()
+	ctx := context.Background()
+	_, _ = c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=x")
+	if _, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=x"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("second fetch err = %v, want ErrRefused", err)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("page requests = %d, want 1", got)
+	}
+}
+
 // A bot-check redirect whose body cannot be read still arms the pause: the
 // redirect is told by its status and Location, not its body.
 func TestBotCheckWithUnreadableBodyStillPauses(t *testing.T) {
@@ -233,9 +267,21 @@ func TestSingleAttemptRequestIsNotResentOverHTTP1(t *testing.T) {
 			if err != nil {
 				return
 			}
-			buf := make([]byte, 4096)
-			if n, _ := conn.Read(buf); n > 0 {
-				h2Sends.Add(1) // the request reached the server, then the line drops
+			// Count the request only once its HEADERS frame arrived, not on
+			// the connection preface: the request really reached the server.
+			preface := make([]byte, len(http2.ClientPreface))
+			if _, err := io.ReadFull(conn, preface); err == nil {
+				fr := http2.NewFramer(nil, conn)
+				for {
+					f, err := fr.ReadFrame()
+					if err != nil {
+						break
+					}
+					if _, ok := f.(*http2.HeadersFrame); ok {
+						h2Sends.Add(1)
+						break
+					}
+				}
 			}
 			_ = conn.Close()
 		}
@@ -266,6 +312,115 @@ func TestSingleAttemptRequestIsNotResentOverHTTP1(t *testing.T) {
 	send(context.Background())
 	if h := h1Hits.Load(); h != 1 {
 		t.Fatalf("plain request: %d HTTP/1.1 sends after the HTTP/2 failure, want the usual 1", h)
+	}
+}
+
+// flightsServer answers the gated RPC with status 13 and the results page with
+// page, counting each.
+func flightsServer(t *testing.T, page string) (c *Client, rpc, pages *atomic.Int32) {
+	t.Helper()
+	rpc, pages = new(atomic.Int32), new(atomic.Int32)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == flightsPagePath:
+			pages.Add(1)
+			_, _ = w.Write([]byte(page))
+		case strings.HasPrefix(r.URL.Path, flightsServicePath):
+			rpc.Add(1)
+			_, _ = w.Write([]byte(")]}'\n\n[[\"wrb.fr\",null,null,null,null,[13]]]"))
+		default:
+			_, _ = w.Write([]byte("ok"))
+		}
+	}))
+	t.Cleanup(ts.Close)
+	c = NewTestClient(ts.URL)
+	c.refusalDir = t.TempDir()
+	return c, rpc, pages
+}
+
+// Lead ruling (MIK-11488): Google refuses the gated RPC from every client, so
+// its status 13 pauses the next RPC and not the results page.
+func TestGatedRPCRefusalDoesNotPauseThePage(t *testing.T) {
+	c, rpc, pages := flightsServer(t, pageWithRows)
+	ctx := context.Background()
+	_, _, _ = c.PostForm(ctx, FlightsURL, "f.req=one")
+	if _, _, err := c.PostForm(ctx, FlightsURL, "f.req=two"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("RPC after an RPC status 13: err = %v, want ErrRefused", err)
+	}
+	if _, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=x"); err != nil {
+		t.Fatalf("page after an RPC status 13: err = %v, want it fetched", err)
+	}
+	if rpc.Load() != 1 || pages.Load() != 1 {
+		t.Fatalf("RPC calls %d, page fetches %d; want 1 and 1", rpc.Load(), pages.Load())
+	}
+}
+
+// A refused page is a signal about this client: it pauses the next page and
+// the next gated RPC.
+func TestRefusedPagePausesPageAndRPC(t *testing.T) {
+	c, rpc, pages := flightsServer(t, pageErrorResp)
+	ctx := context.Background()
+	_, _ = c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=x")
+	if _, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=y"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("page after a refused page: err = %v, want ErrRefused", err)
+	}
+	if _, _, err := c.PostForm(ctx, FlightsURL, "f.req=one"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("RPC after a refused page: err = %v, want ErrRefused", err)
+	}
+	if rpc.Load() != 0 || pages.Load() != 1 {
+		t.Fatalf("RPC calls %d, page fetches %d; want 0 and 1", rpc.Load(), pages.Load())
+	}
+}
+
+// A pause file left by an older trvl, which had one Flights key, still
+// pauses both the page and the RPC: an upgrade never shortens a pause.
+func TestOlderFlightsPauseFilePausesBoth(t *testing.T) {
+	c, rpc, pages := flightsServer(t, pageWithRows)
+	until := time.Now().Add(10 * time.Minute).Format(time.RFC3339Nano)
+	if err := os.WriteFile(filepath.Join(c.refusalDir, "google-flights-refusal"), []byte(until), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=x"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("page under an older pause file: err = %v, want ErrRefused", err)
+	}
+	if _, _, err := c.PostForm(ctx, FlightsURL, "f.req=one"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("RPC under an older pause file: err = %v, want ErrRefused", err)
+	}
+	if rpc.Load() != 0 || pages.Load() != 0 {
+		t.Fatalf("RPC calls %d, page fetches %d; want none", rpc.Load(), pages.Load())
+	}
+}
+
+// net/http resends an idempotent GET on a reused connection that broke after
+// the request was written. A page request is not resent: the server sees the
+// first page, then the second, and no third (MIK-11488, one attempt per page).
+func TestPageRequestIsNotReplayedOnABrokenReusedConnection(t *testing.T) {
+	var pages atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if pages.Add(1) == 1 {
+			_, _ = w.Write([]byte(pageWithRows)) // keep-alive: the next request reuses this connection
+			return
+		}
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		_ = conn.Close() // the request was read; no answer comes back
+	}))
+	t.Cleanup(ts.Close)
+	c := NewTestClient(ts.URL)
+	c.refusalDir = t.TempDir()
+	ctx := context.Background()
+	if _, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=first"); err != nil {
+		t.Fatalf("first fetch: %v", err)
+	}
+	if _, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=second"); err == nil {
+		t.Fatal("second fetch succeeded, want the broken connection's error")
+	}
+	if got := pages.Load(); got != 2 {
+		t.Fatalf("page requests = %d, want 2: the broken second request was resent", got)
 	}
 }
 

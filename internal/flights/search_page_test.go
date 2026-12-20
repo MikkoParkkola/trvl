@@ -374,6 +374,30 @@ func TestLocallyAppliedFiltersAreStated(t *testing.T) {
 	}
 }
 
+// A prefetch warm asks Google nothing (the page is not cached, so a warm would
+// only spend page requests); the user's real search afterwards asks Google
+// itself and carries its rows (lead ruling, MIK-11488).
+func TestPrefetchWarmSkipsGoogleAndTheRealSearchStillAsks(t *testing.T) {
+	page, _ := livePage(t)
+	g := &googleStub{status: http.StatusOK, body: page}
+	c := g.start(t)
+	targets := []flightPrefetchTarget{{origin: "HEL", destination: "NRT", date: "2026-07-01"}}
+	runFlightPrefetch(context.Background(), c, targets, SearchOptions{NoHacks: true, afklmNewProvider: noAFKLM})
+	if got := g.pages.Load(); got != 0 {
+		t.Fatalf("a prefetch warm sent %d Google page requests, want 0", got)
+	}
+	res, _ := SearchFlightsWithClient(context.Background(), c, "HEL", "NRT", "2026-07-01", SearchOptions{NoHacks: true, afklmNewProvider: noAFKLM})
+	var google int
+	for _, f := range res.Flights {
+		if f.Provider == "google_flights" || slices.ContainsFunc(f.Sources, func(s models.PriceSource) bool { return s.Provider == "google_flights" }) {
+			google++
+		}
+	}
+	if g.pages.Load() != 1 || google == 0 {
+		t.Fatalf("real search after the warm: %d page requests, %d Google rows; want 1 and some", g.pages.Load(), google)
+	}
+}
+
 // With no currency asked, the page URL names no market, so Google picks it
 // from the connection as the RPC route did (no US default).
 func TestGooglePageURLWithoutCurrencyNamesNoMarket(t *testing.T) {

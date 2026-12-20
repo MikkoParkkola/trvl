@@ -113,8 +113,10 @@ func TestFlightsRefusalSharedAcrossClientsHotelsUnaffected(t *testing.T) {
 	if g.flights.Load() != 1 || g.other.Load() != 1 {
 		t.Fatalf("requests: Flights %d, other %d; want 1 and 1", g.flights.Load(), g.other.Load())
 	}
-	if _, err := os.Stat(filepath.Join(dir, "google-flights-refusal")); err != nil {
-		t.Fatalf("Flights deadline file: %v", err)
+	// An RPC refusal is kept in the RPC key's own file (MIK-11488), so the
+	// results page, which reads only the page key, is not paused by it.
+	if _, err := os.Stat(filepath.Join(dir, "google-flights-rpc-refusal")); err != nil {
+		t.Fatalf("Flights RPC deadline file: %v", err)
 	}
 }
 

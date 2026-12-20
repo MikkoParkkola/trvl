@@ -79,6 +79,9 @@ type Client struct {
 	// flightsRefuseUntil is the in-process Google Flights deadline, which only
 	// Flights endpoints read (MIK-11488).
 	flightsRefuseUntil time.Time
+	// flightsRPCRefuseUntil is the deadline a refused gated Flights RPC arms;
+	// only those RPCs read it (see refusalKey).
+	flightsRPCRefuseUntil time.Time
 
 	// stealthHTTP is the opt-in, operator-authorized stealth transport. It is
 	// the full Chrome 146 HTTP/2 fingerprint client (ChromeHTTPClient), which
@@ -420,8 +423,10 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 				return resp.StatusCode, nil, nil
 			}
 			// A bot-check or consent redirect is told by its status and
-			// Location alone; an unreadable body must not hide it.
-			if c.armIfPageRefused(refused, resp, nil) {
+			// Location, and a refusal already complete in the bytes read
+			// counts too; an unreadable rest must not hide it. A partial
+			// results page is never taken as results here.
+			if c.armIfPageRefused(refused, resp, body) {
 				return resp.StatusCode, nil, nil
 			}
 		}

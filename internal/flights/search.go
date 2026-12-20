@@ -408,8 +408,17 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		googleCtx, cancel = context.WithTimeout(ctx, d)
 		defer cancel()
 	}
-	googleResult, googleErr := searchGoogleFlightsWithClient(googleCtx, client, origin, destination, date, opts)
-	googleSucceeded := googleErr == nil
+	// A speculative prefetch warm never asks Google (lead ruling, MIK-11488):
+	// the results page is not cached, so a warm would only spend page
+	// requests, three per real search. The warm result is never served as the
+	// user's search; their own search asks Google itself.
+	warm := prefetchDisabled(ctx)
+	var googleResult *models.FlightSearchResult
+	var googleErr error
+	if !warm {
+		googleResult, googleErr = searchGoogleFlightsWithClient(googleCtx, client, origin, destination, date, opts)
+	}
+	googleSucceeded := googleErr == nil && !warm
 	currency := flightSearchCurrency(googleResult)
 
 	var googleFlights []models.FlightResult
@@ -418,10 +427,13 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	}
 
 	googleStatus := models.ProviderStatus{ID: "google_flights", Name: "Google Flights"}
-	if googleSucceeded {
+	switch {
+	case warm:
+		googleStatus.Status = models.StatusSkipped
+	case googleSucceeded:
 		googleStatus.Status = okOrNoHit(len(googleFlights))
 		googleStatus.Results = len(googleFlights)
-	} else {
+	default:
 		googleStatus.Status = models.ClassifyProviderError(googleErr)
 		googleStatus.Error = googleErr.Error()
 		googleStatus.Reason = models.ReasonOf(googleErr)

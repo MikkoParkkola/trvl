@@ -12,8 +12,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -89,7 +91,7 @@ func (c *Client) FetchFlightsPage(ctx context.Context, pageURL string) (FlightsP
 // host, otherwise the normal transport with one refusal log line.
 func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, stealthRequested bool) (FlightsPage, error) {
 	var page FlightsPage
-	base, _ := c.transportForStealth(stealthRequested, pageURL)
+	base, stealthy := c.transportForStealth(stealthRequested, pageURL)
 	noFollow := &http.Client{
 		Transport: base.Transport,
 		Timeout:   base.Timeout,
@@ -113,6 +115,15 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 		req.Header.Set("Accept", "text/html,application/xhtml+xml")
 		req.Header.Set("Accept-Language", "en-US,en;q=0.9")
 		req.Header.Set("Cookie", GoogleConsentCookie)
+		if !stealthy {
+			// net/http resends a replayable request (an idempotent GET with no
+			// body) on a reused connection that broke after the request was
+			// written. An empty body it cannot rewind makes the page request
+			// non-replayable; the probe sees EOF at once, so the wire request
+			// is unchanged. The stealth path speaks HTTP/2 only for a page
+			// (single attempt), whose own retries cover only unsent streams.
+			req.Body = io.NopCloser(http.NoBody)
+		}
 		return req, nil
 	})
 	if err != nil {
@@ -212,30 +223,27 @@ func errorResponseData(data any) bool {
 // page, so a "});" inside a string in the data cannot cut the block short.
 func extractCallbackData(page []byte, name string) (any, bool) {
 	const prefix = "AF_initDataCallback({"
-	keyMarks := [][]byte{[]byte("key: '" + name + "'"), []byte("key:'" + name + "'")}
+	// The callback must open exactly as Google writes it: key first, then
+	// hash, then data. The data value starts right after the match, so a
+	// "data:" from anywhere else cannot be borrowed.
+	opening := regexp.MustCompile(`^\s*key:\s?'` + regexp.QuoteMeta(name) + `',\s*hash:\s?'[^']*',\s*data:\s*`)
 	rest := page
 	for {
 		i := bytes.Index(rest, []byte(prefix))
 		if i < 0 {
 			return nil, false
 		}
+		// A real call starts a statement: right after a tag, a semicolon or
+		// a brace. The same text inside a string literal does not.
+		before := bytes.TrimRight(rest[:i], " \n\t")
+		startsStatement := len(before) == 0 || bytes.ContainsAny(before[len(before)-1:], ">;}")
 		rest = rest[i+len(prefix):]
-		head := rest
-		if next := bytes.Index(head, []byte(prefix)); next >= 0 {
-			head = head[:next]
-		}
-		// The key is the callback's first property; text that merely mentions
-		// it inside another block's data does not count.
-		opening := bytes.TrimLeft(rest, " \n\t")
-		if !bytes.HasPrefix(opening, keyMarks[0]) && !bytes.HasPrefix(opening, keyMarks[1]) {
+		m := opening.FindIndex(rest)
+		if m == nil || !startsStatement {
 			continue
 		}
-		d := bytes.Index(head, []byte("data:"))
-		if d < 0 {
-			return nil, false
-		}
 		var data any
-		raw := bytes.TrimLeft(rest[d+len("data:"):], " \n\t")
+		raw := rest[m[1]:]
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		if err := dec.Decode(&data); err != nil {
 			return nil, false
