@@ -98,7 +98,9 @@ Ground and multimodal:
 `search_ground`, `search_route`, `search_airport_transfers`,
 `optimize_multi_city`.
 
-The default flight merge uses Google Flights, Kiwi, and Skiplagged. AFKLM and
+The default flight merge uses Google Flights, Kiwi, and Skiplagged. Google
+Flights currently refuses automated searches; its status then reads `blocked`
+and the other sources carry the results. AFKLM and
 the low-cost-carrier integrations are solo or opt-in paths; see
 [`docs/PROVIDERS.md`](../docs/PROVIDERS.md) for their current requirements.
 
