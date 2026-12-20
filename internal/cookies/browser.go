@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MikkoParkkola/trvl/internal/consent"
+	"github.com/MikkoParkkola/trvl/internal/cookienotice"
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 	trvlnab "github.com/MikkoParkkola/trvl/internal/nab"
 	"github.com/MikkoParkkola/trvl/internal/safeexec"
@@ -248,16 +249,12 @@ func warnOnce(cause string) bool {
 // nothing here establishes those, and promising them is the defect #528 exists
 // to stop, in a second place.
 //
-// Once per process, via the same gate as the failure warnings and for the same
-// reason: a WAF challenge fires for every property in a result set, and a notice
-// repeated per domain is a notice the user learns to skip.
+// MIK-9169 (operator 2026-12-20): once per site, remembered per machine, the
+// same single line every browser-cookie store read in trvl prints
+// (internal/cookienotice). A WAF challenge that fires for every property in a
+// result set still prints at most one line for that site.
 func announceCookieRead(domain string) {
-	if !warnOnce("browser-cookie-read") {
-		return
-	}
-	slog.Warn("about to read your browser's cookie store so this search can use your logged-in session; on macOS this can ask for Keychain access",
-		"domain", domain,
-		"decline_with", consent.CookiesEnv+"=1")
+	cookienotice.Announce(domain)
 }
 
 // reportCookieReadFailure surfaces the cannot-work outcomes and stays quiet

@@ -138,9 +138,9 @@ func TestCookieReadIsAnnouncedBeforeTheHelperStarts(t *testing.T) {
 // TestCookieReadNoticeIsSaidOnceAndNotAtAllOnADecline pins the two ways the
 // notice itself becomes a defect.
 //
-// Repeated, it is noise: a WAF challenge fires for every property in a result
-// set, so a per-domain notice puts one line per property on the terminal to say
-// the same thing, and a user learns to skip it. Emitted on a decline, it is
+// Repeated for one site, it is noise: a WAF challenge fires for every property
+// in a result set. The operator's rule (MIK-9169) is one notice per site, kept
+// across runs on the machine. Emitted on a decline, it is
 // worse than noise -- it announces a read that did not happen, which is the
 // disclosure the opt-out exists to prevent.
 func TestCookieReadNoticeIsSaidOnceAndNotAtAllOnADecline(t *testing.T) {
@@ -166,7 +166,7 @@ func TestCookieReadNoticeIsSaidOnceAndNotAtAllOnADecline(t *testing.T) {
 		return n
 	}
 
-	t.Run("once per process across browsers and domains", func(t *testing.T) {
+	t.Run("once per site across browsers", func(t *testing.T) {
 		rec := &noticeRecorder{}
 		prev := slog.Default()
 		slog.SetDefault(slog.New(rec))
@@ -174,13 +174,15 @@ func TestCookieReadNoticeIsSaidOnceAndNotAtAllOnADecline(t *testing.T) {
 
 		t.Setenv(DisableEnv, "")
 		resetCookieCache()
-		for _, d := range []string{"thetrainline.com", "sncf-connect.com"} {
+		// MIK-9169: once per site, not once per process. Two sites of their
+		// own (no other test reads them), each read by two browsers.
+		for _, d := range []string{"notice-one.invalid", "notice-two.invalid"} {
 			for _, b := range []string{"brave", "chrome"} {
 				_, _ = extractViaNab(context.Background(), b, d)
 			}
 		}
-		if n := count(rec); n != 1 {
-			t.Errorf("got %d notices across 4 reads, want 1", n)
+		if n := count(rec); n != 2 {
+			t.Errorf("got %d notices for 2 sites across 4 reads, want 2", n)
 		}
 	})
 

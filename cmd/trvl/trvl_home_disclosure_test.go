@@ -31,6 +31,7 @@ var trvlHomeWriters = map[string]string{
 	"cmd/trvl/share.go":                    "search history",
 	"cmd/trvl/tempfiles.go":                "orphaned temp files from interrupted writes",
 	"internal/batchexec/refusal.go":        "Google refusal pauses",
+	"internal/cookienotice/notice.go":      "the sites it has told you it reads browser cookies for",
 	"internal/dategrid/dategrid.go":        "search history",
 	"internal/dealquality/dealquality.go":  "search history",
 	"internal/flights/afklm/client.go":     "cached cookies and provider tokens",

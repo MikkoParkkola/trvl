@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/cookienotice"
 	"github.com/MikkoParkkola/trvl/internal/cookies"
 	"github.com/browserutils/kooky"
 	_ "github.com/browserutils/kooky/browser/all" // register all browser cookie finders
@@ -356,7 +357,7 @@ func readBrowserCookiesDirect(targetURL, browserHint string) (out []*http.Cookie
 	}
 
 	u, err := url.Parse(targetURL)
-	if err != nil || u.Host == "" {
+	if err != nil || u.Hostname() == "" { // a port-only authority has a Host but no hostname
 		return nil
 	}
 
@@ -365,6 +366,7 @@ func readBrowserCookiesDirect(targetURL, browserHint string) (out []*http.Cookie
 
 	host := u.Hostname()
 	domainSuffix := registrableSuffix(host)
+	cookienotice.Announce(host) // MIK-9169: once per site, after the decline check above
 
 	if browserHint != "" {
 		var kookyCookies []*kooky.Cookie
