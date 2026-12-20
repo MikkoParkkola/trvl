@@ -178,7 +178,8 @@ func runDateSearch(ctx context.Context, origin, destination string, p dateSearch
 }
 
 // mergeDateResults appends one search's dated prices into the accumulator.
-// Failed sub-searches (Success=false) contribute nothing.
+// Failed sub-searches (Success=false) contribute no prices, but their note
+// (a source not asked) is still carried.
 func mergeDateResults(into, from *models.DateSearchResult) {
 	if from != nil && into.Note == "" {
 		into.Note = from.Note

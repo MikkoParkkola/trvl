@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -83,7 +82,10 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 		return nil, fmt.Errorf("to_date %s is before from_date %s", opts.ToDate, opts.FromDate)
 	}
 
-	client := batchexec.NewClient()
+	// The shared client: Kiwi and Skiplagged answer only through it, and a
+	// sweep that skips Google depends on them. It also shares the Google pause
+	// and rate limiter with every other search in the process.
+	client := DefaultClient()
 
 	// Collect all dates to search.
 	var searchDates []time.Time
@@ -214,7 +216,7 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 }
 
 // dateSweepNote is said once per sweep result.
-const dateSweepNote = "Google Flights was not asked in this date range: it answers one results page per date, and a page per day would exceed its request budget. Prices come from the other sources."
+const dateSweepNote = "Where dates were priced one by one, Google Flights was not asked: it answers one results page per date, and a page per day would exceed its request budget. Those prices come from the other sources."
 
 // cheapestFlightByCurrency picks a representative flight for one date without
 // ever comparing prices across different currencies. It mirrors

@@ -28,9 +28,11 @@ func sweepDays(t *testing.T) (marked, days *atomic.Int32) {
 	marked, days = new(atomic.Int32), new(atomic.Int32)
 	prev := searchDateFlights
 	t.Cleanup(func() { searchDateFlights = prev })
-	searchDateFlights = func(ctx context.Context, _ *batchexec.Client, _, _, _ string, _ SearchOptions) (*models.FlightSearchResult, error) {
+	searchDateFlights = func(ctx context.Context, c *batchexec.Client, _, _, _ string, _ SearchOptions) (*models.FlightSearchResult, error) {
 		days.Add(1)
-		if googleSkipped(ctx) {
+		// Marked, and on the shared client, the only one Kiwi and Skiplagged
+		// answer through.
+		if googleSkipped(ctx) && c == batchexec.SharedClient() {
 			marked.Add(1)
 		}
 		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{
@@ -79,9 +81,18 @@ func TestSweepMarkedSearchSendsNoGoogleRequest(t *testing.T) {
 		if g.pages.Load() != 0 {
 			t.Fatalf("return %q: %d Google page requests from a sweep day, want 0", ret, g.pages.Load())
 		}
+		want := map[string]bool{"google_flights": false}
+		if ret != "" {
+			want = map[string]bool{"native_roundtrip:google_flights": false, "outbound:google_flights": false, "inbound:google_flights": false}
+		}
 		for _, st := range res.ProviderStatuses {
-			if (st.ID == "google_flights" || st.ID == "native_roundtrip:google_flights" || st.ID == "outbound:google_flights") && st.Status != models.StatusSkipped {
-				t.Fatalf("return %q: %s status %q, want skipped", ret, st.ID, st.Status)
+			if _, ok := want[st.ID]; ok {
+				want[st.ID] = st.Status == models.StatusSkipped
+			}
+		}
+		for id, skipped := range want {
+			if !skipped {
+				t.Fatalf("return %q: status %s missing or not skipped: %+v", ret, id, res.ProviderStatuses)
 			}
 		}
 	}

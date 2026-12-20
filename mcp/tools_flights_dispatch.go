@@ -111,6 +111,9 @@ func primaryAirport(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// searchCalendar is the date search the dates tool runs; a test seam.
+var searchCalendar = flights.SearchCalendar
+
 func handleSearchDates(ctx context.Context, args map[string]any, elicit ElicitFunc, sampling SamplingFunc, progress ProgressFunc) ([]ContentBlock, interface{}, error) {
 	origin, dest, err := validateOriginDest(args)
 	if err != nil {
@@ -152,7 +155,7 @@ func handleSearchDates(ctx context.Context, args map[string]any, elicit ElicitFu
 	// Use SearchCalendar (1 API call via GetCalendarGraph) instead of the
 	// legacy SearchDates (N calls, one per date). Falls back to N-call
 	// automatically if CalendarGraph fails.
-	result, err := flights.SearchCalendar(ctx, origin, dest, opts)
+	result, err := searchCalendar(ctx, origin, dest, opts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -167,6 +170,11 @@ func handleSearchDates(ctx context.Context, args map[string]any, elicit ElicitFu
 			}
 		}
 		summary += fmt.Sprintf(" Cheapest: %s %.0f on %s.", cheapest.Currency, cheapest.Price, cheapest.Date)
+	}
+	// A source the range did not ask is said in the text an agent reads,
+	// not only in the structured result.
+	if result.Note != "" {
+		summary += " " + result.Note
 	}
 
 	content, err := buildAnnotatedContentBlocks(summary, result)
