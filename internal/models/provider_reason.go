@@ -1,7 +1,9 @@
 package models
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 )
@@ -30,6 +32,31 @@ var (
 	// not read as HTTP 500.
 	reasonCode = regexp.MustCompile(`\b(403|429|5\d\d)\b`)
 )
+
+// ReasonedError is an error that knows which Reason it is. Code that knows
+// what happened says so here instead of relying on the words of its message
+// (MIK-11488: status 9 read "other" for months because no word matched).
+type ReasonedError interface {
+	error
+	ProviderReason() string
+}
+
+// ReasonOf is the Reason for a provider failure: the error's own reason when
+// any error in its chain states one, timeout for a deadline, and otherwise
+// the text classification as before. It is "" for a nil error.
+func ReasonOf(err error) string {
+	if err == nil {
+		return ""
+	}
+	var r ReasonedError
+	if errors.As(err, &r) {
+		return r.ProviderReason()
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return ReasonTimeout
+	}
+	return ClassifyProviderReason(err.Error())
+}
 
 // ClassifyProviderReason maps provider error text to a Reason. Order matters:
 // DNS and timeouts are named by the transport and are unambiguous; an explicit
