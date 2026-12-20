@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/cookienotice"
 	"github.com/MikkoParkkola/trvl/internal/cookies"
 	"github.com/browserutils/kooky"
 	_ "github.com/browserutils/kooky/browser/all" // register all browser cookie finders
@@ -356,7 +357,7 @@ func readBrowserCookiesDirect(targetURL, browserHint string) (out []*http.Cookie
 	}
 
 	u, err := url.Parse(targetURL)
-	if err != nil || u.Host == "" {
+	if err != nil || u.Hostname() == "" { // a port-only authority has a Host but no hostname
 		return nil
 	}
 
@@ -365,6 +366,7 @@ func readBrowserCookiesDirect(targetURL, browserHint string) (out []*http.Cookie
 
 	host := u.Hostname()
 	domainSuffix := registrableSuffix(host)
+	cookienotice.Announce(host) // MIK-9169: once per site, after the decline check above
 
 	if browserHint != "" {
 		var kookyCookies []*kooky.Cookie
@@ -449,7 +451,7 @@ func InvalidateWarmCacheForSite(targetURL, browserHint string) {
 	if err != nil || u.Hostname() == "" {
 		return
 	}
-	site := registrableSuffix(u.Hostname())
+	site := cookienotice.Site(u.Hostname())
 	warmCache.mu.Lock()
 	defer warmCache.mu.Unlock()
 	for key := range warmCache.entries {
@@ -458,7 +460,7 @@ func InvalidateWarmCacheForSite(targetURL, browserHint string) {
 			continue
 		}
 		cachedURL, parseErr := url.Parse(parts[1])
-		if parseErr == nil && registrableSuffix(cachedURL.Hostname()) == site {
+		if parseErr == nil && cookienotice.Site(cachedURL.Hostname()) == site {
 			delete(warmCache.entries, key)
 		}
 	}
