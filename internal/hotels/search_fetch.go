@@ -220,7 +220,7 @@ func fetchHotelPage(ctx context.Context, client *batchexec.Client, location stri
 //
 // Both cookies are domain=.google.com and do not carry session secrets; they
 // are safe to pre-seed and contain no personally-identifiable information.
-const googleConsentCookie = "SOCS=CAESNQgDEitib3FfdW5kZWZpbmVkX2NvbnNlbnRfYm9keV9lbl9nYl92M18xNzI2NjI4MDgQlYoBGgYIgJCLsgY; CONSENT=YES+srp.gws-20230810-0-RC1.en+FX"
+const googleConsentCookie = batchexec.GoogleConsentCookie
 
 // isGoogleConsentPage reports whether the response body is Google's EU
 // consent/cookie-wall page rather than a real search-results page.

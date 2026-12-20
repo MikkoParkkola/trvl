@@ -1,0 +1,110 @@
+package flights
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
+
+// GooglePageURL addresses Google's public results page for a one-way search
+// (MIK-11488). tfs carries the itinerary, passengers, cabin and stop ceiling;
+// hl, gl and curr are the only other parameters the page needs.
+func GooglePageURL(origin, destination, date string, opts SearchOptions) string {
+	seg := tfsSegment{Origin: origin, Dest: destination, Date: date, MaxStops: pageStopCeiling(opts.MaxStops)}
+	travellers := max(opts.Adults, 1)
+	passengers := make([]int, travellers)
+	for i := range passengers {
+		passengers[i] = tfsPassengerAdult
+	}
+	cabin := int(opts.CabinClass)
+	if cabin < tfsCabinEconomy || cabin > tfsCabinFirst {
+		cabin = tfsCabinEconomy
+	}
+	q := url.Values{}
+	q.Set("tfs", buildTfs([]tfsSegment{seg}, true, passengers, cabin))
+	q.Set("hl", "en")
+	q.Set("gl", pageCountry(opts.Currency))
+	if opts.Currency != "" {
+		q.Set("curr", opts.Currency)
+	}
+	return batchexec.FlightsPageURL + "?" + q.Encode()
+}
+
+func pageCountry(currency string) string {
+	if gl := CurrencyToGL(currency); gl != "" {
+		return gl
+	}
+	return "US"
+}
+
+// pageStopCeiling turns trvl's stop filter (0 any, 1 nonstop, 2 one stop, 3
+// two or more) into the page's zero-based ceiling; nil means any.
+func pageStopCeiling(m models.MaxStops) *int {
+	if m <= models.AnyStops {
+		return nil
+	}
+	ceiling := int(m) - 1
+	return &ceiling
+}
+
+// SearchGooglePage runs a one-way Google Flights search through the public
+// results page. The page's rows go through the same row parser the RPC
+// answer used. A page that is not a results page fails with its shape named.
+func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	page, err := client.FetchFlightsPage(ctx, GooglePageURL(origin, destination, date, opts))
+	if err != nil {
+		return failedPageSearch(pageError(page, err))
+	}
+	return DecodeGooglePage(page, origin, destination, date, opts)
+}
+
+// DecodeGooglePage turns one fetched results page into a search result.
+func DecodeGooglePage(page batchexec.FlightsPage, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	rows, err := batchexec.ExtractFlightData(page.Data)
+	if err != nil {
+		// The page decoded but both buckets are empty: Google has no
+		// flights for this search, which is an answer, not a failure.
+		return &models.FlightSearchResult{Success: true, TripType: tripTypeForSearch(opts)}, nil
+	}
+	parsed := parseFlights(rows)
+	if perr := parseFailureIfAllDropped(len(parsed), len(rows)); perr != nil {
+		return failedPageSearch(perr)
+	}
+	link := buildFlightBookingURL(origin, destination, date, "", "")
+	for i := range parsed {
+		parsed[i].Provider, parsed[i].BookingURL = "google_flights", link
+	}
+	result := &models.FlightSearchResult{Success: true, TripType: tripTypeForSearch(opts), Flights: parsed}
+	result.Count = len(result.Flights)
+	return result, nil
+}
+
+func failedPageSearch(err error) (*models.FlightSearchResult, error) {
+	return &models.FlightSearchResult{Error: err.Error()}, err
+}
+
+// pageError names why the page served no results. A bot check, a consent page
+// and an in-page error are refusals (reason blocked); they have already armed
+// the Flights cooldown.
+func pageError(page batchexec.FlightsPage, err error) error {
+	if !errors.Is(err, batchexec.ErrFlightsPageRefused) {
+		return googleRequestError(err)
+	}
+	switch page.Shape {
+	case batchexec.PageBotCheck:
+		return googleBlockedError{msg: "google flights answered with its bot check (Verifying...)"}
+	case batchexec.PageConsent:
+		return googleBlockedError{msg: "google flights asks for a consent choice"}
+	case batchexec.PageErrorResponse:
+		return googleBlockedError{msg: "google flights declined the search (error in its results page)"}
+	case batchexec.PageUnsupported:
+		return errors.New("google flights does not support this search")
+	case batchexec.PageNoData:
+		return errors.New("google flights results page carried no flight data (layout changed?)")
+	}
+	return fmt.Errorf("google flights results page: unexpected status %d", page.Status)
+}

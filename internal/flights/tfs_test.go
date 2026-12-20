@@ -51,8 +51,8 @@ func decodePB(t *testing.T, b []byte) []pbField {
 	return out
 }
 
-func vf(n int, v uint64) pbField    { return pbField{Num: n, Varint: v} }
-func bf(n int, s string) pbField    { return pbField{Num: n, Bytes: []byte(s)} }
+func vf(n int, v uint64) pbField { return pbField{Num: n, Varint: v} }
+func bf(n int, s string) pbField { return pbField{Num: n, Bytes: []byte(s)} }
 func place(t *testing.T, code string) []pbField {
 	t.Helper()
 	return []pbField{vf(tfsPlaceKind, tfsPlaceAirport), bf(tfsPlaceCode, code)}

@@ -24,6 +24,14 @@ const FlightsPageURL = "https://www.google.com/travel/flights"
 // flightsPagePath is the page's path; its answers share the Flights cooldown.
 const flightsPagePath = "/travel/flights"
 
+// GoogleConsentCookie is trvl's single consent answer for Google pages: a
+// fixed SOCS/CONSENT pair that records "reject all" (no ad tracking). It is a
+// constant in trvl, never read from anyone's browser. Google Hotels sends it on
+// the retry after a consent page; the Flights results page sends it on every
+// request, because from EU connections the page otherwise redirects to
+// consent.google.com (lead decision 2026-12-20, MIK-11488).
+const GoogleConsentCookie = "SOCS=CAESNQgDEitib3FfdW5kZWZpbmVkX2NvbnNlbnRfYm9keV9lbl9nYl92M18xNzI2NjI4MDgQlYoBGgYIgJCLsgY; CONSENT=YES+srp.gws-20230810-0-RC1.en+FX"
+
 // FlightsPageShape names what one results-page fetch came back as.
 type FlightsPageShape int
 
@@ -53,6 +61,7 @@ type FlightsPage struct {
 	Status   int
 	Location string // redirect target when Status is 3xx; empty otherwise
 	Data     any    // the decoded ds:1 data when Shape is PageResults
+	Body     []byte // the raw answer, kept so a captured page can become a test page
 }
 
 // ErrFlightsPageRefused wraps every page answer that stops the search.
@@ -83,12 +92,14 @@ func (c *Client) FetchFlightsPage(ctx context.Context, pageURL string) (FlightsP
 		req.Header.Set("User-Agent", chromeUA)
 		req.Header.Set("Accept", "text/html,application/xhtml+xml")
 		req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+		req.Header.Set("Cookie", GoogleConsentCookie)
 		return req, nil
 	})
 	if err != nil {
 		return FlightsPage{}, err
 	}
 	page := classifyFlightsPage(status, location, body)
+	page.Body = body
 	switch page.Shape {
 	case PageBotCheck, PageConsent, PageErrorResponse:
 		c.armRefusal(keyFlights, googleRefusalWait(status, "", nil, time.Now()))

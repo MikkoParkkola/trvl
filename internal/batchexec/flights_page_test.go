@@ -132,6 +132,25 @@ func TestFetchFlightsPageDoesNotFollowRedirect(t *testing.T) {
 	}
 }
 
+// The page request carries exactly one cookie header: trvl's fixed consent
+// answer, shared with Google Hotels. Nothing from a browser, nothing else.
+func TestFetchFlightsPageSendsOnlyTheConsentCookie(t *testing.T) {
+	var got []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Values("Cookie")
+		_, _ = w.Write([]byte(pageWithRows))
+	}))
+	t.Cleanup(ts.Close)
+	c := NewTestClient(ts.URL)
+	c.refusalDir = t.TempDir()
+	if _, err := c.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=x"); err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if len(got) != 1 || got[0] != GoogleConsentCookie {
+		t.Fatalf("Cookie headers = %q, want exactly [%q]", got, GoogleConsentCookie)
+	}
+}
+
 func TestFetchFlightsPageReturnsRows(t *testing.T) {
 	ts, _ := pageServer(t, http.StatusOK, "", pageWithRows)
 	c := NewTestClient(ts.URL)

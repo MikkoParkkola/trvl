@@ -7,7 +7,7 @@ package flights
 // commit f43a92d (v0.11.1), files fli/search/_proto.py (encode_tfs_segment,
 // encode_tfs_payload, passenger_codes) and fli/search/_tfs.py (build_tfs,
 // page_url). This Go code is a new implementation of the same wire format,
-// written by hand with the standard library; see THIRD_PARTY_NOTICES.md.
+// written by hand with the standard library; fli's licence text: third_party/fli/LICENSE.
 //
 // The value is a protobuf message, URL-safe base64 (alphabet - and _) with
 // the = padding stripped, as Google's own URLs carry it.

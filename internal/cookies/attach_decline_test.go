@@ -80,6 +80,9 @@ func TestProvidersDoNotSendBrowserCookiesDirectly(t *testing.T) {
 		// Google consent bypass: a hardcoded constant (SOCS/CONSENT), not read
 		// from anyone's browser. See googleConsentCookie in that file.
 		"hotels/search_fetch.go": "hardcoded consent constant, not browser-derived",
+		// The same constant (batchexec.GoogleConsentCookie, its single
+		// definition) on every Google Flights results-page request (MIK-11488).
+		"batchexec/flights_page.go": "hardcoded consent constant, not browser-derived",
 	}
 
 	root := ".."
