@@ -27,6 +27,10 @@ type googleBlockedError struct {
 
 func (e googleBlockedError) Error() string { return e.msg }
 
+// ProviderReason states the reason from the type, so a reworded message keeps
+// reading blocked (models.ReasonOf).
+func (e googleBlockedError) ProviderReason() string { return models.ReasonBlocked }
+
 func (e googleBlockedError) Unwrap() []error {
 	if e.cause == nil {
 		return []error{models.ErrRateLimited}

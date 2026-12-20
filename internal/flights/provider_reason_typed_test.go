@@ -2,6 +2,7 @@ package flights
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -48,5 +49,17 @@ func TestGoogleStatusCarriesTypedReason(t *testing.T) {
 	}
 	if got := g.shopping.Load() - before; got != 0 {
 		t.Fatalf("Google Flights requests during the pause = %d, want 0", got)
+	}
+}
+
+// The reason comes from the type: a refusal reworded so that no class word
+// remains still reads blocked, while its text alone would read other.
+func TestGoogleBlockedReasonSurvivesRewording(t *testing.T) {
+	err := googleBlockedError{msg: "google flights turned the request away"}
+	if got := models.ClassifyProviderReason(err.Error()); got != models.ReasonOther {
+		t.Fatalf("precondition: the reworded text must classify as other, got %q", got)
+	}
+	if got := models.ReasonOf(fmt.Errorf("search: %w", err)); got != models.ReasonBlocked {
+		t.Fatalf("ReasonOf(wrapped reworded refusal) = %q, want blocked", got)
 	}
 }

@@ -153,7 +153,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 			res, err := solo(ctx, name, origin, dest, date, opts)
 			if err != nil {
 				return providerOutcome{
-					status: models.ProviderStatus{ID: name, Name: name, Status: models.ClassifyProviderError(err), Error: err.Error()},
+					status: models.ProviderStatus{ID: name, Name: name, Status: models.ClassifyProviderError(err), Error: err.Error(), Reason: models.ReasonOf(err)},
 					err:    err,
 				}
 			}

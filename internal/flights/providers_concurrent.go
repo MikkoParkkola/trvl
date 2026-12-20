@@ -38,6 +38,7 @@ func runKiwiProvider(ctx context.Context, client *batchexec.Client, origin, dest
 			Name:   "Kiwi",
 			Status: models.ClassifyProviderError(err),
 			Error:  err.Error(),
+			Reason: models.ReasonOf(err),
 		}}
 	}
 	return providerOutcome{flights: flights, succeeded: true, status: models.ProviderStatus{
@@ -79,6 +80,7 @@ func runSkiplaggedProvider(ctx context.Context, client *batchexec.Client, origin
 			Name:   "Skiplagged",
 			Status: models.ClassifyProviderError(err),
 			Error:  err.Error(),
+			Reason: models.ReasonOf(err),
 		}}
 	}
 	var flights []models.FlightResult
@@ -111,6 +113,7 @@ func runRyanairProvider(ctx context.Context, client *batchexec.Client, origin, d
 			Name:   "Ryanair",
 			Status: models.ClassifyProviderError(err),
 			Error:  err.Error(),
+			Reason: models.ReasonOf(err),
 		}}
 	}
 	return providerOutcome{flights: flights, succeeded: true, status: models.ProviderStatus{
@@ -181,6 +184,7 @@ func runTransaviaProvider(ctx context.Context, client *batchexec.Client, origin,
 			Name:   "Transavia",
 			Status: models.ClassifyProviderError(err),
 			Error:  err.Error(),
+			Reason: models.ReasonOf(err),
 		}}
 	}
 	return providerOutcome{flights: flights, succeeded: true, status: models.ProviderStatus{
@@ -220,6 +224,7 @@ func runEasyjetProvider(ctx context.Context, client *batchexec.Client, origin, d
 			Name:   "easyJet",
 			Status: models.ClassifyProviderError(err),
 			Error:  err.Error(),
+			Reason: models.ReasonOf(err),
 		}}
 	}
 	return providerOutcome{flights: flights, succeeded: true, status: models.ProviderStatus{
@@ -259,6 +264,7 @@ func runVuelingProvider(ctx context.Context, client *batchexec.Client, origin, d
 			Name:   "Vueling",
 			Status: models.ClassifyProviderError(err),
 			Error:  err.Error(),
+			Reason: models.ReasonOf(err),
 		}}
 	}
 	return providerOutcome{flights: flights, succeeded: true, status: models.ProviderStatus{
@@ -298,6 +304,7 @@ func runNorwegianProvider(ctx context.Context, client *batchexec.Client, origin,
 			Name:   "Norwegian",
 			Status: models.ClassifyProviderError(err),
 			Error:  err.Error(),
+			Reason: models.ReasonOf(err),
 		}}
 	}
 	return providerOutcome{flights: flights, succeeded: true, status: models.ProviderStatus{

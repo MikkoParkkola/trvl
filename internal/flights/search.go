@@ -425,6 +425,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	} else {
 		googleStatus.Status = models.ClassifyProviderError(googleErr)
 		googleStatus.Error = googleErr.Error()
+		googleStatus.Reason = models.ReasonOf(googleErr)
 	}
 
 	// Secondary providers depend only on the session currency (derived from the

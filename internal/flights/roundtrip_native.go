@@ -38,6 +38,7 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 			Name:   "Skiplagged (native round-trip)",
 			Status: models.ClassifyProviderError(err),
 			Error:  err.Error(),
+			Reason: models.ReasonOf(err),
 		}}
 	}
 
@@ -94,6 +95,7 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 			Name:   "Google Flights (native round-trip)",
 			Status: models.ClassifyProviderError(err),
 			Error:  err.Error(),
+			Reason: models.ReasonOf(err),
 		}}
 	}
 
@@ -235,6 +237,7 @@ func searchKiwiNativeRoundTrip(ctx context.Context, client *batchexec.Client, or
 			Name:   "Kiwi (native round-trip)",
 			Status: models.ClassifyProviderError(err),
 			Error:  err.Error(),
+			Reason: models.ReasonOf(err),
 		}}
 	}
 
@@ -364,14 +367,17 @@ func searchAFKLMNativeRoundTrip(ctx context.Context, origin, destination, date, 
 // non-nil) picks the status class, msg is the user-facing error.
 func afklmFailureStatus(err error, msg string) models.ProviderStatus {
 	status := models.StatusError
+	reason := ""
 	if err != nil {
 		status = models.ClassifyProviderError(err)
+		reason = models.ReasonOf(err)
 	}
 	return models.ProviderStatus{
 		ID:     "native_roundtrip:afklm",
 		Name:   "AFKLM (native round-trip)",
 		Status: status,
 		Error:  msg,
+		Reason: reason,
 	}
 }
 
