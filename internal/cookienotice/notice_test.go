@@ -1,8 +1,8 @@
 package cookienotice
 
 import (
-	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -12,26 +12,18 @@ import (
 	"testing"
 )
 
-// records collects every log record so a test can count the notices.
+// records stands in for stderr and keeps every line written to it, so a test
+// can count the notices.
 type records struct {
 	mu  sync.Mutex
 	got []string
 }
 
-func (r *records) Enabled(context.Context, slog.Level) bool { return true }
-func (r *records) WithAttrs([]slog.Attr) slog.Handler       { return r }
-func (r *records) WithGroup(string) slog.Handler            { return r }
-func (r *records) Handle(_ context.Context, rec slog.Record) error {
-	var b strings.Builder
-	b.WriteString(rec.Level.String() + " " + rec.Message)
-	rec.Attrs(func(a slog.Attr) bool {
-		b.WriteString(" " + a.Key + "=" + a.Value.String())
-		return true
-	})
+func (r *records) Write(p []byte) (int, error) {
 	r.mu.Lock()
-	r.got = append(r.got, b.String())
+	r.got = append(r.got, string(p))
 	r.mu.Unlock()
-	return nil
+	return len(p), nil
 }
 
 func (r *records) notices() []string {
@@ -46,17 +38,17 @@ func (r *records) notices() []string {
 	return out
 }
 
-// useTemp points the record at a temporary directory, captures the logger and
-// forgets what this process has already announced.
+// useTemp points the record at a temporary directory, catches the notice's
+// output and forgets what this process has already announced.
 func useTemp(t *testing.T) (*records, string) {
 	t.Helper()
 	rec := &records{}
 	dir := t.TempDir()
-	oldLog, oldDir := slog.Default(), stateDir
-	slog.SetDefault(slog.New(rec))
+	oldOut, oldDir := output, stateDir
+	output = func() io.Writer { return rec }
 	stateDir = func() (string, error) { return dir, nil }
 	resetProcessMemory()
-	t.Cleanup(func() { slog.SetDefault(oldLog); stateDir = oldDir; resetProcessMemory() })
+	t.Cleanup(func() { output = oldOut; stateDir = oldDir; resetProcessMemory() })
 	return rec, dir
 }
 
@@ -67,7 +59,7 @@ func TestFirstReadForASiteLogsOneWarning(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("got %d notices, want 1: %q", len(got), got)
 	}
-	for _, want := range []string{"WARN", "site=booking.com", "TRVL_NO_BROWSER_COOKIES"} {
+	for _, want := range []string{"trvl:", "for booking.com", "TRVL_NO_BROWSER_COOKIES"} {
 		if !strings.Contains(got[0], want) {
 			t.Fatalf("notice %q lacks %q", got[0], want)
 		}
@@ -143,6 +135,10 @@ func TestRecordWriteFailureAfterTheLock(t *testing.T) {
 	if n := len(rec.notices()); n != 1 {
 		t.Fatalf("got %d notices in one process, want 1", n)
 	}
+	// The lock was taken and the atomic writer reached: it is what failed.
+	if lastWriteErr == nil {
+		t.Fatal("the record writer was not reached, or did not fail; the test proves nothing")
+	}
 	if _, err := os.Stat(filepath.Join(dir, fileName)); err == nil {
 		t.Fatal("the record exists although its directory was read-only")
 	}
@@ -153,24 +149,46 @@ func TestRecordWriteFailureAfterTheLock(t *testing.T) {
 	}
 }
 
-// failingHandler accepts every level and fails every write.
-type failingHandler struct{ records }
+// failingWriter is a stderr whose every write fails.
+type failingWriter struct{}
 
-func (*failingHandler) Handle(context.Context, slog.Record) error { return errors.New("stderr closed") }
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("stderr closed") }
 
-// A notice the logger could not write is not recorded, so the next read says
-// it again (round-2 seat finding, HIGH).
+// A notice that could not be written is not recorded, so the next read says
+// it again (round-2 seat finding, HIGH). Announce still returns, so the read
+// it precedes goes ahead (lead ruling, round 3: reads stay on).
 func TestFailedWriteIsNotRecorded(t *testing.T) {
 	rec, dir := useTemp(t)
-	slog.SetDefault(slog.New(&failingHandler{}))
+	output = func() io.Writer { return failingWriter{} }
 	Announce("booking.com")
 	if _, err := os.Stat(filepath.Join(dir, fileName)); err == nil {
 		t.Fatal("a notice that failed to write was recorded on disk")
 	}
-	slog.SetDefault(slog.New(rec))
+	output = func() io.Writer { return rec }
 	Announce("booking.com")
 	if n := len(rec.notices()); n != 1 {
 		t.Fatalf("got %d notices after the failed write, want 1", n)
+	}
+}
+
+// A quiet log level cannot hide the notice: it goes to stderr itself, not
+// through the logger (lead ruling, round 3).
+func TestRaisedLogLevelStillPrintsTheNotice(t *testing.T) {
+	_, _ = useTemp(t)
+	file := filepath.Join(t.TempDir(), "stderr")
+	f, err := os.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldStderr, oldLog := os.Stderr, slog.Default()
+	os.Stderr = f
+	output = func() io.Writer { return os.Stderr }
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelError})))
+	t.Cleanup(func() { os.Stderr = oldStderr; slog.SetDefault(oldLog); _ = f.Close() })
+	Announce("booking.com")
+	got, _ := os.ReadFile(file)
+	if !strings.Contains(string(got), "browser's cookie store for booking.com") {
+		t.Fatalf("stderr = %q, want the notice although the log level is Error", got)
 	}
 }
 

@@ -11,8 +11,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
-	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -54,11 +55,12 @@ var (
 func resetProcessMemory() {
 	mu.Lock()
 	announced = map[string]bool{}
+	lastWriteErr = nil
 	mu.Unlock()
 }
 
-// Announce logs one Warn line (stderr, never stdout where results and JSON
-// go) the first time trvl reads browser cookies for the site that host
+// Announce prints a single stderr line, kept off stdout so results and JSON
+// stay clean, the first time trvl reads browser cookies for the site that host
 // belongs to (its registrable domain, so www.booking.com and
 // secure.booking.com are one site). The record is per home directory; when it
 // cannot be read, locked or written, the fallback is once per process.
@@ -87,12 +89,11 @@ func Announce(host string) {
 		announced[site] = true
 		return
 	}
-	// Warn, through the program's logger, so it lands on stderr and a
-	// default handler keeps it. Said once per site; the Keychain hint is
-	// there because on macOS the read can raise a prompt that names no app.
-	// The handler is called directly because, unlike slog.Warn, it reports
-	// whether the line was written: a site is recorded only once the user
-	// could have seen it.
+	// The line goes to stderr directly, not through slog: a quiet log level
+	// or a custom handler must not swallow it (lead ruling, round-3 seat).
+	// The Keychain hint is there because macOS can raise a prompt naming no
+	// app. Only a written line is recorded; if stderr fails, the read still
+	// happens and a later read retries the notice.
 	if !warn(site) {
 		return
 	}
@@ -103,18 +104,16 @@ func Announce(host string) {
 	}
 }
 
-// warn logs the notice at Warn and reports whether it was written: false
-// when the logger drops Warn or its write fails.
+// output names the notice's destination, looked up per call so a test that
+// swaps os.Stderr for a file catches the line. Tests here may replace it with
+// a writer that fails.
+var output = func() io.Writer { return os.Stderr }
+
+// warn prints the notice; false means the write failed.
 func warn(site string) bool {
-	ctx := context.Background()
-	h := slog.Default().Handler()
-	if !h.Enabled(ctx, slog.LevelWarn) {
-		return false
-	}
-	rec := slog.NewRecord(time.Now(), slog.LevelWarn,
-		"about to read your browser's cookie store for this site (said once per site; macOS may show a Keychain prompt)", 0)
-	rec.AddAttrs(slog.String("site", site), slog.String("decline_with", "TRVL_NO_BROWSER_COOKIES=1"))
-	return h.Handle(ctx, rec) == nil
+	_, err := fmt.Fprintf(output(),
+		"trvl: about to read your browser's cookie store for %s (said once per site; macOS may show a Keychain prompt); to stop it, set TRVL_NO_BROWSER_COOKIES=1\n", site)
+	return err == nil
 }
 
 // Site reduces a host (or a bare domain) to its registrable domain, the one
@@ -179,5 +178,11 @@ func writeSites(path string, sites map[string]bool) {
 		list = append(list, s)
 	}
 	sort.Strings(list)
-	_ = atomicjson.Write(path, list)
+	// A failed write is not reported to the user (the notice was already
+	// shown); it is kept for tests, which check the writer was reached.
+	lastWriteErr = atomicjson.Write(path, list)
 }
+
+// lastWriteErr is the outcome of the most recent record write. Read only by
+// tests; guarded by mu like the rest of Announce's state.
+var lastWriteErr error

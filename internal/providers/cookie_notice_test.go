@@ -3,7 +3,8 @@ package providers
 import (
 	"context"
 	"fmt"
-	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,33 +19,29 @@ import (
 // MIK-9169: a browser-cookie store read announces its site before it starts,
 // and a declined read neither announces nor reads.
 
-// noticeLog records, in order, each cookie notice and each store read.
+// noticeLog records each store read and what stderr held when it started.
+// The notice goes to stderr itself, not through the logger (MIK-9169, round
+// 3), so stderr is pointed at a file the read stub can look at.
 type noticeLog struct {
-	mu     sync.Mutex
-	events []string
+	mu         sync.Mutex
+	reads      int
+	beforeRead string // stderr's content when the first read started
+	stderrPath string
 }
 
-func (l *noticeLog) add(e string) {
+func (l *noticeLog) read() {
+	raw, _ := os.ReadFile(l.stderrPath)
 	l.mu.Lock()
-	l.events = append(l.events, e)
+	if l.reads == 0 {
+		l.beforeRead = string(raw)
+	}
+	l.reads++
 	l.mu.Unlock()
 }
 
-func (l *noticeLog) Enabled(context.Context, slog.Level) bool { return true }
-func (l *noticeLog) WithAttrs([]slog.Attr) slog.Handler       { return l }
-func (l *noticeLog) WithGroup(string) slog.Handler            { return l }
-func (l *noticeLog) Handle(_ context.Context, rec slog.Record) error {
-	if strings.Contains(rec.Message, "browser's cookie store") {
-		var site string
-		rec.Attrs(func(a slog.Attr) bool {
-			if a.Key == "site" {
-				site = a.Value.String()
-			}
-			return true
-		})
-		l.add("notice " + site)
-	}
-	return nil
+func (l *noticeLog) stderr() string {
+	raw, _ := os.ReadFile(l.stderrPath)
+	return string(raw)
 }
 
 var noticeSiteSeq atomic.Int64
@@ -57,14 +54,18 @@ func freshSite() string {
 
 func watchReads(t *testing.T) *noticeLog {
 	t.Helper()
-	log := &noticeLog{}
-	oldLog, oldRead := slog.Default(), readCookies
-	slog.SetDefault(slog.New(log))
+	log := &noticeLog{stderrPath: filepath.Join(t.TempDir(), "stderr")}
+	f, err := os.Create(log.stderrPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldStderr, oldRead := os.Stderr, readCookies
+	os.Stderr = f
 	readCookies = func(context.Context, ...kooky.Filter) (kooky.Cookies, error) {
-		log.add("read")
+		log.read()
 		return nil, nil
 	}
-	t.Cleanup(func() { slog.SetDefault(oldLog); readCookies = oldRead })
+	t.Cleanup(func() { os.Stderr = oldStderr; readCookies = oldRead; _ = f.Close() })
 	return log
 }
 
@@ -74,9 +75,11 @@ func TestAllowedCookieReadAnnouncesBeforeReading(t *testing.T) {
 	log := watchReads(t)
 	site := freshSite()
 	_, _, _ = browserCookiesForURLWithOutcome("https://www." + site + "/search")
-	want := []string{"notice " + site, "read"}
-	if strings.Join(log.events, ",") != strings.Join(want, ",") {
-		t.Fatalf("events = %q, want %q (notice first, then the read)", log.events, want)
+	if log.reads != 1 {
+		t.Fatalf("store reads = %d, want 1", log.reads)
+	}
+	if !strings.Contains(log.beforeRead, "browser's cookie store for "+site) {
+		t.Fatalf("stderr when the read started = %q, want the notice for %s already there (notice first, then the read)", log.beforeRead, site)
 	}
 }
 
@@ -85,8 +88,34 @@ func TestDeclinedCookieReadNeitherAnnouncesNorReads(t *testing.T) {
 	t.Setenv(cookies.DisableEnv, "1")
 	log := watchReads(t)
 	_, _, _ = browserCookiesForURLWithOutcome("https://www." + freshSite() + "/search")
-	if len(log.events) != 0 {
-		t.Fatalf("a declined read produced %q, want nothing", log.events)
+	if log.reads != 0 || strings.Contains(log.stderr(), "cookie store") {
+		t.Fatalf("a declined read: %d reads, stderr %q; want neither", log.reads, log.stderr())
+	}
+}
+
+// A stderr that cannot be written does not stop the read (reads stay on), and
+// the site is not recorded, so the next read says the notice (lead ruling,
+// round 3).
+func TestFailingStderrDoesNotBlockTheRead(t *testing.T) {
+	t.Setenv("TRVL_ALLOW_BROWSER_COOKIES", "1")
+	t.Setenv(cookies.DisableEnv, "")
+	log := watchReads(t)
+	closed, err := os.CreateTemp(t.TempDir(), "closed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = closed.Close() // writes to it now fail
+	open := os.Stderr
+	os.Stderr = closed
+	site := freshSite()
+	_, _, _ = browserCookiesForURLWithOutcome("https://www." + site + "/search")
+	if log.reads != 1 {
+		t.Fatalf("store reads with a failing stderr = %d, want 1: the read must go ahead", log.reads)
+	}
+	os.Stderr = open
+	_, _, _ = browserCookiesForURLWithOutcome("https://www." + site + "/search")
+	if !strings.Contains(log.stderr(), "browser's cookie store for "+site) {
+		t.Fatalf("after the failed notice the next read printed %q, want the notice again", log.stderr())
 	}
 }
 
