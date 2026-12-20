@@ -195,6 +195,44 @@ func TestRefusedPageIsBlockedAndPausesFlights(t *testing.T) {
 	}
 }
 
+// The saved page with its flight buckets emptied is still a well-formed block:
+// Google listing no flights for the route reads as an empty answer, not a
+// failure (lead ruling: zero rows in a well-formed block = checked_no_hit).
+func TestZeroRowPageIsNoFlights(t *testing.T) {
+	body, err := os.ReadFile("../batchexec/testdata/google_flights_page_ams_bcn.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, ok := mustPageData(t, body).([]any)
+	if !ok || len(data) < 4 {
+		t.Fatalf("saved page data is not the expected array: %T", data)
+	}
+	data[2], data[3] = nil, nil
+	page := batchexec.FlightsPage{Shape: batchexec.PageResults, Status: http.StatusOK, Data: data}
+	res, err := DecodeGooglePage(page, "AMS", "BCN", "2027-04-08", SearchOptions{Currency: "EUR"})
+	if err != nil || !res.Success || res.Count != 0 {
+		t.Fatalf("zero-row page gave %+v, err %v; want a successful empty answer", res, err)
+	}
+}
+
+// The saved page with its ds:1 block cut out is "Google changed the page": a
+// failure naming a possible layout change, never "no flights".
+func TestPageWithoutTheBlockIsALayoutFailure(t *testing.T) {
+	body, err := os.ReadFile("../batchexec/testdata/google_flights_page_ams_bcn.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(body)
+	at := strings.Index(page, "AF_initDataCallback({key: 'ds:1'")
+	start := strings.LastIndex(page[:at], "<script")
+	end := at + strings.Index(page[at:], "</script>") + len("</script>")
+	g := &googleStub{status: http.StatusOK, body: page[:start] + page[end:]}
+	res, err := searchGoogleFlightsWithClient(context.Background(), g.start(t), "AMS", "BCN", "2027-04-08", SearchOptions{Currency: "EUR"})
+	if err == nil || res.Success || !strings.Contains(err.Error(), "layout changed") {
+		t.Fatalf("page without ds:1 gave %+v, err %v; want a layout-change failure", res, err)
+	}
+}
+
 // Filters the page cannot carry are named on the Google status, not dropped
 // silently: Status stays ok and FixHintCode is FILTER_UNSUPPORTED.
 func TestUnsupportedFiltersAreStatedOnTheGoogleStatus(t *testing.T) {

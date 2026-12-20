@@ -83,7 +83,16 @@ func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, des
 }
 
 // DecodeGooglePage turns one fetched results page into a search result.
+//
+// "No flights on this route" and "Google changed the page" must never read the
+// same (lead ruling, MIK-11488): only a well-formed ds:1 block (an array of at
+// least four entries whose two flight buckets, [2] and [3], are each empty or
+// a list) with zero rows is an empty answer. A block of any other shape is a
+// failure that names a possible layout change.
 func DecodeGooglePage(page batchexec.FlightsPage, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	if !wellFormedFlightsBlock(page.Data) {
+		return failedPageSearch(errors.New("google flights results page has an unexpected data shape (layout changed?)"))
+	}
 	rows, err := batchexec.ExtractFlightData(page.Data)
 	if err != nil {
 		// The page decoded but both buckets are empty: Google has no
@@ -105,6 +114,19 @@ func DecodeGooglePage(page batchexec.FlightsPage, origin, destination, date stri
 
 func failedPageSearch(err error) (*models.FlightSearchResult, error) {
 	return &models.FlightSearchResult{Error: err.Error()}, err
+}
+
+func wellFormedFlightsBlock(data any) bool {
+	arr, ok := data.([]any)
+	if !ok || len(arr) < 4 {
+		return false
+	}
+	for _, bucket := range arr[2:4] {
+		if _, isList := bucket.([]any); bucket != nil && !isList {
+			return false
+		}
+	}
+	return true
 }
 
 // pageError names why the page served no results. A bot check, a consent page

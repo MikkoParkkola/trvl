@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
@@ -192,14 +193,11 @@ func TestSearchFlightsWithClient_EmptyFlightData(t *testing.T) {
 	defer ts.Close()
 
 	client := batchexec.NewTestClient(ts.URL)
-	res, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
-	// MIK-11488: a results page whose buckets hold no rows is a valid empty
-	// search (Google lists no flights), not a failure: the RPC-era error is gone.
-	if err != nil {
-		t.Fatalf("empty results page: err = %v, want a no-hit", err)
-	}
-	if st := googleStatusOf(t, res); st.Status != models.StatusCheckedNoHit {
-		t.Errorf("Google status = %q, want %q", st.Status, models.StatusCheckedNoHit)
+	res, _ := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	// MIK-11488: a data block too short to be the flights block is a failure
+	// that names a possible layout change, never an empty answer.
+	if st := googleStatusOf(t, res); st.Status == models.StatusCheckedNoHit || !strings.Contains(st.Error, "layout changed") {
+		t.Fatalf("malformed flights block: Google status %q, error %q; want a layout-change failure", st.Status, st.Error)
 	}
 }
 
