@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/MikkoParkkola/trvl/internal/cookienotice"
 	"github.com/MikkoParkkola/trvl/internal/cookies"
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 	"github.com/browserutils/kooky"
@@ -350,6 +351,7 @@ func browserCookiesForURLWithOutcomeContext(parentCtx context.Context, targetURL
 	defer cancel()
 
 	host := u.Hostname()
+	cookienotice.Announce(host) // MIK-9169: once per site, after the decline check above
 	cookies, err := readCookies(ctx, kooky.Valid, kooky.DomainHasSuffix(registrableSuffix(host)))
 	if err != nil && len(cookies) == 0 {
 		// A store was found and could not be read. Distinct from "this machine

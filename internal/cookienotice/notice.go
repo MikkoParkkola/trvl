@@ -1,0 +1,188 @@
+// Package cookienotice tells the user, once per site, that trvl is reading
+// their browser's cookies for that site (MIK-9169). The reads stay on by
+// default; the notice makes them visible and names the switch that stops them.
+//
+// Called from internal/providers and internal/cookies after their decline
+// checks, so it imports nothing from either (no import cycle).
+// internal/consent stays the home of the decline rules alone.
+package cookienotice
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"golang.org/x/net/publicsuffix"
+
+	"github.com/MikkoParkkola/trvl/internal/atomicjson"
+	"github.com/MikkoParkkola/trvl/internal/filelock"
+)
+
+// fileName is the record of the sites already announced, kept in ~/.trvl and
+// disclosed in the README. A lock file beside it serialises updates.
+const fileName = "browser_cookie_notices.json"
+
+var (
+	// stateDir finds ~/.trvl; tests replace it. Under go test the default
+	// gives none, so no test anywhere writes the real home directory (the same
+	// rule as the Google refusal record in internal/batchexec).
+	stateDir = func() (string, error) {
+		if testing.Testing() {
+			return "", nil
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, ".trvl"), nil
+	}
+
+	mu        sync.Mutex
+	announced = map[string]bool{} // this process: the fallback when the record cannot be used
+)
+
+func resetProcessMemory() {
+	mu.Lock()
+	announced = map[string]bool{}
+	lastWriteErr = nil
+	mu.Unlock()
+}
+
+// Announce prints a single stderr line, kept off stdout so results and JSON
+// stay clean, the first time trvl reads browser cookies for the site that host
+// belongs to (its registrable domain, so www.booking.com and
+// secure.booking.com are one site). The record is per home directory; when it
+// cannot be read, locked or written, the fallback is once per process.
+func Announce(host string) {
+	site := Site(host)
+	if site == "" {
+		return
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if announced[site] {
+		return
+	}
+	path := recordPath()
+	canStore := false
+	if path != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if unlock, err := filelock.Lock(ctx, path+".lock"); err == nil {
+			defer unlock()
+			canStore = true
+		}
+	}
+	sites, readable := readSites(path)
+	if sites[site] {
+		announced[site] = true
+		return
+	}
+	// The line goes to stderr directly, not through slog: a quiet log level
+	// or a custom handler must not swallow it.
+	// The Keychain hint is there because macOS can raise a prompt naming no
+	// app. Only a written line is recorded; if stderr fails, the read still
+	// happens and a later read retries the notice.
+	if !warn(site) {
+		return
+	}
+	announced[site] = true
+	if canStore && readable {
+		sites[site] = true
+		writeSites(path, sites)
+	}
+}
+
+// output names the notice's destination, looked up per call so a test that
+// swaps os.Stderr for a file catches the line. Tests here may replace it with
+// a writer that fails.
+var output = func() io.Writer { return os.Stderr }
+
+// warn prints the notice; false means the write failed.
+func warn(site string) bool {
+	_, err := fmt.Fprintf(output(),
+		"trvl: about to read your browser's cookie store for %s (said once per site; macOS may show a Keychain prompt); to stop it, set TRVL_NO_BROWSER_COOKIES=1\n", site)
+	return err == nil
+}
+
+// Site reduces a host (or a bare domain) to its registrable domain, the one
+// site key trvl uses for both this notice and site-wide cookie-cache
+// invalidation. An IP address or a name the public-suffix list cannot place
+// stays as it is.
+func Site(host string) string {
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if host == "" || net.ParseIP(host) != nil {
+		return host
+	}
+	if site, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return site
+	}
+	return host
+}
+
+func recordPath() string {
+	dir, err := stateDir()
+	if err != nil || dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, fileName)
+}
+
+// readSites loads the record. A missing file is an empty, writable record; a
+// file that exists but cannot be read or parsed is reported as unreadable, so
+// the caller does not overwrite the sites already recorded in it.
+func readSites(path string) (map[string]bool, bool) {
+	sites := map[string]bool{}
+	if path == "" {
+		return sites, false
+	}
+	// The path is ~/.trvl plus a fixed file name, never user input; Clean makes
+	// that explicit to the reader and to gosec (G304).
+	raw, err := os.ReadFile(filepath.Clean(path))
+	if errors.Is(err, fs.ErrNotExist) {
+		return sites, true
+	}
+	if err != nil {
+		return sites, false
+	}
+	var list []string
+	if json.Unmarshal(raw, &list) != nil {
+		return sites, false
+	}
+	for _, s := range list {
+		sites[s] = true
+	}
+	return sites, true
+}
+
+// writeSites stores the record through the repo's single atomic writer
+// (0600 file, 0700 directory, rename over the old file). Failure is silent:
+// the notice has already been shown, and the process remembers it.
+func writeSites(path string, sites map[string]bool) {
+	list := make([]string, 0, len(sites))
+	for s := range sites {
+		list = append(list, s)
+	}
+	sort.Strings(list)
+	// A failed write is not reported to the user (the notice was already
+	// shown); it is kept for tests, which check the writer was reached.
+	lastWriteErr = atomicjson.Write(path, list)
+}
+
+// lastWriteErr is the outcome of the most recent record write. Read only by
+// tests; guarded by mu like the rest of Announce's state.
+var lastWriteErr error
