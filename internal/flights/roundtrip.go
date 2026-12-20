@@ -139,9 +139,9 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// bounded to the cheapest few and reported in status so nothing is silently
 	// dropped. Native fares that already carry both legs are left untouched.
 	if len(nativeRT) > 0 {
-		var enrichStatus models.ProviderStatus
-		nativeRT, enrichStatus = enrichNativeReturnLegs(nativeRT, inFlights, roundTripNativeReturnCandidates)
-		statuses = append(statuses, enrichStatus)
+		var nativeStatuses []models.ProviderStatus
+		nativeRT, nativeStatuses = nativeWithReturns(nativeRT, inFlights)
+		statuses = append(statuses, nativeStatuses...)
 	}
 
 	// The native fares never went through the one-way pass: judge them (return
