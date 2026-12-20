@@ -62,7 +62,7 @@ func unsupportedPageFilters(opts SearchOptions) []string {
 }
 
 // localPageFilters names the requested filters the page cannot carry that trvl
-// applies itself, to the rows the page returned (lead ruling (a), MIK-11488).
+// applies itself, to the rows the page returned (MIK-11488).
 func localPageFilters(opts SearchOptions) []string {
 	var local []string
 	if opts.MaxPrice > 0 {
@@ -135,7 +135,7 @@ func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, des
 // DecodeGooglePage turns one fetched results page into a search result.
 //
 // "No flights on this route" and "Google changed the page" must never read the
-// same (lead ruling, MIK-11488): only a well-formed ds:1 block (an array of at
+// same (MIK-11488): only a well-formed ds:1 block (an array of at
 // least four entries whose two flight buckets, [2] and [3], are each empty or
 // a list whose first entry is empty or the row list) with zero rows is an
 // empty answer. A block of any other shape is a failure that names a possible

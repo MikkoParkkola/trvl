@@ -171,7 +171,7 @@ func askedLeg(tfs []byte, from, to, date, notDate string) bool {
 	return i >= 0 && j > i && bytes.Contains(tfs, []byte(date)) && !bytes.Contains(tfs, []byte(notDate))
 }
 
-// Route A (lead, 2026-12-20): a round trip asks the native round-trip page
+// MIK-11488: a round trip asks the native round-trip page
 // first (both dates), then outbound HEL-NRT, then inbound NRT-HEL, in that
 // order, and no RPC. When the last page fails, the native rows survive.
 func TestRoundTripAsksNativePageFirstThenTwoOneWays(t *testing.T) {
@@ -264,7 +264,7 @@ func TestRefusedPageIsBlockedAndPausesFlights(t *testing.T) {
 
 // The saved page with its flight buckets emptied is still a well-formed block:
 // Google listing no flights for the route reads as an empty answer, not a
-// failure (lead ruling: zero rows in a well-formed block = checked_no_hit).
+// failure (zero rows in a well-formed block = checked_no_hit).
 func TestZeroRowPageIsNoFlights(t *testing.T) {
 	body, err := os.ReadFile("../batchexec/testdata/google_flights_page_ams_bcn.html")
 	if err != nil {
@@ -357,7 +357,7 @@ func TestNativeRoundTripFaresAreFilteredLocally(t *testing.T) {
 }
 
 // Filters trvl applies itself are stated as such, and an empty filtered answer
-// gives Google's row count before filtering (lead ruling (a), MIK-11488).
+// gives Google's row count before filtering (MIK-11488).
 func TestLocallyAppliedFiltersAreStated(t *testing.T) {
 	_, rows := livePage(t)
 	code, hint := pageFilterNote(SearchOptions{MaxPrice: 1, Airlines: []string{"AY"}}, rows)
@@ -376,7 +376,7 @@ func TestLocallyAppliedFiltersAreStated(t *testing.T) {
 
 // A prefetch warm asks Google nothing (the page is not cached, so a warm would
 // only spend page requests); the user's real search afterwards asks Google
-// itself and carries its rows (lead ruling, MIK-11488).
+// itself and carries its rows (MIK-11488).
 func TestPrefetchWarmSkipsGoogleAndTheRealSearchStillAsks(t *testing.T) {
 	page, _ := livePage(t)
 	g := &googleStub{status: http.StatusOK, body: page}
@@ -401,7 +401,7 @@ func TestPrefetchWarmSkipsGoogleAndTheRealSearchStillAsks(t *testing.T) {
 // A warm (which skips Google) and a foreground search for the same query never
 // share an in-flight call: the prefetch flag is part of the singleflight key
 // (callerFlagsKey). Run side by side, the foreground result still carries
-// Google rows (seat 4 finding 1, lead ruling).
+// Google rows.
 func TestOverlappingWarmAndForegroundSearchDoNotShare(t *testing.T) {
 	opts := SearchOptions{NoHacks: true, afklmNewProvider: noAFKLM}
 	page, _ := livePage(t)

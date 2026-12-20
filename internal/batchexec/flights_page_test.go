@@ -164,7 +164,7 @@ func TestFetchFlightsPageRefusalStopsWithoutRetry(t *testing.T) {
 	}
 }
 
-// Seat HIGH (MIK-11488): a refused page arms the Flights pause before the
+// MIK-11488: a refused page arms the Flights pause before the
 // Google lock is let go. The seam holds the first fetch just after the lock
 // is released; a second fetch, on its own goroutine, runs in that gap while
 // the first waits on a channel. It must find the pause and send nothing.
@@ -254,7 +254,7 @@ func TestBotCheckWithUnreadableBodyStillPauses(t *testing.T) {
 
 // The stealth transport sends a single-attempt request at most once: when the
 // HTTP/2 try fails after its bytes reached the server, there is no HTTP/1.1
-// resend. A plain request keeps the fallback (lead ruling, MIK-11488).
+// resend. A plain request keeps the fallback (MIK-11488).
 func TestSingleAttemptRequestIsNotResentOverHTTP1(t *testing.T) {
 	var h2Sends, h1Hits atomic.Int32
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -339,7 +339,7 @@ func flightsServer(t *testing.T, page string) (c *Client, rpc, pages *atomic.Int
 	return c, rpc, pages
 }
 
-// Lead ruling (MIK-11488): Google refuses the gated RPC from every client, so
+// MIK-11488: Google refuses the gated RPC from every client, so
 // its status 13 pauses the next RPC and not the results page.
 func TestGatedRPCRefusalDoesNotPauseThePage(t *testing.T) {
 	c, rpc, pages := flightsServer(t, pageWithRows)

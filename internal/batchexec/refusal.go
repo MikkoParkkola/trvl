@@ -45,8 +45,7 @@ const (
 
 // refusalKey names which Google cooldown a call reads and arms. A rate limit
 // (HTTP 429 or a rate-limit object) arms keyGoogle, which every Google call
-// reads. The two Flights keys are deliberately asymmetric (lead ruling,
-// MIK-11488):
+// reads. The two Flights keys are deliberately asymmetric (MIK-11488):
 //   - keyFlights is armed by a refused results page (bot check, consent,
 //     ErrorResponse, 403). That is a real signal about this client, so the
 //     page and every gated Flights RPC read it.

@@ -30,7 +30,7 @@ const flightsPagePath = "/travel/flights"
 // trvl, never read from anyone's browser. Google Hotels sends it on the retry
 // after a consent page; the Flights results page sends it on every request,
 // because from EU connections the page otherwise redirects to
-// consent.google.com (lead decision 2026-12-20, MIK-11488).
+// consent.google.com (MIK-11488).
 const GoogleConsentCookie = "SOCS=CAESNQgDEitib3FfdW5kZWZpbmVkX2NvbnNlbnRfYm9keV9lbl9nYl92M18xNzI2NjI4MDgQlYoBGgYIgJCLsgY; CONSENT=YES+srp.gws-20230810-0-RC1.en+FX"
 
 // FlightsPageShape names what one results-page fetch came back as.
