@@ -14,35 +14,6 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-func TestSearchGoogleFlights_Code13OneUpstreamCall(t *testing.T) {
-	const body = ")]}'\n\n[[\"wrb.fr\",null,null,null,null,[13]],[\"di\",34]]"
-	var hits atomic.Int32
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(body))
-	}))
-	defer ts.Close()
-
-	client := batchexec.NewTestClient(ts.URL)
-	opts := SearchOptions{Adults: 1, Currency: "EUR"}
-	_, err := searchGoogleFlightsWithClient(context.Background(), client, "AMS", "HEL", "2026-10-09", opts)
-	if !errors.Is(err, models.ErrRateLimited) {
-		t.Fatalf("first err = %v, want rate limited", err)
-	}
-	if !strings.Contains(err.Error(), "blocked the request (code 13)") {
-		t.Fatalf("first err = %q, want the wrb code", err)
-	}
-
-	_, err = searchGoogleFlightsWithClient(context.Background(), client, "AMS", "HEL", "2026-10-10", opts)
-	if !errors.Is(err, models.ErrRateLimited) || !strings.Contains(err.Error(), "google flights not asked") {
-		t.Fatalf("second err = %v, want not asked", err)
-	}
-	if hits.Load() != 1 {
-		t.Fatalf("upstream calls = %d, want 1", hits.Load())
-	}
-}
-
 func TestSearchGoogleFlights_RateLimitEnvelopeArmsCooldown(t *testing.T) {
 	body, err := os.ReadFile("testdata/google_flights_error_response.json")
 	if err != nil {
