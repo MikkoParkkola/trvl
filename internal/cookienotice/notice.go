@@ -151,7 +151,9 @@ func readSites(path string) (map[string]bool, bool) {
 	if path == "" {
 		return sites, false
 	}
-	raw, err := os.ReadFile(path)
+	// The path is ~/.trvl plus a fixed file name, never user input; Clean makes
+	// that explicit to the reader and to gosec (G304).
+	raw, err := os.ReadFile(filepath.Clean(path))
 	if errors.Is(err, fs.ErrNotExist) {
 		return sites, true
 	}
