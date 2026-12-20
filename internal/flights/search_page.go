@@ -75,7 +75,7 @@ func pageStopCeiling(m models.MaxStops) *int {
 // results page. The page's rows go through the same row parser the RPC
 // answer used. A page that is not a results page fails with its shape named.
 func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
-	page, err := client.FetchFlightsPage(ctx, GooglePageURL(origin, destination, date, opts))
+	page, err := client.FetchFlightsPageStealth(ctx, GooglePageURL(origin, destination, date, opts), opts.Stealth)
 	if err != nil {
 		return failedPageSearch(pageError(page, err))
 	}
@@ -113,6 +113,11 @@ func failedPageSearch(err error) (*models.FlightSearchResult, error) {
 func pageError(page batchexec.FlightsPage, err error) error {
 	if !errors.Is(err, batchexec.ErrFlightsPageRefused) {
 		return googleRequestError(err)
+	}
+	// A rate-limit error object in place of the page: the client has already
+	// armed the all-Google pause; say so rather than blame the page layout.
+	if batchexec.QuotaRefusal(page.Status, page.Body) {
+		return fmt.Errorf("google flights quota refusal (rate-limit error object): %w", models.ErrRateLimited)
 	}
 	switch page.Shape {
 	case batchexec.PageBotCheck:

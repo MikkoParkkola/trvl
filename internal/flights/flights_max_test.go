@@ -192,9 +192,14 @@ func TestSearchFlightsWithClient_EmptyFlightData(t *testing.T) {
 	defer ts.Close()
 
 	client := batchexec.NewTestClient(ts.URL)
-	_, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
-	if err == nil {
-		t.Error("expected error for empty flight data")
+	res, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	// MIK-11488: a results page whose buckets hold no rows is a valid empty
+	// search (Google lists no flights), not a failure: the RPC-era error is gone.
+	if err != nil {
+		t.Fatalf("empty results page: err = %v, want a no-hit", err)
+	}
+	if st := googleStatusOf(t, res); st.Status != models.StatusCheckedNoHit {
+		t.Errorf("Google status = %q, want %q", st.Status, models.StatusCheckedNoHit)
 	}
 }
 

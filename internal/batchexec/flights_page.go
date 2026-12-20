@@ -75,10 +75,18 @@ var ErrFlightsPageRefused = errors.New("google flights did not serve its results
 // A bot check, a consent page or an ErrorResponse arms the Flights cooldown
 // and returns ErrFlightsPageRefused. Nothing is retried.
 func (c *Client) FetchFlightsPage(ctx context.Context, pageURL string) (FlightsPage, error) {
+	return c.FetchFlightsPageStealth(ctx, pageURL, false)
+}
+
+// FetchFlightsPageStealth is FetchFlightsPage with the operator-authorized
+// stealth toggle, as GetStealth is to Get: honoured only for an allowlisted
+// host, otherwise the normal transport with one refusal log line.
+func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, stealthRequested bool) (FlightsPage, error) {
 	var location string
+	base, _ := c.transportForStealth(stealthRequested, pageURL)
 	noFollow := &http.Client{
-		Transport: c.http.Transport,
-		Timeout:   c.http.Timeout,
+		Transport: base.Transport,
+		Timeout:   base.Timeout,
 		CheckRedirect: func(next *http.Request, _ []*http.Request) error {
 			location = next.URL.String()
 			return http.ErrUseLastResponse
