@@ -80,3 +80,18 @@ func TestOvernightOutboundIsNotTheReturn(t *testing.T) {
 		t.Fatalf("a real return leg lost its direction: %+v", tagged)
 	}
 }
+
+// Control: native fares that come back with both legs and their own price
+// (Skiplagged, AFKLM) pass through unchanged.
+func TestTwoLegNativeFaresUnchanged(t *testing.T) {
+	for _, provider := range []string{"Skiplagged", "AFKLM"} {
+		out := pairLeg("JQ", "733", "MEL", "LST", "2027-04-08T06:00")
+		back := pairLeg("JQ", "738", "LST", "MEL", "2027-04-11T09:00")
+		out.Direction, back.Direction = "outbound", "inbound"
+		fare := models.FlightResult{Price: 453, Currency: "AUD", Provider: provider, FareType: models.FareRoundTrip, Legs: []models.FlightLeg{out, back}}
+		got, _ := nativeWithReturns([]models.FlightResult{fare}, returnOneWays())
+		if len(got) != 1 || got[0].Price != 453 || got[0].FareType != models.FareRoundTrip || len(got[0].Legs) != 2 || got[0].Legs[1].FlightNumber != "738" {
+			t.Fatalf("%s two-leg fare changed: %+v", provider, got)
+		}
+	}
+}
