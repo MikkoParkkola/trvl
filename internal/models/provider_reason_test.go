@@ -107,3 +107,18 @@ func TestPartialCoverageNoteExcludesIntentionalSkips(t *testing.T) {
 		}
 	}
 }
+
+// TransientReason is the one rule livecheck and the date scan share
+// (MIK-11488): throttles, blocks and timeouts pass by themselves; any other
+// failure, and no reason at all, does not.
+func TestTransientReason(t *testing.T) {
+	for reason, want := range map[string]bool{
+		ReasonRateLimited: true, ReasonBlocked: true, ReasonTimeout: true,
+		ReasonUnavailable: false, ReasonDNS: false, ReasonNetwork: false,
+		ReasonOther: false, ReasonRouteNotServed: false, "": false,
+	} {
+		if got := TransientReason(reason); got != want {
+			t.Errorf("TransientReason(%q) = %v, want %v", reason, got, want)
+		}
+	}
+}

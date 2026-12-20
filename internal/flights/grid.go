@@ -3,6 +3,7 @@ package flights
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -55,6 +56,9 @@ func (o *GridOptions) defaults() {
 // 200 body, before the grid parser sees it: read as a parse error or an empty
 // grid, it would send the user to narrow dates when only waiting helps (#821).
 func priceGridRefusal(status int, body []byte) error {
+	if code, ok := batchexec.WrbStatus(body); ok && status == 200 && (code == 9 || code == 13) {
+		return googleWrbError(code)
+	}
 	if batchexec.QuotaRefusal(status, body) {
 		return fmt.Errorf("google flights price grid refused (HTTP %d): %w", status, models.ErrRateLimited)
 	}
@@ -95,6 +99,10 @@ func searchPriceGridWithClient(ctx context.Context, client *batchexec.Client, or
 	encoded := encodePriceGridPayload(srcCode, origin, dstCode, dest, opts)
 
 	status, body, err := client.PostCalendarGrid(ctx, encoded)
+	if errors.Is(err, batchexec.ErrRefused) {
+		err = googleNotAsked(err)
+		return &models.PriceGrid{Error: err.Error()}, err
+	}
 	if err != nil {
 		return &models.PriceGrid{
 			Error: fmt.Sprintf("grid request failed: %v", err),
