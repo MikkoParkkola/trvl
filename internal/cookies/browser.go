@@ -249,7 +249,7 @@ func warnOnce(cause string) bool {
 // nothing here establishes those, and promising them is the defect #528 exists
 // to stop, in a second place.
 //
-// MIK-9169 (operator 2026-12-20): once per site, remembered per machine, the
+// MIK-9169: once per site, remembered per machine, the
 // same single line every browser-cookie store read in trvl prints
 // (internal/cookienotice). A WAF challenge that fires for every property in a
 // result set still prints at most one line for that site.

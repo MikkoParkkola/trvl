@@ -155,8 +155,8 @@ type failingWriter struct{}
 func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("stderr closed") }
 
 // A notice that could not be written is not recorded, so the next read says
-// it again (round-2 seat finding, HIGH). Announce still returns, so the read
-// it precedes goes ahead (lead ruling, round 3: reads stay on).
+// it again. Announce still returns, so the read it precedes goes ahead: reads
+// stay on.
 func TestFailedWriteIsNotRecorded(t *testing.T) {
 	rec, dir := useTemp(t)
 	output = func() io.Writer { return failingWriter{} }
@@ -172,7 +172,7 @@ func TestFailedWriteIsNotRecorded(t *testing.T) {
 }
 
 // A quiet log level cannot hide the notice: it goes to stderr itself, not
-// through the logger (lead ruling, round 3).
+// through the logger.
 func TestRaisedLogLevelStillPrintsTheNotice(t *testing.T) {
 	_, _ = useTemp(t)
 	file := filepath.Join(t.TempDir(), "stderr")

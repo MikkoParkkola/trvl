@@ -90,7 +90,7 @@ func Announce(host string) {
 		return
 	}
 	// The line goes to stderr directly, not through slog: a quiet log level
-	// or a custom handler must not swallow it (lead ruling, round-3 seat).
+	// or a custom handler must not swallow it.
 	// The Keychain hint is there because macOS can raise a prompt naming no
 	// app. Only a written line is recorded; if stderr fails, the read still
 	// happens and a later read retries the notice.

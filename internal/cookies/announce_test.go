@@ -12,8 +12,8 @@ import (
 )
 
 // captureStderr points os.Stderr at a file for the rest of the test. The
-// cookie notice goes to stderr itself, not through the logger (MIK-9169,
-// round 3), so this file is what the tests read. Its path also lets the fake
+// cookie notice goes to stderr itself, not through the logger (MIK-9169), so
+// this file is what the tests read. Its path also lets the fake
 // nab below ask "was the notice already on stderr when I ran?", which is the
 // ordering under test.
 func captureStderr(t *testing.T) (path string, read func() string) {
@@ -104,7 +104,7 @@ func TestCookieReadIsAnnouncedBeforeTheHelperStarts(t *testing.T) {
 // notice itself becomes a defect.
 //
 // Repeated for one site, it is noise: a WAF challenge fires for every property
-// in a result set. The operator's rule (MIK-9169) is one notice per site, kept
+// in a result set. The rule (MIK-9169) is one notice per site, kept
 // across runs on the machine. Emitted on a decline, it is
 // worse than noise -- it announces a read that did not happen, which is the
 // disclosure the opt-out exists to prevent.

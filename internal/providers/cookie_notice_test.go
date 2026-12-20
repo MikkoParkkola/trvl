@@ -94,8 +94,7 @@ func TestDeclinedCookieReadNeitherAnnouncesNorReads(t *testing.T) {
 }
 
 // A stderr that cannot be written does not stop the read (reads stay on), and
-// the site is not recorded, so the next read says the notice (lead ruling,
-// round 3).
+// the site is not recorded, so the next read says the notice.
 func TestFailingStderrDoesNotBlockTheRead(t *testing.T) {
 	t.Setenv("TRVL_ALLOW_BROWSER_COOKIES", "1")
 	t.Setenv(cookies.DisableEnv, "")
