@@ -94,18 +94,21 @@ func TestFetchFlightsPageRefusalStopsWithoutRetry(t *testing.T) {
 	for _, tc := range []struct {
 		name, location, body string
 		status               int
+		allGoogle            bool // a rate limit pauses every Google call, not only Flights
 	}{
-		{"bot check", "/sgsync?continue=x", "", http.StatusFound},
-		{"consent redirect", "https://consent.google.com/ml", "", http.StatusFound},
-		{"error response", "", pageErrorResp, http.StatusOK},
+		{"bot check", "/sgsync?continue=x", "", http.StatusFound, false},
+		{"consent redirect", "https://consent.google.com/ml", "", http.StatusFound, false},
+		{"error response", "", pageErrorResp, http.StatusOK, false},
+		{"HTTP 403", "", "", http.StatusForbidden, false},
+		{"HTTP 429", "", "", http.StatusTooManyRequests, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ts, pages := pageServer(t, tc.status, tc.location, tc.body)
 			c := NewTestClient(ts.URL)
 			c.refusalDir = t.TempDir()
 			ctx := context.Background()
-			if _, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=x"); !errors.Is(err, ErrFlightsPageRefused) {
-				t.Fatalf("first fetch err = %v, want ErrFlightsPageRefused", err)
+			if _, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=x"); err == nil {
+				t.Fatal("first fetch succeeded, want a refusal")
 			}
 			if _, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=x"); !errors.Is(err, ErrRefused) {
 				t.Fatalf("second fetch err = %v, want ErrRefused (cooldown)", err)
@@ -113,7 +116,11 @@ func TestFetchFlightsPageRefusalStopsWithoutRetry(t *testing.T) {
 			if got := pages.Load(); got != 1 {
 				t.Fatalf("page requests = %d, want 1: a refusal is never retried", got)
 			}
-			if err := hotelsCall(c); err != nil {
+			err := hotelsCall(c)
+			if tc.allGoogle && !errors.Is(err, ErrRefused) {
+				t.Fatalf("Hotels call after a 429: %v, want ErrRefused (all-Google pause)", err)
+			}
+			if !tc.allGoogle && err != nil {
 				t.Fatalf("Hotels call after a page refusal: %v, want it sent", err)
 			}
 		})
