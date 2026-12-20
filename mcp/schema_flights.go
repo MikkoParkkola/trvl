@@ -132,6 +132,7 @@ func dateSearchOutputSchema() interface{} {
 				"required": []string{"date", "price", "currency"},
 			}),
 			"error": schemaString(),
+			"note":  schemaString(),
 		},
 		"required": []string{"success", "count"},
 	}
