@@ -21,7 +21,13 @@ import (
 
 const status9Body = ")]}'\n\n[[\"wrb.fr\",null,null,null,null,[9]],[\"di\",39]]"
 
-// countingGoogle answers GetShoppingResults with answer and counts each path.
+// pageRefusalBody is the results-page form of a Google refusal (MIK-11488):
+// ds:1 holds a typed ErrorResponse instead of flight rows.
+const pageRefusalBody = `<html><script>AF_initDataCallback({key: 'ds:1', hash: '2', data:[13,[["type.googleapis.com/travel.frontend.flights.ErrorResponse",[1]]]], sideChannel: {}});</script></html>`
+
+// countingGoogle answers the results page with a refusal, the calendar and
+// grid RPCs with answer, and counts each path. shopping counts results-page
+// fetches, which replaced GetShoppingResults (MIK-11488).
 type countingGoogle struct {
 	shopping, calendar, grid, city atomic.Int32
 }
@@ -30,6 +36,9 @@ func (g *countingGoogle) server(t *testing.T, answer string) *httptest.Server {
 	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.URL.Path == "/travel/flights":
+			g.shopping.Add(1)
+			_, _ = w.Write([]byte(pageRefusalBody))
 		case strings.Contains(r.URL.Path, "GetShoppingResults"):
 			g.shopping.Add(1)
 			_, _ = w.Write([]byte(answer))
@@ -51,8 +60,8 @@ func (g *countingGoogle) server(t *testing.T, answer string) *httptest.Server {
 func noAFKLM() (*afklm.AFKLMProvider, error) { return nil, afklm.ErrNoCredential }
 
 // T9, from the impl-g round-trip test idea: one round trip against a Google
-// that answers 9 sends one request (the native one); a second search on the
-// same client sends none.
+// that refuses sends one request (the outbound page; the inbound page meets
+// the pause); a second search on the same client sends none.
 func TestRoundTripAsksGoogleOnceAfterAStatusNineRefusal(t *testing.T) {
 	g := &countingGoogle{}
 	client := batchexec.NewTestClient(g.server(t, status9Body).URL)
@@ -69,7 +78,7 @@ func TestRoundTripAsksGoogleOnceAfterAStatusNineRefusal(t *testing.T) {
 	}
 }
 
-// refuseFlights arms the client's Flights window with one status-9 search.
+// refuseFlights arms the client's Flights window with one refused page search.
 func refuseFlights(t *testing.T, client *batchexec.Client) {
 	t.Helper()
 	_, err := searchGoogleFlightsWithClient(context.Background(), client, "HEL", "BCN", "2027-03-01", SearchOptions{Adults: 1})

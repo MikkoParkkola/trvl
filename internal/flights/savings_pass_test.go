@@ -47,7 +47,7 @@ func TestAttachFlightHackSaving_MarksItsPass(t *testing.T) {
 // counts them.
 func countingFlightsServer(t *testing.T) (*batchexec.Client, *atomic.Int32) {
 	t.Helper()
-	body := makeFlightResponseBody(t)
+	body := rpcBodyAsPage(makeFlightResponseBody(t)) // MIK-11488: Google answers with its results page
 	var n atomic.Int32
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		n.Add(1)
@@ -65,7 +65,7 @@ func countingFlightsServer(t *testing.T) (*batchexec.Client, *atomic.Int32) {
 // server only after it: two requests in total means no join, one means joined.
 func holdFirstFlightsServer(t *testing.T) (*batchexec.Client, <-chan struct{}, *atomic.Int32) {
 	t.Helper()
-	body := makeFlightResponseBody(t)
+	body := rpcBodyAsPage(makeFlightResponseBody(t)) // MIK-11488: Google answers with its results page
 	var n atomic.Int32
 	firstIn := make(chan struct{})
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

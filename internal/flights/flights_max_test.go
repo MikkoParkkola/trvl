@@ -15,6 +15,10 @@ func flightsTestServer(t *testing.T, statusCode int, body []byte) *httptest.Serv
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(statusCode)
+		if r.URL.Path == "/travel/flights" { // MIK-11488: the page carries the same rows
+			_, _ = w.Write(rpcBodyAsPage(body))
+			return
+		}
 		_, _ = w.Write(body)
 	}))
 }

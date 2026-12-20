@@ -316,7 +316,15 @@ func (c *Client) doWithRetry(ctx context.Context, buildReq func() (*http.Request
 // fingerprint); the authorized stealth path passes the lazily-built HTTP/2
 // Chrome 146 client. Rate limiting, retry, and logging are identical regardless
 // of transport so behavior is observable and consistent.
-func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, buildReq func() (*http.Request, error)) (int, []byte, error) {
+// doWithRetryVia keeps the usual transient retries (defaultMaxRetries) for
+// every caller; only the Flights results page asks for a single attempt
+// through doWithRetriesVia, so a round trip stays within its page budget
+// (MIK-11488).
+func (c *Client) doWithRetryVia(ctx context.Context, hc *http.Client, build func() (*http.Request, error)) (int, []byte, error) {
+	return c.doWithRetriesVia(ctx, hc, defaultMaxRetries, build)
+}
+
+func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, retries int, buildReq func() (*http.Request, error)) (int, []byte, error) {
 	// Callers rebuild the body inside buildReq, so this probe only names the
 	// host. It is not sent.
 	probe, err := buildReq()
@@ -348,7 +356,7 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 	var lastBody []byte
 	var lastErr error
 
-	for attempt := range defaultMaxRetries + 1 {
+	for attempt := range retries + 1 {
 		// Wait for rate limiter before each attempt.
 		if err := c.limiter.Wait(ctx); err != nil {
 			return 0, nil, fmt.Errorf("rate limiter: %w", err)
@@ -366,7 +374,7 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 		resp, err := httpClient.Do(req)
 		if err != nil {
 			lastErr = err
-			if attempt < defaultMaxRetries {
+			if attempt < retries {
 				backoff := defaultBaseBackoff << attempt
 				// net/http wraps transport failures in *url.Error, whose
 				// Error() embeds the full request URL, query string included.
@@ -397,7 +405,7 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 
 		if readErr != nil {
 			lastErr = readErr
-			if attempt < defaultMaxRetries {
+			if attempt < retries {
 				backoff := defaultBaseBackoff << attempt
 				slog.Warn("retry", "attempt", attempt, "error", logredact.Err(readErr), "backoff_ms", backoff.Milliseconds())
 				if sleepErr := backoffSleep(ctx, attempt); sleepErr != nil {
@@ -432,7 +440,7 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 		}
 
 		// Retryable error — backoff before next attempt (unless this was the last).
-		if attempt < defaultMaxRetries {
+		if attempt < retries {
 			backoff := defaultBaseBackoff << attempt
 			slog.Warn("retry", "attempt", attempt, "status", resp.StatusCode, "backoff_ms", backoff.Milliseconds())
 			if sleepErr := backoffSleep(ctx, attempt); sleepErr != nil {

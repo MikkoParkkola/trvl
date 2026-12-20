@@ -15,6 +15,10 @@ import (
 // hl, gl and curr are the only other parameters the page needs.
 func GooglePageURL(origin, destination, date string, opts SearchOptions) string {
 	seg := tfsSegment{Origin: origin, Dest: destination, Date: date, MaxStops: pageStopCeiling(opts.MaxStops)}
+	segments := []tfsSegment{seg}
+	if opts.ReturnDate != "" {
+		segments = append(segments, tfsSegment{Origin: destination, Dest: origin, Date: opts.ReturnDate, MaxStops: seg.MaxStops})
+	}
 	travellers := max(opts.Adults, 1)
 	passengers := make([]int, travellers)
 	for i := range passengers {
@@ -25,7 +29,7 @@ func GooglePageURL(origin, destination, date string, opts SearchOptions) string 
 		cabin = tfsCabinEconomy
 	}
 	q := url.Values{}
-	q.Set("tfs", buildTfs([]tfsSegment{seg}, true, passengers, cabin))
+	q.Set("tfs", buildTfs(segments, opts.ReturnDate == "", passengers, cabin))
 	q.Set("hl", "en")
 	q.Set("gl", pageCountry(opts.Currency))
 	if opts.Currency != "" {

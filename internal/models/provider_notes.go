@@ -2,17 +2,10 @@ package models
 
 import "strings"
 
-// Stated limitations (MIK-11488): a provider that answered but could not
-// honour part of the search carries one of these codes with a FixHint that
-// says what was not done.
-const (
-	// FixHintFilterUnsupported: a requested filter was not applied by this
-	// source (Google Flights' results page has no field for it).
-	FixHintFilterUnsupported = "FILTER_UNSUPPORTED"
-	// FixHintNotOnPageRoute: a feature the old Google Flights call had is not
-	// available on the results-page route (the native round-trip fare).
-	FixHintNotOnPageRoute = "NOT_ON_PAGE_ROUTE"
-)
+// FixHintFilterUnsupported marks a stated limitation (MIK-11488): a requested
+// filter was not applied by this source (Google Flights' results page has no
+// field for it). The FixHint names the filters.
+const FixHintFilterUnsupported = "FILTER_UNSUPPORTED"
 
 // ProviderNoteLines lists the providers that answered but could not honour
 // part of the search: a stated limitation, printed whatever the provider's
@@ -20,7 +13,7 @@ const (
 func ProviderNoteLines(statuses []ProviderStatus) string {
 	var lines []string
 	for _, st := range statuses {
-		if st.FixHintCode != FixHintFilterUnsupported && st.FixHintCode != FixHintNotOnPageRoute {
+		if st.FixHintCode != FixHintFilterUnsupported {
 			continue
 		}
 		name := st.Name

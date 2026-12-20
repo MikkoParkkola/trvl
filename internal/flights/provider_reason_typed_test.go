@@ -35,10 +35,10 @@ func TestGoogleStatusCarriesTypedReason(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// Status 9 answer.
+	// A refused results page (MIK-11488: the page replaced the RPC).
 	res, _ := SearchFlightsWithClient(ctx, client, "MEL", "LST", "2027-04-08", opts)
 	if st := googleStatusOf(t, res); st.Reason != models.ReasonBlocked {
-		t.Fatalf("status 9: raw Reason = %q, want %q (error %q)", st.Reason, models.ReasonBlocked, st.Error)
+		t.Fatalf("refused page: raw Reason = %q, want %q (error %q)", st.Reason, models.ReasonBlocked, st.Error)
 	}
 
 	// The same client is now paused: the next search is not sent.

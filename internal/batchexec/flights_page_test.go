@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync/atomic"
 	"testing"
 )
@@ -50,6 +51,26 @@ func TestClassifyFlightsPage(t *testing.T) {
 				t.Fatalf("Data set = %v for shape %d; only a results page carries data", got.Data != nil, got.Shape)
 			}
 		})
+	}
+}
+
+// testdata/google_flights_page_ams_bcn.html is a real results page: one-way
+// AMS-BCN on 2027-04-08 in EUR, fetched 2026-12-20 12:27:39Z through trvl's own
+// client with the consent cookie (MIK-11488 feasibility check), then trimmed by
+// a one-off script to its five AF_initDataCallback script blocks. It holds no
+// cookie value and no personal token (searched after writing).
+func TestRealResultsPageDecodes(t *testing.T) {
+	body, err := os.ReadFile("testdata/google_flights_page_ams_bcn.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := classifyFlightsPage(http.StatusOK, "", body)
+	if page.Shape != PageResults {
+		t.Fatalf("shape = %d, want results", page.Shape)
+	}
+	rows, err := ExtractFlightData(page.Data)
+	if err != nil || len(rows) < 12 {
+		t.Fatalf("rows = %d, err = %v; want at least 12", len(rows), err)
 	}
 }
 
@@ -155,6 +176,25 @@ func TestFetchFlightsPageSendsOnlyTheConsentCookie(t *testing.T) {
 	}
 	if len(got) != 1 || got[0] != GoogleConsentCookie {
 		t.Fatalf("Cookie headers = %q, want exactly [%q]", got, GoogleConsentCookie)
+	}
+}
+
+// A page answer of 5xx costs exactly one request: the client's transient
+// retry does not apply to the page, so a round trip stays within 3 requests
+// (design seat round 2, HIGH). A 5xx is not a refusal, so no pause is armed.
+func TestFetchFlightsPageServerErrorIsOneAttempt(t *testing.T) {
+	ts, pages := pageServer(t, http.StatusServiceUnavailable, "", "")
+	c := NewTestClient(ts.URL)
+	c.refusalDir = t.TempDir()
+	page, err := c.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=x")
+	if err == nil || page.Shape != PageHTTPStatus {
+		t.Fatalf("page = %+v, err = %v; want a failed page with its status", page, err)
+	}
+	if n := pages.Load(); n != 1 {
+		t.Fatalf("page requests = %d, want 1 (no retry on the page)", n)
+	}
+	if _, err := c.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=y"); errors.Is(err, ErrRefused) {
+		t.Fatal("a 5xx armed the pause; it is not a refusal")
 	}
 }
 

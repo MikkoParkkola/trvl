@@ -84,7 +84,7 @@ func (c *Client) FetchFlightsPage(ctx context.Context, pageURL string) (FlightsP
 			return http.ErrUseLastResponse
 		},
 	}
-	status, body, err := c.doWithRetryVia(ctx, noFollow, func() (*http.Request, error) {
+	status, body, err := c.doWithRetriesVia(ctx, noFollow, 0, func() (*http.Request, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
 		if err != nil {
 			return nil, err
