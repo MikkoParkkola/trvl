@@ -180,9 +180,8 @@ func (c *Client) beginGoogle(ctx context.Context) (release func(), refusedUntil 
 	return c.beginGoogleFor(ctx, keyGoogle)
 }
 
-// beginGoogleFor is beginGoogle for a call of the given key: every call reads
-// the general deadline, a Flights call also reads the Flights deadline, and
-// the later of the two is returned.
+// beginGoogleFor is beginGoogle for a call of the given key: it returns the
+// latest active deadline among the keys that call reads (see refusalKey).
 func (c *Client) beginGoogleFor(ctx context.Context, key refusalKey) (release func(), refusedUntil time.Time, err error) {
 	for !c.googleMu.TryLock() {
 		if err := waitPoll(ctx); err != nil {

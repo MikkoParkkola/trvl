@@ -50,6 +50,7 @@ func TestClassifyFlightsPage(t *testing.T) {
 		{"server error", http.StatusInternalServerError, "", "", PageHTTPStatus},
 		{"ds:1 key mentioned inside another block's data", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:0', hash: '1', data:["key: 'ds:1', hash: '2', data:[null,null,null,null]"], sideChannel: {}});</script>`, PageNoData},
 		{"results page with a consent.google.com link", http.StatusOK, "", pageWithRows + `<a href="https://consent.google.com/ml">privacy</a>`, PageResults},
+		{"callback text after a ';' inside a double-quoted string", http.StatusOK, "", `<script>var s = "x; AF_initDataCallback({key: 'ds:1', hash: '2', data:[null,null,[[[\"AY\",1]]],null], sideChannel: {}});";</script>`, PageNoData},
 		{"callback text inside a string literal", http.StatusOK, "", `<script>var s = "AF_initDataCallback({key: 'ds:1', hash: '2', data:[null,null,null,null], sideChannel: {}});";</script>`, PageNoData},
 		{"ds:1 opening without its own data", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:1', hash: '2'});</script><script>x = {data:[null,null,null,null]}</script>`, PageNoData},
 		{"the word ErrorResponse inside a row", http.StatusOK, "", `<script>AF_initDataCallback({key: 'ds:1', hash: '2', data:[null,null,[[["ErrorResponse Airways"]]],null], sideChannel: {}});</script>`, PageResults},

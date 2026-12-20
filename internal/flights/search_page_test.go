@@ -398,6 +398,38 @@ func TestPrefetchWarmSkipsGoogleAndTheRealSearchStillAsks(t *testing.T) {
 	}
 }
 
+// A warm (which skips Google) and a foreground search for the same query never
+// share an in-flight call: the prefetch flag is part of the singleflight key
+// (callerFlagsKey). Run side by side, the foreground result still carries
+// Google rows (seat 4 finding 1, lead ruling).
+func TestOverlappingWarmAndForegroundSearchDoNotShare(t *testing.T) {
+	opts := SearchOptions{NoHacks: true, afklmNewProvider: noAFKLM}
+	page, _ := livePage(t)
+	g := &googleStub{status: http.StatusOK, body: page}
+	c := g.start(t)
+	warmCtx := context.WithValue(context.Background(), prefetchCtxKey{}, struct{}{})
+	if flightQueryKey(warmCtx, c, "HEL", "NRT", "2026-07-01", opts) == flightQueryKey(context.Background(), c, "HEL", "NRT", "2026-07-01", opts) {
+		t.Fatal("a warm and a foreground search share one singleflight key")
+	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_, _ = SearchFlightsWithClient(warmCtx, c, "HEL", "NRT", "2026-07-01", opts)
+	}()
+	res, _ := SearchFlightsWithClient(context.Background(), c, "HEL", "NRT", "2026-07-01", opts)
+	wg.Wait()
+	var google int
+	for _, f := range res.Flights {
+		if f.Provider == "google_flights" || slices.ContainsFunc(f.Sources, func(s models.PriceSource) bool { return s.Provider == "google_flights" }) {
+			google++
+		}
+	}
+	if google == 0 {
+		t.Fatal("the foreground search beside a warm carries no Google rows")
+	}
+}
+
 // With no currency asked, the page URL names no market, so Google picks it
 // from the connection as the RPC route did (no US default).
 func TestGooglePageURLWithoutCurrencyNamesNoMarket(t *testing.T) {
