@@ -84,37 +84,17 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 // transient rate-limit, not a structural round-trip rejection; routing every
 // round-trip to composition-only discarded these real fares.
 func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin, destination, date, returnDate string, opts SearchOptions, target string) ([]models.FlightResult, []models.ProviderStatus) {
-	rtOpts := opts
-	rtOpts.ReturnDate = returnDate // request the native round-trip fare in one call
-	rtOpts.FirstResult = false     // keep the full list so the cheapest can win
-
-	result, err := searchGoogleFlightsWithClient(ctx, client, origin, destination, date, rtOpts)
-	if err != nil {
-		return nil, []models.ProviderStatus{{
-			ID:     "native_roundtrip:google_flights",
-			Name:   "Google Flights (native round-trip)",
-			Status: models.ClassifyProviderError(err),
-			Error:  err.Error(),
-			Reason: models.ReasonOf(err),
-		}}
-	}
-
-	var native []models.FlightResult
-	if result != nil {
-		native = tagGoogleNativeRoundTrip(result.Flights, origin, destination, date, returnDate, opts.Currency)
-	}
-	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
-
-	status := models.ProviderStatus{
-		ID:      "native_roundtrip:google_flights",
-		Name:    "Google Flights (native round-trip)",
-		Status:  okOrNoHit(len(native)),
-		Results: len(native),
-	}
-	if len(native) == 0 {
-		status.FixHint = "no native round-trip fare returned; composed pairs used instead"
-	}
-	return native, []models.ProviderStatus{status}
+	// MIK-11488: Google's single round-trip fare came from the gated RPC. The
+	// results page route has no way to ask for it without fetching one page
+	// per expanded outbound, so it is not requested; the round trip is built
+	// from two one-way page searches instead, and the gap is stated.
+	return nil, []models.ProviderStatus{{
+		ID:          "native_roundtrip:google_flights",
+		Name:        "Google Flights (native round-trip)",
+		Status:      models.StatusSkipped,
+		FixHintCode: models.FixHintNotOnPageRoute,
+		FixHint:     "Google's single round-trip fares and their discounts are not available; Google pairs below are two separately priced one-way fares",
+	}}
 }
 
 // tagGoogleNativeRoundTrip converts raw Google Flights itineraries from a native

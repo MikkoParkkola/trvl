@@ -41,6 +41,22 @@ func pageCountry(currency string) string {
 	return "US"
 }
 
+// unsupportedPageFilters names the requested filters the results page cannot
+// carry, so the caller can state them instead of dropping them silently.
+func unsupportedPageFilters(opts SearchOptions) []string {
+	var missing []string
+	if opts.LessEmissions {
+		missing = append(missing, "less emissions")
+	}
+	if opts.CarryOnBags > 0 || opts.CheckedBags > 0 {
+		missing = append(missing, "bags")
+	}
+	if opts.ExcludeBasic {
+		missing = append(missing, "exclude basic economy")
+	}
+	return missing
+}
+
 // pageStopCeiling turns trvl's stop filter (0 any, 1 nonstop, 2 one stop, 3
 // two or more) into the page's zero-based ceiling; nil means any.
 func pageStopCeiling(m models.MaxStops) *int {

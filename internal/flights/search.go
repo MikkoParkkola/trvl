@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"os"
 	"slices"
@@ -427,6 +426,10 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		googleStatus.Error = googleErr.Error()
 		googleStatus.Reason = models.ReasonOf(googleErr)
 	}
+	if missing := unsupportedPageFilters(opts); googleSucceeded && len(missing) > 0 {
+		googleStatus.FixHintCode = models.FixHintFilterUnsupported
+		googleStatus.FixHint = "not applied by Google Flights (its results page cannot carry them): " + strings.Join(missing, ", ")
+	}
 
 	// Secondary providers depend only on the session currency (derived from the
 	// Google result above), so they run concurrently with bounded parallelism,
@@ -704,88 +707,10 @@ func googleUpstreamStatusError(status int) error {
 	return nil
 }
 
+// searchGoogleFlightsWithClient runs a one-way Google Flights search. Since
+// about 2026-08 the GetShoppingResults RPC answers only requests carrying a
+// header that Google's own page script makes, so the search reads the public
+// results page instead (MIK-11488). Round trips are composed from two of these.
 func searchGoogleFlightsWithClient(ctx context.Context, client *batchexec.Client, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
-	filters := buildFilters(origin, destination, date, opts)
-
-	encoded, err := batchexec.EncodeFlightFilters(filters)
-	if err != nil {
-		return &models.FlightSearchResult{
-			Error: fmt.Sprintf("encode filters: %v", err),
-		}, fmt.Errorf("encode filters: %w", err)
-	}
-
-	gl := CurrencyToGL(opts.Currency)
-	status, body, err := client.SearchFlightsGLStealth(ctx, encoded, gl, opts.Stealth)
-	if err != nil {
-		reqErr := googleRequestError(err)
-		return &models.FlightSearchResult{Error: reqErr.Error()}, reqErr
-	}
-
-	// Classify rate-limit / block / challenge by HTTP status BEFORE parsing.
-	// Google serves 429 (rate limit), 403 (block), and 503 (overload) with a
-	// non-flight body; surfacing these as a typed, retryable rate-limit (rather
-	// than a generic "unexpected status" or hard block) is what lets the round-trip
-	// composer degrade to a soft WARN instead of hard-failing the search (#228).
-	if rlErr := googleUpstreamStatusError(status); rlErr != nil {
-		return &models.FlightSearchResult{Error: rlErr.Error()}, rlErr
-	}
-	if status != 200 {
-		return &models.FlightSearchResult{
-			Error: fmt.Sprintf("unexpected status %d", status),
-		}, fmt.Errorf("unexpected status %d", status)
-	}
-
-	inner, err := batchexec.DecodeFlightResponse(body)
-	if err != nil {
-		return &models.FlightSearchResult{
-			Error: fmt.Sprintf("decode response: %v", err),
-		}, fmt.Errorf("decode response: %w", err)
-	}
-
-	// A genuine Google Flights response decodes `inner` to a JSON ARRAY (parseFlights
-	// walks indices [2]/[3]). Google's travel.frontend.flights.ErrorResponse — and the
-	// interstitial challenge / "sorry" pages served when soft-rate-limited at HTTP 200 —
-	// decode to a JSON OBJECT (or scalar), never the flight array. A non-array inner is
-	// therefore an upstream error/challenge payload, NOT a malformed-but-real flight
-	// response (which is still an array, just with empty buckets -> a distinct no-hit).
-	// Classifying it as a typed rate-limit here keeps the legacy "unexpected flight data
-	// format" string out of every user/agent-facing field (#198 + #228); the raw detail
-	// survives only in a debug log.
-	if !isFlightPayload(inner) {
-		slog.Debug("google flights returned non-flight payload", "detail", "unexpected flight data format")
-		rlErr := googleNonFlightError(body)
-		return &models.FlightSearchResult{Error: rlErr.Error()}, rlErr
-	}
-
-	rawFlights, err := batchexec.ExtractFlightData(inner)
-	if err != nil {
-		return &models.FlightSearchResult{
-			Error: fmt.Sprintf("extract flights: %v", err),
-		}, fmt.Errorf("extract flights: %w", err)
-	}
-
-	flights := parseFlights(rawFlights)
-
-	// Google returned flight entries but the positional parser decoded none of
-	// them — the array shape rotated. That is a parser failure, not a route with
-	// no flights; surface it as a typed error (StatusFailed) so the breaker and
-	// the aggregator treat the provider as unreliable rather than empty-but-healthy.
-	if perr := parseFailureIfAllDropped(len(flights), len(rawFlights)); perr != nil {
-		slog.Debug("google flights: all entries unparseable", "entries", len(rawFlights))
-		return &models.FlightSearchResult{Error: perr.Error()}, perr
-	}
-
-	// Add booking URLs. Prices are in the API's native currency (IP-based).
-	// Currency conversion, if needed, happens in the CLI display layer.
-	for i := range flights {
-		flights[i].Provider = "google_flights"
-		flights[i].BookingURL = buildFlightBookingURL(origin, destination, date, "", "")
-	}
-
-	return &models.FlightSearchResult{
-		Success:  true,
-		Count:    len(flights),
-		TripType: tripTypeForSearch(opts),
-		Flights:  flights,
-	}, nil
+	return SearchGooglePage(ctx, client, origin, destination, date, opts)
 }
