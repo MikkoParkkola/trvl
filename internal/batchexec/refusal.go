@@ -57,7 +57,7 @@ const (
 const flightsServicePath = "/_/FlightsFrontendUi/data/travel.frontend.flights.FlightsFrontendService/"
 
 func refusalKeyFor(u *url.URL) refusalKey {
-	if strings.HasPrefix(u.Path, flightsServicePath) {
+	if strings.HasPrefix(u.Path, flightsServicePath) || u.Path == flightsPagePath || strings.HasPrefix(u.Path, flightsPagePath+"/") {
 		return keyFlights
 	}
 	return keyGoogle
