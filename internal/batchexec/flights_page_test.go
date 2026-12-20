@@ -151,6 +151,38 @@ func TestFetchFlightsPageRefusalStopsWithoutRetry(t *testing.T) {
 	}
 }
 
+// Seat HIGH (MIK-11488): a refused page arms the Flights pause before the
+// Google lock is let go. The seam holds the first fetch just after the lock
+// is released; a second fetch, on its own goroutine, runs in that gap while
+// the first waits on a channel. It must find the pause and send nothing.
+// With the pause armed after the lock (the bug), the second sends a request.
+func TestRefusedPageArmsThePauseBeforeTheLockIsLetGo(t *testing.T) {
+	ts, pages := pageServer(t, http.StatusOK, "", pageErrorResp)
+	c := NewTestClient(ts.URL)
+	c.refusalDir = t.TempDir()
+	ctx := context.Background()
+	var secondErr error
+	pageFetchedHook = func() {
+		pageFetchedHook = nil // the second fetch must not re-enter the seam
+		done := make(chan error)
+		go func() {
+			_, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=second")
+			done <- err
+		}()
+		secondErr = <-done // the first fetch is held here until the second ends
+	}
+	t.Cleanup(func() { pageFetchedHook = nil })
+	if _, err := c.FetchFlightsPage(ctx, FlightsPageURL+"?tfs=first"); !errors.Is(err, ErrFlightsPageRefused) {
+		t.Fatalf("first fetch err = %v, want the refusal", err)
+	}
+	if !errors.Is(secondErr, ErrRefused) {
+		t.Fatalf("second fetch err = %v, want ErrRefused: the pause must already be armed", secondErr)
+	}
+	if got := pages.Load(); got != 1 {
+		t.Fatalf("page requests = %d, want 1: the second fetch went out in the gap", got)
+	}
+}
+
 // A redirect is reported, never followed: the bot check's own page is not
 // fetched.
 func TestFetchFlightsPageDoesNotFollowRedirect(t *testing.T) {

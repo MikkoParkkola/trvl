@@ -67,6 +67,11 @@ type FlightsPage struct {
 // ErrFlightsPageRefused wraps every page answer that stops the search.
 var ErrFlightsPageRefused = errors.New("google flights did not serve its results page")
 
+// pageFetchedHook is a test seam: when set, it runs once the page answer is
+// back and the Google lock has been let go, before the answer is acted on.
+// Always nil outside tests.
+var pageFetchedHook func()
+
 // FetchFlightsPage GETs one results page without following redirects, so a
 // redirect to the bot check or the consent page is seen as itself and never
 // reaches a parser as an ordinary page. It shares the rate limiter, the
@@ -112,6 +117,9 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 	})
 	if err != nil {
 		return FlightsPage{}, err
+	}
+	if pageFetchedHook != nil {
+		pageFetchedHook()
 	}
 	if page.Shape == 0 {
 		// The loop stopped before asking (a 429, or a 403, already armed by
