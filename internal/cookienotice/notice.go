@@ -59,11 +59,20 @@ func resetProcessMemory() {
 	mu.Unlock()
 }
 
+// lockWait is how long Announce waits for the record's file lock. Another trvl
+// process holds it only for a read and a tiny write, so a longer wait only ever
+// delays the browser-cookie read that called Announce. When the wait runs out
+// the notice falls back to once per process: in that rare case a site can be
+// announced again by another process (MIK-11522).
+const lockWait = 25 * time.Millisecond
+
 // Announce prints a single stderr line, kept off stdout so results and JSON
 // stay clean, the first time trvl reads browser cookies for the site that host
 // belongs to (its registrable domain, so www.booking.com and
 // secure.booking.com are one site). The record is per home directory; when it
-// cannot be read, locked or written, the fallback is once per process.
+// cannot be read, locked or written, the fallback is once per process. A
+// contended lock is waited for at most lockWait, and a record path that is not
+// a regular file (a symlink, a FIFO, a device) counts as unreadable.
 func Announce(host string) {
 	site := Site(host)
 	if site == "" {
@@ -77,7 +86,7 @@ func Announce(host string) {
 	path := recordPath()
 	canStore := false
 	if path != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), lockWait)
 		defer cancel()
 		if unlock, err := filelock.Lock(ctx, path+".lock"); err == nil {
 			defer unlock()
@@ -121,10 +130,13 @@ func warn(site string) bool {
 // invalidation. An IP address or a name the public-suffix list cannot place
 // stays as it is.
 func Site(host string) string {
-	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	host = strings.ToLower(strings.TrimSpace(host))
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
+	// After the port is gone, so "booking.com.:443" and ".booking.com" lose
+	// their dots too: two spellings of one host are one site.
+	host = strings.Trim(host, ".")
 	if host == "" || net.ParseIP(host) != nil {
 		return host
 	}
@@ -144,7 +156,11 @@ func recordPath() string {
 
 // readSites loads the record. A missing file is an empty, writable record; a
 // file that exists but cannot be read or parsed is reported as unreadable, so
-// the caller does not overwrite the sites already recorded in it.
+// the caller does not overwrite the sites already recorded in it. So is a path
+// that is not a regular file (a symlink, a FIFO, a device): opening one could
+// block, or read a file elsewhere (MIK-11522). The check and the read are two
+// steps, so a swap between them is not closed; whoever can plant files in
+// ~/.trvl already acts as the user.
 func readSites(path string) (map[string]bool, bool) {
 	sites := map[string]bool{}
 	if path == "" {
@@ -152,7 +168,15 @@ func readSites(path string) (map[string]bool, bool) {
 	}
 	// The path is ~/.trvl plus a fixed file name, never user input; Clean makes
 	// that explicit to the reader and to gosec (G304).
-	raw, err := os.ReadFile(filepath.Clean(path))
+	clean := filepath.Clean(path)
+	info, err := os.Lstat(clean)
+	if errors.Is(err, fs.ErrNotExist) {
+		return sites, true
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return sites, false
+	}
+	raw, err := os.ReadFile(clean)
 	if errors.Is(err, fs.ErrNotExist) {
 		return sites, true
 	}

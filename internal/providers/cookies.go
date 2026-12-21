@@ -589,17 +589,15 @@ func cookieStoreFilter(host string) kooky.Filter {
 	return kooky.DomainHasSuffix(registrableSuffix(host))
 }
 
-// registrableSuffix returns a suffix of host suitable for a DomainHasSuffix
-// filter. For e.g. "www.booking.com" it returns "booking.com"; for short
-// hosts it returns the original host. This is a heuristic — we filter
-// precisely afterwards in cookieDomainMatchesHost.
+// registrableSuffix returns the site of host for a DomainHasSuffix filter: its
+// registrable domain, the rule the one-time cookie notice and the warm-cache
+// invalidation already use (cookienotice.Site). For "www.booking.com" it is
+// "booking.com"; for "www.booking.co.uk" it is "booking.co.uk", not the public
+// suffix "co.uk", which would read every co.uk cookie in the store. An address
+// or a name the public-suffix list cannot place stays as it is. The reads that
+// use it still filter precisely afterwards in cookieDomainMatchesHost.
 func registrableSuffix(host string) string {
-	host = strings.TrimPrefix(host, ".")
-	parts := strings.Split(host, ".")
-	if len(parts) <= 2 {
-		return host
-	}
-	return strings.Join(parts[len(parts)-2:], ".")
+	return cookienotice.Site(host)
 }
 
 // cookieDomainMatchesHost reports whether a cookie's Domain attribute applies
