@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -589,9 +590,11 @@ func findChromeCookiePath() string {
 func cookieStoreFilter(host string) kooky.Filter {
 	site := registrableSuffix(host)
 	// No site to take cookies for: an empty host, or a host that is itself a
-	// public suffix ("co.uk"), which no site owns. A suffix filter would take
-	// every cookie under it, so take none.
-	if suffix, icann := publicsuffix.PublicSuffix(site); site == "" || (icann && suffix == site) {
+	// public suffix ("co.uk", or a private one such as "github.io"), which no
+	// site owns. A suffix filter would take every cookie under it, so take
+	// none. An address, and a single-label name the list does not know
+	// ("localhost", an intranet host), is a site of its own and stays.
+	if suffix, icann := publicsuffix.PublicSuffix(site); site == "" || (net.ParseIP(site) == nil && suffix == site && (icann || strings.Contains(site, "."))) {
 		return kooky.FilterFunc(func(*kooky.Cookie) bool { return false })
 	}
 	// The cookie's own site must be the host's site. A plain suffix test on the

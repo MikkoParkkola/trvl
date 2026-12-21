@@ -29,6 +29,9 @@ func storeWithSeveralCoUkSites() kooky.Cookies {
 		mk("lan-a", "192.168.1.5"),
 		mk("lan-b", "10.168.1.5"),
 		mk("local", "localhost"),
+		mk("tenant-a", ".foo.github.io"),
+		mk("tenant-b", ".bar.github.io"),
+		mk("apex", "github.io"),
 	}
 }
 
@@ -93,6 +96,11 @@ func TestTheStoreFilterOfASiteTakesThatSiteOnly(t *testing.T) {
 		{"api.other.co.uk", []string{".other.co.uk"}},
 		{"192.168.1.5", []string{"192.168.1.5"}},
 		{"localhost", []string{"localhost"}},
+		// A private suffix: each tenant is its own site, and the apex is no
+		// site at all.
+		{"foo.github.io", []string{".foo.github.io"}},
+		{"www.foo.github.io", []string{".foo.github.io"}},
+		{"github.io", nil},
 		// A host that is itself a public suffix has no site of its own: no
 		// cookie is taken, rather than every cookie under the suffix.
 		{"co.uk", nil},
