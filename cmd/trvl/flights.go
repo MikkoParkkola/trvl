@@ -392,6 +392,11 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 
 	if result.Count == 0 {
 		fmt.Println(flightsEmptyMessage(result))
+		// An empty answer under filters a source could not apply is not a
+		// "no flights" for the search asked (MIK-11488).
+		if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {
+			fmt.Println(notes)
+		}
 		return nil
 	}
 
@@ -406,6 +411,12 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 	// cheapest line below are not read as the whole market (MIK-8088).
 	partialNote := models.PartialCoverageNote(result.ProviderStatuses)
 	printPartialNote(partialNote)
+	// Stated limits (MIK-11488): filters a source could not apply, and the
+	// native Google round-trip fare the results page cannot give.
+	if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {
+		fmt.Println(notes)
+		fmt.Println()
+	}
 
 	// Convert prices if --currency specified and differs from API currency.
 	if targetCurrency != "" && len(result.Flights) > 0 && result.Flights[0].Currency != targetCurrency {

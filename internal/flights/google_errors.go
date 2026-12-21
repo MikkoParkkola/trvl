@@ -60,18 +60,6 @@ func googleRequestError(err error) error {
 	return fmt.Errorf("request failed: %w", err)
 }
 
-// googleNonFlightError describes an HTTP 200 whose payload is not flights: a
-// wrb.fr status row, a rate-limit error object, or a challenge page.
-func googleNonFlightError(body []byte) error {
-	if code, ok := batchexec.WrbStatus(body); ok && code > 0 {
-		return googleWrbError(code)
-	}
-	if batchexec.QuotaRefusal(200, body) {
-		return fmt.Errorf("google flights quota refusal (rate-limit error object): %w", models.ErrRateLimited)
-	}
-	return fmt.Errorf("google flights returned a non-flight error/challenge payload: %w", models.ErrRateLimited)
-}
-
 // googleWrbError describes a Google Flights rejection carried as a wrb.fr
 // status. Status 9 and 13 are Google turning the automated search away; any
 // other code is a plain rejection.

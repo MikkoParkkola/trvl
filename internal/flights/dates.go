@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -18,7 +17,7 @@ import (
 const maxConcurrentDateSearches = 3
 
 // searchDateFlights is the per-day search SearchDates runs. Tests replace it
-// so a date range can be checked offline (SearchDates builds its own client).
+// so a date range can be checked offline.
 var searchDateFlights = SearchFlightsWithClient
 
 // DateSearchOptions configures a date-range price search.
@@ -59,6 +58,9 @@ func (o *DateSearchOptions) defaults() {
 // that is Duration days later.
 func SearchDates(ctx context.Context, origin, destination string, opts DateSearchOptions) (*models.DateSearchResult, error) {
 	opts.defaults()
+	// Every day of the sweep, and every route into it (--legacy, the calendar
+	// fallback, the trip optimizer, smart dates), skips Google Flights.
+	ctx = withDateSweep(ctx)
 
 	if origin == "" || destination == "" {
 		return &models.DateSearchResult{
@@ -80,7 +82,10 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 		return nil, fmt.Errorf("to_date %s is before from_date %s", opts.ToDate, opts.FromDate)
 	}
 
-	client := batchexec.NewClient()
+	// The shared client: Kiwi and Skiplagged answer only through it, and a
+	// sweep that skips Google depends on them. It also shares the Google pause
+	// and rate limiter with every other search in the process.
+	client := DefaultClient()
 
 	// Collect all dates to search.
 	var searchDates []time.Time
@@ -191,6 +196,7 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 			TripType:  tripType,
 			DateRange: dateRange,
 			Error:     "no date priced; " + f.date + ": " + f.msg,
+			Note:      dateSweepNote,
 		}, nil
 	}
 
@@ -205,8 +211,12 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 		TripType:  tripType,
 		DateRange: dateRange,
 		Dates:     dates,
+		Note:      dateSweepNote,
 	}, nil
 }
+
+// dateSweepNote is said once per sweep result.
+const dateSweepNote = "Where dates were priced one by one, Google Flights was not asked: it answers one results page per date, and a page per day would exceed its request budget. Those prices come from the other sources."
 
 // cheapestFlightByCurrency picks a representative flight for one date without
 // ever comparing prices across different currencies. It mirrors

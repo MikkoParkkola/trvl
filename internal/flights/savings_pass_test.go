@@ -47,7 +47,7 @@ func TestAttachFlightHackSaving_MarksItsPass(t *testing.T) {
 // counts them.
 func countingFlightsServer(t *testing.T) (*batchexec.Client, *atomic.Int32) {
 	t.Helper()
-	body := makeFlightResponseBody(t)
+	body := rpcBodyAsPage(makeFlightResponseBody(t)) // MIK-11488: Google answers with its results page
 	var n atomic.Int32
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		n.Add(1)
@@ -65,7 +65,7 @@ func countingFlightsServer(t *testing.T) (*batchexec.Client, *atomic.Int32) {
 // server only after it: two requests in total means no join, one means joined.
 func holdFirstFlightsServer(t *testing.T) (*batchexec.Client, <-chan struct{}, *atomic.Int32) {
 	t.Helper()
-	body := makeFlightResponseBody(t)
+	body := rpcBodyAsPage(makeFlightResponseBody(t)) // MIK-11488: Google answers with its results page
 	var n atomic.Int32
 	firstIn := make(chan struct{})
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -82,10 +82,15 @@ func holdFirstFlightsServer(t *testing.T) (*batchexec.Client, <-chan struct{}, *
 
 // concurrentPair starts first, waits until its request is held upstream, then
 // starts second, and returns both results.
-func concurrentPair(firstIn <-chan struct{}, first, second func() *models.FlightSearchResult) (*models.FlightSearchResult, *models.FlightSearchResult) {
+func concurrentPair(t *testing.T, firstIn <-chan struct{}, first, second func() *models.FlightSearchResult) (*models.FlightSearchResult, *models.FlightSearchResult) {
+	t.Helper()
 	a, b := make(chan *models.FlightSearchResult, 1), make(chan *models.FlightSearchResult, 1)
 	go func() { a <- first() }()
-	<-firstIn
+	select {
+	case <-firstIn:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the first search's request never reached the fake upstream within 30 s")
+	}
 	go func() { b <- second() }()
 	return <-a, <-b
 }
@@ -95,11 +100,11 @@ func concurrentPair(firstIn <-chan struct{}, first, second func() *models.Flight
 func TestSearchFlights_SameQueryOncePerSavingsPass(t *testing.T) {
 	client, reqs := countingFlightsServer(t)
 	pass := searchctx.StartSavingsPass(context.Background())
-	first, err := SearchFlightsWithClient(pass, client, "HEL", "NRT", "2026-12-01", SearchOptions{})
+	first, err := SearchFlightsWithClient(pass, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err != nil || first == nil || len(first.Flights) == 0 {
 		t.Fatalf("first search: %+v, %v", first, err)
 	}
-	second, err := SearchFlightsWithClient(pass, client, "HEL", "NRT", "2026-12-01", SearchOptions{})
+	second, err := SearchFlightsWithClient(pass, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err != nil || second == nil || len(second.Flights) == 0 {
 		t.Fatalf("second search: %+v, %v", second, err)
 	}
@@ -112,7 +117,7 @@ func TestSearchFlights_SameQueryOncePerSavingsPass(t *testing.T) {
 			t.Error("callers share flight legs: one detector's edit leaks into another's result")
 		}
 	}
-	if _, err := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-12-01", SearchOptions{}); err != nil || reqs.Load() != 2 {
+	if _, err := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil || reqs.Load() != 2 {
 		t.Errorf("a search outside the pass was memoized: %d requests, err %v", reqs.Load(), err)
 	}
 }
@@ -155,7 +160,7 @@ const skiplaggedSuppressedMsg = "one-way Skiplagged skipped"
 func TestSearchFlights_SkiplaggedSuppressedLegNotSharedWithOneWay(t *testing.T) {
 	client, firstIn, reqs := holdFirstFlightsServer(t)
 	pass := searchctx.StartSavingsPass(context.Background())
-	legRes, oneWayRes := concurrentPair(firstIn,
+	legRes, oneWayRes := concurrentPair(t, firstIn,
 		func() *models.FlightSearchResult {
 			r, _ := SearchFlightsWithClient(disableSkiplaggedOneWay(pass), client, "HEL", "NRT", "2026-12-04", SearchOptions{})
 			return r
@@ -200,13 +205,13 @@ func TestSearchFlights_SuppressedSearchNotSharedWithTopLevel(t *testing.T) {
 		return &models.HackSaving{Type: "stub"}
 	})
 	client, firstIn, reqs := holdFirstFlightsServer(t)
-	supRes, topRes := concurrentPair(firstIn,
+	supRes, topRes := concurrentPair(t, firstIn,
 		func() *models.FlightSearchResult {
-			r, _ := SearchFlightsWithClient(searchctx.StartSavingsPass(context.Background()), client, "HEL", "NRT", "2026-12-03", SearchOptions{})
+			r, _ := SearchFlightsWithClient(searchctx.StartSavingsPass(context.Background()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 			return r
 		},
 		func() *models.FlightSearchResult {
-			r, _ := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-12-03", SearchOptions{})
+			r, _ := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 			return r
 		})
 	if n := reqs.Load(); n != 2 {
@@ -224,7 +229,7 @@ func TestSearchFlights_SuppressedSearchNotSharedWithTopLevel(t *testing.T) {
 // concurrent searches that differ only in it do not share a call.
 func TestSearchFlights_DifferentFlexDaysDoNotJoin(t *testing.T) {
 	client, firstIn, reqs := holdFirstFlightsServer(t)
-	concurrentPair(firstIn,
+	concurrentPair(t, firstIn,
 		func() *models.FlightSearchResult {
 			r, _ := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-12-06", SearchOptions{})
 			return r

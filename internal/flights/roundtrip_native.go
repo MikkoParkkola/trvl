@@ -84,6 +84,13 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 // transient rate-limit, not a structural round-trip rejection; routing every
 // round-trip to composition-only discarded these real fares.
 func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin, destination, date, returnDate string, opts SearchOptions, target string) ([]models.FlightResult, []models.ProviderStatus) {
+	if googleSkipped(ctx) {
+		return nil, []models.ProviderStatus{{
+			ID:     "native_roundtrip:google_flights",
+			Name:   "Google Flights (native round-trip)",
+			Status: models.StatusSkipped,
+		}}
+	}
 	rtOpts := opts
 	rtOpts.ReturnDate = returnDate // request the native round-trip fare in one call
 	rtOpts.FirstResult = false     // keep the full list so the cheapest can win
@@ -104,6 +111,10 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 		native = tagGoogleNativeRoundTrip(result.Flights, origin, destination, date, returnDate, opts.Currency)
 	}
 	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+	// The results page carries no price, duration, airline, alliance or time
+	// filter (MIK-11488), so the native fares get the same local filters the
+	// one-way rows get in the merge.
+	native = filterFlightResults(native, opts)
 
 	status := models.ProviderStatus{
 		ID:      "native_roundtrip:google_flights",

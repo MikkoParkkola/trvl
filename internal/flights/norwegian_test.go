@@ -239,7 +239,7 @@ func TestNorwegianRoundTripComposesViaSearchSingleLCC(t *testing.T) {
 func TestSearchFlightsCore_NorwegianHonestStatusWhenUnconfigured(t *testing.T) {
 	resetFlightBreakerForTest(t, "norwegian")
 	t.Setenv("NORWEGIAN_API_BASE", "")
-	body := makeFlightResponseBody(t)
+	body := makeFlightResponseBodyFor(t, "OSL", "LGW", 2026, 7, 25)
 	ts := flightsTestServer(t, 200, body)
 	defer ts.Close()
 

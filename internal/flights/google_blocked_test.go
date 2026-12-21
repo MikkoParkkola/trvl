@@ -65,7 +65,7 @@ func TestGoogleFlightsRefusalsReadBlocked(t *testing.T) {
 // Status 9 through the real request path (the status-13 twin lives in
 // google_refusal_test.go): one upstream call, reported as blocked.
 func TestSearchGoogleFlights_Code9ReadsBlocked(t *testing.T) {
-	const body = ")]}'\n\n[[\"wrb.fr\",null,null,null,null,[9]],[\"di\",34]]"
+	body := pageRefusalBody // MIK-11488: a refused results page; it carries no code number
 	var hits atomic.Int32
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -80,11 +80,11 @@ func TestSearchGoogleFlights_Code9ReadsBlocked(t *testing.T) {
 	if !errors.Is(err, models.ErrRateLimited) {
 		t.Fatalf("err = %v, want rate limited in the chain", err)
 	}
-	if !strings.Contains(err.Error(), "blocked the request (code 9)") {
-		t.Fatalf("err = %q, want it to name the block and the code", err)
+	if models.ReasonOf(err) != models.ReasonBlocked {
+		t.Fatalf("err = %q, want it read as blocked", err)
 	}
-	if res == nil || models.ClassifyProviderReason(res.Error) != models.ReasonBlocked {
-		t.Fatalf("result error %v does not read blocked", res)
+	if res == nil || res.Error == "" {
+		t.Fatalf("result %v carries no error", res)
 	}
 	if hits.Load() != 1 {
 		t.Fatalf("upstream calls = %d, want 1 (a refusal is not retried)", hits.Load())

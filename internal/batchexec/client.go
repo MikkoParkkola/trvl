@@ -79,6 +79,9 @@ type Client struct {
 	// flightsRefuseUntil is the in-process Google Flights deadline, which only
 	// Flights endpoints read (MIK-11488).
 	flightsRefuseUntil time.Time
+	// flightsRPCRefuseUntil is the deadline a refused gated Flights RPC arms;
+	// only those RPCs read it (see refusalKey).
+	flightsRPCRefuseUntil time.Time
 
 	// stealthHTTP is the opt-in, operator-authorized stealth transport. It is
 	// the full Chrome 146 HTTP/2 fingerprint client (ChromeHTTPClient), which
@@ -315,8 +318,13 @@ func (c *Client) doWithRetry(ctx context.Context, buildReq func() (*http.Request
 // use for the round-trip. The default fetch path passes c.http (Chrome HTTP/1.1
 // fingerprint); the authorized stealth path passes the lazily-built HTTP/2
 // Chrome 146 client. Rate limiting, retry, and logging are identical regardless
-// of transport so behavior is observable and consistent.
-func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, buildReq func() (*http.Request, error)) (int, []byte, error) {
+// of transport so behavior is observable and consistent. It keeps the usual
+// transient retries; only the Flights page uses a single attempt (MIK-11488).
+func (c *Client) doWithRetryVia(ctx context.Context, hc *http.Client, build func() (*http.Request, error)) (int, []byte, error) {
+	return c.doWithRetriesVia(ctx, hc, defaultMaxRetries, nil, build)
+}
+
+func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, retries int, refused pageRefusal, buildReq func() (*http.Request, error)) (int, []byte, error) {
 	// Callers rebuild the body inside buildReq, so this probe only names the
 	// host. It is not sent.
 	probe, err := buildReq()
@@ -348,7 +356,7 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 	var lastBody []byte
 	var lastErr error
 
-	for attempt := range defaultMaxRetries + 1 {
+	for attempt := range retries + 1 {
 		// Wait for rate limiter before each attempt.
 		if err := c.limiter.Wait(ctx); err != nil {
 			return 0, nil, fmt.Errorf("rate limiter: %w", err)
@@ -366,7 +374,7 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 		resp, err := httpClient.Do(req)
 		if err != nil {
 			lastErr = err
-			if attempt < defaultMaxRetries {
+			if attempt < retries {
 				backoff := defaultBaseBackoff << attempt
 				// net/http wraps transport failures in *url.Error, whose
 				// Error() embeds the full request URL, query string included.
@@ -393,11 +401,16 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 				slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
 				return resp.StatusCode, nil, nil
 			}
+			// A page refusal, told by status, Location or the bytes read so
+			// far, still arms the pause; a partial page is never results.
+			if c.armIfPageRefused(refused, resp, body) {
+				return resp.StatusCode, nil, nil
+			}
 		}
 
 		if readErr != nil {
 			lastErr = readErr
-			if attempt < defaultMaxRetries {
+			if attempt < retries {
 				backoff := defaultBaseBackoff << attempt
 				slog.Warn("retry", "attempt", attempt, "error", logredact.Err(readErr), "backoff_ms", backoff.Milliseconds())
 				if sleepErr := backoffSleep(ctx, attempt); sleepErr != nil {
@@ -425,6 +438,9 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 				return resp.StatusCode, body, nil
 			}
 		}
+		if google && c.armIfPageRefused(refused, resp, body) {
+			return resp.StatusCode, body, nil
+		}
 
 		// Don't retry on success or non-retryable client errors.
 		if !isRetryable(resp.StatusCode) {
@@ -432,7 +448,7 @@ func (c *Client) doWithRetryVia(ctx context.Context, httpClient *http.Client, bu
 		}
 
 		// Retryable error — backoff before next attempt (unless this was the last).
-		if attempt < defaultMaxRetries {
+		if attempt < retries {
 			backoff := defaultBaseBackoff << attempt
 			slog.Warn("retry", "attempt", attempt, "status", resp.StatusCode, "backoff_ms", backoff.Milliseconds())
 			if sleepErr := backoffSleep(ctx, attempt); sleepErr != nil {
@@ -677,6 +693,12 @@ func (t *chromeRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 	resp, err := t.h2.RoundTrip(req) //nolint:staticcheck // golangci-lint's staticcheck ignores //lint:ignore directives
 	if err == nil {
 		return resp, nil
+	}
+	// A request marked single-attempt (the Flights results page, MIK-11488)
+	// is never sent a second time over h1: the h2 try may already have
+	// reached Google.
+	if singleAttempt(req.Context()) {
+		return nil, err
 	}
 	slog.Debug("chrome h2 failed, falling back to h1", "err", logredact.Err(err))
 	return t.h1.RoundTrip(req)

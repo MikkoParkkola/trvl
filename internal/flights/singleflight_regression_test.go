@@ -15,7 +15,7 @@ import (
 )
 
 func TestSearchFlightsWithClient_ConcurrentCallersGetPrivateResults(t *testing.T) {
-	body := makeFlightResponseBody(t)
+	body := rpcBodyAsPage(makeFlightResponseBody(t)) // MIK-11488: Google answers with its results page
 
 	var requestCount atomic.Int64
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +84,7 @@ func TestSearchFlightsWithClient_ConcurrentCallersGetPrivateResults(t *testing.T
 }
 
 func TestSearchFlightsWithClient_ConcurrentEquivalentFilterSetsShareUpstreamRequest(t *testing.T) {
-	body := makeFlightResponseBody(t)
+	body := rpcBodyAsPage(makeFlightResponseBody(t)) // MIK-11488: Google answers with its results page
 
 	var requestCount atomic.Int64
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

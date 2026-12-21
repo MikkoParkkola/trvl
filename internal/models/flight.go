@@ -179,6 +179,9 @@ type DateSearchResult struct {
 	DateRange string            `json:"date_range"`
 	Dates     []DatePriceResult `json:"dates"`
 	Error     string            `json:"error,omitempty"`
+	// Note states, once for the whole range, a source the search did not ask
+	// and why (a per-day sweep does not ask Google Flights).
+	Note string `json:"note,omitempty"`
 }
 
 // CabinClass represents the cabin/service class for a flight.

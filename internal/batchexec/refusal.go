@@ -38,17 +38,30 @@ const (
 	// googleFlightsRefusalFilename holds the Google Flights deadline, which
 	// only Flights calls read (MIK-11488).
 	googleFlightsRefusalFilename = "google-flights-refusal"
+
+	// googleFlightsRPCRefusalFilename holds the gated Flights RPC deadline.
+	googleFlightsRPCRefusalFilename = "google-flights-rpc-refusal"
 )
 
-// refusalKey names which Google cooldown a call reads and arms. A Google
-// Flights refusal (wrb.fr 9 or 13 on HTTP 200, or HTTP 403) arms keyFlights,
-// which only Flights endpoints read, so Hotels and the city lookup keep
-// working. A rate limit arms keyGoogle, which every Google call reads.
+// refusalKey names which Google cooldown a call reads and arms. A rate limit
+// (HTTP 429 or a rate-limit object) arms keyGoogle, which every Google call
+// reads. The two Flights keys are deliberately asymmetric (MIK-11488):
+//   - keyFlights is armed by a refused results page (bot check, consent,
+//     ErrorResponse, 403). That is a real signal about this client, so the
+//     page and every gated Flights RPC read it.
+//   - keyFlightsRPC is armed by a refused FlightsFrontendService RPC (wrb.fr
+//     9 or 13, 403). Google refuses those calls from any client without its
+//     page script's header, so the refusal says nothing about this client:
+//     only the RPCs read it, and the page keeps working.
+//
+// A pause file written by an older trvl, which had one Flights key, is the
+// keyFlights file, so after an upgrade it still pauses both.
 type refusalKey int
 
 const (
 	keyGoogle refusalKey = iota
 	keyFlights
+	keyFlightsRPC
 )
 
 // flightsServicePath prefixes every Google Flights price endpoint: shopping
@@ -57,7 +70,10 @@ const (
 const flightsServicePath = "/_/FlightsFrontendUi/data/travel.frontend.flights.FlightsFrontendService/"
 
 func refusalKeyFor(u *url.URL) refusalKey {
-	if strings.HasPrefix(u.Path, flightsServicePath) {
+	switch {
+	case strings.HasPrefix(u.Path, flightsServicePath):
+		return keyFlightsRPC
+	case u.Path == flightsPagePath || strings.HasPrefix(u.Path, flightsPagePath+"/"):
 		return keyFlights
 	}
 	return keyGoogle
@@ -65,13 +81,14 @@ func refusalKeyFor(u *url.URL) refusalKey {
 
 // googleStopKey reports which cooldown a Google answer arms, if any. A rate
 // limit (HTTP 429 or a rate-limit object) arms keyGoogle even on a Flights
-// endpoint; a Flights refusal arms keyFlights only; any other answer, a
-// positive status such as 3 included, arms nothing.
+// endpoint; a Flights refusal arms the caller's own Flights key (keyFlights
+// for the page, keyFlightsRPC for a gated RPC); any other answer, a positive
+// status such as 3 included, arms nothing.
 func googleStopKey(key refusalKey, status int, body []byte) (refusalKey, bool) {
 	if status == http.StatusTooManyRequests || (status == http.StatusOK && rateLimitObject(body)) {
 		return keyGoogle, true
 	}
-	if key != keyFlights {
+	if key != keyFlights && key != keyFlightsRPC {
 		return keyGoogle, shouldStopGoogle(status, body)
 	}
 	if status == http.StatusForbidden {
@@ -79,10 +96,10 @@ func googleStopKey(key refusalKey, status int, body []byte) (refusalKey, bool) {
 		if rateLimitObject(body) {
 			return keyGoogle, true
 		}
-		return keyFlights, true
+		return key, true
 	}
 	code, ok := WrbStatus(body)
-	return keyFlights, status == http.StatusOK && ok && (code == 9 || code == 13)
+	return key, status == http.StatusOK && ok && (code == 9 || code == 13)
 }
 
 // ErrRefused means this Google call was not sent. An earlier refusal on this
@@ -162,9 +179,8 @@ func (c *Client) beginGoogle(ctx context.Context) (release func(), refusedUntil 
 	return c.beginGoogleFor(ctx, keyGoogle)
 }
 
-// beginGoogleFor is beginGoogle for a call of the given key: every call reads
-// the general deadline, a Flights call also reads the Flights deadline, and
-// the later of the two is returned.
+// beginGoogleFor is beginGoogle for a call of the given key: it returns the
+// latest active deadline among the keys that call reads (see refusalKey).
 func (c *Client) beginGoogleFor(ctx context.Context, key refusalKey) (release func(), refusedUntil time.Time, err error) {
 	for !c.googleMu.TryLock() {
 		if err := waitPoll(ctx); err != nil {
@@ -182,8 +198,17 @@ func (c *Client) beginGoogleFor(ctx context.Context, key refusalKey) (release fu
 	}
 	now := time.Now()
 	until := c.activeDeadline(keyGoogle, now)
-	if key == keyFlights {
-		if f := c.activeDeadline(keyFlights, now); f.After(until) {
+	// The page reads keyFlights; a gated RPC reads keyFlights and its own
+	// keyFlightsRPC (the asymmetry is explained at refusalKey).
+	var reads []refusalKey
+	switch key {
+	case keyFlights:
+		reads = []refusalKey{keyFlights}
+	case keyFlightsRPC:
+		reads = []refusalKey{keyFlights, keyFlightsRPC}
+	}
+	for _, k := range reads {
+		if f := c.activeDeadline(k, now); f.After(until) {
 			until = f
 		}
 	}
@@ -218,8 +243,11 @@ func (c *Client) activeDeadline(key refusalKey, now time.Time) time.Time {
 }
 
 func (c *Client) deadlineField(key refusalKey) *time.Time {
-	if key == keyFlights {
+	switch key {
+	case keyFlights:
 		return &c.flightsRefuseUntil
+	case keyFlightsRPC:
+		return &c.flightsRPCRefuseUntil
 	}
 	return &c.refuseUntil
 }
@@ -298,8 +326,11 @@ func (c *Client) refusalPath(key refusalKey) string {
 	if c.refusalDir == "" {
 		return ""
 	}
-	if key == keyFlights {
+	switch key {
+	case keyFlights:
 		return filepath.Join(c.refusalDir, googleFlightsRefusalFilename)
+	case keyFlightsRPC:
+		return filepath.Join(c.refusalDir, googleFlightsRPCRefusalFilename)
 	}
 	return filepath.Join(c.refusalDir, googleRefusalFilename)
 }

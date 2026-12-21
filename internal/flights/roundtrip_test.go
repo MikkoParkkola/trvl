@@ -436,8 +436,7 @@ func TestSearchRoundTrip_DefaultMerge_IncludesAFKLMWhenCredential(t *testing.T) 
 }
 
 func TestSearchRoundTrip_DefaultMerge_SilentSkipNoCredential(t *testing.T) {
-	body := makeTestFlightBody(t)
-	ts := makeTestFlightServer(t, 200, body)
+	ts := roundTripTestServer(t)
 	defer ts.Close()
 	bx := batchexec.NewTestClient(ts.URL)
 
@@ -609,6 +608,10 @@ func makeTestFlightServer(t *testing.T, code int, body []byte) *httptest.Server 
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(code)
+		if r.URL.Path == "/travel/flights" { // MIK-11488: the page carries the same rows
+			_, _ = w.Write(rpcBodyAsPage(body))
+			return
+		}
 		_, _ = w.Write(body)
 	}))
 }

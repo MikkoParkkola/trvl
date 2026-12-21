@@ -153,7 +153,7 @@ func TestVuelingSearchEligible_RequiresSharedClientAndConfig(t *testing.T) {
 func TestSearchFlightsCore_VuelingHonestStatusWhenUnconfigured(t *testing.T) {
 	resetFlightBreakerForTest(t, "vueling")
 	t.Setenv("VUELING_API_BASE", "")
-	body := makeFlightResponseBody(t)
+	body := makeFlightResponseBodyFor(t, "AMS", "BCN", 2026, 7, 7)
 	ts := flightsTestServer(t, 200, body)
 	defer ts.Close()
 
