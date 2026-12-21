@@ -76,6 +76,14 @@ func googleLossSaid(res *models.FlightSearchResult) bool {
 	return false
 }
 
+// RT.1: a shared search's pass context keeps the round-trip leg marker, so a
+// memoized leg still skips Google.
+func TestPassContextKeepsTheLegMarker(t *testing.T) {
+	if !inRoundTripLeg(withCallerFlags(withRoundTripLeg(context.Background()), context.Background())) {
+		t.Fatal("the pass context lost the round-trip leg marker")
+	}
+}
+
 // MIK-11488 RT.1: a round-trip search sends ONE Google page request, the
 // native round-trip page. Two pages seconds apart were bot-checked live, so
 // the one-way leg searches of the round trip do not ask Google; their Google
@@ -113,9 +121,16 @@ func TestRoundTripSendsOneGooglePage(t *testing.T) {
 	if google == 0 {
 		t.Fatalf("no Google round-trip row in the result (%d rows)", len(res.Flights))
 	}
+	legs := 0
 	for _, st := range res.ProviderStatuses {
-		if (st.ID == "outbound:google_flights" || st.ID == "inbound:google_flights") && !strings.Contains(st.Error, "one Google page") {
-			t.Fatalf("leg status %+v: want it to say Google was not asked for the leg, and why", st)
+		if st.ID == "outbound:google_flights" || st.ID == "inbound:google_flights" {
+			legs++
+			if !strings.Contains(st.Error, "one Google page") {
+				t.Fatalf("leg status %+v: want it to say Google was not asked for the leg, and why", st)
+			}
 		}
+	}
+	if legs != 2 {
+		t.Fatalf("%d Google leg statuses, want both legs to say Google was not asked", legs)
 	}
 }

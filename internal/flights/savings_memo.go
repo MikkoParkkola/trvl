@@ -37,6 +37,9 @@ func withCallerFlags(caller, passCtx context.Context) context.Context {
 	if inDateSweep(caller) {
 		passCtx = withDateSweep(passCtx)
 	}
+	if inRoundTripLeg(caller) {
+		passCtx = withRoundTripLeg(passCtx)
+	}
 	return passCtx
 }
 

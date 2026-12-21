@@ -201,34 +201,21 @@ func (g *seqGoogle) start(t *testing.T) *batchexec.Client {
 	return batchexec.NewTestClient(ts.URL)
 }
 
-// askedLeg reports whether a decoded tfs asks for from -> to on date and
-// nothing on the other date.
-func askedLeg(tfs []byte, from, to, date, notDate string) bool {
-	i, j := bytes.Index(tfs, []byte(from)), bytes.Index(tfs, []byte(to))
-	return i >= 0 && j > i && bytes.Contains(tfs, []byte(date)) && !bytes.Contains(tfs, []byte(notDate))
-}
-
 // MIK-11488: a round trip asks the native round-trip page
 // first (both dates), then outbound HEL-NRT, then inbound NRT-HEL, in that
 // order, and no RPC. When the last page fails, the native rows survive.
-func TestRoundTripAsksNativePageFirstThenTwoOneWays(t *testing.T) {
+func TestRoundTripAsksOnlyTheNativePage(t *testing.T) {
 	page, _ := livePage(t)
 	g := &seqGoogle{statuses: []int{200, 200, 500}, body: page, bodies: []string{liveRoundTripPage(t)}}
 	res, _ := SearchFlightsWithClient(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", SearchOptions{ReturnDate: "2026-08-25", afklmNewProvider: noAFKLM})
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if len(g.tfs) != 3 || g.rpc.Load() != 0 {
-		t.Fatalf("page requests %d, RPC requests %d; want 3 and 0", len(g.tfs), g.rpc.Load())
+	if len(g.tfs) != 1 || g.rpc.Load() != 0 {
+		t.Fatalf("page requests %d, RPC requests %d; want 1 and 0", len(g.tfs), g.rpc.Load())
 	}
 	native := g.tfs[0]
 	if !bytes.Contains(native, []byte("2026-08-18")) || !bytes.Contains(native, []byte("2026-08-25")) {
 		t.Errorf("first page is not the native round trip: %q", native)
-	}
-	if !askedLeg(g.tfs[1], "BER", "BCN", "2026-08-18", "2026-08-25") {
-		t.Errorf("second page is not the outbound one-way: %q", g.tfs[1])
-	}
-	if !askedLeg(g.tfs[2], "BCN", "BER", "2026-08-25", "2026-08-18") {
-		t.Errorf("third page is not the inbound one-way: %q", g.tfs[2])
 	}
 	var kept int
 	for _, f := range res.Flights {

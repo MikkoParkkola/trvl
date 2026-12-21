@@ -15,7 +15,6 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/cache"
-	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/fareintel"
 	"github.com/MikkoParkkola/trvl/internal/flights/afklm"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -309,7 +308,7 @@ func inRoundTripLeg(ctx context.Context) bool {
 }
 
 // roundTripLegNote is the Google status of a round trip's leg search.
-const roundTripLegNote = "not asked: one Google page per search, and the native round-trip page answered this round trip"
+const roundTripLegNote = "not asked: one Google page per search, and this round trip's page is its native round-trip page (see that status)"
 
 // googleSkipped reports a search that must not ask Google Flights: a prefetch
 // warm, one day of a date sweep, or a round trip's one-way leg. The results
@@ -565,15 +564,15 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	if opts.Currency != "" {
 		target = opts.Currency
 	}
-	normalizeFlightCurrencies(ctx, googleFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, kiwiFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, skiplaggedFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, ryanairFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, wizzairFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, transaviaFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, easyjetFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, vuelingFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, norwegianFlights, target, destinations.ConvertCurrency)
+	normalizeFlightCurrencies(ctx, googleFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, kiwiFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, skiplaggedFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, ryanairFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, wizzairFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, transaviaFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, easyjetFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, vuelingFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, norwegianFlights, target, flightCurrencyConverter)
 
 	mergedFlights := mergeFlightResults(googleFlights, kiwiFlights, skiplaggedFlights, opts, ryanairFlights, wizzairFlights, transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights)
 
