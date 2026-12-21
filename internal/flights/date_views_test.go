@@ -83,6 +83,42 @@ func TestSweepStopsARefusingProvider(t *testing.T) {
 	}
 }
 
+// DATES.6: a refusal that arrives while a task waits for its slot stops that
+// task too: the stop is checked where the request starts.
+func TestSweepStopIsCheckedWhereTheRequestStarts(t *testing.T) {
+	ctx := withSweepDay(withDateSweep(context.Background()), "2027-03-02")
+	var waitingRan atomic.Int32
+	tasks := []providerTask{
+		{name: "first-stop-test", run: func(context.Context) providerOutcome {
+			// Another day's refusal from the waiting provider lands now.
+			stopsOf(ctx).note(withSweepDay(ctx, "2027-03-01"), models.ProviderStatus{ID: "waiting-stop-test", Name: "Waiting", Status: models.StatusRateLimited, Reason: models.ReasonBlocked, Error: "HTTP 403"})
+			return providerOutcome{succeeded: true, status: models.ProviderStatus{ID: "first-stop-test", Status: models.StatusOK}}
+		}},
+		{name: "waiting-stop-test", run: func(context.Context) providerOutcome {
+			waitingRan.Add(1)
+			return providerOutcome{succeeded: true}
+		}},
+	}
+	out := runProviderTasks(ctx, tasks, 1, perProviderTimeout)
+	if waitingRan.Load() != 0 || out[1].status.Error == "" {
+		t.Fatalf("waiting provider ran %d times after its refusal, status %+v; want 0 and the stop named", waitingRan.Load(), out[1].status)
+	}
+}
+
+// DATES.6: two sweeps never share a day's search, so each applies its own
+// provider stops.
+func TestTwoSweepsNeverShareADay(t *testing.T) {
+	a, b := withDateSweep(context.Background()), withDateSweep(context.Background())
+	opts := SearchOptions{Adults: 1}
+	if flightQueryKey(a, nil, "HEL", "BCN", "2027-03-01", opts) == flightQueryKey(b, nil, "HEL", "BCN", "2027-03-01", opts) {
+		t.Fatal("two sweeps share one search key for the same day")
+	}
+	first := flightQueryKey(a, nil, "HEL", "BCN", "2027-03-01", opts)
+	if again := flightQueryKey(a, nil, "HEL", "BCN", "2027-03-01", opts); again != first {
+		t.Fatal("one sweep's key for a day is not stable")
+	}
+}
+
 func twoDigits(n int) string { return string(rune('0'+n/10)) + string(rune('0'+n%10)) }
 
 // DATES.3/4: a range with gaps names the days not searched and the days
@@ -145,6 +181,22 @@ func TestSweepNamesAStoppedProviderOnce(t *testing.T) {
 	res, _ := SearchDates(context.Background(), "HEL", "BCN", DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-05"})
 	if strings.Count(res.Partial, "Kiwi") != 1 || !strings.Contains(res.Partial, "HTTP 403") {
 		t.Fatalf("partial %q: want Kiwi named once with its reason", res.Partial)
+	}
+}
+
+// DATES.4: a gap names its provider even when the provider's error text does
+// not (a timeout or a circuit-breaker skip).
+func TestSweepGapNamesTheProvider(t *testing.T) {
+	stubSweepDays(t, func(context.Context, string) *models.FlightSearchResult {
+		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{{Price: 100, Currency: "EUR"}},
+			ProviderStatuses: []models.ProviderStatus{
+				{ID: "kiwi", Name: "Kiwi", Status: models.StatusTimeout, Error: "context deadline exceeded"},
+				{ID: "skiplagged", Name: "Skiplagged", Status: models.StatusOK, Results: 1},
+			}}
+	})
+	res, _ := SearchDates(context.Background(), "HEL", "BCN", DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-01"})
+	if !strings.Contains(res.Partial, "Kiwi: context deadline exceeded") {
+		t.Fatalf("partial %q: want the gap named as Kiwi's", res.Partial)
 	}
 }
 

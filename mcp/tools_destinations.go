@@ -578,6 +578,7 @@ func optimizeTripDatesOutputSchema() interface{} {
 			"currency":    schemaString(),
 			"error":       schemaString(),
 			"partial":     schemaString(),
+			"note":        schemaString(),
 		},
 		"required": []string{"success"},
 	}
@@ -641,6 +642,12 @@ func handleOptimizeTripDates(ctx context.Context, args map[string]any, elicit El
 	}
 
 	summary := optimizeTripDatesSummary(result, origin, destination)
+	// The days not fully searched and what was not asked, in the text too.
+	for _, s := range []string{result.Partial, result.Note} {
+		if s != "" {
+			summary += " " + s
+		}
+	}
 	content, err := buildAnnotatedContentBlocks(summary, result)
 	if err != nil {
 		return nil, nil, err

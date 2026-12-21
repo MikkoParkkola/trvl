@@ -29,14 +29,18 @@ func TestMergedDatesFailureIsNotAnEmptySuccess(t *testing.T) {
 	}
 }
 
-// MIK-11523 DATES.4: each stay length's gaps survive the merge.
+// MIK-11523 DATES.4: each stay length's gaps survive the merge, named by the
+// stay length, even when two lengths report the same text.
 func TestMergedDatesKeepEveryPartialRange(t *testing.T) {
-	a := &models.DateSearchResult{Success: true, Partial: "partial: 1 searched in part (2027-03-01)."}
-	b := &models.DateSearchResult{Success: true, Partial: "partial: 1 of 2 days not searched (2027-03-02)."}
+	same := "partial: 1 searched in part (2027-03-01)."
+	a := &models.DateSearchResult{Success: true, Partial: same}
+	b := &models.DateSearchResult{Success: true, Partial: same}
 	merged := &models.DateSearchResult{Success: true}
+	labelStayPartial(a, 3)
+	labelStayPartial(b, 4)
 	mergeDateResults(merged, a)
 	mergeDateResults(merged, b)
-	if merged.Partial != a.Partial+" "+b.Partial {
-		t.Fatalf("merged partial %q, want both stay lengths' gaps", merged.Partial)
+	if merged.Partial != "3 nights: "+same+" 4 nights: "+same {
+		t.Fatalf("merged partial %q, want both stay lengths' gaps, labelled", merged.Partial)
 	}
 }

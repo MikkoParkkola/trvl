@@ -42,6 +42,9 @@ type OptimizeTripDatesResult struct {
 	Error      string       `json:"error,omitempty"`
 	// Partial names the days the date search did not fully search.
 	Partial string `json:"partial,omitempty"`
+	// Note says once what the date search did not ask (Google Flights) and
+	// any day left out for want of an exchange rate.
+	Note string `json:"note,omitempty"`
 }
 
 // searchCalendar is the date-range search; tests replace it to stay offline.
@@ -64,9 +67,17 @@ func partialOf(r *models.DateSearchResult) string {
 	return r.Partial
 }
 
+// noteOf is the range's note (a source it did not ask), if any.
+func noteOf(r *models.DateSearchResult) string {
+	if r == nil {
+		return ""
+	}
+	return r.Note
+}
+
 // OptimizeTripDates finds the cheapest departure date within a date range
-// by searching flight prices across the range using the calendar API, then
-// ranking by total flight cost.
+// by pricing each date of the range (the per-date search, in one currency),
+// then ranking by total flight cost.
 func OptimizeTripDates(ctx context.Context, input OptimizeTripDatesInput) (*OptimizeTripDatesResult, error) {
 	if input.Origin == "" || input.Destination == "" {
 		return nil, fmt.Errorf("origin and destination are required")
@@ -109,16 +120,20 @@ func OptimizeTripDates(ctx context.Context, input OptimizeTripDatesInput) (*Opti
 			Success: false,
 			Error:   dateRangeError(calResult, "no flight prices found for the date range"),
 			Partial: partialOf(calResult),
+			Note:    noteOf(calResult),
 		}, nil
 	}
 
 	// Build date options from calendar prices.
-	options := buildDateOptions(calResult.Dates, input)
+	dates, currencyNote := oneCurrency(ctx, calResult.Dates, input.Currency)
+	note := joinNotes(calResult.Note, currencyNote)
+	options := buildDateOptions(dates, input)
 
 	if len(options) == 0 {
 		return &OptimizeTripDatesResult{
 			Success: false,
 			Error:   "no valid date options found",
+			Note:    note,
 		}, nil
 	}
 
@@ -146,6 +161,7 @@ func OptimizeTripDates(ctx context.Context, input OptimizeTripDatesInput) (*Opti
 		MaxSavings: math.Round(maxCost - options[0].FlightCost),
 		Currency:   options[0].Currency,
 		Partial:    calResult.Partial,
+		Note:       note,
 	}
 	return result, nil
 }
@@ -164,6 +180,8 @@ func buildDateOptions(dates []models.DatePriceResult, input OptimizeTripDatesInp
 		}
 		returnDate := departDate.AddDate(0, 0, input.TripLength)
 
+		// OptimizeTripDates converts every fare to input.Currency first
+		// (oneCurrency), so the requested currency is the fare's own.
 		currency := input.Currency
 		if currency == "" {
 			currency = dp.Currency

@@ -74,12 +74,20 @@ schema:
               type: number
       error:
         type: string
+      partial:
+        type: string
+        description: Days the date search did not fully search, and why
+      note:
+        type: string
+        description: What the date search did not ask, and days left out for want of an exchange rate
 
 providers:
   primary:
     service: cli
     cost_per_call: 0
-    timeout: 30
+    # A 15-day window priced 3 days at a time, each day up to the 20 s
+    # per-provider limit: at most about 100 s.
+    timeout: 120
     config:
       command: trvl
       args:

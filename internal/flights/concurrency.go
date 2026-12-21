@@ -136,6 +136,12 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 			continue
 		}
 		g.Go(func() error {
+			// Checked again where the request starts: a refusal from another
+			// day of the sweep may have arrived while this task waited.
+			if st, ok := stops.stopped(task.name); ok {
+				outcomes[i] = stoppedOutcome(st)
+				return nil
+			}
 			tctx, cancel := context.WithTimeout(ctx, perTaskTimeout)
 			defer cancel()
 

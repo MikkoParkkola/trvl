@@ -255,8 +255,8 @@ func expandCandidates(input OptimizeInput) []*candidate {
 	}
 
 	// 5. Date flexibility: generate candidates with shifted dates.
-	// These are searched via CalendarGraph in the SEARCH phase (1 API call)
-	// rather than N individual searches.
+	// These are priced by one date-range search in the SEARCH phase when the
+	// budget covers its window, else searched one by one.
 	if input.FlexDays > 0 {
 		for d := -input.FlexDays; d <= input.FlexDays; d++ {
 			if d == 0 {
@@ -387,8 +387,8 @@ func shiftDate(date string, days int) string {
 // searchCandidates executes flight searches for candidates within the API budget.
 // It prioritizes the baseline (direct) search first, then alternatives.
 //
-// Date-flex candidates are resolved via a single CalendarGraph call (1 API call
-// for the entire flex range) instead of N individual searches.
+// Date-flex candidates are priced first by one date-range search over the flex
+// window (see resolveFlexDatesViaCalendar for its cost).
 func searchCandidates(ctx context.Context, candidates []*candidate, client *batchexec.Client, input OptimizeInput) string {
 	budget := int64(input.MaxAPICalls)
 	var used atomic.Int64
@@ -472,7 +472,8 @@ var searchCalendar = flights.SearchCalendar
 // resolveFlexDatesViaCalendar prices the whole flex window with one date-range
 // search and fills the date-flex candidates from it. The range search runs one
 // flight search per day (Kiwi and Skiplagged), so it costs the budget one unit
-// per day of the window; when the budget cannot cover that, the hint is skipped
+// per day of the window; when the budget cannot cover that and still leave
+// one unit for the baseline search, the hint is skipped
 // and the flex days are searched one by one like any candidate. It returns a
 // note when the range failed or was not fully searched, so that is reported,
 // not dropped.
@@ -493,7 +494,8 @@ func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, i
 	}
 
 	days := int64(2*input.FlexDays + 1)
-	if used.Load()+days > budget {
+	// One unit stays for the baseline (direct) search, which runs after.
+	if used.Load()+days >= budget {
 		return ""
 	}
 	used.Add(days)

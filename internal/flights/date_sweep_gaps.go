@@ -42,7 +42,7 @@ func dayGaps(d sweepDay, stops *sweepStops) []string {
 			if _, ok := stops.stopped(stopKey(st)); ok {
 				continue
 			}
-			out = append(out, st.Error)
+			out = append(out, namedGap(st))
 		}
 	}
 	if len(out) == 0 && d.err != nil {
@@ -52,6 +52,19 @@ func dayGaps(d sweepDay, stops *sweepStops) []string {
 		out = append(out, d.res.Error)
 	}
 	return out
+}
+
+// namedGap is a provider's failure text, prefixed with the provider's name
+// when the text does not already say it (a timeout, a breaker skip).
+func namedGap(st models.ProviderStatus) string {
+	name := st.Name
+	if name == "" {
+		name = st.ID
+	}
+	if name == "" || strings.Contains(strings.ToLower(st.Error), strings.ToLower(name)) {
+		return st.Error
+	}
+	return name + ": " + st.Error
 }
 
 // dayComplete reports a day every asked provider answered.

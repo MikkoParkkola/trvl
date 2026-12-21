@@ -57,23 +57,32 @@ func TestSearchPriceGrid_QuotaBodyReadsAsRateLimited(t *testing.T) {
 	}
 }
 
-// MIK-11523 STOP.1: a refusal whose answer is cut short after its status row
-// still reads as a refusal: the caller is told why, one grid request was
-// sent, and the RPC pause is armed, so the next grid asks Google nothing.
+// MIK-11523 STOP.1: a refusal whose answer is cut inside its JSON envelope,
+// after the refusal record, still reads as a refusal: the caller is told
+// why, one grid request was sent, and the right pause is armed. A status-13
+// row pauses the RPCs only, so the Flights page still goes out; a rate-limit
+// object pauses every Google call, the page included.
 func TestSearchPriceGrid_CutShortRefusalArmsThePause(t *testing.T) {
-	for name, row := range map[string]string{
-		"wrb status 13":     ")]}'\n\n[[\"wrb.fr\",null,null,null,null,[13]],[\"di\",34]]",
-		"rate-limit object": ")]}'\n\n[[\"wrb.fr\",\"rpc\",\"{\\\"error\\\":{\\\"code\\\":429,\\\"status\\\":\\\"RESOURCE_EXHAUSTED\\\"}}\",null,null,null]]",
+	for _, tc := range []struct {
+		name, cut string
+		pageAsked bool
+	}{
+		{"wrb status 13", ")]}'\n\n[[\"wrb.fr\",null,null,null,null,[13]],[\"di\",34],[\"af.httprm\",3", true},
+		{"rate-limit object", ")]}'\n\n[[\"wrb.fr\",\"rpc\",\"{\\\"error\\\":{\\\"code\\\":429,\\\"status\\\":\\\"RESOURCE_EXHAUSTED\\\"}}\",null,null,null],[\"di\",4", false},
 	} {
-		t.Run(name, func(t *testing.T) { cutShortGridRefusal(t, row) })
+		t.Run(tc.name, func(t *testing.T) { cutShortGridRefusal(t, tc.cut, tc.pageAsked) })
 	}
 }
 
-func cutShortGridRefusal(t *testing.T, row string) {
+func cutShortGridRefusal(t *testing.T, row string, pageAsked bool) {
 	batchexec.ResetCityCache()
 	t.Cleanup(batchexec.ResetCityCache)
-	var grids atomic.Int32
+	var grids, pages atomic.Int32
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/travel/flights" {
+			pages.Add(1)
+			return
+		}
 		if !strings.Contains(r.URL.Path, "GetCalendarGrid") {
 			_, _ = w.Write([]byte(calendarCityBody))
 			return
@@ -99,5 +108,9 @@ func cutShortGridRefusal(t *testing.T, row string) {
 	}
 	if n := grids.Load(); n != 1 {
 		t.Fatalf("grid requests sent: %d, want 1 (the second must meet the pause)", n)
+	}
+	_, _ = client.FetchFlightsPage(context.Background(), "https://www.google.com/travel/flights?tfs=x")
+	if got := pages.Load() == 1; got != pageAsked {
+		t.Fatalf("Flights page asked after the refusal: %v, want %v (which pause armed)", got, pageAsked)
 	}
 }

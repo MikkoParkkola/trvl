@@ -209,6 +209,7 @@ func suggestDatesOutputSchema() interface{} {
 			}),
 			"error":   schemaString(),
 			"partial": schemaString(),
+			"note":    schemaString(),
 		},
 		"required": []string{"success"},
 	}
@@ -265,6 +266,12 @@ func handleSuggestDates(ctx context.Context, args map[string]any, elicit ElicitF
 	}
 
 	summary := suggestDatesSummary(result, origin, dest)
+	// The days not fully searched and what was not asked, in the text too.
+	for _, s := range []string{result.Partial, result.Note} {
+		if s != "" {
+			summary += " " + s
+		}
+	}
 	content, err := buildAnnotatedContentBlocks(summary, result)
 	if err != nil {
 		return nil, nil, err

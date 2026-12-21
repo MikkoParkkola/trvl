@@ -84,6 +84,9 @@ Examples:
 				if err != nil {
 					return err
 				}
+				if len(durations) > 1 {
+					labelStayPartial(result, d)
+				}
 				mergeDateResults(merged, result)
 			}
 			finalizeMergedDates(merged)
@@ -164,6 +167,14 @@ func runDateSearch(ctx context.Context, origin, destination string, p dateSearch
 		RoundTrip:  p.roundTrip,
 		Adults:     p.adults,
 	})
+}
+
+// labelStayPartial names the stay length a partial statement belongs to, so a
+// flexible-stay search tells which length's days were not fully searched.
+func labelStayPartial(r *models.DateSearchResult, nights int) {
+	if r != nil && r.Partial != "" {
+		r.Partial = fmt.Sprintf("%d nights: %s", nights, r.Partial)
+	}
 }
 
 // mergeDateResults appends one search's dated prices into the accumulator.

@@ -2,22 +2,20 @@ package testoffline
 
 import (
 	"context"
-	"net/http"
+	"net"
 	"testing"
 	"time"
 )
 
-// The guard refuses a request to an outside host before any socket opens and
-// names the test that made it. The refusal happens in the resolver, so this
-// test sends nothing.
+// The guard refuses a lookup of an outside host before any socket opens and
+// names the test that made it. The resolver is asked directly, so no proxy
+// setting can route this test anywhere.
 func TestGuardRefusesOutsideHostsAndNamesTheTest(t *testing.T) {
 	install()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://offline-guard-check.example/", nil)
-	if resp, err := http.DefaultClient.Do(req); err == nil {
-		_ = resp.Body.Close()
-		t.Fatal("request to an outside host succeeded under the guard")
+	if addrs, err := net.DefaultResolver.LookupHost(ctx, "offline-guard-check.example"); err == nil {
+		t.Fatalf("lookup of an outside host succeeded under the guard: %v", addrs)
 	}
 	mu.Lock()
 	defer mu.Unlock()

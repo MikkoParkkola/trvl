@@ -44,11 +44,13 @@ func TestFlexHintCostsOneUnitPerDay(t *testing.T) {
 
 func TestFlexHintSkippedWhenTheBudgetCannotCoverIt(t *testing.T) {
 	stubFlexCalendar(t, &models.DateSearchResult{Success: true})
-	var used atomic.Int64
-	used.Store(10)
-	resolveFlexDatesViaCalendar(context.Background(), []*candidate{flexCandidate("2027-03-09")}, flexInput(), &used, 15)
-	if used.Load() != 10 {
-		t.Fatalf("hint over budget charged %d units; want none (the flex days are searched one by one)", used.Load()-10)
+	for _, start := range []int64{10, 8} { // 8 + 7 = 15 would leave nothing for the baseline
+		var used atomic.Int64
+		used.Store(start)
+		resolveFlexDatesViaCalendar(context.Background(), []*candidate{flexCandidate("2027-03-09")}, flexInput(), &used, 15)
+		if used.Load() != start {
+			t.Fatalf("from %d used: hint charged %d units; want none (the flex days are searched one by one)", start, used.Load()-start)
+		}
 	}
 }
 
