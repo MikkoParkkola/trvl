@@ -19,9 +19,10 @@ func TestSearchExplore_RefusalIsNamed(t *testing.T) {
 	const body = ")]}'\n\n[[\"wrb.fr\",null,null,null,null,[13]],[\"di\",34]]"
 	posts := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			posts++
+		if r.Method != http.MethodPost {
+			return // the warmup GET is answered normally
 		}
+		posts++
 		_, _ = w.Write([]byte(body))
 	}))
 	defer srv.Close()
@@ -29,8 +30,8 @@ func TestSearchExplore_RefusalIsNamed(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "trvl cannot currently retrieve Google's explore data") || !strings.Contains(err.Error(), "refused") || res != nil {
 		t.Fatalf("refused explore: res %+v err %v; want the named refusal", res, err)
 	}
-	if posts > 1 {
-		t.Fatalf("explore RPC sent %d times, want at most 1", posts)
+	if posts != 1 {
+		t.Fatalf("explore RPC sent %d times, want 1", posts)
 	}
 }
 

@@ -44,7 +44,7 @@ func SearchExplore(ctx context.Context, client *batchexec.Client, origin string,
 	if result.Count == 0 {
 		result, err = doExploreRequest(ctx, client, encoded)
 		if err != nil {
-			return nil, err
+			return nil, namedRefusal(err)
 		}
 	}
 
