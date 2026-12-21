@@ -38,16 +38,14 @@ ORIGIN and DESTINATION are IATA airport codes (e.g. HEL, NRT, JFK). ORIGIN is
 optional: omit it and trvl resolves it from your saved home airport or, failing
 that, your current location (geo-IP, best-effort; disable with --no-geo).
 
-By default, uses Google's CalendarGraph API for fast single-request results.
-Falls back to per-date search automatically if CalendarGraph fails.
-Use --legacy to force the per-date search approach.
+Each date in the range is priced separately by Kiwi and Skiplagged. Google
+Flights is left out of this view because it would need one request per date.
 
 Examples:
   trvl dates NRT --from 2026-06-01 --to 2026-06-30
   trvl dates HEL NRT --from 2026-06-01 --to 2026-06-30
   trvl dates HEL NRT --from 2026-06-01 --to 2026-06-30 --round-trip --duration 7
-  trvl dates HEL NRT --from 2026-06-01 --to 2026-06-07 --format json
-  trvl dates HEL NRT --from 2026-06-01 --to 2026-06-30 --legacy`,
+  trvl dates HEL NRT --from 2026-06-01 --to 2026-06-07 --format json`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var originArg, destination string
@@ -82,7 +80,6 @@ Examples:
 					duration:  d,
 					roundTrip: roundTrip,
 					adults:    adults,
-					legacy:    legacy,
 				})
 				if err != nil {
 					return err
@@ -106,7 +103,10 @@ Examples:
 	cmd.Flags().BoolVar(&roundTrip, "round-trip", false, "Search round-trip prices")
 	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")
-	cmd.Flags().BoolVar(&legacy, "legacy", false, "Use legacy per-date search (slower, more requests)")
+	// --legacy chose the per-date search, which is now the only date search;
+	// it stays accepted so existing scripts keep working.
+	cmd.Flags().BoolVar(&legacy, "legacy", false, "Same as the default")
+	_ = cmd.Flags().MarkHidden("legacy")
 	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Convert prices to this currency (e.g. EUR, USD). Empty = show API default")
 	cmd.Flags().BoolVar(&noGeo, "no-geo", false, "Disable geo-IP origin detection (also via TRVL_NO_GEO=1)")
 
@@ -122,7 +122,6 @@ type dateSearchParams struct {
 	duration  int
 	roundTrip bool
 	adults    int
-	legacy    bool
 }
 
 // durationRange resolves the requested stay-length range into the explicit list
@@ -156,18 +155,8 @@ func durationRange(duration, minDuration, maxDuration int) ([]int, error) {
 	return out, nil
 }
 
-// runDateSearch runs one date search for a single stay length via the default
-// CalendarGraph path or the legacy per-date path.
+// runDateSearch runs one per-date search for a single stay length.
 func runDateSearch(ctx context.Context, origin, destination string, p dateSearchParams) (*models.DateSearchResult, error) {
-	if p.legacy {
-		return flights.SearchDates(ctx, origin, destination, flights.DateSearchOptions{
-			FromDate:  p.fromDate,
-			ToDate:    p.toDate,
-			Duration:  p.duration,
-			RoundTrip: p.roundTrip,
-			Adults:    p.adults,
-		})
-	}
 	return flights.SearchCalendar(ctx, origin, destination, flights.CalendarOptions{
 		FromDate:   p.fromDate,
 		ToDate:     p.toDate,

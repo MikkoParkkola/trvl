@@ -43,18 +43,17 @@ func (o *CalendarOptions) defaults() {
 	}
 }
 
-// SearchCalendar searches for cheapest flight prices across a date range using
-// Google's GetCalendarGraph endpoint. This is a single-request alternative to
-// the N-call approach in dates.go.
-//
-// It first resolves IATA codes to Google city codes (required by the endpoint),
-// then calls GetCalendarGraph with those codes.
-//
-// Falls back to the legacy SearchDates approach when a real calendar body
-// cannot be parsed. A Google refusal is returned as an error: it does not
-// start a per-day scan.
+// SearchCalendar finds the cheapest fare for each date in a range by pricing
+// the dates one by one (SearchDates). It does not call Google's
+// GetCalendarGraph: that RPC is refused for automated clients, and a refusal
+// pauses every Google RPC for the user's own searches. The per-day sweep asks
+// the other sources instead (see dateSweepNote).
 func SearchCalendar(ctx context.Context, origin, dest string, opts CalendarOptions) (*models.DateSearchResult, error) {
-	return searchCalendarWithClient(ctx, DefaultClient(), origin, dest, opts, searchCalendarFallback)
+	opts.defaults()
+	if origin == "" || dest == "" {
+		return nil, fmt.Errorf("origin and destination are required")
+	}
+	return searchCalendarFallback(ctx, origin, dest, opts)
 }
 
 // calendarFallback is the per-day scan used when CalendarGraph did not return
