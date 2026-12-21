@@ -79,17 +79,28 @@ type echoSeg struct {
 
 // placeIs reports whether an echoed place is the requested code: the airport
 // itself, or a city whose entity the page's place table gives that city code.
-// A city echo stands only for a city code: a requested code the table lists
-// as an airport ([code, 0]) is never answered by a city-wide echo.
+// The kind is decided by the request, not the page: a code trvl's own airport
+// table knows as an airport is answered only by that airport echoed verbatim.
+// A city echo stands only for a code trvl does not know as an airport (a
+// metro code like LON); the page table's own [code, 0] entry is a second
+// guard.
 func placeIs(p echoPlace, asked string, t placeTable) bool {
 	switch p.kind {
 	case 0:
 		return p.code == asked
 	case 4:
+		if knownAirport(asked) || t.airport[asked] {
+			return false
+		}
 		code, ok := t.cityCode[p.code]
-		return ok && code == asked && !t.airport[asked]
+		return ok && code == asked
 	}
 	return false
+}
+
+// knownAirport reports whether trvl's own airport table lists the code.
+func knownAirport(code string) bool {
+	return models.LookupAirportName(code) != code
 }
 
 // placeTable is what the page's place table says: each city entity's city

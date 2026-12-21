@@ -119,6 +119,44 @@ func TestEchoedPlaceWithTwoGroupsFails(t *testing.T) {
 	}
 }
 
+// The kind comes from the request: BCN is an airport in trvl's own table, so
+// a city echo cannot answer it even when the page's table leaves out
+// [BCN, 0].
+func TestCityEchoDoesNotAnswerAKnownAirportWithoutThePageEntry(t *testing.T) {
+	page := capturedPage(t, "google_flights_page_lon_bcn.html")
+	q := asList(page.Query)
+	var kept []any
+	for _, e := range asList(q[2]) {
+		if key := asList(listAt(asList(e), 0)); len(key) == 2 && key[0] == "BCN" && key[1] == 0.0 {
+			continue // the airport entry the review asked to remove
+		}
+		kept = append(kept, e)
+	}
+	q[2] = kept
+	seg := asList(listAt(listAt(listAt(q, 1), 1), 13)[0])
+	seg[1] = []any{[]any{[]any{"/m/01f62", 4.0}}}
+	if err := pageEchoMatches(page.Query, "LON", "BCN", "2027-04-08", ""); err == nil {
+		t.Fatal("a city-wide Barcelona echo answered an airport search for BCN with [BCN, 0] removed")
+	}
+}
+
+// Guards: real searches still pass. The LON capture passes, LON being a code
+// trvl's airport table does not know; the BER-BCN page built from the saved
+// live answer passes too.
+func TestRealSearchesStillPass(t *testing.T) {
+	if knownAirport("LON") {
+		t.Fatal("trvl's airport table now lists LON as an airport; the metro rule must be revisited")
+	}
+	if _, err := DecodeGooglePage(capturedPage(t, "google_flights_page_lon_bcn.html"), "LON", "BCN", "2027-04-08", SearchOptions{}); err != nil {
+		t.Fatalf("the captured LON page failed: %v", err)
+	}
+	page, _ := livePage(t)
+	res, err := DecodeGooglePage(mustPage(t, []byte(page)), "BER", "BCN", "2026-08-18", SearchOptions{})
+	if err != nil || res.Count == 0 {
+		t.Fatalf("the BER-BCN page failed: %+v, err %v", res, err)
+	}
+}
+
 // Rows for another day fail even under a matching echo.
 func TestRowsForAnotherDayFail(t *testing.T) {
 	page := capturedPage(t, "google_flights_page_ams_bcn.html")
