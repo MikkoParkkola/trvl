@@ -21,10 +21,6 @@ const (
 	noteUnranked        = "fares with no currency, or none convertible to the ranking currency, are listed apart in unranked_fares: not converted, not compared"
 )
 
-// redProofRT2Off turns the ingest off for the red-proof head only; the next
-// commit removes it.
-const redProofRT2Off = true
-
 // roundTripRankingCurrency is the user's currency, else the one Google's
 // native round-trip page answered in, else EUR.
 func roundTripRankingCurrency(opts SearchOptions, googleRT []models.FlightResult) string {
@@ -45,10 +41,6 @@ type rowLedger map[string]string
 // returns copies: the rows in cur, or converted to it, and the rest.
 func roundTripIngest(ctx context.Context, ledger rowLedger, rows []models.FlightResult, cur, response string) (ranked, unranked []models.FlightResult) {
 	for i, f := range rows {
-		if redProofRT2Off {
-			ranked = append(ranked, f)
-			continue
-		}
 		src := f.Provider
 		if src == "" {
 			src = "unknown"
