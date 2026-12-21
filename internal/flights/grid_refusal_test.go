@@ -45,6 +45,13 @@ func TestSearchPriceGrid_QuotaBodyReadsAsRateLimited(t *testing.T) {
 			if grid == nil || strings.Contains(grid.Error, "narrower") || strings.Contains(err.Error(), "narrower") {
 				t.Fatalf("refusal suggests a narrower date range: grid=%+v err=%v", grid, err)
 			}
+			// MIK-11523 GRID.4: the refusal says trvl cannot get the grid now
+			// and points to the per-date search.
+			for _, want := range []string{"trvl cannot currently retrieve the Google grid", "trvl dates --round-trip"} {
+				if !strings.Contains(err.Error(), want) || !strings.Contains(grid.Error, want) {
+					t.Fatalf("refusal err %q / grid error %q lacks %q", err, grid.Error, want)
+				}
+			}
 		})
 	}
 }

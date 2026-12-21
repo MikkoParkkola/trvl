@@ -65,6 +65,22 @@ func priceGridRefusal(status int, body []byte) error {
 	return nil
 }
 
+// namedGridRefusal says, for a Google refusal (blocked, rate limited, or the
+// pause it armed), that trvl cannot get the grid now, and points to the
+// per-date search, which does not use the gated RPC. Without it a refusal
+// could read as an empty grid.
+func namedGridRefusal(grid *models.PriceGrid, err error) (*models.PriceGrid, error) {
+	if !errors.Is(err, models.ErrRateLimited) && !errors.Is(err, batchexec.ErrRefused) && !errors.Is(err, batchexec.ErrBlocked) {
+		return grid, err
+	}
+	err = fmt.Errorf("trvl cannot currently retrieve the Google grid (%w); for prices by date, use trvl dates --round-trip", err)
+	if grid == nil {
+		grid = &models.PriceGrid{}
+	}
+	grid.Error = err.Error()
+	return grid, err
+}
+
 // SearchPriceGrid searches for a 2D price matrix of departure x return dates
 // using Google's GetCalendarGrid endpoint.
 //
@@ -74,7 +90,8 @@ func SearchPriceGrid(ctx context.Context, origin, dest string, opts GridOptions)
 	return searchPriceGridWithClient(ctx, DefaultClient(), origin, dest, opts)
 }
 
-func searchPriceGridWithClient(ctx context.Context, client *batchexec.Client, origin, dest string, opts GridOptions) (*models.PriceGrid, error) {
+func searchPriceGridWithClient(ctx context.Context, client *batchexec.Client, origin, dest string, opts GridOptions) (grid *models.PriceGrid, err error) {
+	defer func() { grid, err = namedGridRefusal(grid, err) }()
 	opts.defaults()
 
 	if origin == "" || dest == "" {

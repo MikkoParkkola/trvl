@@ -5,11 +5,34 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
+
+// MIK-11523 EXPL.2: a refused explore says trvl cannot get Google's explore
+// data now, with the reason, never "no destinations", and asks the explore
+// RPC once.
+func TestSearchExplore_RefusalIsNamed(t *testing.T) {
+	const body = ")]}'\n\n[[\"wrb.fr\",null,null,null,null,[13]],[\"di\",34]]"
+	posts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts++
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+	res, err := SearchExplore(context.Background(), batchexec.NewTestClient(srv.URL), "HEL", ExploreOptions{DepartureDate: "2027-06-15"})
+	if err == nil || !strings.Contains(err.Error(), "trvl cannot currently retrieve Google's explore data") || !strings.Contains(err.Error(), "refused") || res != nil {
+		t.Fatalf("refused explore: res %+v err %v; want the named refusal", res, err)
+	}
+	if posts > 1 {
+		t.Fatalf("explore RPC sent %d times, want at most 1", posts)
+	}
+}
 
 // An HTTP 200 quota body must come back as a rate limit, not a parse error
 // or an empty destination list (#821).
