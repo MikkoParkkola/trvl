@@ -56,6 +56,7 @@ func SearchExplore(ctx context.Context, client *batchexec.Client, origin string,
 
 	return result, nil
 }
+
 // namedRefusal says, for a Google refusal (blocked, rate limited, or the
 // cooldown it armed), that trvl cannot get explore data now, so the user does
 // not read it as "no destinations".
