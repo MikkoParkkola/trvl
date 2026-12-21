@@ -29,6 +29,13 @@ func flightSummary(result *models.FlightSearchResult, origin, dest string) strin
 	if note := result.Completeness.IncompleteNote(); note != "" {
 		summary += " " + note
 	}
+	// A source whose rows the result does not all show says so here, so a
+	// table without them never reads as that source answering nothing.
+	for _, st := range result.ProviderStatuses {
+		if st.FixHintCode == models.FixHintRowsLeftOut {
+			summary += " " + st.Name + ": " + st.FixHint + "."
+		}
+	}
 
 	// Find cheapest (the same picks a budget-cut reply keeps).
 	cheapestAt, nonstopAt := flightSummaryPicks(result.Flights)

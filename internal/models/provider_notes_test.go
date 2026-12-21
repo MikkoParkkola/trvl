@@ -8,6 +8,16 @@ import (
 // MIK-11488: a provider that answered but could not honour part of the search
 // says so in the output. FILTER_UNSUPPORTED is printed whatever the provider's
 // status; other hints are left to the failure lines.
+// MIK-11488 RT.2: rows a source sent that the result does not show are listed
+// with the source's name, so the table never reads as that source answering
+// nothing.
+func TestProviderNoteLinesNamesRowsLeftOut(t *testing.T) {
+	got := ProviderNoteLines([]ProviderStatus{{Name: "Google Flights (native round-trip)", Status: StatusOK, FixHintCode: FixHintRowsLeftOut, FixHint: "12 of 12 Google round-trip rows left out of the result"}})
+	if !strings.Contains(got, "- Google Flights (native round-trip): 12 of 12 Google round-trip rows left out") {
+		t.Fatalf("note lines %q do not name the rows left out", got)
+	}
+}
+
 func TestProviderNoteLines(t *testing.T) {
 	statuses := []ProviderStatus{
 		{ID: "google_flights", Name: "Google Flights", Status: StatusCheckedHit, FixHintCode: "FILTER_UNSUPPORTED", FixHint: "not applied by Google Flights: less emissions"},

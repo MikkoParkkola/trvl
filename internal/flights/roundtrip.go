@@ -45,6 +45,10 @@ const (
 	roundTripMaxResults = 12
 )
 
+// searchSkiplaggedNativeRT is Skiplagged's native round-trip search. Tests
+// replace it: Skiplagged answers only through the shared client.
+var searchSkiplaggedNativeRT = searchNativeRoundTrip
+
 // searchRoundTripComposed answers a round-trip query (opts.ReturnDate set) by
 // running two one-way searches and composing the results. It reuses
 // SearchFlightsWithClient for each leg so every working one-way provider
@@ -63,8 +67,9 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// savings pass is attached below) and with the one-way Skiplagged provider
 	// suppressed: Skiplagged is queried once as a native round-trip instead (see
 	// searchNativeRoundTrip), so two redundant one-way Skiplagged calls would
-	// only waste its rate budget.
-	legCtx := disableSkiplaggedOneWay(searchctx.SuppressSavingsPass(ctx))
+	// only waste its rate budget. Nor do they ask Google: the round trip's one
+	// Google page is the native round-trip page below (withRoundTripLeg).
+	legCtx := withRoundTripLeg(disableSkiplaggedOneWay(searchctx.SuppressSavingsPass(ctx)))
 
 	statuses := make([]models.ProviderStatus, 0, 8)
 
@@ -107,7 +112,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// discounted native fare naturally outranks a more expensive composed pair;
 	// FareType keeps the two honestly distinguishable. Skiplagged and Kiwi run
 	// after the legs — distinct providers, no shared Google rate budget.
-	nativeRT, nativeStatuses := searchNativeRoundTrip(legCtx, client, origin, destination, date, returnDate, opts, nativeRoundTripCurrency(opts, composed, outFlights))
+	nativeRT, nativeStatuses := searchSkiplaggedNativeRT(legCtx, client, origin, destination, date, returnDate, opts, nativeRoundTripCurrency(opts, composed, outFlights))
 	statuses = append(statuses, nativeStatuses...)
 	nativeRT = append(nativeRT, googleRT...)
 
@@ -147,7 +152,9 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// The native fares never went through the one-way pass: judge them (return
 	// date, return before arrival, direction) before they join the capped merge,
 	// for the same reason as the pairs above.
+	googleIn := countProvider(nativeRT, googleProvider)
 	nativeRT, implNative := dropImplausible(nativeRT, origin, destination, returnDate)
+	googleChecked := countProvider(nativeRT, googleProvider)
 
 	if len(nativeRT) > 0 {
 		merged := make([]models.FlightResult, 0, len(nativeRT)+len(composed))
@@ -166,6 +173,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		}
 		composed = merged
 	}
+	noteGoogleLeftOut(statuses, googleIn, googleChecked, countProvider(composed, googleProvider))
 
 	// Counts: the pairs and native fares dropped here, plus those the two one-way
 	// leg searches already recorded.
