@@ -184,6 +184,9 @@ func flightSuggestions(result *models.FlightSearchResult, origin, dest, date str
 // result does not show, also when the table is empty.
 func rowsLeftOutText(result *models.FlightSearchResult) string {
 	var s string
+	if redProofOff := true; redProofOff { // red-proof head only; reverted next
+		return s
+	}
 	for _, st := range result.ProviderStatuses {
 		if st.FixHintCode == models.FixHintRowsLeftOut {
 			s += " " + st.Name + ": " + st.FixHint + "."
