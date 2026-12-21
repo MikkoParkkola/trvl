@@ -1,0 +1,60 @@
+package providers
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/browserutils/kooky"
+)
+
+// MIK-11522 FU.7: the Unicode and the punycode spelling of a host are one site
+// for the store filter. A letter that lower-cases to an ASCII one (the Kelvin
+// sign for k) does not become that ASCII site, in the filter or in the consent
+// check.
+func storeWithIDNSites() kooky.Cookies {
+	expires := time.Now().Add(time.Hour)
+	var store kooky.Cookies
+	for _, domain := range []string{".xn--bcher-kva.de", ".kiwi.com", ".Kiwi.com"} {
+		store = append(store, &kooky.Cookie{Cookie: http.Cookie{Name: "c", Value: "v", Domain: domain, Path: "/", Expires: expires}})
+	}
+	return store
+}
+
+func TestTheStoreFilterReadsAUnicodeHostAsItsPunycodeSite(t *testing.T) {
+	for _, host := range []string{"www.bücher.de", "bücher.de", "www.xn--bcher-kva.de"} {
+		got := domainsPassing(storeWithIDNSites(), kooky.Valid, cookieStoreFilter(host))
+		if strings.Join(got, ",") != ".xn--bcher-kva.de" {
+			t.Errorf("filter for %q passes %v, want [.xn--bcher-kva.de]", host, got)
+		}
+	}
+}
+
+func TestTheStoreFilterKeepsAKelvinSpellingApartFromTheAsciiSite(t *testing.T) {
+	ascii := domainsPassing(storeWithIDNSites(), kooky.Valid, cookieStoreFilter("www.kiwi.com"))
+	if strings.Join(ascii, ",") != ".kiwi.com" {
+		t.Errorf("filter for www.kiwi.com passes %v, want [.kiwi.com] only", ascii)
+	}
+	kelvin := domainsPassing(storeWithIDNSites(), kooky.Valid, cookieStoreFilter("www.Kiwi.com"))
+	if strings.Join(kelvin, ",") != ".Kiwi.com" {
+		t.Errorf("filter for the Kelvin spelling passes %v, want only its own cookie", kelvin)
+	}
+}
+
+func TestAKelvinSpellingIsNotPermittedByTheAsciiSitesProvider(t *testing.T) {
+	cfg := &ProviderConfig{Endpoint: "https://api.kiwi.com/v1/search"}
+	if !cookieTargetPermitted(cfg, "https://www.kiwi.com/preflight") {
+		t.Error("the endpoint's own site was refused")
+	}
+	if cookieTargetPermitted(cfg, "https://www.Kiwi.com/preflight") {
+		t.Error("the Kelvin spelling was allowed to carry the cookies")
+	}
+}
+
+func TestAPunycodeProviderPermitsItsUnicodeSpelling(t *testing.T) {
+	cfg := &ProviderConfig{Endpoint: "https://api.xn--bcher-kva.de/v1/search"}
+	if !cookieTargetPermitted(cfg, "https://www.bücher.de/preflight") {
+		t.Error("the Unicode spelling of the endpoint's own site was refused")
+	}
+}
