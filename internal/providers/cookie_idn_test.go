@@ -36,7 +36,9 @@ func TestTheStoreFilterKeepsAKelvinSpellingApartFromTheAsciiSite(t *testing.T) {
 	if strings.Join(ascii, ",") != ".kiwi.com" {
 		t.Errorf("filter for www.kiwi.com passes %v, want [.kiwi.com] only", ascii)
 	}
-	kelvin := domainsPassing(storeWithIDNSites(), kooky.Valid, cookieStoreFilter("www.Kiwi.com"))
+	// Not through kooky.Valid: a store entry with a non-ASCII domain fails that
+	// check by itself, which would hide what the filter does.
+	kelvin := domainsPassing(storeWithIDNSites(), cookieStoreFilter("www.Kiwi.com"))
 	if strings.Join(kelvin, ",") != ".Kiwi.com" {
 		t.Errorf("filter for the Kelvin spelling passes %v, want only its own cookie", kelvin)
 	}
@@ -52,9 +54,24 @@ func TestAKelvinSpellingIsNotPermittedByTheAsciiSitesProvider(t *testing.T) {
 	}
 }
 
-func TestAPunycodeProviderPermitsItsUnicodeSpelling(t *testing.T) {
+func TestAPunycodeProviderStillRefusesANonAsciiTarget(t *testing.T) {
+	// The consent check refuses every non-ASCII target host by design; the
+	// punycode spelling of the same site is the one that passes.
 	cfg := &ProviderConfig{Endpoint: "https://api.xn--bcher-kva.de/v1/search"}
-	if !cookieTargetPermitted(cfg, "https://www.bücher.de/preflight") {
-		t.Error("the Unicode spelling of the endpoint's own site was refused")
+	if !cookieTargetPermitted(cfg, "https://www.xn--bcher-kva.de/preflight") {
+		t.Error("the punycode spelling of the endpoint's own site was refused")
+	}
+	if cookieTargetPermitted(cfg, "https://www.bücher.de/preflight") {
+		t.Error("a non-ASCII target host was allowed to carry the cookies")
+	}
+}
+
+func TestAKelvinEndpointIsNotTheAsciiSite(t *testing.T) {
+	cfg := &ProviderConfig{Endpoint: "https://api.Kiwi.com/v1/search"}
+	if got := providerCookieSite(cfg); got == "kiwi.com" {
+		t.Errorf("a Kelvin endpoint was consented as %q", got)
+	}
+	if cookieTargetPermitted(cfg, "https://www.kiwi.com/preflight") {
+		t.Error("consent for a Kelvin endpoint reached the ASCII site")
 	}
 }

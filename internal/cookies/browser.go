@@ -548,7 +548,7 @@ func IsHTTPSOnSite(rawURL, site string) bool {
 	if err != nil || u.Scheme != "https" {
 		return false
 	}
-	host := strings.ToLower(u.Hostname())
+	host := u.Hostname()
 
 	// url.Hostname strips the brackets from an IPv6 literal but keeps the zone
 	// identifier, so "https://[::1%25.booking.com]/" arrives here as the string
@@ -575,5 +575,9 @@ func IsHTTPSOnSite(rawURL, site string) bool {
 		}
 	}
 
+	// Case is folded only now that the name is known to be ASCII: folded
+	// earlier, the Kelvin sign would turn into a plain k and the lookalike
+	// would count as the real site.
+	host = strings.ToLower(host)
 	return host == site || strings.HasSuffix(host, "."+site)
 }

@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 
 	"github.com/MikkoParkkola/trvl/internal/atomicjson"
@@ -128,15 +129,24 @@ func warn(site string) bool {
 // Site reduces a host (or a bare domain) to its registrable domain, the one
 // site key trvl uses for both this notice and site-wide cookie-cache
 // invalidation. An IP address or a name the public-suffix list cannot place
-// stays as it is.
+// stays as it is. A non-ASCII name is its punycode spelling (so the Unicode and
+// the punycode form are one site), and a letter that only lower-cases to an
+// ASCII one stays a different site.
 func Site(host string) string {
-	host = strings.ToLower(strings.TrimSpace(host))
+	host = strings.TrimSpace(host)
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
 	// After the port is gone, so "booking.com.:443" and ".booking.com" lose
 	// their dots too: two spellings of one host are one site.
 	host = strings.Trim(host, ".")
+	// Encode a non-ASCII name as punycode before any case folding: the
+	// Kelvin sign would otherwise fold to a plain k. Punycode maps and folds
+	// nothing; a name it cannot encode stays as written.
+	if ascii, err := idna.Punycode.ToASCII(host); err == nil {
+		host = ascii
+	}
+	host = strings.ToLower(host)
 	if host == "" || net.ParseIP(host) != nil {
 		return host
 	}
@@ -157,10 +167,12 @@ func recordPath() string {
 // readSites loads the record. A missing file is an empty, writable record; a
 // file that exists but cannot be read or parsed is reported as unreadable, so
 // the caller does not overwrite the sites already recorded in it. So is a path
-// that is not a regular file (a symlink, a FIFO, a device): opening one could
-// block, or read a file elsewhere (MIK-11522). The check and the read are two
-// steps, so a swap between them is not closed; whoever can plant files in
-// ~/.trvl already acts as the user.
+// that is not a regular file (a symlink, a FIFO, a device): reading one could
+// block, or read a file elsewhere (MIK-11522). On unix the file is opened
+// without following a link and without waiting on a FIFO, and the opened
+// descriptor is what is checked and read, so no swap of the path can slip
+// between the check and the read. Windows checks the path just before the open
+// (see record_open_windows.go).
 func readSites(path string) (map[string]bool, bool) {
 	sites := map[string]bool{}
 	if path == "" {
@@ -169,17 +181,21 @@ func readSites(path string) (map[string]bool, bool) {
 	// The path is ~/.trvl plus a fixed file name, never user input; Clean makes
 	// that explicit to the reader and to gosec (G304).
 	clean := filepath.Clean(path)
-	info, err := os.Lstat(clean)
-	if errors.Is(err, fs.ErrNotExist) {
+	f, err := openRecord(clean)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return sites, true
+	case err != nil:
+		return sites, false
 	}
+	defer func() { _ = f.Close() }()
+	// The opened descriptor is what is checked and read, so nothing can be
+	// swapped in between.
+	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		return sites, false
 	}
-	raw, err := os.ReadFile(clean)
-	if errors.Is(err, fs.ErrNotExist) {
-		return sites, true
-	}
+	raw, err := io.ReadAll(f)
 	if err != nil {
 		return sites, false
 	}
