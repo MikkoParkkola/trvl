@@ -46,6 +46,7 @@ func SearchLowCostCarrier(ctx context.Context, provider, origin, destination, da
 func labelFlightLinks(res *models.FlightSearchResult, err error) (*models.FlightSearchResult, error) {
 	if res != nil {
 		models.AnnotateFlightBookingURLKinds(res.Flights)
+		models.AnnotateFlightBookingURLKinds(res.UnrankedFares)
 	}
 	return res, err
 }
