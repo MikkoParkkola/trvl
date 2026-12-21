@@ -651,12 +651,15 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	// No source answered and none failed: every source was skipped for this
 	// search (for example a round trip's leg, where Google is not asked and
 	// the others cannot serve the options). Said as such, not as a fault.
-	const noneAsked = "no flight source was asked: every source was skipped for this search"
 	return &models.FlightSearchResult{
-		Error:            noneAsked,
+		Error:            errNoSourceAsked.Error(),
 		ProviderStatuses: statuses,
-	}, errors.New(noneAsked)
+	}, errNoSourceAsked
 }
+
+// errNoSourceAsked is a search in which every source was skipped: nothing
+// failed, and a round trip does not report it as a failed leg.
+var errNoSourceAsked = errors.New("no flight source was asked: every source was skipped for this search")
 
 // annotateFlightConfidence attaches an honest bookability Confidence to every
 // flight (innovation #3). Prices are scored from the freshness of the just-
