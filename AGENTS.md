@@ -538,7 +538,7 @@ Important: this tool never purchases, cancels, or guarantees availability. Stale
 {"origin": "HEL", "destination": "BCN", "from_date": "2027-07-01", "to_date": "2027-07-31", "trip_length": 7}
 ```
 
-Returns: cheapest departure dates across the entire range using a single CalendarGraph API call. Much faster than searching day by day.
+Returns: cheapest departure dates across the range, each date priced separately by Kiwi and Skiplagged (Google Flights is not asked for date ranges). A `partial` field names any days not fully searched.
 
 ### assess_trip — Trip viability pre-check
 ```json
