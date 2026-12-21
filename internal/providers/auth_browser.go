@@ -233,8 +233,9 @@ func providerCookieSite(cfg *ProviderConfig) string {
 	if err != nil {
 		return ""
 	}
-	// Not lower-cased here: Site folds case after it has made a non-ASCII name
-	// punycode, so the Kelvin sign cannot pass for a k.
+	// Not lower-cased here: Site folds case itself, before it encodes the name,
+	// and keeps any non-ASCII letter whose lower case would be ASCII (the
+	// Kelvin sign), so a lookalike cannot pass for the ASCII site.
 	host := u.Hostname()
 	if host == "" {
 		return ""

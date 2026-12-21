@@ -541,7 +541,7 @@ func HeaderIfPermittedForURL(header, rawURL, site string) string {
 // only withholding credentials from it.
 func IsHTTPSOnSite(rawURL, site string) bool {
 	site = strings.TrimSpace(site)
-	if site == "" || strings.ContainsFunc(site, func(r rune) bool { return r >= utf8.RuneSelf }) {
+	if site == "" || !isASCII(site) {
 		return false
 	}
 	site = strings.ToLower(site)
@@ -570,10 +570,8 @@ func IsHTTPSOnSite(rawURL, site string) bool {
 	// admits one host and its subdomains, all of which are ASCII, so a non-ASCII
 	// hostname is by definition not one of them and does not need a theory of
 	// harm to be turned away.
-	for i := 0; i < len(host); i++ {
-		if host[i] >= utf8.RuneSelf {
-			return false
-		}
+	if !isASCII(host) {
+		return false
 	}
 
 	// Case is folded only now that the name is known to be ASCII: folded
@@ -581,4 +579,14 @@ func IsHTTPSOnSite(rawURL, site string) bool {
 	// would count as the real site.
 	host = strings.ToLower(host)
 	return host == site || strings.HasSuffix(host, "."+site)
+}
+
+// isASCII reports whether s holds no byte outside ASCII.
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }

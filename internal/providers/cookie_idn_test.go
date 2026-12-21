@@ -71,6 +71,12 @@ func TestAKelvinLocalEndpointDoesNotPermitTheAsciiLocalName(t *testing.T) {
 	if cookieTargetPermitted(cfg, "http://kiwi.localhost:8080/preflight") {
 		t.Error("a Kelvin local endpoint approved the ASCII local name")
 	}
+	if cookieTargetPermitted(&ProviderConfig{Endpoint: "http://kiwi.localhost:8080/v1"}, "http://Kiwi.localhost:8080/preflight") {
+		t.Error("an ASCII local endpoint approved the Kelvin spelling")
+	}
+	if !cookieTargetPermitted(&ProviderConfig{Endpoint: "http://Kiwi.Localhost:8080/v1"}, "http://kiwi.localhost:8080/preflight") {
+		t.Error("ASCII case differences between local names must still match")
+	}
 }
 
 func TestAKelvinEndpointIsNotTheAsciiSite(t *testing.T) {
