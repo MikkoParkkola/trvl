@@ -2,6 +2,7 @@ package flights
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -61,9 +62,11 @@ func TestSweepStopsARefusingProvider(t *testing.T) {
 			{name: "kiwi-stop-test", run: func(context.Context) providerOutcome {
 				kiwiAsked.Add(1)
 				if day == 3 {
-					return providerOutcome{status: models.ProviderStatus{Name: "kiwi-stop-test", Status: models.StatusRateLimited, Error: "HTTP 403 forbidden", Reason: models.ReasonBlocked}}
+					// The error Kiwi's client returns for a 429 (kiwi.go).
+					err := fmt.Errorf("kiwi: HTTP %d: %s: %w", 429, "Too Many Requests", models.ErrRateLimited)
+					return providerOutcome{err: err, status: models.ProviderStatus{ID: "kiwi-stop-test", Name: "Kiwi", Status: models.ClassifyProviderError(err), Error: err.Error(), Reason: models.ReasonOf(err)}}
 				}
-				return providerOutcome{succeeded: true, status: models.ProviderStatus{Name: "kiwi-stop-test", Status: models.StatusOK}}
+				return providerOutcome{succeeded: true, status: models.ProviderStatus{ID: "kiwi-stop-test", Name: "Kiwi", Status: models.StatusOK}}
 			}},
 			{name: "other-stop-test", run: func(context.Context) providerOutcome {
 				otherAsked.Add(1)
@@ -132,16 +135,16 @@ func TestSweepEmptyWithAFailingProviderIsFailed(t *testing.T) {
 // DATES.6: the range names a stopped provider once, with the reason.
 func TestSweepNamesAStoppedProviderOnce(t *testing.T) {
 	stubSweepDays(t, func(_ context.Context, date string) *models.FlightSearchResult {
-		kiwi := models.ProviderStatus{Name: "kiwi", Status: models.StatusRateLimited, Reason: models.ReasonBlocked, Error: "HTTP 403"}
+		kiwi := models.ProviderStatus{ID: "kiwi", Name: "Kiwi", Status: models.StatusRateLimited, Reason: models.ReasonBlocked, Error: "HTTP 403"}
 		if date != "2027-03-01" {
-			kiwi = stoppedOutcome(sweepStop{provider: "kiwi", date: "2027-03-01", reason: models.ReasonBlocked, msg: "HTTP 403"}).status
+			kiwi = stoppedOutcome(sweepStop{key: "kiwi", provider: "Kiwi", date: "2027-03-01", reason: models.ReasonBlocked, msg: "HTTP 403"}).status
 		}
 		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{{Price: 100, Currency: "EUR"}},
 			ProviderStatuses: []models.ProviderStatus{kiwi, {Name: "skiplagged", Status: models.StatusOK, Results: 1}}}
 	})
 	res, _ := SearchDates(context.Background(), "HEL", "BCN", DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-05"})
-	if strings.Count(res.Partial, "kiwi") != 1 || !strings.Contains(res.Partial, "HTTP 403") {
-		t.Fatalf("partial %q: want kiwi named once with its reason", res.Partial)
+	if strings.Count(res.Partial, "Kiwi") != 1 || !strings.Contains(res.Partial, "HTTP 403") {
+		t.Fatalf("partial %q: want Kiwi named once with its reason", res.Partial)
 	}
 }
 

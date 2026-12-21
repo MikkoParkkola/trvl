@@ -12,9 +12,19 @@ import (
 // more refusals and deepens the block, so the sweep stops asking it. The stop
 // belongs to one sweep; the shared circuit breaker keeps its own rule.
 
-// sweepStop records where and why a provider was stopped.
+// sweepStop records where and why a provider was stopped. key is the
+// provider's task name (its status ID); provider is the name shown.
 type sweepStop struct {
-	provider, date, reason, msg string
+	key, provider, date, reason, msg string
+}
+
+// stopKey is the key a status is stopped under: its ID, which is the
+// provider's task name, else its display name.
+func stopKey(st models.ProviderStatus) string {
+	if st.ID != "" {
+		return st.ID
+	}
+	return st.Name
 }
 
 // sweepStops is the stop list of one sweep, shared by its concurrent days.
@@ -56,13 +66,17 @@ func (s *sweepStops) note(ctx context.Context, st models.ProviderStatus) {
 		return
 	}
 	date, _ := ctx.Value(sweepDayKey{}).(string)
+	key, name := stopKey(st), st.Name
+	if name == "" {
+		name = key
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.by[st.Name]; ok {
+	if _, ok := s.by[key]; ok {
 		return
 	}
-	s.by[st.Name] = sweepStop{provider: st.Name, date: date, reason: reason, msg: st.Error}
-	s.order = append(s.order, st.Name)
+	s.by[key] = sweepStop{key: key, provider: name, date: date, reason: reason, msg: st.Error}
+	s.order = append(s.order, key)
 }
 
 // list returns the stops in the order they happened.
@@ -83,7 +97,7 @@ func (s *sweepStops) list() []sweepStop {
 // not asked, and that day is therefore not fully searched.
 func stoppedOutcome(st sweepStop) providerOutcome {
 	return providerOutcome{status: models.ProviderStatus{
-		ID:     st.provider,
+		ID:     st.key,
 		Name:   st.provider,
 		Status: models.StatusRateLimited,
 		Reason: st.reason,

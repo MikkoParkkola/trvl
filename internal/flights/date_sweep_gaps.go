@@ -39,7 +39,7 @@ func dayGaps(d sweepDay, stops *sweepStops) []string {
 			if st.Error == "" || !dayStatusAsked(st.Status) {
 				continue
 			}
-			if _, ok := stops.stopped(st.Name); ok {
+			if _, ok := stops.stopped(stopKey(st)); ok {
 				continue
 			}
 			out = append(out, st.Error)
