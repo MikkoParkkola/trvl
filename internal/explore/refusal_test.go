@@ -12,6 +12,25 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
+// MIK-11523: explore asks Google once, for the explore data only; it loads no
+// Flights page first (that page request cost the page budget for nothing).
+func TestSearchExplore_OneRequestNoPageLoad(t *testing.T) {
+	gets, posts := 0, 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			gets++
+			return
+		}
+		posts++
+		_, _ = w.Write([]byte(")]}'\n\n[[\"wrb.fr\",null,null,null,null,[13]],[\"di\",34]]"))
+	}))
+	defer srv.Close()
+	_, _ = SearchExplore(context.Background(), batchexec.NewTestClient(srv.URL), "HEL", ExploreOptions{DepartureDate: "2027-06-15"})
+	if gets != 0 || posts != 1 {
+		t.Fatalf("explore sent %d page loads and %d explore requests; want 0 and 1", gets, posts)
+	}
+}
+
 // MIK-11523 EXPL.2: a refused explore says trvl cannot get Google's explore
 // data now, with the reason, never "no destinations", and asks the explore
 // RPC once.
@@ -20,7 +39,7 @@ func TestSearchExplore_RefusalIsNamed(t *testing.T) {
 	posts := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			return // the warmup GET is answered normally
+			return // any page load gets an empty 200
 		}
 		posts++
 		_, _ = w.Write([]byte(body))
