@@ -36,6 +36,11 @@ import (
 // disclosed in the README. A lock file beside it serialises updates.
 const fileName = "browser_cookie_notices.json"
 
+// maxRecordBytes bounds the read of the record: a list of site names stays far
+// below it, so a larger file is not a record trvl wrote and counts as
+// unreadable.
+const maxRecordBytes = 64 << 10
+
 var (
 	// stateDir finds ~/.trvl; tests replace it. Under go test the default
 	// gives none, so no test anywhere writes the real home directory (the same
@@ -210,8 +215,8 @@ func readSites(path string) (map[string]bool, bool) {
 	if err != nil || !info.Mode().IsRegular() {
 		return sites, false
 	}
-	raw, err := io.ReadAll(f)
-	if err != nil {
+	raw, err := io.ReadAll(io.LimitReader(f, maxRecordBytes+1))
+	if err != nil || len(raw) > maxRecordBytes {
 		return sites, false
 	}
 	var list []string

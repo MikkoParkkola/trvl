@@ -79,6 +79,18 @@ func TestAKelvinLocalEndpointDoesNotPermitTheAsciiLocalName(t *testing.T) {
 	}
 }
 
+func TestAnEndpointWithNoSiteConsentsToNothing(t *testing.T) {
+	for _, endpoint := range []string{"https://xn--K.com/v1", "https:///v1", ""} {
+		cfg := &ProviderConfig{Endpoint: endpoint}
+		if got := providerCookieSite(cfg); got != "" {
+			t.Errorf("providerCookieSite(%q) = %q, want no site", endpoint, got)
+		}
+		if cookieTargetPermitted(cfg, "https://www.kiwi.com/preflight") {
+			t.Errorf("endpoint %q with no site permitted a target", endpoint)
+		}
+	}
+}
+
 func TestAKelvinEndpointIsNotTheAsciiSite(t *testing.T) {
 	cfg := &ProviderConfig{Endpoint: "https://api.Kiwi.com/v1/search"}
 	if got := providerCookieSite(cfg); got == "kiwi.com" {
