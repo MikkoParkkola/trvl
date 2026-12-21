@@ -118,6 +118,30 @@ func TestRoundTripRanksInOneCurrency(t *testing.T) {
 	}
 }
 
+// At 2 EUR a dollar the 40 USD stand-ins (80 EUR) beat Google's rows and are
+// shown converted, their all-in price converted with the same rate.
+func TestRoundTripShowsConvertedFares(t *testing.T) {
+	stubRate(t, 2)
+	usdStandIn(t, 12, 40)
+	res, err := savedPageRoundTrip(t, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := 0
+	for _, f := range res.Flights {
+		if f.Provider != "skiplagged" {
+			continue
+		}
+		shown++
+		if f.Currency != "EUR" || f.ComparablePrice != f.Price+20 {
+			t.Fatalf("stand-in shown as %v %s, all-in %v; want EUR and all-in = price + 20", f.Price, f.Currency, f.ComparablePrice)
+		}
+	}
+	if shown == 0 {
+		t.Fatalf("no converted stand-in shown: %+v", res.Flights)
+	}
+}
+
 // composerHint is the round-trip composer status's hint.
 func composerHint(res *models.FlightSearchResult) string {
 	for _, st := range res.ProviderStatuses {
@@ -207,16 +231,17 @@ func TestRoundTripIngest(t *testing.T) {
 func TestUnrankedSection(t *testing.T) {
 	var rows []models.FlightResult
 	for i := 7; i > 0; i-- {
-		rows = append(rows, models.FlightResult{Price: float64(i), Currency: "USD"}, models.FlightResult{Price: float64(i), Currency: "GBP"})
+		rows = append(rows, models.FlightResult{Price: float64(i), Currency: "USD"}, models.FlightResult{Price: float64(i), Currency: "GBP"},
+			models.FlightResult{Price: float64(i), Currency: "CHF"})
 	}
 	got := unrankedSection(rows)
 	if len(got) != 10 {
 		t.Fatalf("section has %d fares, want 10", len(got))
 	}
 	for i, f := range got {
-		want := models.FlightResult{Price: float64(i%5 + 1), Currency: "GBP"}
+		want := models.FlightResult{Price: float64(i%5 + 1), Currency: "CHF"}
 		if i >= 5 {
-			want.Currency = "USD"
+			want.Currency = "GBP"
 		}
 		if f.Price != want.Price || f.Currency != want.Currency {
 			t.Fatalf("fare %d = %v %s, want %v %s", i, f.Price, f.Currency, want.Price, want.Currency)
@@ -247,10 +272,10 @@ func TestPairingNeedsAPriceAndKeepsLegIDs(t *testing.T) {
 		{Price: 0, ComparablePrice: 5, Currency: "EUR", SourceRows: []string{"a#outbound#0"}},
 		{Price: 40, Currency: "EUR", SourceRows: []string{"a#outbound#1"}},
 	}
-	in := []models.FlightResult{{Price: 30, Currency: "EUR", SourceRows: []string{"b#inbound#0"}}}
+	in := []models.FlightResult{{Price: 30, ComparablePrice: 45, Currency: "EUR", SourceRows: []string{"b#inbound#0"}}}
 	pairs := composeAllRoundTrips(out, in, SearchOptions{})
-	if len(pairs) != 1 || pairs[0].Price != 70 {
-		t.Fatalf("pairs %+v, want one at 70", pairs)
+	if len(pairs) != 1 || pairs[0].Price != 70 || pairs[0].ComparablePrice != 85 {
+		t.Fatalf("pairs %+v, want one at 70, all-in 85", pairs)
 	}
 	if got := strings.Join(pairs[0].SourceRows, ","); got != "a#outbound#1,b#inbound#0" {
 		t.Fatalf("pair row ids %q", got)

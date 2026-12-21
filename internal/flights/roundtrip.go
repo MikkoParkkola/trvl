@@ -194,7 +194,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	upstreamAnswered := models.ComputeCompleteness(statuses).Succeeded > 0
 	statuses = append(statuses, noteDroppedPairs(
 		roundTripComposerStatus(len(outFlights), len(inFlights), len(composed), truncated, upstreamAnswered),
-		len(composed), totalDrops(stageDrops)))
+		len(composed)+len(unranked), totalDrops(stageDrops)))
 	noteRoundTripRows(&statuses[len(statuses)-1], ledger, composed, unranked)
 
 	// Fares shown apart are an answer: only with neither ranked nor unranked
@@ -333,6 +333,10 @@ func composeItinerary(out, in models.FlightResult) models.FlightResult {
 	}
 	// Both legs' row ids, so a leg shown in two pairs is counted once.
 	pair.SourceRows = append(slices.Clone(out.SourceRows), in.SourceRows...)
+	// A pair ranks by its all-in cost when a leg has one, like a single fare.
+	if out.ComparablePrice > 0 || in.ComparablePrice > 0 {
+		pair.ComparablePrice = out.PriceForRanking() + in.PriceForRanking()
+	}
 	return pair
 }
 
@@ -416,7 +420,7 @@ func roundTripComposerStatus(outCount, inCount, composedCount int, truncated, up
 		return status
 	}
 	if truncated {
-		status.FixHint = fmt.Sprintf("showing %d round trips, the most one search returns; more pairings exist (search each direction one-way for the full list)", roundTripMaxResults)
+		status.FixHint = fmt.Sprintf("the ranked list reached its limit of %d round trips; more fares exist (search each direction one-way for the full list)", roundTripMaxResults)
 	}
 	return status
 }

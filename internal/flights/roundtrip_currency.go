@@ -18,7 +18,7 @@ import (
 const (
 	unrankedPerCurrency = 5
 	unrankedTotal       = 10
-	noteUnranked        = "fares in another currency with no exchange rate are listed apart in unranked_fares: not converted, not compared"
+	noteUnranked        = "fares with no currency, or none convertible to the ranking currency, are listed apart in unranked_fares: not converted, not compared"
 )
 
 // roundTripRankingCurrency is the user's currency, else the one Google's
@@ -137,6 +137,5 @@ func (l rowLedger) leftOutNote(shown ...[]models.FlightResult) string {
 		return ""
 	}
 	sort.Strings(parts)
-	return fmt.Sprintf("rows left out of the result (failed the plausibility checks, not converted, or beyond the %d rows shown): %s",
-		roundTripMaxResults, strings.Join(parts, ", "))
+	return "rows received but not in this result, per source: " + strings.Join(parts, ", ")
 }
