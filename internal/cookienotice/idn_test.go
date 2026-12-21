@@ -21,6 +21,29 @@ func TestAUnicodeHostAndItsPunycodeSpellingAreOneSite(t *testing.T) {
 	}
 }
 
+// A capital non-ASCII letter and its small form are one site (the case is
+// folded before the name is encoded), while a letter that would fold to ASCII
+// is still kept apart.
+func TestCaseOfANonAsciiLetterDoesNotSplitASite(t *testing.T) {
+	if a, b := Site("BÜCHER.de"), Site("bücher.de"); a != b || a != "xn--bcher-kva.de" {
+		t.Errorf("Site(BÜCHER.de) = %q, Site(bücher.de) = %q, want both xn--bcher-kva.de", a, b)
+	}
+	// U+0130 (capital dotted I) lower-cases to a plain i in Go's tables.
+	if Site("İkea.com") == Site("ikea.com") {
+		t.Error("the dotted capital I is the ASCII site ikea.com")
+	}
+}
+
+// A name that cannot be encoded has no site: it must not fall back to a
+// case-folded spelling that could land on an ASCII site.
+func TestAHostThatCannotBeEncodedHasNoSite(t *testing.T) {
+	for _, in := range []string{"xn--K.com", "www.xn--Kiwi.com"} {
+		if got := Site(in); got != "" {
+			t.Errorf("Site(%q) = %q, want no site", in, got)
+		}
+	}
+}
+
 // A letter that only looks like an ASCII one is not that letter: the Kelvin
 // sign lower-cases to "k", so folding case before the name is made ASCII would
 // turn "Kiwi.com" spelled with it into kiwi.com and let it take that site's

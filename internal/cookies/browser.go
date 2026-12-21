@@ -540,10 +540,11 @@ func HeaderIfPermittedForURL(header, rawURL, site string) string {
 // that takes a URL from outside can refuse the request outright rather than
 // only withholding credentials from it.
 func IsHTTPSOnSite(rawURL, site string) bool {
-	site = strings.ToLower(strings.TrimSpace(site))
-	if site == "" {
+	site = strings.TrimSpace(site)
+	if site == "" || strings.ContainsFunc(site, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		return false
 	}
+	site = strings.ToLower(site)
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != "https" {
 		return false

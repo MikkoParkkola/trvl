@@ -22,6 +22,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
@@ -140,13 +142,16 @@ func Site(host string) string {
 	// After the port is gone, so "booking.com.:443" and ".booking.com" lose
 	// their dots too: two spellings of one host are one site.
 	host = strings.Trim(host, ".")
-	// Encode a non-ASCII name as punycode before any case folding: the
-	// Kelvin sign would otherwise fold to a plain k. Punycode maps and folds
-	// nothing; a name it cannot encode stays as written.
-	if ascii, err := idna.Punycode.ToASCII(host); err == nil {
-		host = ascii
+	// Fold case letter by letter, but never let a non-ASCII letter fold to an
+	// ASCII one (the Kelvin sign, the dotted capital I): such a letter would
+	// turn a lookalike into the real site. Then encode as punycode. Punycode
+	// maps nothing; a name it cannot encode has no site, never a spelling
+	// that was folded behind the user's back.
+	ascii, err := idna.Punycode.ToASCII(strings.Map(foldKeepingNonASCII, host))
+	if err != nil {
+		return ""
 	}
-	host = strings.ToLower(host)
+	host = ascii
 	if host == "" || net.ParseIP(host) != nil {
 		return host
 	}
@@ -154,6 +159,16 @@ func Site(host string) string {
 		return site
 	}
 	return host
+}
+
+// foldKeepingNonASCII lower-cases a letter except where that would turn a
+// non-ASCII letter into an ASCII one.
+func foldKeepingNonASCII(r rune) rune {
+	lower := unicode.ToLower(r)
+	if r >= utf8.RuneSelf && lower < utf8.RuneSelf {
+		return r
+	}
+	return lower
 }
 
 func recordPath() string {

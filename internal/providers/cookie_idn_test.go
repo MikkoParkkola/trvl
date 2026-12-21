@@ -66,6 +66,13 @@ func TestAPunycodeProviderStillRefusesANonAsciiTarget(t *testing.T) {
 	}
 }
 
+func TestAKelvinLocalEndpointDoesNotPermitTheAsciiLocalName(t *testing.T) {
+	cfg := &ProviderConfig{Endpoint: "http://Kiwi.localhost:8080/v1"}
+	if cookieTargetPermitted(cfg, "http://kiwi.localhost:8080/preflight") {
+		t.Error("a Kelvin local endpoint approved the ASCII local name")
+	}
+}
+
 func TestAKelvinEndpointIsNotTheAsciiSite(t *testing.T) {
 	cfg := &ProviderConfig{Endpoint: "https://api.Kiwi.com/v1/search"}
 	if got := providerCookieSite(cfg); got == "kiwi.com" {
