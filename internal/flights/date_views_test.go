@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -46,6 +47,101 @@ func TestLegacyDateSearchEqualsTheDefault(t *testing.T) {
 	}
 	if def.Count != leg.Count || def.Success != leg.Success || def.Note != leg.Note {
 		t.Fatalf("default %+v and legacy %+v differ", def, leg)
+	}
+}
+
+// DATES.6: a provider that refuses mid-sweep gets no request started for any
+// later day of that sweep; other providers keep being asked.
+func TestSweepStopsARefusingProvider(t *testing.T) {
+	ctx := withDateSweep(context.Background())
+	var kiwiAsked, otherAsked atomic.Int32
+	for day := 1; day <= 31; day++ {
+		date := "2027-03-" + twoDigits(day)
+		tasks := []providerTask{
+			{name: "kiwi-stop-test", run: func(context.Context) providerOutcome {
+				kiwiAsked.Add(1)
+				if day == 3 {
+					return providerOutcome{status: models.ProviderStatus{Name: "kiwi-stop-test", Status: models.StatusRateLimited, Error: "HTTP 403 forbidden", Reason: models.ReasonBlocked}}
+				}
+				return providerOutcome{succeeded: true, status: models.ProviderStatus{Name: "kiwi-stop-test", Status: models.StatusOK}}
+			}},
+			{name: "other-stop-test", run: func(context.Context) providerOutcome {
+				otherAsked.Add(1)
+				return providerOutcome{succeeded: true, status: models.ProviderStatus{Name: "other-stop-test", Status: models.StatusOK}}
+			}},
+		}
+		out := runProviderTasks(withSweepDay(ctx, date), tasks, 2, perProviderTimeout)
+		if day > 3 && out[0].status.Error == "" {
+			t.Fatalf("day %d: stopped provider reported %+v, want the stop named", day, out[0].status)
+		}
+	}
+	if kiwiAsked.Load() != 3 || otherAsked.Load() != 31 {
+		t.Fatalf("refusing provider asked %d times, other %d; want 3 and 31", kiwiAsked.Load(), otherAsked.Load())
+	}
+}
+
+func twoDigits(n int) string { return string(rune('0'+n/10)) + string(rune('0'+n%10)) }
+
+// DATES.3/4: a range with gaps names the days not searched and the days
+// searched in part, with the failing provider; a gap never reads as "no fare".
+func TestSweepNamesDaysNotFullySearched(t *testing.T) {
+	stubSweepDays(t, func(_ context.Context, date string) *models.FlightSearchResult {
+		kiwiFare := models.ProviderStatus{Name: "kiwi", Status: models.StatusOK, Results: 1}
+		kiwiEmpty := models.ProviderStatus{Name: "kiwi", Status: models.StatusOK}
+		kiwiDown := models.ProviderStatus{Name: "kiwi", Status: models.StatusError, Error: "kiwi: HTTP 500"}
+		skipDown := models.ProviderStatus{Name: "skiplagged", Status: models.StatusError, Error: "skiplagged: HTTP 500"}
+		skipFare := models.ProviderStatus{Name: "skiplagged", Status: models.StatusOK, Results: 1}
+		fare := []models.FlightResult{{Price: 100, Currency: "EUR"}}
+		switch date {
+		case "2027-03-01":
+			return &models.FlightSearchResult{Success: true, Count: 1, Flights: fare, ProviderStatuses: []models.ProviderStatus{kiwiFare, skipFare}}
+		case "2027-03-02":
+			return &models.FlightSearchResult{Success: true, Count: 1, Flights: fare, ProviderStatuses: []models.ProviderStatus{kiwiFare, skipDown}}
+		case "2027-03-03":
+			return &models.FlightSearchResult{Success: true, ProviderStatuses: []models.ProviderStatus{kiwiEmpty, skipDown}}
+		}
+		return &models.FlightSearchResult{Error: "every provider failed", ProviderStatuses: []models.ProviderStatus{kiwiDown, skipDown}}
+	})
+	res, err := SearchDates(context.Background(), "HEL", "BCN", DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-04"})
+	if err != nil || !res.Success || res.Count != 2 {
+		t.Fatalf("range with gaps: %+v, err %v; want a success with 2 priced days", res, err)
+	}
+	for _, want := range []string{"1 of 4 days not searched (2027-03-04)", "2 searched in part (2027-03-02, 2027-03-03)", "skiplagged: HTTP 500"} {
+		if !strings.Contains(res.Partial, want) {
+			t.Fatalf("partial %q lacks %q", res.Partial, want)
+		}
+	}
+}
+
+// DATES.3: every day answered, none priced, one provider failing: a failed
+// search (row 1.6 of MIK-11488: part of the market answering "no fare" is not
+// "nothing found"), and the range still names the day searched in part.
+func TestSweepEmptyWithAFailingProviderIsFailed(t *testing.T) {
+	stubSweepDays(t, func(context.Context, string) *models.FlightSearchResult {
+		return &models.FlightSearchResult{Success: true, ProviderStatuses: []models.ProviderStatus{
+			{Name: "kiwi", Status: models.StatusOK},
+			{Name: "skiplagged", Status: models.StatusError, Error: "skiplagged: HTTP 500"},
+		}}
+	})
+	res, err := SearchDates(context.Background(), "HEL", "BCN", DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-01"})
+	if err != nil || res.Success || res.Error == "" || !strings.Contains(res.Partial, "1 searched in part (2027-03-01)") {
+		t.Fatalf("empty range with a failing provider: %+v, err %v; want a failed search naming the day", res, err)
+	}
+}
+
+// DATES.6: the range names a stopped provider once, with the reason.
+func TestSweepNamesAStoppedProviderOnce(t *testing.T) {
+	stubSweepDays(t, func(_ context.Context, date string) *models.FlightSearchResult {
+		kiwi := models.ProviderStatus{Name: "kiwi", Status: models.StatusRateLimited, Reason: models.ReasonBlocked, Error: "HTTP 403"}
+		if date != "2027-03-01" {
+			kiwi = stoppedOutcome(sweepStop{provider: "kiwi", date: "2027-03-01", reason: models.ReasonBlocked, msg: "HTTP 403"}).status
+		}
+		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{{Price: 100, Currency: "EUR"}},
+			ProviderStatuses: []models.ProviderStatus{kiwi, {Name: "skiplagged", Status: models.StatusOK, Results: 1}}}
+	})
+	res, _ := SearchDates(context.Background(), "HEL", "BCN", DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-05"})
+	if strings.Count(res.Partial, "kiwi") != 1 || !strings.Contains(res.Partial, "HTTP 403") {
+		t.Fatalf("partial %q: want kiwi named once with its reason", res.Partial)
 	}
 }
 

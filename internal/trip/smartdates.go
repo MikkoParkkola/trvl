@@ -48,6 +48,8 @@ type SmartDateResult struct {
 	Currency      string        `json:"currency"`
 	Insights      []DateInsight `json:"insights"`
 	Error         string        `json:"error,omitempty"`
+	// Partial names the days the date search did not fully search.
+	Partial string `json:"partial,omitempty"`
 }
 
 // defaults fills in zero-value fields.
@@ -92,7 +94,7 @@ func SuggestDates(ctx context.Context, origin, dest string, opts SmartDateOption
 		Adults:     1,
 	}
 
-	dateResult, err := flights.SearchCalendar(ctx, origin, dest, calOpts)
+	dateResult, err := searchCalendar(ctx, origin, dest, calOpts)
 	if err != nil {
 		return nil, fmt.Errorf("search calendar: %w", err)
 	}
@@ -108,7 +110,8 @@ func assembleDateResult(origin, dest string, target time.Time, dateResult *model
 			Success:     false,
 			Origin:      origin,
 			Destination: dest,
-			Error:       "no price data found for the given date range",
+			Error:       dateRangeError(dateResult, "no price data found for the given date range"),
+			Partial:     partialOf(dateResult),
 		}
 	}
 
@@ -179,6 +182,7 @@ func assembleDateResult(origin, dest string, target time.Time, dateResult *model
 		AveragePrice:  math.Round(avgPrice),
 		Currency:      currency,
 		Insights:      insights,
+		Partial:       dateResult.Partial,
 	}
 }
 

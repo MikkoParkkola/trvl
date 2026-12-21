@@ -174,6 +174,10 @@ func mergeDateResults(into, from *models.DateSearchResult) {
 	if from != nil && into.Note == "" {
 		into.Note = from.Note
 	}
+	// Each stay length searched its own days; keep every gap it reports.
+	if from != nil && from.Partial != "" && !strings.Contains(into.Partial, from.Partial) {
+		into.Partial = strings.TrimSpace(into.Partial + " " + from.Partial)
+	}
 	if from != nil && !from.Success && into.Error == "" {
 		into.Error = from.Error
 		if into.Error == "" {
@@ -231,6 +235,11 @@ func printDatesTable(ctx context.Context, targetCurrency string, result *models.
 	// Said once, whatever follows: a source the range did not ask.
 	if result.Note != "" {
 		fmt.Println(result.Note)
+		fmt.Println()
+	}
+	// The days not fully searched, so a missing day never reads as no fare.
+	if result.Partial != "" {
+		fmt.Println(result.Partial)
 		fmt.Println()
 	}
 	if !result.Success {

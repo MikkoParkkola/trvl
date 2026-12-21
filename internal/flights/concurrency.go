@@ -106,6 +106,7 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 
 	g := new(errgroup.Group)
 	g.SetLimit(limit)
+	stops := stopsOf(ctx)
 
 	for i, task := range tasks {
 		i, task := i, task
@@ -114,6 +115,10 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 			// answer cannot lose a race to a deadline, and neither is a live
 			// answer for the breaker to count.
 			outcomes[i] = task.run(ctx)
+			continue
+		}
+		if st, ok := stops.stopped(task.name); ok {
+			outcomes[i] = stoppedOutcome(st)
 			continue
 		}
 		if flightBreaker.Tripped(task.name) {
@@ -154,6 +159,9 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 					},
 					err: tctx.Err(),
 				}
+			}
+			if outcomeLive(outcomes[i]) {
+				stops.note(ctx, outcomes[i].status)
 			}
 			// When the answer and the slice's deadline are both ready by the
 			// time the select runs, either may win. Both outcomes are honest

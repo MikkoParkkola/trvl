@@ -180,6 +180,9 @@ func handleSearchDates(ctx context.Context, args map[string]any, elicit ElicitFu
 	if result.Note != "" {
 		summary += " " + result.Note
 	}
+	if result.Partial != "" {
+		summary += " " + result.Partial
+	}
 
 	content, err := buildAnnotatedContentBlocks(summary, result)
 	if err != nil {

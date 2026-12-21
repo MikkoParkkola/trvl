@@ -287,6 +287,7 @@ func prefetchDisabled(ctx context.Context) bool {
 type dateSweepCtxKey struct{}
 
 func withDateSweep(ctx context.Context) context.Context {
+	ctx = context.WithValue(ctx, sweepStopsKey{}, &sweepStops{by: map[string]sweepStop{}})
 	return context.WithValue(ctx, dateSweepCtxKey{}, struct{}{})
 }
 

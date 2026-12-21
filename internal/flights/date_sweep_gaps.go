@@ -1,0 +1,110 @@
+package flights
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
+
+// sweepDay is one day of a sweep as the range summary reads it.
+type sweepDay struct {
+	date   string
+	priced bool
+	res    *models.FlightSearchResult
+	err    error
+}
+
+// dayAnswered reports whether at least one asked provider answered the day
+// (priced or empty). A day nobody answered was not searched.
+func dayAnswered(res *models.FlightSearchResult) bool {
+	if res == nil {
+		return false
+	}
+	for _, st := range res.ProviderStatuses {
+		if dayStatusAsked(st.Status) && st.Error == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// dayGaps lists why a day is not fully searched: each asked provider that
+// failed, else the search error. A stopped provider is left out; the range
+// names it once.
+func dayGaps(d sweepDay, stops *sweepStops) []string {
+	var out []string
+	if d.res != nil {
+		for _, st := range d.res.ProviderStatuses {
+			if st.Error == "" || !dayStatusAsked(st.Status) {
+				continue
+			}
+			if _, ok := stops.stopped(st.Name); ok {
+				continue
+			}
+			out = append(out, st.Error)
+		}
+	}
+	if len(out) == 0 && d.err != nil {
+		out = append(out, d.err.Error())
+	}
+	if len(out) == 0 && d.res != nil && d.res.Error != "" && !dayAnswered(d.res) {
+		out = append(out, d.res.Error)
+	}
+	return out
+}
+
+// dayComplete reports a day every asked provider answered.
+func dayComplete(d sweepDay) bool {
+	if d.err != nil || d.res == nil {
+		return false
+	}
+	for _, st := range d.res.ProviderStatuses {
+		if st.Error != "" && dayStatusAsked(st.Status) {
+			return false
+		}
+	}
+	return d.res.Success
+}
+
+// sweepPartial states, once for the range, the days not searched, the days
+// searched in part, why, and each provider the sweep stopped asking. It is
+// empty when every day was fully searched.
+func sweepPartial(days []sweepDay, stops *sweepStops) string {
+	var missed, inPart, reasons []string
+	seen := map[string]bool{}
+	for _, d := range days {
+		if dayComplete(d) {
+			continue
+		}
+		if d.priced || dayAnswered(d.res) {
+			inPart = append(inPart, d.date)
+		} else {
+			missed = append(missed, d.date)
+		}
+		for _, r := range dayGaps(d, stops) {
+			if !seen[r] {
+				seen[r] = true
+				reasons = append(reasons, r)
+			}
+		}
+	}
+	if len(missed)+len(inPart) == 0 {
+		return ""
+	}
+	var parts []string
+	if len(missed) > 0 {
+		parts = append(parts, fmt.Sprintf("%d of %d days not searched (%s)", len(missed), len(days), strings.Join(missed, ", ")))
+	}
+	if len(inPart) > 0 {
+		parts = append(parts, fmt.Sprintf("%d searched in part (%s)", len(inPart), strings.Join(inPart, ", ")))
+	}
+	out := "partial: " + strings.Join(parts, ", ") + "."
+	if len(reasons) > 0 {
+		out += " " + strings.Join(reasons, "; ") + "."
+	}
+	for _, st := range stops.list() {
+		out += fmt.Sprintf(" %s refused on %s (%s: %s) and was not asked for the later days.", st.provider, st.date, st.reason, st.msg)
+	}
+	return out
+}
