@@ -53,15 +53,8 @@ func SearchCalendar(ctx context.Context, origin, dest string, opts CalendarOptio
 	if origin == "" || dest == "" {
 		return nil, fmt.Errorf("origin and destination are required")
 	}
-	if redProof11523Off {
-		return searchCalendarWithClient(ctx, DefaultClient(), origin, dest, opts, searchCalendarFallback)
-	}
 	return searchCalendarFallback(ctx, origin, dest, opts)
 }
-
-// redProof11523Off restores the calendar RPC for the red-proof head only;
-// the next commit removes it.
-const redProof11523Off = true
 
 // calendarFallback is the per-day scan used when CalendarGraph did not return
 // a price list. Tests pass a stub so a refusal cannot dial the network.
