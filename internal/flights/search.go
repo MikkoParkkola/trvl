@@ -648,10 +648,14 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		}, err
 	}
 
+	// No source answered and none failed: every source was skipped for this
+	// search (for example a round trip's leg, where Google is not asked and
+	// the others cannot serve the options). Said as such, not as a fault.
+	const noneAsked = "no flight source was asked: every source was skipped for this search"
 	return &models.FlightSearchResult{
-		Error:            "unreachable flight search state",
+		Error:            noneAsked,
 		ProviderStatuses: statuses,
-	}, fmt.Errorf("unreachable flight search state")
+	}, errors.New(noneAsked)
 }
 
 // annotateFlightConfidence attaches an honest bookability Confidence to every

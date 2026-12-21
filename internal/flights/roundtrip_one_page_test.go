@@ -2,6 +2,7 @@ package flights
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -50,7 +51,7 @@ func roundTripGoogleRows(t *testing.T, base float64) {
 		return rows, []models.ProviderStatus{{ID: "native_roundtrip:skiplagged", Name: "Skiplagged (native round-trip)", Status: models.StatusOK, Results: len(rows)}}
 	}
 
-	res, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(ts.URL), "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15"})
+	res, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(ts.URL), "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
 	if err != nil {
 		t.Fatalf("round trip: %v", err)
 	}
@@ -64,16 +65,55 @@ func roundTripGoogleRows(t *testing.T, base float64) {
 	if google < 12 && !googleLossSaid(res) {
 		t.Fatalf("%d of 12 Google rows in the output and nothing says why the rest are missing: %+v", google, res.ProviderStatuses)
 	}
+	want := fmt.Sprintf("%d of 12 Google round-trip rows left out of the result: 0 failed the plausibility checks, %d were beyond the 12 rows shown", 12-google, 12-google)
+	if google < 12 && !strings.Contains(fmt.Sprint(res.ProviderStatuses), want) {
+		t.Fatalf("statuses %+v lack the exact count %q", res.ProviderStatuses, want)
+	}
 }
 
-// googleLossSaid reports a status that names Google rows left out of the output.
+// googleLossSaid reports the composer note that names Google rows left out,
+// and that Google's own status (its filter disclosure) was not overwritten.
 func googleLossSaid(res *models.FlightSearchResult) bool {
+	said := false
 	for _, st := range res.ProviderStatuses {
-		if strings.Contains(st.ID, "google") && strings.Contains(st.FixHint+st.Error, "left out") {
-			return true
+		if st.ID == "native_roundtrip:google_flights" && st.FixHintCode == models.FixHintRowsLeftOut {
+			return false
+		}
+		if st.FixHintCode == models.FixHintRowsLeftOut && strings.Contains(st.FixHint, "Google round-trip rows left out") {
+			said = true
 		}
 	}
-	return false
+	return said
+}
+
+// RT.1: the round trip's savings pass asks Google nothing either: its nested
+// searches would otherwise send a second page seconds after the first.
+func TestRoundTripSavingsPassAsksGoogleNothing(t *testing.T) {
+	page, err := os.ReadFile("../batchexec/testdata/google_flights_page_ams_bcn_rt.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pages atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/travel/flights" {
+			pages.Add(1)
+			_, _ = w.Write(page)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer ts.Close()
+	client := batchexec.NewTestClient(ts.URL)
+	prev := composeHackSaving
+	t.Cleanup(func() { composeHackSaving = prev })
+	composeHackSaving = func(ctx context.Context, req HackComposeRequest) *models.HackSaving {
+		_, _ = SearchFlightsWithClient(ctx, client, req.Origin, req.Destination, "2027-04-09", SearchOptions{afklmNewProvider: noAFKLM})
+		return nil
+	}
+	_, _ = SearchFlightsWithClient(t.Context(), client, "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
+	if n := pages.Load(); n != 1 {
+		t.Fatalf("round trip with its savings pass sent %d Google pages, want 1", n)
+	}
 }
 
 // RT.1: a shared search's pass context keeps the round-trip leg marker, so a
@@ -105,7 +145,7 @@ func TestRoundTripSendsOneGooglePage(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	res, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(ts.URL), "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15"})
+	res, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(ts.URL), "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
 	if n := pages.Load(); n != 1 {
 		t.Fatalf("round trip sent %d Google page requests, want 1", n)
 	}

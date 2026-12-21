@@ -222,7 +222,7 @@ func TestRoundTripAsksOnlyTheNativePage(t *testing.T) {
 		}
 	}
 	if kept == 0 {
-		t.Fatalf("native round-trip rows lost when the inbound page failed: %d flights", len(res.Flights))
+		t.Fatalf("native round-trip rows lost: %d flights", len(res.Flights))
 	}
 }
 
