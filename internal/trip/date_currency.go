@@ -23,8 +23,13 @@ func oneCurrency(ctx context.Context, dates []models.DatePriceResult, target str
 	}
 	var left []string
 	for _, d := range dates {
-		if d.Currency == target || d.Currency == "" || d.Price <= 0 {
+		if d.Currency == target || d.Price <= 0 {
 			out = append(out, d)
+			continue
+		}
+		if d.Currency == "" {
+			// A fare whose currency is unknown cannot be compared or labelled.
+			left = append(left, d.Date+" (currency unknown)")
 			continue
 		}
 		amount, cur := convertCurrency(ctx, d.Price, d.Currency, target)
@@ -41,17 +46,24 @@ func oneCurrency(ctx context.Context, dates []models.DatePriceResult, target str
 	return out, note
 }
 
-// commonCurrency is the currency most priced days use; the first seen wins a tie.
+// commonCurrency is the currency most priced days use; of currencies with the
+// same count, the one seen first wins.
 func commonCurrency(dates []models.DatePriceResult) string {
 	count := map[string]int{}
-	best := ""
+	var order []string
 	for _, d := range dates {
 		if d.Currency == "" || d.Price <= 0 {
 			continue
 		}
+		if count[d.Currency] == 0 {
+			order = append(order, d.Currency)
+		}
 		count[d.Currency]++
-		if best == "" || count[d.Currency] > count[best] {
-			best = d.Currency
+	}
+	best := ""
+	for _, c := range order {
+		if best == "" || count[c] > count[best] {
+			best = c
 		}
 	}
 	return best

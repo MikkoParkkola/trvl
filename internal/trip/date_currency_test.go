@@ -39,6 +39,7 @@ var mixedRange = &models.DateSearchResult{Success: true, Count: 4, Note: "sweep 
 		{Date: "2027-03-02", Price: 120, Currency: "EUR"},
 		{Date: "2027-03-03", Price: 160, Currency: "USD"}, // 80 EUR, the cheapest once converted
 		{Date: "2027-03-04", Price: 10, Currency: "GBP"},  // cannot be converted
+		{Date: "2027-03-05", Price: 5},                    // currency unknown: never compared
 	}}
 
 func TestSmartDatesCompareOneCurrency(t *testing.T) {
@@ -57,7 +58,7 @@ func TestSmartDatesCompareOneCurrency(t *testing.T) {
 			t.Fatalf("a cheapest date kept another currency: %+v", d)
 		}
 	}
-	if !strings.Contains(r.Note, "sweep note") || !strings.Contains(r.Note, "2027-03-04") {
+	if !strings.Contains(r.Note, "sweep note") || !strings.Contains(r.Note, "2027-03-04") || !strings.Contains(r.Note, "2027-03-05") {
 		t.Fatalf("note %q: want the range's note and the unconverted day named", r.Note)
 	}
 }
@@ -78,7 +79,7 @@ func TestTripOptimizerConvertsBeforeLabelling(t *testing.T) {
 	if r.BestDate.DepartDate != "2027-03-03" || r.BestDate.FlightCost != 160 {
 		t.Fatalf("best %+v; want 2027-03-03 at 160 USD (100 EUR is 200 USD)", r.BestDate)
 	}
-	if !strings.Contains(r.Note, "sweep note") || !strings.Contains(r.Note, "2027-03-04") {
+	if !strings.Contains(r.Note, "sweep note") || !strings.Contains(r.Note, "2027-03-04") || !strings.Contains(r.Note, "2027-03-05") {
 		t.Fatalf("note %q: want the range's note and the unconverted day named", r.Note)
 	}
 }

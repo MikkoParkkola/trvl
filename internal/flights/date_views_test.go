@@ -119,6 +119,19 @@ func TestTwoSweepsNeverShareADay(t *testing.T) {
 	}
 }
 
+// DATES.6: a shared search's pass context keeps the caller's sweep stop list
+// and day, so a refusal it sees stops the caller's sweep, not a copy.
+func TestPassContextKeepsTheSweepStops(t *testing.T) {
+	caller := withSweepDay(withDateSweep(context.Background()), "2027-03-04")
+	pass := withCallerFlags(caller, context.Background())
+	if stopsOf(pass) != stopsOf(caller) || stopsOf(pass) == nil {
+		t.Fatal("the pass context has a different stop list from the sweep that started it")
+	}
+	if d, _ := pass.Value(sweepDayKey{}).(string); d != "2027-03-04" {
+		t.Fatalf("pass context day %q, want the caller's day", d)
+	}
+}
+
 func twoDigits(n int) string { return string(rune('0'+n/10)) + string(rune('0'+n%10)) }
 
 // DATES.3/4: a range with gaps names the days not searched and the days

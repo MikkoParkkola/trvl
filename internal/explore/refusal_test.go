@@ -3,6 +3,7 @@ package explore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,29 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
+
+// MIK-11523: an empty explore answer is reported as empty; Google is not
+// asked again (one request per user action).
+func TestSearchExplore_EmptyAnswerIsNotRetried(t *testing.T) {
+	inner := `[null,null,null,[]]`
+	entry := fmt.Sprintf(`["wrb.fr",null,%q]`, inner)
+	empty := fmt.Sprintf(")]}'\n\n%d\n[%s]\n", len(entry)+2, entry)
+	posts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			posts++
+		}
+		_, _ = w.Write([]byte(empty))
+	}))
+	defer srv.Close()
+	res, err := SearchExplore(context.Background(), batchexec.NewTestClient(srv.URL), "HEL", ExploreOptions{DepartureDate: "2027-06-15"})
+	if err != nil || res == nil || res.Count != 0 {
+		t.Fatalf("empty explore: %+v, err %v; want an empty result", res, err)
+	}
+	if posts != 1 {
+		t.Fatalf("explore sent %d requests on an empty answer, want 1", posts)
+	}
+}
 
 // MIK-11523: explore asks Google once, for the explore data only; it loads no
 // Flights page first (that page request cost the page budget for nothing).

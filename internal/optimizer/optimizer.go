@@ -394,8 +394,11 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 	var used atomic.Int64
 
 	// Pre-resolve date-flex candidates with one date-range search, charged
-	// one unit per day it searches.
-	note := resolveFlexDatesViaCalendar(ctx, candidates, input, &used, budget)
+	// one unit per day it searches. It gets at most half of the time left, so
+	// the baseline and the other candidates still have time to run.
+	hintCtx, cancelHint := halfTimeLeft(ctx)
+	note := resolveFlexDatesViaCalendar(hintCtx, candidates, input, &used, budget)
+	cancelHint()
 
 	// Sort remaining candidates: baseline (no hacks) first, then by transfer cost.
 	var remaining []*candidate
@@ -421,10 +424,12 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 	var wg sync.WaitGroup
 
 	for _, c := range remaining {
-		if used.Load() >= budget {
+		if ctx.Err() != nil {
 			break
 		}
-		if ctx.Err() != nil {
+		// Claimed here, in sorted order, so the baseline (first) always gets
+		// its unit before any alternative.
+		if used.Add(1) > budget {
 			break
 		}
 
@@ -435,10 +440,6 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }() // release
-
-			if used.Add(1) > budget {
-				return
-			}
 
 			opts := flights.SearchOptions{
 				SortBy:   models.SortCheapest,
@@ -464,6 +465,16 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 
 	wg.Wait()
 	return note
+}
+
+// halfTimeLeft bounds a step to half of the caller's remaining deadline;
+// without a deadline it adds none.
+func halfTimeLeft(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, time.Until(deadline)/2)
 }
 
 // searchCalendar is the date-range search; tests replace it to stay offline.
@@ -533,7 +544,7 @@ func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, i
 	case calResult == nil:
 		return ""
 	case !calResult.Success:
-		return strings.TrimSpace("flex-date prices failed: " + calResult.Error + " " + calResult.Partial)
+		return strings.TrimSpace("flex-date prices failed: " + calResult.Error + " " + calResult.Partial + " " + calResult.Note)
 	}
 
 	// Map calendar prices to flex candidates.
@@ -546,8 +557,8 @@ func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, i
 			}
 		}
 	}
-	if calResult.Partial != "" {
-		return "flex-date prices: " + calResult.Partial
+	if rest := strings.TrimSpace(calResult.Partial + " " + calResult.Note); rest != "" {
+		return "flex-date prices: " + rest
 	}
 	return ""
 }

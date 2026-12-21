@@ -18,8 +18,8 @@ import (
 // by geographic coordinates.
 //
 // It sends the explore request alone: no Flights page is loaded first, since
-// that page request would spend Google's page budget for nothing. An empty
-// answer is asked once more, as Google sometimes answers empty when cold.
+// that page request would spend Google's page budget for nothing, and an
+// empty answer is not asked again.
 func SearchExplore(ctx context.Context, client *batchexec.Client, origin string, opts ExploreOptions) (*models.ExploreResult, error) {
 	if origin == "" {
 		return nil, fmt.Errorf("origin airport is required")
@@ -32,14 +32,8 @@ func SearchExplore(ctx context.Context, client *batchexec.Client, origin string,
 		return nil, namedRefusal(err)
 	}
 
-	// If empty results came back quickly, retry once -- Google sometimes
-	// returns empty on the first request when the backend is cold.
-	if result.Count == 0 {
-		result, err = doExploreRequest(ctx, client, encoded)
-		if err != nil {
-			return nil, namedRefusal(err)
-		}
-	}
+	// An empty answer is reported as empty: Google is asked once per user
+	// action, never again on its own.
 
 	// Enforce the budget cap client-side. This is the authoritative price
 	// filter (see ExploreOptions.MaxPrice); it stays correct even if a future

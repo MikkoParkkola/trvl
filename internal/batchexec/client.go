@@ -394,13 +394,13 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 		// A Google 429 or Flights 403, or a whole status-13 row or rate-limit
 		// object read before a cut, is a refusal: stop before the retry path.
 		if google && readErr != nil {
-			body = readableRows(body) // the whole rows of a cut-off answer
-			if stopKey, stop := googleStopKey(key, resp.StatusCode, body); stop {
-				wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), body, time.Now())
+			rows := readableRows(body) // the whole rows of a cut-off answer
+			if stopKey, stop := googleStopKey(key, resp.StatusCode, rows); stop {
+				wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), rows, time.Now())
 				c.armRefusal(stopKey, wait)
 				slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
 				// The bytes go back so the caller reads the refusal's reason.
-				return resp.StatusCode, body, nil
+				return resp.StatusCode, rows, nil
 			}
 			// A page refusal, told by status, Location or the bytes read so
 			// far, still arms the pause; a partial page is never results.

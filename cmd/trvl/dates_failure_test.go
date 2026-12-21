@@ -29,6 +29,21 @@ func TestMergedDatesFailureIsNotAnEmptySuccess(t *testing.T) {
 	}
 }
 
+// MIK-11523: dates in different currencies are never ordered by raw amount:
+// the range's main currency sorts first by price, then each other currency.
+func TestMergedDatesSortWithinACurrency(t *testing.T) {
+	r := &models.DateSearchResult{Success: true, Dates: []models.DatePriceResult{
+		{Date: "2027-03-01", Price: 120, Currency: "EUR"},
+		{Date: "2027-03-02", Price: 90, Currency: "USD"},
+		{Date: "2027-03-03", Price: 100, Currency: "EUR"},
+	}}
+	finalizeMergedDates(r)
+	got := []string{r.Dates[0].Date, r.Dates[1].Date, r.Dates[2].Date}
+	if got[0] != "2027-03-03" || got[1] != "2027-03-01" || got[2] != "2027-03-02" {
+		t.Fatalf("order %v; want EUR 100, EUR 120, then USD 90", got)
+	}
+}
+
 // MIK-11523 DATES.4: each stay length's gaps survive the merge, named by the
 // stay length, even when two lengths report the same text.
 func TestMergedDatesKeepEveryPartialRange(t *testing.T) {

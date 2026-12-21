@@ -134,6 +134,7 @@ func OptimizeTripDates(ctx context.Context, input OptimizeTripDatesInput) (*Opti
 			Success: false,
 			Error:   "no valid date options found",
 			Note:    note,
+			Partial: calResult.Partial,
 		}, nil
 	}
 

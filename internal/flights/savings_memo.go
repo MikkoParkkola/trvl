@@ -35,7 +35,15 @@ func withCallerFlags(caller, passCtx context.Context) context.Context {
 		passCtx = context.WithValue(passCtx, prefetchCtxKey{}, struct{}{})
 	}
 	if inDateSweep(caller) {
-		passCtx = withDateSweep(passCtx)
+		// The caller's own stop list and day, not a fresh sweep: a refusal
+		// the shared search sees must stop the sweep that asked for it.
+		passCtx = context.WithValue(passCtx, dateSweepCtxKey{}, struct{}{})
+		if s := stopsOf(caller); s != nil {
+			passCtx = context.WithValue(passCtx, sweepStopsKey{}, s)
+		}
+		if d, ok := caller.Value(sweepDayKey{}).(string); ok {
+			passCtx = withSweepDay(passCtx, d)
+		}
 	}
 	if inRoundTripLeg(caller) {
 		passCtx = withRoundTripLeg(passCtx)

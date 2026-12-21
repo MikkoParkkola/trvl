@@ -218,9 +218,7 @@ func finalizeMergedDates(r *models.DateSearchResult) {
 		deduped = append(deduped, d)
 	}
 	r.Dates = deduped
-	sort.SliceStable(r.Dates, func(i, j int) bool {
-		return r.Dates[i].Price < r.Dates[j].Price
-	})
+	sortDatesByCurrency(r.Dates, "")
 	r.Count = len(r.Dates)
 	// No prices and a sub-search that failed: a failed range, not an empty
 	// one, so it never reads as "no prices" (MIK-11488 row 1.6). Prices from
@@ -230,6 +228,34 @@ func finalizeMergedDates(r *models.DateSearchResult) {
 		return
 	}
 	r.Error = ""
+}
+
+// sortDatesByCurrency orders a range's prices without comparing amounts in
+// different currencies: the preferred currency (else the most common one)
+// first, by price, then each other currency in order of first appearance.
+func sortDatesByCurrency(dates []models.DatePriceResult, preferred string) {
+	rank := map[string]int{}
+	count := map[string]int{}
+	for _, d := range dates {
+		if _, ok := rank[d.Currency]; !ok {
+			rank[d.Currency] = len(rank)
+		}
+		count[d.Currency]++
+	}
+	if preferred == "" {
+		for c, n := range count {
+			if preferred == "" || n > count[preferred] || (n == count[preferred] && rank[c] < rank[preferred]) {
+				preferred = c
+			}
+		}
+	}
+	rank[preferred] = -1
+	sort.SliceStable(dates, func(i, j int) bool {
+		if ri, rj := rank[dates[i].Currency], rank[dates[j].Currency]; ri != rj {
+			return ri < rj
+		}
+		return dates[i].Price < dates[j].Price
+	})
 }
 
 // tripTypeLabel maps the round-trip flag to the result's trip_type string.
@@ -272,6 +298,9 @@ func printDatesTable(ctx context.Context, targetCurrency string, result *models.
 				result.Dates[i].Currency = cur
 			}
 		}
+		// Re-ordered after converting: a converted price sorts with its new
+		// currency, one that could not be converted after it.
+		sortDatesByCurrency(result.Dates, targetCurrency)
 	}
 
 	fmt.Printf("Cheapest prices: %s (%s, %d dates)\n\n", result.DateRange, result.TripType, result.Count)
