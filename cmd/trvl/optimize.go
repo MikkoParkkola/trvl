@@ -90,6 +90,9 @@ func runOptimize(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	if result.Note != "" {
+		_, _ = fmt.Fprintln(os.Stderr, result.Note)
+	}
 	if !result.Success {
 		_, _ = fmt.Fprintf(os.Stderr, "Optimization failed: %s\n", result.Error)
 		return nil

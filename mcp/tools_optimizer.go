@@ -88,6 +88,7 @@ func optimizeBookingOutputSchema() interface{} {
 					"currency":    schemaString(),
 				},
 			},
+			"note": schemaString(),
 		},
 		"required": []string{"success"},
 	}
@@ -160,6 +161,10 @@ func handleOptimizeBooking(ctx context.Context, args map[string]any, _ ElicitFun
 		if result.Error != "" {
 			summary += ": " + result.Error
 		}
+	}
+	// A flex-date range that failed or was cut short is said in the text too.
+	if result.Note != "" {
+		summary += ". " + result.Note
 	}
 
 	content, err := buildAnnotatedContentBlocks(summary, result)
