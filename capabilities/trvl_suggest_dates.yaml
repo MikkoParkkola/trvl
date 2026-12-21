@@ -3,8 +3,8 @@ name: trvl_suggest_dates
 description: >-
   Analyze flight prices around a target date and suggest the cheapest travel
   dates. Returns the 3 cheapest dates, weekday vs weekend price analysis, and
-  actionable savings insights. Uses Google Flights CalendarGraph API for fast
-  single-request price retrieval. No API key required.
+  actionable savings insights. Prices each date separately from Kiwi and
+  Skiplagged. No API key required.
 
 schema:
   input:
@@ -106,6 +106,7 @@ metadata:
   read_only: true
   source: https://github.com/MikkoParkkola/trvl
   notes: >-
-    Uses Google's CalendarGraph API for fast single-request price retrieval
-    across a date range, then analyzes patterns (weekday vs weekend, savings
-    vs target date). No API key required.
+    Prices each date in the range separately (Kiwi, Skiplagged; Google
+    Flights is not asked), then analyzes patterns (weekday vs weekend, savings
+    vs target date). Days not fully searched are named in `partial`. No API
+    key required.

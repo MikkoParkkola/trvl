@@ -3,8 +3,8 @@ name: trvl_optimize_trip_dates
 description: >-
   Find the cheapest dates for a trip within a date range. Searches flight
   prices across the range and returns the optimal departure dates sorted by
-  total cost. Uses Google Flights CalendarGraph API for fast single-request
-  price retrieval. No API key required.
+  total cost. Prices each date separately from Kiwi and Skiplagged. No API
+  key required.
 
 schema:
   input:
@@ -111,7 +111,7 @@ metadata:
   read_only: true
   source: https://github.com/MikkoParkkola/trvl
   notes: >-
-    Uses Google's CalendarGraph API for fast single-request price retrieval
-    across the entire date range. Much faster than searching day by day.
+    Prices each date in the range separately (Kiwi, Skiplagged; Google
+    Flights is not asked). Days not fully searched are named in `partial`.
     Returns optimal departure dates with savings vs most expensive option.
     No API key required.

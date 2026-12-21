@@ -152,9 +152,8 @@ func handleSearchDates(ctx context.Context, args map[string]any, elicit ElicitFu
 		RoundTrip:  roundTrip,
 	}
 
-	// Use SearchCalendar (1 API call via GetCalendarGraph) instead of the
-	// legacy SearchDates (N calls, one per date). Falls back to N-call
-	// automatically if CalendarGraph fails.
+	// SearchCalendar prices each date one by one (Kiwi, Skiplagged); it does
+	// not call Google's calendar endpoint.
 	result, err := searchCalendar(ctx, origin, dest, opts)
 	if err != nil {
 		return nil, nil, err

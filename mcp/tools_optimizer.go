@@ -202,7 +202,8 @@ func suggestDatesOutputSchema() interface{} {
 					"savings":     schemaNum(),
 				},
 			}),
-			"error": schemaString(),
+			"error":   schemaString(),
+			"partial": schemaString(),
 		},
 		"required": []string{"success"},
 	}

@@ -577,6 +577,7 @@ func optimizeTripDatesOutputSchema() interface{} {
 			"max_savings": schemaNum(),
 			"currency":    schemaString(),
 			"error":       schemaString(),
+			"partial":     schemaString(),
 		},
 		"required": []string{"success"},
 	}
