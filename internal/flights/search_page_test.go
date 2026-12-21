@@ -201,9 +201,7 @@ func (g *seqGoogle) start(t *testing.T) *batchexec.Client {
 	return batchexec.NewTestClient(ts.URL)
 }
 
-// MIK-11488: a round trip asks the native round-trip page
-// first (both dates), then outbound HEL-NRT, then inbound NRT-HEL, in that
-// order, and no RPC. When the last page fails, the native rows survive.
+// Round trip: exactly one Google request, its own round-trip page, and no RPC call.
 func TestRoundTripAsksOnlyTheNativePage(t *testing.T) {
 	page, _ := livePage(t)
 	g := &seqGoogle{statuses: []int{200, 200, 500}, body: page, bodies: []string{liveRoundTripPage(t)}}
