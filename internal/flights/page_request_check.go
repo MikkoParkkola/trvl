@@ -29,7 +29,7 @@ import (
 // every results page, an empty one included, so a page for another search is
 // never read as "no flights".
 func pageEchoMatches(query any, origin, destination, date, returnDate string) error {
-	segs, cities, ok := readEcho(query)
+	segs, table, ok := readEcho(query)
 	if !ok {
 		return fmt.Errorf("google flights results page does not confirm which search it answers (layout changed?)")
 	}
@@ -42,7 +42,7 @@ func pageEchoMatches(query any, origin, destination, date, returnDate string) er
 	}
 	for i, w := range want {
 		s := segs[i]
-		if !placeIs(s.from, w[0], cities) || !placeIs(s.to, w[1], cities) || s.date != w[2] {
+		if !placeIs(s.from, w[0], table) || !placeIs(s.to, w[1], table) || s.date != w[2] {
 			return fmt.Errorf("google flights answered %s to %s on %s, but %s to %s on %s was asked (page not for this search)",
 				s.from.code, s.to.code, s.date, w[0], w[1], w[2])
 		}
@@ -79,61 +79,79 @@ type echoSeg struct {
 
 // placeIs reports whether an echoed place is the requested code: the airport
 // itself, or a city whose entity the page's place table gives that city code.
-func placeIs(p echoPlace, asked string, cities map[string]string) bool {
+// A city echo stands only for a city code: a requested code the table lists
+// as an airport ([code, 0]) is never answered by a city-wide echo.
+func placeIs(p echoPlace, asked string, t placeTable) bool {
 	switch p.kind {
 	case 0:
 		return p.code == asked
 	case 4:
-		code, ok := cities[p.code]
-		return ok && code == asked
+		code, ok := t.cityCode[p.code]
+		return ok && code == asked && !t.airport[asked]
 	}
 	return false
 }
 
-// readEcho reads the echoed segments and the place table's city codes
-// (entity id to city code). ok is false unless every segment and every
-// field in it is readable.
-func readEcho(query any) (segs []echoSeg, cities map[string]string, ok bool) {
+// placeTable is what the page's place table says: each city entity's city
+// code, and which codes are airports.
+type placeTable struct {
+	cityCode map[string]string
+	airport  map[string]bool
+}
+
+// readEcho reads the echoed segments and the page's place table. ok is false
+// unless every segment and every field in it is readable.
+func readEcho(query any) (segs []echoSeg, table placeTable, ok bool) {
 	q, isList := query.([]any)
 	if !isList || len(q) < 3 {
-		return nil, nil, false
+		return nil, table, false
 	}
 	params := listAt(listAt(q, 1), 1)
 	raw := listAt(params, 13)
 	if len(raw) == 0 {
-		return nil, nil, false
+		return nil, table, false
 	}
 	for _, r := range raw {
 		s := asList(r)
 		if len(s) <= 6 {
-			return nil, nil, false
+			return nil, table, false
 		}
 		from, okFrom := readPlace(s[0])
 		to, okTo := readPlace(s[1])
 		date, okDate := s[6].(string)
 		if !okFrom || !okTo || !okDate || date == "" {
-			return nil, nil, false
+			return nil, table, false
 		}
 		segs = append(segs, echoSeg{from: from, to: to, date: date})
 	}
-	cities = map[string]string{}
+	table = placeTable{cityCode: map[string]string{}, airport: map[string]bool{}}
 	for _, e := range asList(q[2]) {
-		rec := listAt(asList(e), 2)
+		entry := asList(e)
+		if key := asList(listAt(entry, 0)); len(key) == 2 {
+			if code, ok := key[0].(string); ok && key[1] == 0.0 {
+				table.airport[code] = true
+			}
+		}
+		rec := listAt(entry, 2)
 		if len(rec) < 6 {
 			continue
 		}
 		entity, _ := rec[0].(string)
 		code, _ := rec[5].(string)
 		if entity != "" && code != "" {
-			cities[entity] = code
+			table.cityCode[entity] = code
 		}
 	}
-	return segs, cities, true
+	return segs, table, true
 }
 
-// readPlace reads [[[code, kind]]].
+// readPlace reads [[[code, kind]]], exactly one entry at each wrapper level.
 func readPlace(v any) (echoPlace, bool) {
-	p := asList(listAt(asList(v), 0))
+	outer := asList(v)
+	if len(outer) != 1 {
+		return echoPlace{}, false
+	}
+	p := asList(outer[0])
 	if len(p) != 1 {
 		return echoPlace{}, false
 	}

@@ -96,6 +96,29 @@ func TestEchoRuleSettlesTheReviewCases(t *testing.T) {
 	}
 }
 
+// A city echo stands only for a city code: BCN is an airport in the captured
+// place table ([BCN, 0]), so a city-wide Barcelona echo (/m/01f62, whose
+// record also says BCN) does not answer an airport search for BCN.
+func TestCityEchoDoesNotAnswerAnAirportRequest(t *testing.T) {
+	page := capturedPage(t, "google_flights_page_lon_bcn.html")
+	seg := asList(listAt(listAt(listAt(asList(page.Query), 1), 1), 13)[0])
+	seg[1] = []any{[]any{[]any{"/m/01f62", 4.0}}}
+	if err := pageEchoMatches(page.Query, "LON", "BCN", "2027-04-08", ""); err == nil {
+		t.Fatal("a city-wide Barcelona echo answered an airport search for BCN")
+	}
+}
+
+// An echoed place has exactly one entry at each wrapper level; a second
+// place group fails instead of being ignored.
+func TestEchoedPlaceWithTwoGroupsFails(t *testing.T) {
+	q := echoQuery([3]string{"AMS", "BCN", "2027-04-08"})
+	seg := asList(listAt(listAt(asList(q), 1), 1)[13].([]any)[0])
+	seg[0] = []any{[]any{[]any{"AMS", 0.0}}, []any{[]any{"RTM", 0.0}}}
+	if err := pageEchoMatches(q, "AMS", "BCN", "2027-04-08", ""); err == nil {
+		t.Fatal("an origin echoed as two places passed")
+	}
+}
+
 // Rows for another day fail even under a matching echo.
 func TestRowsForAnotherDayFail(t *testing.T) {
 	page := capturedPage(t, "google_flights_page_ams_bcn.html")
