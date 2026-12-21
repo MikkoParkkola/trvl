@@ -316,12 +316,8 @@ const roundTripLegNote = "not asked: one Google page per search, and this round 
 // sweep would spend the page budget that a user's own searches need, and a
 // round trip already spent its one page on the native round-trip page.
 func googleSkipped(ctx context.Context) bool {
-	return prefetchDisabled(ctx) || inDateSweep(ctx) || (inRoundTripLeg(ctx) && redProofRT1Off)
+	return prefetchDisabled(ctx) || inDateSweep(ctx) || inRoundTripLeg(ctx)
 }
-
-// redProofRT1Off switches RT.1 off for the PR's red-proof head only; the
-// next commit reverts it.
-const redProofRT1Off = false
 
 // flightPrefetchTarget is one likely-next one-way search to warm.
 type flightPrefetchTarget struct {
