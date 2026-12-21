@@ -365,7 +365,7 @@ func readBrowserCookiesDirect(targetURL, browserHint string) (out []*http.Cookie
 	defer cancel()
 
 	host := u.Hostname()
-	domainSuffix := registrableSuffix(host)
+	storeFilter := cookieStoreFilter(host)
 	cookienotice.Announce(host) // MIK-9169: once per site, after the decline check above
 
 	if browserHint != "" {
@@ -373,11 +373,11 @@ func readBrowserCookiesDirect(targetURL, browserHint string) (out []*http.Cookie
 		switch strings.ToLower(browserHint) {
 		case "brave":
 			if path := findBraveCookiePath(); path != "" {
-				kookyCookies, _ = brave.ReadCookies(ctx, path, kooky.Valid, kooky.DomainHasSuffix(domainSuffix))
+				kookyCookies, _ = brave.ReadCookies(ctx, path, kooky.Valid, storeFilter)
 			}
 		case "chrome":
 			if path := findChromeCookiePath(); path != "" {
-				kookyCookies, _ = chrome.ReadCookies(ctx, path, kooky.Valid, kooky.DomainHasSuffix(domainSuffix))
+				kookyCookies, _ = chrome.ReadCookies(ctx, path, kooky.Valid, storeFilter)
 			}
 		}
 		if len(kookyCookies) > 0 {
@@ -400,7 +400,7 @@ func readBrowserCookiesDirect(targetURL, browserHint string) (out []*http.Cookie
 	}
 
 	// Fall through to all-browser auto-discovery.
-	cookies, err := kooky.ReadCookies(ctx, kooky.Valid, kooky.DomainHasSuffix(domainSuffix))
+	cookies, err := kooky.ReadCookies(ctx, kooky.Valid, storeFilter)
 	if err != nil && len(cookies) == 0 {
 		return nil
 	}
@@ -579,6 +579,14 @@ func findChromeCookiePath() string {
 		}
 	}
 	return ""
+}
+
+// cookieStoreFilter is the one filter every browser-store read of a host
+// uses: the cookies of the host's site, nothing wider. The reads that go on to
+// filter precisely (cookieDomainMatchesHost) still do; this keeps the store
+// read itself, which may decrypt every cookie it takes, to the site.
+func cookieStoreFilter(host string) kooky.Filter {
+	return kooky.DomainHasSuffix(registrableSuffix(host))
 }
 
 // registrableSuffix returns a suffix of host suitable for a DomainHasSuffix

@@ -2,11 +2,14 @@ package cookies
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/consent"
 )
@@ -33,6 +36,17 @@ func captureStderr(t *testing.T) (path string, read func() string) {
 }
 
 const noticeMark = "about to read your browser's cookie store"
+
+// siteCounter makes every freshSite distinct within a process.
+var siteCounter atomic.Int64
+
+// freshSite is a registrable domain no earlier test, and no earlier run of the
+// same test under -count or -shuffle, has read: the notice package remembers a
+// site for the life of the process and offers no reset to another package, so
+// a fixed name stays "announced" on the second run (MIK-11522 FU.3, FU.4).
+func freshSite() string {
+	return fmt.Sprintf("notice-%d-%d.example", time.Now().UnixNano(), siteCounter.Add(1))
+}
 
 // TestCookieReadIsAnnouncedBeforeTheHelperStarts is the half of #521 the env var
 // does not answer.
@@ -73,7 +87,8 @@ func TestCookieReadIsAnnouncedBeforeTheHelperStarts(t *testing.T) {
 	t.Setenv(DisableEnv, "")
 
 	resetCookieCache()
-	if _, err := extractViaNab(context.Background(), "brave", "thetrainline.com"); err != nil {
+	site := freshSite()
+	if _, err := extractViaNab(context.Background(), "brave", site); err != nil {
 		t.Fatalf("extractViaNab with a fake nab on PATH: %v", err)
 	}
 
@@ -93,7 +108,7 @@ func TestCookieReadIsAnnouncedBeforeTheHelperStarts(t *testing.T) {
 	// so the notice is actionable rather than merely informative. A disclosure
 	// that does not say how to refuse leaves the user exactly where #521 found
 	// them. It is on stderr itself, so no log level can drop it.
-	for _, want := range []string{"thetrainline.com", consent.CookiesEnv} {
+	for _, want := range []string{site, consent.CookiesEnv} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the notice does not mention %q; it reads: %s", want, got)
 		}
@@ -114,7 +129,8 @@ func TestCookieReadNoticeIsSaidOnceAndNotAtAllOnADecline(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	script := "#!/bin/sh\nexit 0\n"
+	ran := filepath.Join(dir, "helper-ran")
+	script := "#!/bin/sh\n: > " + ran + "\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(dir, "nab"), []byte(script), 0o755); err != nil {
 		t.Fatalf("writing the fake nab: %v", err)
 	}
@@ -127,8 +143,9 @@ func TestCookieReadNoticeIsSaidOnceAndNotAtAllOnADecline(t *testing.T) {
 		t.Setenv(DisableEnv, "")
 		resetCookieCache()
 		// MIK-9169: once per site, not once per process. Two sites of their
-		// own (no other test reads them), each read by two browsers.
-		for _, d := range []string{"notice-one.invalid", "notice-two.invalid"} {
+		// own (fresh for this run, since the notice package remembers a site
+		// for the life of the process), each read by two browsers.
+		for _, d := range []string{freshSite(), freshSite()} {
 			for _, b := range []string{"brave", "chrome"} {
 				_, _ = extractViaNab(context.Background(), b, d)
 			}
@@ -140,12 +157,18 @@ func TestCookieReadNoticeIsSaidOnceAndNotAtAllOnADecline(t *testing.T) {
 
 	t.Run("silent on a decline", func(t *testing.T) {
 		_, readStderr := captureStderr(t)
+		_ = os.Remove(ran)
 
 		t.Setenv(DisableEnv, "1")
 		resetCookieCache()
-		_, _ = extractViaNab(context.Background(), "brave", "thetrainline.com")
+		_, _ = extractViaNab(context.Background(), "brave", freshSite())
 		if n := strings.Count(readStderr(), noticeMark); n != 0 {
 			t.Errorf("got %d notices after an explicit decline, want 0", n)
+		}
+		// A decline must not start the helper at all: no notice is not enough
+		// if the cookie store was read anyway (MIK-11522 FU.3).
+		if _, err := os.Stat(ran); err == nil {
+			t.Error("the helper ran although the read was declined")
 		}
 	})
 }
