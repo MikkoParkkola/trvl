@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
@@ -53,5 +54,50 @@ func TestSearchPriceGrid_QuotaBodyReadsAsRateLimited(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// MIK-11523 STOP.1: a refusal whose answer is cut short after its status row
+// still reads as a refusal: the caller is told why, one grid request was
+// sent, and the RPC pause is armed, so the next grid asks Google nothing.
+func TestSearchPriceGrid_CutShortRefusalArmsThePause(t *testing.T) {
+	for name, row := range map[string]string{
+		"wrb status 13":     ")]}'\n\n[[\"wrb.fr\",null,null,null,null,[13]],[\"di\",34]]",
+		"rate-limit object": ")]}'\n\n[[\"wrb.fr\",\"rpc\",\"{\\\"error\\\":{\\\"code\\\":429,\\\"status\\\":\\\"RESOURCE_EXHAUSTED\\\"}}\",null,null,null]]",
+	} {
+		t.Run(name, func(t *testing.T) { cutShortGridRefusal(t, row) })
+	}
+}
+
+func cutShortGridRefusal(t *testing.T, row string) {
+	batchexec.ResetCityCache()
+	t.Cleanup(batchexec.ResetCityCache)
+	var grids atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Path, "GetCalendarGrid") {
+			_, _ = w.Write([]byte(calendarCityBody))
+			return
+		}
+		grids.Add(1)
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n" + row)
+		_ = buf.Flush()
+		_ = conn.Close()
+	}))
+	defer ts.Close()
+	client := batchexec.NewTestClient(ts.URL)
+	opts := GridOptions{DepartFrom: "2027-03-01", DepartTo: "2027-03-03"}
+	for i := 0; i < 2; i++ {
+		_, err := searchPriceGridWithClient(context.Background(), client, "HEL", "BCN", opts)
+		if err == nil || !strings.Contains(err.Error(), "trvl cannot currently retrieve the Google grid") {
+			t.Fatalf("grid %d: err %v; want the named refusal", i+1, err)
+		}
+	}
+	if n := grids.Load(); n != 1 {
+		t.Fatalf("grid requests sent: %d, want 1 (the second must meet the pause)", n)
 	}
 }
