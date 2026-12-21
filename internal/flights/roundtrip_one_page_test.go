@@ -106,11 +106,16 @@ func TestRoundTripSavingsPassAsksGoogleNothing(t *testing.T) {
 	client := batchexec.NewTestClient(ts.URL)
 	prev := composeHackSaving
 	t.Cleanup(func() { composeHackSaving = prev })
+	var ran atomic.Bool
 	composeHackSaving = func(ctx context.Context, req HackComposeRequest) *models.HackSaving {
+		ran.Store(true)
 		_, _ = SearchFlightsWithClient(ctx, client, req.Origin, req.Destination, "2027-04-09", SearchOptions{afklmNewProvider: noAFKLM})
 		return nil
 	}
 	_, _ = SearchFlightsWithClient(t.Context(), client, "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
+	if !ran.Load() {
+		t.Fatal("the savings pass did not run, so the test checks nothing")
+	}
 	if n := pages.Load(); n != 1 {
 		t.Fatalf("round trip with its savings pass sent %d Google pages, want 1", n)
 	}

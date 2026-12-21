@@ -658,7 +658,9 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 }
 
 // errNoSourceAsked is a search in which every source was skipped: nothing
-// failed, and a round trip does not report it as a failed leg.
+// failed. A round trip still counts it as a leg error when no row is left
+// (a known limit, kept because a failed native provider then still reads
+// as a failed search).
 var errNoSourceAsked = errors.New("no flight source was asked: every source was skipped for this search")
 
 // annotateFlightConfidence attaches an honest bookability Confidence to every
