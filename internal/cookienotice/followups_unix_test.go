@@ -19,15 +19,19 @@ func TestAFifoAtTheRecordPathDoesNotBlockTheNotice(t *testing.T) {
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Skipf("cannot create a FIFO here: %v", err)
 	}
-	// If Announce blocks on the open, this opens the other end so the blocked
-	// goroutine ends instead of leaking past the test.
+	done := make(chan struct{})
+	// If Announce blocks on the open, opening the other end lets it finish; the
+	// test waits for it before the shared notice state is restored.
 	t.Cleanup(func() {
 		if f, err := os.OpenFile(fifo, os.O_RDWR, 0); err == nil {
-			_ = f.Close()
+			defer func() { _ = f.Close() }()
+		}
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
 		}
 	})
 
-	done := make(chan struct{})
 	go func() {
 		Announce("fifo-site.test")
 		close(done)

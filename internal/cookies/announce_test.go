@@ -130,7 +130,7 @@ func TestCookieReadNoticeIsSaidOnceAndNotAtAllOnADecline(t *testing.T) {
 
 	dir := t.TempDir()
 	ran := filepath.Join(dir, "helper-ran")
-	script := "#!/bin/sh\n: > " + ran + "\nexit 0\n"
+	script := "#!/bin/sh\n: > '" + ran + "'\nexit 0\n"
 	if err := os.WriteFile(filepath.Join(dir, "nab"), []byte(script), 0o755); err != nil {
 		t.Fatalf("writing the fake nab: %v", err)
 	}
@@ -152,6 +152,11 @@ func TestCookieReadNoticeIsSaidOnceAndNotAtAllOnADecline(t *testing.T) {
 		}
 		if n := strings.Count(readStderr(), noticeMark); n != 2 {
 			t.Errorf("got %d notices for 2 sites across 4 reads, want 2", n)
+		}
+		// The marker mechanism works: an allowed read does start the helper, so
+		// the decline subtest's "never ran" check can fail.
+		if _, err := os.Stat(ran); err != nil {
+			t.Fatalf("an allowed read did not start the helper (marker %s): %v", ran, err)
 		}
 	})
 

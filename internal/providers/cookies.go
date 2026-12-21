@@ -21,6 +21,7 @@ import (
 	_ "github.com/browserutils/kooky/browser/all" // register all browser cookie finders
 	"github.com/browserutils/kooky/browser/brave"
 	"github.com/browserutils/kooky/browser/chrome"
+	"golang.org/x/net/publicsuffix"
 )
 
 // providerInteractiveKey is the context key that marks a call as interactive —
@@ -586,7 +587,18 @@ func findChromeCookiePath() string {
 // filter precisely (cookieDomainMatchesHost) still do; this keeps the store
 // read itself, which may decrypt every cookie it takes, to the site.
 func cookieStoreFilter(host string) kooky.Filter {
-	return kooky.DomainHasSuffix(registrableSuffix(host))
+	site := registrableSuffix(host)
+	// No site to take cookies for: an empty host, or a host that is itself a
+	// public suffix ("co.uk"), which no site owns. A suffix filter would take
+	// every cookie under it, so take none.
+	if suffix, icann := publicsuffix.PublicSuffix(site); site == "" || (icann && suffix == site) {
+		return kooky.FilterFunc(func(*kooky.Cookie) bool { return false })
+	}
+	// The cookie's own site must be the host's site. A plain suffix test on the
+	// domain text would also take evilbooking.co.uk for booking.co.uk.
+	return kooky.FilterFunc(func(c *kooky.Cookie) bool {
+		return c != nil && cookienotice.Site(c.Domain) == site
+	})
 }
 
 // registrableSuffix returns the site of host for a DomainHasSuffix filter: its

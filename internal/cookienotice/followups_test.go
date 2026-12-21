@@ -23,8 +23,15 @@ func TestAHeldRecordLockDoesNotHoldTheNoticeUp(t *testing.T) {
 
 	start := time.Now()
 	Announce("held-lock.test")
-	if took := time.Since(start); took > 50*time.Millisecond {
-		t.Fatalf("Announce took %v with the record lock held elsewhere, want under 50ms", took)
+	// The lock wait itself is pinned apart from timing: a loaded worker may
+	// take long to run the rest of Announce, but the wait is a constant.
+	if lockWait > 50*time.Millisecond {
+		t.Fatalf("lockWait = %v, want at most 50ms", lockWait)
+	}
+	// Liveness: far below the old two-second wait, with room for a loaded CI
+	// worker.
+	if took := time.Since(start); took > time.Second {
+		t.Fatalf("Announce took %v with the record lock held elsewhere, want well under 2s", took)
 	}
 	if n := len(rec.notices()); n != 1 {
 		t.Fatalf("got %d notices, want 1", n)

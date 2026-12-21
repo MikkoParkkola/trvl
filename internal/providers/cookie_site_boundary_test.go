@@ -24,9 +24,11 @@ func storeWithSeveralCoUkSites() kooky.Cookies {
 	return kooky.Cookies{
 		mk("booking-session", ".booking.co.uk"),
 		mk("other-session", ".other.co.uk"),
+		mk("lookalike", ".evilbooking.co.uk"),
 		mk("suffix-wide", ".co.uk"),
 		mk("lan-a", "192.168.1.5"),
 		mk("lan-b", "10.168.1.5"),
+		mk("local", "localhost"),
 	}
 }
 
@@ -90,6 +92,11 @@ func TestTheStoreFilterOfASiteTakesThatSiteOnly(t *testing.T) {
 		{"booking.co.uk", []string{".booking.co.uk"}},
 		{"api.other.co.uk", []string{".other.co.uk"}},
 		{"192.168.1.5", []string{"192.168.1.5"}},
+		{"localhost", []string{"localhost"}},
+		// A host that is itself a public suffix has no site of its own: no
+		// cookie is taken, rather than every cookie under the suffix.
+		{"co.uk", nil},
+		{"", nil},
 	}
 	for _, tc := range cases {
 		got := domainsPassing(storeWithSeveralCoUkSites(), kooky.Valid, cookieStoreFilter(tc.host))
