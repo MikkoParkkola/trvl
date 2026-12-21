@@ -5,6 +5,7 @@ package cookienotice
 import (
 	"io/fs"
 	"os"
+	"path/filepath"
 )
 
 // openRecord opens the record for reading. Windows has no no-follow open flag
@@ -12,12 +13,14 @@ import (
 // check on the path first; the swap between that check and the open stays open
 // there (planting files in ~/.trvl already acts as the user).
 func openRecord(path string) (*os.File, error) {
-	info, err := os.Lstat(path)
+	// Fixed name inside the state directory; Clean spells that out (G304).
+	clean := filepath.Clean(path)
+	info, err := os.Lstat(clean)
 	if err != nil {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, &fs.PathError{Op: "open", Path: path, Err: fs.ErrInvalid}
+		return nil, &fs.PathError{Op: "open", Path: clean, Err: fs.ErrInvalid}
 	}
-	return os.Open(path)
+	return os.Open(clean)
 }
