@@ -44,7 +44,7 @@ func livePage(t *testing.T) (string, []models.FlightResult) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := `<html><script>AF_initDataCallback({key: 'ds:0', hash: '1', data:[1], sideChannel: {}});</script>` +
+	page := `<html>` + rowsEcho(inner) +
 		`<script>AF_initDataCallback({key: 'ds:1', hash: '2', data:` + string(data) + `, sideChannel: {}});</script></html>`
 	return page, parseFlights(raw)
 }
@@ -55,8 +55,9 @@ func livePage(t *testing.T) (string, []models.FlightResult) {
 func liveRoundTripPage(t *testing.T) string {
 	t.Helper()
 	page, _ := livePage(t)
+	at := strings.Index(page, "<script>AF_initDataCallback({key: 'ds:1'")
 	echo := echoBlock(t, [3]string{"BER", "BCN", "2026-08-18"}, [3]string{"BCN", "BER", "2026-08-25"})
-	return strings.Replace(page, `<script>AF_initDataCallback({key: 'ds:0', hash: '1', data:[1], sideChannel: {}});</script>`, echo, 1)
+	return `<html>` + echo + page[at:]
 }
 
 // rpcBodyAsPage turns a saved RPC flight answer into the results page that
@@ -72,7 +73,28 @@ func rpcBodyAsPage(body []byte) []byte {
 	if err != nil {
 		return body
 	}
-	return []byte(`<html><script>AF_initDataCallback({key: 'ds:1', hash: '2', data:` + string(data) + `, sideChannel: {}});</script></html>`)
+	return []byte(`<html>` + rowsEcho(inner) + `<script>AF_initDataCallback({key: 'ds:1', hash: '2', data:` + string(data) + `, sideChannel: {}});</script></html>`)
+}
+
+// rowsEcho is the ds:0 echo of the one-way search a saved answer's rows
+// belong to (the first row's origin, destination and day), so a page built
+// from it confirms that search and no other. "" when the rows cannot be read.
+func rowsEcho(inner any) string {
+	raw, err := batchexec.ExtractFlightData(inner)
+	if err != nil {
+		return ""
+	}
+	rows := parseFlights(raw)
+	if len(rows) == 0 || len(rows[0].Legs) == 0 {
+		return ""
+	}
+	legs := rows[0].Legs
+	day, _ := legDepartDate(legs[0])
+	echo, err := json.Marshal(echoQuery([3]string{legs[0].DepartureAirport.Code, legs[len(legs)-1].ArrivalAirport.Code, day}))
+	if err != nil {
+		return ""
+	}
+	return `<script>AF_initDataCallback({key: 'ds:0', hash: '1', data:` + string(echo) + `, sideChannel: {}});</script>`
 }
 
 // googleStub answers the results page with a fixed status and body, counts
@@ -226,8 +248,7 @@ func TestRealPageRowsMatchTheRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := batchexec.FlightsPage{Shape: batchexec.PageResults, Status: http.StatusOK}
-	page.Data = mustPageData(t, body)
+	page := mustPage(t, body)
 	res, err := DecodeGooglePage(page, "AMS", "BCN", "2027-04-08", SearchOptions{Currency: "EUR"})
 	if err != nil || res.Count < 12 {
 		t.Fatalf("decoded %d rows, err %v; want at least 12", res.Count, err)
@@ -297,7 +318,7 @@ func TestZeroRowPageIsNoFlights(t *testing.T) {
 		t.Fatalf("saved page data is not the expected array: %T", data)
 	}
 	data[2], data[3] = nil, nil
-	page := batchexec.FlightsPage{Shape: batchexec.PageResults, Status: http.StatusOK, Data: data}
+	page := batchexec.FlightsPage{Shape: batchexec.PageResults, Status: http.StatusOK, Data: data, Query: mustPage(t, body).Query}
 	res, err := DecodeGooglePage(page, "AMS", "BCN", "2027-04-08", SearchOptions{Currency: "EUR"})
 	if err != nil || !res.Success || res.Count != 0 {
 		t.Fatalf("zero-row page gave %+v, err %v; want a successful empty answer", res, err)

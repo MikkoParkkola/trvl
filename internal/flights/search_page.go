@@ -144,7 +144,7 @@ func DecodeGooglePage(page batchexec.FlightsPage, origin, destination, date stri
 	if !wellFormedFlightsBlock(page.Data) {
 		return failedPageSearch(errors.New("google flights results page has an unexpected data shape (layout changed?)"))
 	}
-	if err := queryEchoMatches(page.Query, origin, destination, date, opts.ReturnDate); err != nil {
+	if err := pageEchoMatches(page.Query, origin, destination, date, opts.ReturnDate); err != nil {
 		return failedPageSearch(err)
 	}
 	rows, err := batchexec.ExtractFlightData(page.Data)
@@ -159,7 +159,7 @@ func DecodeGooglePage(page batchexec.FlightsPage, origin, destination, date stri
 	if perr := parseFailureIfAllDropped(len(parsed), len(rows)); perr != nil {
 		return failedPageSearch(perr)
 	}
-	if merr := rowsMatchRequest(parsed, origin, destination, date, opts.ReturnDate); merr != nil {
+	if merr := rowsDepartOn(parsed, date); merr != nil {
 		return failedPageSearch(merr)
 	}
 	link := buildFlightBookingURL(origin, destination, date, "", "")
