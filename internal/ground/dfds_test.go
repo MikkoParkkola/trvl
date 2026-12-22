@@ -9,15 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MikkoParkkola/trvl/internal/cookies"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
-
-func init() {
-	// Disable browser page reading in tests to avoid opening Chrome.
-	cookies.SkipBrowserRead = true
-}
 
 func TestLookupDFDSPort(t *testing.T) {
 	tests := []struct {
