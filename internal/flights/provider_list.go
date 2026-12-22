@@ -178,7 +178,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 	// Fares come back in each provider's native currency; every one enters the
 	// result through the same conversion into the ranking currency, the single
 	// provider's too, and the budget is held to the converted fare.
-	intake := newFareIntake(ctx, resolveRankingCurrency(opts))
+	intake := newFareIntake(ctx, RankingCurrency(opts))
 	if len(outcomes) == 1 && outcomes[0].result != nil {
 		answer := *outcomes[0].result
 		ranked, implRanked := dropImplausible(intake.take(answer.Flights), origin, dest, opts.ReturnDate)

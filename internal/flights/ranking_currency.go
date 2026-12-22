@@ -32,7 +32,7 @@ var displayCurrency = func() string {
 	return prefs.DisplayCurrency
 }
 
-// resolveRankingCurrency is the one currency a search ranks, budgets and shows
+// RankingCurrency is the one currency a search ranks, budgets and shows
 // in, for the one-way search, the provider list and the round trip alike:
 // the caller's own (RankingCurrency, the CLI's --currency, else Currency, the
 // market currency, which the MCP tool sets from its currency argument), else
@@ -40,7 +40,7 @@ var displayCurrency = func() string {
 // rule serves every search of one command, so two legs of a trip rank in one
 // currency without coordinating. The result is upper case. A fare with no rate
 // to it is never ranked in another currency: it is listed apart.
-func resolveRankingCurrency(opts SearchOptions) string {
+func RankingCurrency(opts SearchOptions) string {
 	for _, c := range []string{opts.RankingCurrency, opts.Currency, displayCurrency()} {
 		if c = strings.ToUpper(strings.TrimSpace(c)); c != "" {
 			return c

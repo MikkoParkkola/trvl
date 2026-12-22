@@ -91,13 +91,13 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// round trip's only Google request: the leg searches below skip Google,
 	// since a second page seconds later meets Google's bot check (MIK-11488).
 	// The round trip's ranking currency comes from the caller, else from the
-	// fares Google's page answered with (see resolveRankingCurrency); the native
+	// fares Google's page answered with (see RankingCurrency); the native
 	// search resolves it from its own rows when it is not told.
 	googleRT, googleStatuses := searchGoogleNativeRoundTrip(ctx, client, origin, destination, date, returnDate, opts, "")
 	statuses = append(statuses, googleStatuses...)
 	// The legs are priced in the round trip's ranking currency unless the
 	// caller named one (MIK-11488 RT.2).
-	cur := resolveRankingCurrency(opts)
+	cur := RankingCurrency(opts)
 	if legOpts.Currency == "" {
 		legOpts.Currency = cur
 	}

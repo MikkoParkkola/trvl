@@ -107,7 +107,7 @@ Examples:
 	}
 
 	cmd.Flags().StringSliceVar(&visit, "visit", nil, "Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)")
-	cmd.Flags().StringVar(&dates, "dates", "", "Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD)")
+	cmd.Flags().StringVar(&dates, "dates", "", "Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD): every leg on start, the flight home on end")
 	cmd.Flags().StringVar(&formatOut, "format", "table", "Output format: table, json")
 	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Convert prices to this currency (e.g. EUR, USD). Empty = show API default")
 
@@ -160,7 +160,7 @@ func printMultiCityTable(ctx context.Context, targetCurrency string, result *tri
 	fmt.Printf("Route: %s\n\n", strings.Join(route, " -> "))
 
 	// Print segments.
-	headers := []string{"From", "To", "Price"}
+	headers := []string{"From", "To", "Date", "Price"}
 	var rows [][]string
 	for _, s := range result.Segments {
 		fromName := models.LookupAirportName(s.From)
@@ -168,14 +168,15 @@ func printMultiCityTable(ctx context.Context, targetCurrency string, result *tri
 		rows = append(rows, []string{
 			fmt.Sprintf("%s (%s)", fromName, s.From),
 			fmt.Sprintf("%s (%s)", toName, s.To),
+			s.Date,
 			formatPrice(s.Price, s.Currency),
 		})
 	}
 
-	rows = append(rows, []string{"", "", ""})
-	rows = append(rows, []string{"Total", "", fmt.Sprintf("%s %.0f", result.Currency, result.TotalCost)})
+	rows = append(rows, []string{"", "", "", ""})
+	rows = append(rows, []string{"Total", "", "", fmt.Sprintf("%s %.0f", result.Currency, result.TotalCost)})
 	if result.Savings > 0 {
-		rows = append(rows, []string{"Savings vs worst order", "", fmt.Sprintf("%s %.0f", result.Currency, result.Savings)})
+		rows = append(rows, []string{"Savings vs worst order", "", "", fmt.Sprintf("%s %.0f", result.Currency, result.Savings)})
 	}
 
 	models.FormatTable(os.Stdout, headers, rows)

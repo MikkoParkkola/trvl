@@ -2,27 +2,28 @@ package trip
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
 	"strings"
 	"sync"
 
-	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // MultiCityOptions configures a multi-city trip optimization.
 type MultiCityOptions struct {
-	DepartDate string // YYYY-MM-DD start date
-	ReturnDate string // YYYY-MM-DD end date (return to home)
+	DepartDate string // YYYY-MM-DD: the date of every leg but the one home
+	ReturnDate string // YYYY-MM-DD: the date of the leg back home (DepartDate when empty)
 }
 
-// Segment represents a flight between two cities.
+// Segment represents a flight between two cities, priced for Date.
 type Segment struct {
 	From     string  `json:"from"`
 	To       string  `json:"to"`
+	Date     string  `json:"date"`
 	Price    float64 `json:"price"`
 	Currency string  `json:"currency"`
 }
@@ -39,6 +40,21 @@ type MultiCityResult struct {
 	Savings      float64   `json:"savings"`
 	Permutations int       `json:"permutations_checked"`
 	Error        string    `json:"error,omitempty"`
+}
+
+// MarshalJSON writes a failed result without cost fields: no route was priced,
+// so a zero there would read as a free trip. A priced result is written whole,
+// a zero saving included.
+func (r MultiCityResult) MarshalJSON() ([]byte, error) {
+	type plain MultiCityResult
+	if r.Success {
+		return json.Marshal(plain(r))
+	}
+	return json.Marshal(struct {
+		Success     bool   `json:"success"`
+		HomeAirport string `json:"home_airport"`
+		Error       string `json:"error,omitempty"`
+	}{r.Success, r.HomeAirport, r.Error})
 }
 
 // OptimizeMultiCity finds the cheapest routing order for visiting multiple cities.
@@ -63,60 +79,79 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 	if opts.DepartDate == "" {
 		return nil, fmt.Errorf("depart_date is required")
 	}
-
-	client := newCompoundSearchClient()
-
-	// Build unique lookup pairs.
-	allCodes := append([]string{homeAirport}, cities...)
-	type priceLookup struct{ from, to string }
-	var lookups []priceLookup
-	seen := make(map[string]bool)
-	for _, from := range allCodes {
-		for _, to := range allCodes {
-			if from == to {
-				continue
-			}
-			key := from + "->" + to
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			lookups = append(lookups, priceLookup{from, to})
+	for _, c := range cities {
+		if strings.EqualFold(c, homeAirport) {
+			return nil, fmt.Errorf("%s is the home airport: leave it out of the cities to visit", strings.ToUpper(homeAirport))
 		}
 	}
+
+	client := newCompoundSearchClient()
+	// One ranking currency for every leg, resolved once: a fare in any other
+	// currency is no price for its leg, so the legs of a route always add up.
+	cur := flights.RankingCurrency(flights.SearchOptions{})
 
 	// Fetch prices concurrently with bounded parallelism.
 	var mu sync.Mutex
 	priceCache := make(map[string]float64)
-	currencyCache := make(map[string]string)
 
 	sem := make(chan struct{}, 5) // max 5 concurrent API calls
 	var wg sync.WaitGroup
 
-	for _, l := range lookups {
+	for _, l := range legLookups(homeAirport, cities, opts) {
 		wg.Add(1)
-		go func(from, to string) {
+		go func(from, to, date string) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			pc := fetchCheapestPriceWithClient(ctx, client, from, to, opts.DepartDate)
+			result, err := searchLeg(ctx, client, from, to, date, flights.SearchOptions{
+				SortBy: models.SortCheapest, Adults: 1, RankingCurrency: cur,
+			})
+			price := cheapestLegFare(result, err, cur)
 
 			mu.Lock()
-			priceCache[from+"->"+to] = pc.price
-			if pc.currency != "" {
-				currencyCache[from+"->"+to] = pc.currency
-			}
+			priceCache[from+"->"+to] = price
 			mu.Unlock()
-		}(l.from, l.to)
+		}(l.from, l.to, l.date)
 	}
 	wg.Wait()
 
-	return optimizeRoute(homeAirport, cities, priceCache, currencyCache), nil
+	return optimizeRoute(homeAirport, cities, priceCache, cur, opts), nil
 }
 
-// optimizeRoute finds the cheapest routing order given pre-fetched prices.
-func optimizeRoute(homeAirport string, cities []string, priceCache map[string]float64, currencyCache map[string]string) *MultiCityResult {
+// legLookup is one leg to price: between two airports, on one date.
+type legLookup struct{ from, to, date string }
+
+// legLookups lists every leg between the airports once, each with the date it
+// is searched for: a leg back home on the return date when there is one, every
+// other leg on the departure date.
+func legLookups(home string, cities []string, opts MultiCityOptions) []legLookup {
+	codes := append([]string{home}, cities...)
+	var out []legLookup
+	seen := make(map[string]bool)
+	for _, from := range codes {
+		for _, to := range codes {
+			if from == to || seen[from+"->"+to] {
+				continue
+			}
+			seen[from+"->"+to] = true
+			out = append(out, legLookup{from, to, legDate(home, to, opts)})
+		}
+	}
+	return out
+}
+
+// legDate is the date a leg to the airport to is searched and priced for.
+func legDate(home, to string, opts MultiCityOptions) string {
+	if to == home && opts.ReturnDate != "" {
+		return opts.ReturnDate
+	}
+	return opts.DepartDate
+}
+
+// optimizeRoute finds the cheapest routing order given pre-fetched prices, all
+// in the currency cur.
+func optimizeRoute(homeAirport string, cities []string, priceCache map[string]float64, cur string, opts MultiCityOptions) *MultiCityResult {
 	bestOrder := make([]string, len(cities))
 	bestCost := math.MaxFloat64
 	worstCost := 0.0
@@ -171,18 +206,14 @@ func optimizeRoute(homeAirport string, cities []string, priceCache map[string]fl
 	route := append([]string{homeAirport}, bestOrder...)
 	route = append(route, homeAirport)
 
-	// Build segments — use the actual currency from each flight search.
+	// Build segments: every leg is in cur, priced for its own date.
 	var segments []Segment
-	detectedCurrency := ""
 	for i := 0; i < len(route)-1; i++ {
 		key := route[i] + "->" + route[i+1]
-		cur := currencyCache[key]
-		if cur != "" && detectedCurrency == "" {
-			detectedCurrency = cur
-		}
 		segments = append(segments, Segment{
 			From:     route[i],
 			To:       route[i+1],
+			Date:     legDate(homeAirport, route[i+1], opts),
 			Price:    priceCache[key],
 			Currency: cur,
 		})
@@ -194,7 +225,7 @@ func optimizeRoute(homeAirport string, cities []string, priceCache map[string]fl
 		OptimalOrder: bestOrder,
 		Segments:     segments,
 		TotalCost:    bestCost,
-		Currency:     detectedCurrency,
+		Currency:     cur,
 		WorstCost:    worstCost,
 		Savings:      worstCost - bestCost,
 		Permutations: permutationCount,
@@ -212,12 +243,6 @@ func routeCost(home string, perm []string, prices map[string]float64) float64 {
 		total += prices[key]
 	}
 	return total
-}
-
-// priceAndCurrency holds a price with its source currency.
-type priceAndCurrency struct {
-	price    float64
-	currency string
 }
 
 // unpricedLegs names the legs between the airports that have no fare, at most
@@ -241,28 +266,23 @@ func unpricedLegs(home string, cities []string, priceCache map[string]float64) s
 // searchLeg is the one-way search behind each leg; tests swap in a fake.
 var searchLeg = flights.SearchFlightsWithClient
 
-// fetchCheapestPriceWithClient searches for the cheapest one-way flight
-// between two airports. Returns price=0 (no fare) if the search fails or finds
-// no ranked fare: the leg is then left out of every route, never priced.
-func fetchCheapestPriceWithClient(ctx context.Context, client *batchexec.Client, from, to, date string) priceAndCurrency {
-	result, err := searchLeg(ctx, client, from, to, date, flights.SearchOptions{
-		SortBy: models.SortCheapest,
-		Adults: 1,
-	})
-	if err != nil || !result.Success || len(result.Flights) == 0 {
-		return priceAndCurrency{}
+// cheapestLegFare is the cheapest priced fare of a leg search in cur, or 0 (no
+// fare) when the search failed or no priced fare is in cur: the leg is then
+// left out of every route, never priced.
+func cheapestLegFare(result *models.FlightSearchResult, err error, cur string) float64 {
+	if err != nil || result == nil || !result.Success {
+		return 0
 	}
-
-	cheapest := result.Flights[0]
-	for _, f := range result.Flights[1:] {
-		if f.Price > 0 && f.Price < cheapest.Price {
-			cheapest = f
+	var inCur []models.FlightResult
+	for _, f := range result.Flights {
+		if strings.EqualFold(f.Currency, cur) {
+			inCur = append(inCur, f)
 		}
 	}
-	if cheapest.Price <= 0 {
-		return priceAndCurrency{}
+	if i := models.CheapestPriced(inCur); i >= 0 {
+		return inCur[i].Price
 	}
-	return priceAndCurrency{price: cheapest.Price, currency: cheapest.Currency}
+	return 0
 }
 
 // permutations generates all permutations of a string slice.

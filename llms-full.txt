@@ -544,7 +544,7 @@ Status: current (not deprecated).
 
 Flags:
 - --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
-- --dates string: Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD)
+- --dates string: Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD): every leg on start, the flight home on end
 - --format string (default table): Output format: table, json
 - --visit stringSlice: Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)
 

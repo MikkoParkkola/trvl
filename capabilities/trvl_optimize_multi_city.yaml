@@ -18,10 +18,10 @@ schema:
         description: "Comma-separated list of city IATA codes to visit (e.g., BCN,ROM,PAR)"
       depart_date:
         type: string
-        description: Departure date (YYYY-MM-DD)
+        description: Date of every leg except the flight home (YYYY-MM-DD)
       return_date:
         type: string
-        description: Return date (YYYY-MM-DD, optional)
+        description: Date of the flight home (YYYY-MM-DD, optional; depart_date when omitted)
     required: [home_airport, cities, depart_date]
   output:
     type: object
@@ -42,6 +42,8 @@ schema:
             from:
               type: string
             to:
+              type: string
+            date:
               type: string
             price:
               type: number

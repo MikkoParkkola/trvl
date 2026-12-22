@@ -9,6 +9,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/logredact"
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/trips"
 )
 
@@ -505,13 +506,18 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 		}, nil
 	}
 
-	// Find cheapest.
-	cheapest := result.Flights[0]
-	for _, f := range result.Flights[1:] {
-		if f.Price > 0 && f.Price < cheapest.Price {
-			cheapest = f
-		}
+	// Find the cheapest priced fare; a zero is no price and is never kept.
+	i := models.CheapestPriced(result.Flights)
+	if i < 0 {
+		return &ResourcesReadResult{
+			Contents: []ResourceContent{{
+				URI:      uri,
+				MimeType: "text/plain",
+				Text:     fmt.Sprintf("No priced fare for %s -> %s on %s.", origin, dest, date),
+			}},
+		}, nil
 	}
+	cheapest := result.Flights[i]
 	cacheKey := watchCacheKey(owner, origin, dest, date, cheapest.Currency)
 
 	// Check delta from cached price.

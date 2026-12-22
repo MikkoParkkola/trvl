@@ -12,8 +12,7 @@ func TestMIK11533_MultiCityRouteWithAnUnpricedLegIsLeftOut(t *testing.T) {
 		"H->A": 100, "A->B": 50, "B->H": 80, // H, A, B: 230
 		"H->B": 120, "B->A": 60, // H, B, A needs A->H: no fare
 	}
-	cur := map[string]string{"H->A": "EUR", "A->B": "EUR", "B->H": "EUR", "H->B": "EUR", "B->A": "EUR"}
-	result := optimizeRoute("H", []string{"A", "B"}, prices, cur)
+	result := optimizeRoute("H", []string{"A", "B"}, prices, "EUR", MultiCityOptions{})
 	if !result.Success || result.TotalCost != 230 || strings.Join(result.OptimalOrder, ",") != "A,B" {
 		t.Fatalf("result = %+v, want the one priced route A,B at 230", result)
 	}
@@ -25,7 +24,7 @@ func TestMIK11533_MultiCityRouteWithAnUnpricedLegIsLeftOut(t *testing.T) {
 // With no route whose legs all have a fare there is no total at all, and the
 // answer names legs that lack one.
 func TestMIK11533_MultiCityWithNoPricedRouteHasNoTotal(t *testing.T) {
-	result := optimizeRoute("H", []string{"A", "B"}, map[string]float64{"H->A": 100}, map[string]string{})
+	result := optimizeRoute("H", []string{"A", "B"}, map[string]float64{"H->A": 100}, "EUR", MultiCityOptions{})
 	if result.Success || result.TotalCost != 0 {
 		t.Fatalf("result = %+v, want a failure with no total", result)
 	}

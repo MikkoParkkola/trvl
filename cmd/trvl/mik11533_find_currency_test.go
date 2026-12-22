@@ -21,12 +21,14 @@ func findFareIn(currency string, price float64) tripsearch.SearchFunc {
 }
 
 // trvl find names a bundle's price in the currency it is in, not always in euro.
+// The date sweep ranks in the ranking currency (EUR here): USD bundles are left
+// out of it, and said to be.
 func TestMIK11533_FindPricesAreInTheirOwnCurrency(t *testing.T) {
 	models.UseColor = false
 	withTempHome(t)
 	req := tripsearch.Request{Origin: "AMS", Destination: "PRG", Date: "2026-10-17", TopN: 3, PreferencesOverride: &preferences.Preferences{}}
 	for _, c := range []struct{ currency, single, sweep string }{
-		{"USD", "1. USD 108 ", "1. USD 108 "},
+		{"USD", "1. USD 108 ", "3 bundles in another currency left out"},
 		{"EUR", "1. €108 ", "1. EUR 108 "},
 	} {
 		stubFindSearch(t, findFareIn(c.currency, 108))

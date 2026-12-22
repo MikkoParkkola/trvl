@@ -314,10 +314,11 @@ func multiCityOutputSchema() interface{} {
 				"properties": map[string]interface{}{
 					"from":     schemaString(),
 					"to":       schemaString(),
+					"date":     schemaString(),
 					"price":    schemaNum(),
 					"currency": schemaString(),
 				},
-				"required": []string{"from", "to", "price", "currency"},
+				"required": []string{"from", "to", "date", "price", "currency"},
 			}),
 			"total_cost":           schemaNum(),
 			"currency":             schemaString(),
@@ -340,8 +341,8 @@ func optimizeMultiCityTool() ToolDef {
 			Properties: map[string]Property{
 				"home_airport": {Type: "string", Description: "Home airport IATA code (e.g., HEL, JFK)"},
 				"cities":       {Type: "string", Description: "Comma-separated list of city IATA codes to visit (e.g., BCN,ROM,PAR)"},
-				"depart_date":  {Type: "string", Description: "Departure date (YYYY-MM-DD)"},
-				"return_date":  {Type: "string", Description: "Return date (YYYY-MM-DD, optional)"},
+				"depart_date":  {Type: "string", Description: "Date of every leg except the flight home (YYYY-MM-DD)"},
+				"return_date":  {Type: "string", Description: "Date of the flight home (YYYY-MM-DD, optional; depart_date when omitted)"},
 			},
 			Required: []string{"home_airport", "cities", "depart_date"},
 		},
