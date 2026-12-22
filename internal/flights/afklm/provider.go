@@ -177,7 +177,7 @@ func mapRecommendations(resp *AvailableOffersResponse, origin, dest string) []mo
 
 			var legs []models.FlightLeg
 			totalDuration := 0
-			outboundStops := 0
+			stops := 0 // over every bound, so a round trip counts both directions (MIK-11488 RT.5)
 			bounds := 0
 
 			for boundIdx, pc := range fp.Connections {
@@ -190,8 +190,8 @@ func mapRecommendations(resp *AvailableOffersResponse, origin, dest string) []mo
 				}
 				bounds++
 				totalDuration += bc.Duration
-				if boundIdx == 0 && len(bc.Segments) > 1 {
-					outboundStops = len(bc.Segments) - 1
+				if len(bc.Segments) > 1 {
+					stops += len(bc.Segments) - 1
 				}
 				direction := boundDirection(boundIdx)
 				for i, s := range bc.Segments {
@@ -233,7 +233,7 @@ func mapRecommendations(resp *AvailableOffersResponse, origin, dest string) []mo
 				Price:    price,
 				Currency: currency,
 				Duration: totalDuration,
-				Stops:    outboundStops,
+				Stops:    stops,
 				Provider: "afklm",
 				Legs:     legs,
 				FareType: fareType,

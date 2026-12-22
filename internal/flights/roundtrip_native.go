@@ -138,7 +138,25 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 // mutates the source legs (taggedLegs copies) so cached one-way responses stay
 // untouched. Pure and deterministic so it can be unit-tested without the network.
 func tagGoogleNativeRoundTrip(flights []models.FlightResult, origin, destination, date, returnDate, currency string) []models.FlightResult {
-	return tagNativeRoundTrip(flights, googleNativeRoundTripWarning, buildFlightBookingURL(origin, destination, date, returnDate, currency), destination, date, returnDate)
+	out := tagNativeRoundTrip(flights, googleNativeRoundTripWarning, buildFlightBookingURL(origin, destination, date, returnDate, currency), destination, date, returnDate)
+	// The page parser counts every leg after the first as a stop. On a fare
+	// that carries both directions the turnaround is not one: count each
+	// direction's own connections (MIK-11488 RT.5).
+	for i := range out {
+		if out[i].FareType != models.FareRoundTrip {
+			continue
+		}
+		perDirection := map[string]int{}
+		for _, l := range out[i].Legs {
+			perDirection[l.Direction]++
+		}
+		stops := 0
+		for _, n := range perDirection {
+			stops += n - 1
+		}
+		out[i].Stops = stops
+	}
+	return out
 }
 
 const (
