@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"unicode"
 )
 
 // OpenURLTarget returns the address in the form the browser launchers receive
@@ -19,8 +20,10 @@ import (
 // starts with a dash, a file or script address, or a bare host never reaches a
 // launcher. The address is parsed and written out again, with a space written
 // %20 and a double quote %22 in the query (the fragment and path are escaped by
-// the writer). A last check refuses the result if it still holds a space, a
-// double quote or a control character anywhere, host included, so the argument
+// the writer). A last check refuses the result if it still holds a double quote,
+// any Unicode space or separator (unicode.IsSpace covers U+0085, U+00A0,
+// U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000) or any
+// control character anywhere, host included, so the argument
 // never needs quoting (on Windows Go would otherwise quote it, and rundll32
 // reads the rest of its command line as given). The errors name no part of the
 // address: a challenge address can carry a token.
@@ -35,7 +38,7 @@ func OpenURLTarget(address string) (string, error) {
 	u.RawQuery = strings.NewReplacer(" ", "%20", `"`, "%22").Replace(u.RawQuery)
 	target := u.String()
 	for _, r := range target {
-		if r == ' ' || r == '"' || r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+		if r == '"' || unicode.IsSpace(r) || unicode.IsControl(r) {
 			return "", errors.New("the address holds a character that cannot be passed to a launcher")
 		}
 	}

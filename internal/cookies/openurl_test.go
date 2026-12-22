@@ -127,6 +127,36 @@ func TestOpenURLTarget_IsTheSerialisedAddress(t *testing.T) {
 	}
 }
 
+// Unicode spaces and separators never reach a launcher raw: net/url writes them
+// percent-encoded in the host, path and fragment (so the literal below is what
+// is passed on), and the closing check refuses one it leaves raw, in the query.
+func TestOpenURLTarget_UnicodeSpaces(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		r    rune
+		pct  string
+	}{
+		{"no-break space", 0xa0, "%C2%A0"},
+		{"line separator", 0x2028, "%E2%80%A8"},
+		{"paragraph separator", 0x2029, "%E2%80%A9"},
+	} {
+		ch := string(c.r)
+		for _, row := range []struct{ where, in, want string }{
+			{"host", "https://exa" + ch + "mple.com/", "https://exa" + c.pct + "mple.com/"},
+			{"path", "https://example.com/a" + ch + "b", "https://example.com/a" + c.pct + "b"},
+			{"fragment", "https://example.com/#a" + ch + "b", "https://example.com/#a" + c.pct + "b"},
+		} {
+			got, err := OpenURLTarget(row.in)
+			if err != nil || got != row.want {
+				t.Errorf("%s in the %s: got %q, %v; want %q", c.name, row.where, got, err, row.want)
+			}
+		}
+		if got, err := OpenURLTarget("https://example.com/?q=a" + ch + "b"); err == nil || got != "" {
+			t.Errorf("%s in the query: got %q, %v; want an error and nothing", c.name, got, err)
+		}
+	}
+}
+
 // StartLauncher starts a program without waiting for it. A program that does not
 // exist is an error.
 func TestStartLauncher_ReportsAMissingProgram(t *testing.T) {
