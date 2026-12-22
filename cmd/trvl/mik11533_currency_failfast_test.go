@@ -120,6 +120,25 @@ func TestMIK11533_CurrencyFlagsReachTheSearchOptions(t *testing.T) {
 	}
 }
 
+// A price limit that alone left nothing says what is above it, not only
+// "No flights found".
+func TestMIK11533_EmptyResultNamesTheFaresAboveTheLimit(t *testing.T) {
+	models.UseColor = false
+	result := &models.FlightSearchResult{
+		Success:    true,
+		TripType:   "one_way",
+		BudgetNote: "2 fares above the 105 EUR limit; the cheapest is 108 EUR",
+	}
+	out := captureStdout(t, func() {
+		if err := printFlightsTable(context.Background(), "HEL", "AMS", result, false); err != nil {
+			t.Errorf("printFlightsTable returned error: %v", err)
+		}
+	})
+	if !strings.Contains(out, "2 fares above the 105 EUR limit; the cheapest is 108 EUR") {
+		t.Errorf("output does not say what is above the limit:\n%s", out)
+	}
+}
+
 // A converted fare shows the amount it was, in the price cell.
 func TestMIK11533_ConvertedFareShowsItsOriginalAmount(t *testing.T) {
 	models.UseColor = false

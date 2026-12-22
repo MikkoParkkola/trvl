@@ -109,6 +109,9 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 	if result != nil {
 		native = tagGoogleNativeRoundTrip(result.Flights, origin, destination, date, returnDate, opts.Currency)
 	}
+	if target == "" {
+		target = resolveRankingCurrency(opts, native)
+	}
 	native, converted := nativeFares(ctx, native, target)
 	// The results page carries no price, duration, airline, alliance or time
 	// filter (MIK-11488), so the native fares get the same local filters the
@@ -373,7 +376,7 @@ func searchAFKLMNativeRoundTrip(ctx context.Context, origin, destination, date, 
 	// test seam: synthetic results (used by unit tests for deterministic AFKLM merge coverage)
 	if len(opts.afklmTestFlights) > 0 {
 		native := append([]models.FlightResult(nil), opts.afklmTestFlights...)
-		target := nativeRoundTripCurrency(opts, nil, nil)
+		target := resolveRankingCurrency(opts, native)
 		native, _ = nativeFares(ctx, native, target)
 		return native, []models.ProviderStatus{{
 			ID: "native_roundtrip:afklm", Name: "AFKLM (native round-trip)", Status: models.StatusOK, Results: len(native),
@@ -460,7 +463,7 @@ func searchAFKLMNativeRoundTrip(ctx context.Context, origin, destination, date, 
 	}
 
 	native := append([]models.FlightResult(nil), res.Flights...)
-	target := nativeRoundTripCurrency(opts, nil, nil)
+	target := resolveRankingCurrency(opts, native)
 	native, _ = nativeFares(ctx, native, target)
 
 	st := models.ProviderStatus{
@@ -543,26 +546,6 @@ func retainCompliantNativeRoundTrip(merged []models.FlightResult, earliest, late
 // fare (FareRoundTrip) whose directional departures all fall inside the window.
 func isCompliantNativeRoundTrip(f models.FlightResult, earliest, latest string) bool {
 	return f.FareType == models.FareRoundTrip && directionalDeparturesInWindow(f, earliest, latest)
-}
-
-// nativeRoundTripCurrency picks the currency to normalise native round-trip fares
-// to, so they rank against the composed pairs in one currency: the caller's
-// explicit currency if set, else the currency the composed pairs are already in,
-// else the outbound legs' currency. Empty (no signal) lets normalisation no-op.
-func nativeRoundTripCurrency(opts SearchOptions, composed, outbound []models.FlightResult) string {
-	if opts.RankingCurrency != "" {
-		return opts.RankingCurrency
-	}
-	if opts.Currency != "" {
-		return opts.Currency
-	}
-	if len(composed) > 0 && composed[0].Currency != "" {
-		return composed[0].Currency
-	}
-	if len(outbound) > 0 {
-		return outbound[0].Currency
-	}
-	return ""
 }
 
 // flightHasInboundLeg reports whether a result carries a tagged return leg.

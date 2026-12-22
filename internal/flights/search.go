@@ -563,11 +563,14 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	norwegianSucceeded := norwegianOut.succeeded
 
 	// Every provider's fares enter the result through one conversion into the
-	// ranking currency (the caller's, else EUR; never a row's own), so the
-	// merge, the budget and the sort compare like with like. A fare that cannot
-	// be converted is kept apart in UnrankedFares, never ranked.
-	intake := newFareIntake(ctx, rankingCurrency(opts))
-	googleFlights = intake.takeGoogle(googleFlights, opts.Currency)
+	// ranking currency (the caller's, else the one every fare already shares,
+	// else EUR), so the merge, the budget and the sort compare like with like.
+	// A fare that cannot be converted is kept apart in UnrankedFares, never
+	// ranked.
+	googleFlights = googleRowsWithCurrency(googleFlights, opts.Currency)
+	intake := newFareIntake(ctx, resolveRankingCurrency(opts, googleFlights, kiwiFlights, skiplaggedFlights,
+		ryanairFlights, wizzairFlights, transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights))
+	googleFlights = intake.take(googleFlights)
 	kiwiFlights = intake.take(kiwiFlights)
 	skiplaggedFlights = intake.take(skiplaggedFlights)
 	ryanairFlights = intake.take(ryanairFlights)
@@ -576,6 +579,8 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	easyjetFlights = intake.take(easyjetFlights)
 	vuelingFlights = intake.take(vuelingFlights)
 	norwegianFlights = intake.take(norwegianFlights)
+	rankedPool := slices.Concat(googleFlights, kiwiFlights, skiplaggedFlights, ryanairFlights, wizzairFlights,
+		transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights)
 
 	mergedFlights, feeUnranked := mergeRankedFlights(ctx, googleFlights, kiwiFlights, skiplaggedFlights, opts, ryanairFlights, wizzairFlights, transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights)
 	intake.unranked = append(intake.unranked, feeUnranked...)
@@ -612,6 +617,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		}
 		result.ImplausibleDropped = implausible
 		result.UnrankedFares = intake.shownApart(opts)
+		result.BudgetNote = budgetNote(opts, intake.cur, rankedPool, len(mergedFlights))
 		// Auto-compose the savings engine: surface the single best cheaper
 		// synthesized option (hidden-city, positioning, split, …) alongside the
 		// naive flights, unless opted out or this is a nested detector search.

@@ -31,6 +31,9 @@ func flightSummary(result *models.FlightSearchResult, origin, dest string) strin
 			return fmt.Sprintf("No flights returned from %s to %s yet. %s",
 				origin, dest, result.Completeness.IncompleteNote()) + rowsLeftOutText(result)
 		}
+		if result.BudgetNote != "" {
+			return fmt.Sprintf("No flights within the price limit from %s to %s: %s.", origin, dest, result.BudgetNote) + rowsLeftOutText(result)
+		}
 		return fmt.Sprintf("No flights found from %s to %s.", origin, dest) + rowsLeftOutText(result)
 	}
 

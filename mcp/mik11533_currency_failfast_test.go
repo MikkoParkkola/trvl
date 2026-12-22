@@ -82,6 +82,19 @@ func TestMIK11533_IncompleteCoverageDoesNotHideUnrankedFares(t *testing.T) {
 	}
 }
 
+// A price limit that alone left nothing is not "no flights found".
+func TestMIK11533_SummaryNamesTheFaresAboveTheLimit(t *testing.T) {
+	result := &models.FlightSearchResult{
+		Success:    true,
+		TripType:   "one_way",
+		BudgetNote: "2 fares above the 105 EUR limit; the cheapest is 108 EUR",
+	}
+	got := flightSummary(result, "HEL", "AMS")
+	if !strings.Contains(got, "No flights within the price limit") || !strings.Contains(got, "the cheapest is 108 EUR") || strings.Contains(got, "No flights found") {
+		t.Errorf("summary = %q, want the limit named with the cheapest fare above it", got)
+	}
+}
+
 // The structured reply carries the fares shown apart.
 func TestMIK11533_ReplyCarriesTheUnrankedFares(t *testing.T) {
 	field, ok := reflect.TypeOf(enrichedFlightSearchResult{}).FieldByName("UnrankedFares")

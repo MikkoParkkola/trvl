@@ -204,7 +204,7 @@ func TestMIK11533_CarryOnFeeIsConvertedToTheFareCurrency(t *testing.T) {
 		return amount, from
 	}
 	fare := models.FlightResult{Price: 100, Currency: "USD", Legs: []models.FlightLeg{{AirlineCode: "FR"}}}
-	merged := mergeFlightResults([]models.FlightResult{fare}, nil, nil, SearchOptions{Currency: "USD"})
+	merged, _ := mergeRankedFlights(t.Context(), []models.FlightResult{fare}, nil, nil, SearchOptions{Currency: "USD"})
 	if len(merged) != 1 {
 		t.Fatalf("merged = %+v, want the one fare", merged)
 	}
@@ -222,10 +222,13 @@ func TestMIK11533_FareWhoseFeeCannotBeConvertedIsNotRanked(t *testing.T) {
 		return amount, from
 	}
 	fare := models.FlightResult{Price: 100, Currency: "USD", Legs: []models.FlightLeg{{AirlineCode: "FR"}}}
-	merged := mergeFlightResults([]models.FlightResult{fare}, nil, nil, SearchOptions{Currency: "USD"})
+	merged, unranked := mergeRankedFlights(t.Context(), []models.FlightResult{fare}, nil, nil, SearchOptions{Currency: "USD"})
 	for _, f := range merged {
 		if f.ComparablePrice == 115 {
 			t.Errorf("fare ranked with a raw 15 added to 100 USD: %+v", f)
 		}
+	}
+	if len(merged) != 0 || len(unranked) != 1 {
+		t.Errorf("merged = %+v, unranked = %+v, want the fare shown apart", merged, unranked)
 	}
 }

@@ -178,12 +178,18 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 	// Fares come back in each provider's native currency; every one enters the
 	// result through the same conversion into the ranking currency, the single
 	// provider's too, and the budget is held to the converted fare.
-	intake := newFareIntake(ctx, rankingCurrency(opts))
+	pools := make([][]models.FlightResult, len(outcomes))
+	for i, out := range outcomes {
+		pools[i] = out.flights
+	}
+	intake := newFareIntake(ctx, resolveRankingCurrency(opts, pools...))
 	if len(outcomes) == 1 && outcomes[0].result != nil {
 		answer := *outcomes[0].result
-		answer.Flights = withinBudget(intake.take(answer.Flights), opts)
+		ranked := intake.take(answer.Flights)
+		answer.Flights = withinBudget(ranked, opts)
 		answer.Count = len(answer.Flights)
 		answer.UnrankedFares = append(answer.UnrankedFares, intake.shownApart(opts)...)
+		answer.BudgetNote = budgetNote(opts, intake.cur, ranked, answer.Count)
 		return labelFlightLinks(&answer, nil)
 	}
 
@@ -199,14 +205,20 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 			result.ProviderStatuses = append(result.ProviderStatuses, out.status)
 		}
 		result.Flights = append(result.Flights, intake.take(out.flights)...)
+		// A provider's own fares shown apart are carried into the merge.
+		if out.result != nil {
+			intake.unranked = append(intake.unranked, out.result.UnrankedFares...)
+		}
 		if out.succeeded {
 			result.Success = true
 		} else if firstErr == nil {
 			firstErr = out.err
 		}
 	}
-	result.Flights = withinBudget(result.Flights, opts)
+	ranked := result.Flights
+	result.Flights = withinBudget(ranked, opts)
 	result.UnrankedFares = intake.shownApart(opts)
+	result.BudgetNote = budgetNote(opts, intake.cur, ranked, len(result.Flights))
 	sortFlightResults(result.Flights, opts.SortBy)
 	result.Count = len(result.Flights)
 	result.Completeness = models.ComputeCompleteness(result.ProviderStatuses)

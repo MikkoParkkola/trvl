@@ -21,20 +21,9 @@ const (
 	noteUnranked        = "fares with no currency, or none convertible to the ranking currency, are listed apart in unranked_fares: not converted, not compared"
 )
 
-// roundTripRankingCurrency is the user's currency, else the one Google's
-// native round-trip page answered in, else EUR.
-func roundTripRankingCurrency(opts SearchOptions, googleRT []models.FlightResult) string {
-	if opts.RankingCurrency != "" {
-		return opts.RankingCurrency
-	}
-	if opts.Currency != "" {
-		return opts.Currency
-	}
-	if len(googleRT) > 0 && googleRT[0].Currency != "" {
-		return googleRT[0].Currency
-	}
-	return "EUR"
-}
+// The round trip's ranking currency is resolveRankingCurrency over the fares
+// Google's native round-trip page answered with: the caller's currency, else
+// the one those fares share, else EUR.
 
 // rowLedger maps each row id the round trip received to its source, so the
 // rows shown can be counted per source, each row once.

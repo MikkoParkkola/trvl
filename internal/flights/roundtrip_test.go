@@ -261,31 +261,33 @@ func TestComposeRoundTrips_ExcludesUnpriced(t *testing.T) {
 	}
 }
 
-func TestNativeRoundTripCurrency_Priority(t *testing.T) {
-	eur := []models.FlightResult{{Currency: "EUR"}}
-	usd := []models.FlightResult{{Currency: "USD"}}
+func TestResolveRankingCurrency_Priority(t *testing.T) {
+	eur := []models.FlightResult{{Price: 100, Currency: "EUR"}}
+	usd := []models.FlightResult{{Price: 100, Currency: "USD"}}
+	blank := []models.FlightResult{{Price: 100}}
+	unpriced := []models.FlightResult{{Currency: "GBP"}}
 
-	// Explicit opts.Currency wins over everything.
-	if got := nativeRoundTripCurrency(SearchOptions{Currency: "GBP"}, eur, usd); got != "GBP" {
-		t.Errorf("explicit currency: got %q want GBP", got)
+	cases := []struct {
+		name  string
+		opts  SearchOptions
+		pools [][]models.FlightResult
+		want  string
+	}{
+		{"explicit ranking currency wins, normalised", SearchOptions{RankingCurrency: "gbp", Currency: "SEK"}, [][]models.FlightResult{eur, usd}, "GBP"},
+		{"market currency next, normalised", SearchOptions{Currency: " sek "}, [][]models.FlightResult{eur, usd}, "SEK"},
+		// Explicit currency holds with no fare yet: the native Google round trip
+		// is queried before the legs run (MIK-6612).
+		{"explicit with no fares", SearchOptions{Currency: "GBP"}, nil, "GBP"},
+		{"every priced fare shares one currency", SearchOptions{}, [][]models.FlightResult{usd, usd}, "USD"},
+		{"a fare with no currency or no price takes no part", SearchOptions{}, [][]models.FlightResult{usd, blank, unpriced}, "USD"},
+		{"mixed currencies fall to EUR", SearchOptions{}, [][]models.FlightResult{eur, usd}, "EUR"},
+		{"no fare, no signal: EUR", SearchOptions{}, nil, "EUR"},
+		{"only unpriced and blank fares: EUR", SearchOptions{}, [][]models.FlightResult{blank, unpriced}, "EUR"},
 	}
-	// Explicit opts.Currency holds even with no leg/composed signal yet — the
-	// contract searchRoundTripComposed relies on when it queries the native Google
-	// round-trip BEFORE the legs run (MIK-6612), so currency is not lost by reorder.
-	if got := nativeRoundTripCurrency(SearchOptions{Currency: "GBP"}, nil, nil); got != "GBP" {
-		t.Errorf("explicit currency with nil signals: got %q want GBP", got)
-	}
-	// Else fall back to the composed pairs' currency.
-	if got := nativeRoundTripCurrency(SearchOptions{}, eur, usd); got != "EUR" {
-		t.Errorf("composed currency: got %q want EUR", got)
-	}
-	// Else fall back to the outbound legs' currency.
-	if got := nativeRoundTripCurrency(SearchOptions{}, nil, usd); got != "USD" {
-		t.Errorf("outbound currency: got %q want USD", got)
-	}
-	// No signal at all -> empty (normalisation no-ops).
-	if got := nativeRoundTripCurrency(SearchOptions{}, nil, nil); got != "" {
-		t.Errorf("no signal: got %q want empty", got)
+	for _, c := range cases {
+		if got := resolveRankingCurrency(c.opts, c.pools...); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 

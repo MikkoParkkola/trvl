@@ -79,14 +79,14 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// discount, which is the superior answer to a round-trip query. It is the
 	// round trip's only Google request: the leg searches below skip Google,
 	// since a second page seconds later meets Google's bot check (MIK-11488).
-	// Currency comes from opts (the dominant signal); the
-	// composed/outbound fallback is not yet available here and only matters on the
-	// rare unset-currency path, where normalisation harmlessly no-ops.
-	googleRT, googleStatuses := searchGoogleNativeRoundTrip(ctx, client, origin, destination, date, returnDate, opts, nativeRoundTripCurrency(opts, nil, nil))
+	// The round trip's ranking currency comes from the caller, else from the
+	// fares Google's page answered with (see resolveRankingCurrency); the native
+	// search resolves it from its own rows when it is not told.
+	googleRT, googleStatuses := searchGoogleNativeRoundTrip(ctx, client, origin, destination, date, returnDate, opts, "")
 	statuses = append(statuses, googleStatuses...)
 	// The legs are priced in the round trip's ranking currency unless the
 	// caller named one (MIK-11488 RT.2).
-	cur := roundTripRankingCurrency(opts, googleRT)
+	cur := resolveRankingCurrency(opts, googleRT)
 	if legOpts.Currency == "" {
 		legOpts.Currency = cur
 	}
@@ -132,7 +132,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// discounted native fare naturally outranks a more expensive composed pair;
 	// FareType keeps the two honestly distinguishable. Skiplagged and Kiwi run
 	// after the legs — distinct providers, no shared Google rate budget.
-	nativeRT, nativeStatuses := searchSkiplaggedNativeRT(legCtx, client, origin, destination, date, returnDate, opts, nativeRoundTripCurrency(opts, composed, outFlights))
+	nativeRT, nativeStatuses := searchSkiplaggedNativeRT(legCtx, client, origin, destination, date, returnDate, opts, cur)
 	statuses = append(statuses, nativeStatuses...)
 	nativeRT = append(nativeRT, googleRT...)
 
@@ -140,7 +140,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// full return total, return chosen at booking). kiwiEligibleOptions wrongly
 	// excluded ReturnDate as unsupported — verified live it is supported — so
 	// query it natively too; its discounted returns then compete in the merge.
-	kiwiRT, kiwiStatuses := searchKiwiNativeRoundTrip(ctx, client, origin, destination, date, returnDate, opts, nativeRoundTripCurrency(opts, composed, outFlights))
+	kiwiRT, kiwiStatuses := searchKiwiNativeRoundTrip(ctx, client, origin, destination, date, returnDate, opts, cur)
 	statuses = append(statuses, kiwiStatuses...)
 	nativeRT = append(nativeRT, kiwiRT...)
 

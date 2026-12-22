@@ -17,13 +17,6 @@ type currencyConverter func(ctx context.Context, amount float64, from, to string
 
 const flightTimeLayout = "2006-01-02T15:04"
 
-// mergeFlightResults is mergeRankedFlights for a caller that has no use for the
-// fares shown apart.
-func mergeFlightResults(googleFlights, kiwiFlights, skiplaggedFlights []models.FlightResult, opts SearchOptions, extra ...[]models.FlightResult) []models.FlightResult {
-	merged, _ := mergeRankedFlights(context.Background(), googleFlights, kiwiFlights, skiplaggedFlights, opts, extra...)
-	return merged
-}
-
 // mergeRankedFlights merges fares already in the ranking currency. It returns
 // the merged, filtered, sorted rows and the fares it could not rank: those
 // whose carry-on fee has no rate into the fare's currency.
@@ -45,12 +38,6 @@ func mergeRankedFlights(ctx context.Context, googleFlights, kiwiFlights, skiplag
 	merged, unranked = baselineFees(ctx, merged)
 	sortFlightResults(merged, opts.SortBy)
 	return merged, unranked
-}
-
-// applyComparableBaseline is baselineFees for a caller with no use for the
-// fares it could not price.
-func applyComparableBaseline(flights []models.FlightResult) {
-	baselineFees(context.Background(), flights)
 }
 
 // carryOnFeeCurrency is the currency the baggage package states its fees in.

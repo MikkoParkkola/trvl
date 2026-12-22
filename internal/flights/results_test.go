@@ -37,7 +37,7 @@ func TestMergeFlightResults_ProfileMaxPriceHintWouldTruncateMultiProvider(t *tes
 	}
 
 	t.Run("fixed: no MaxPrice hint preserves every provider", func(t *testing.T) {
-		merged := mergeFlightResults(googleFlights, kiwiFlights, nil, SearchOptions{})
+		merged, _ := mergeRankedFlights(t.Context(), googleFlights, kiwiFlights, nil, SearchOptions{})
 		if len(merged) != len(kiwiFlights)+len(googleFlights) {
 			t.Fatalf("merged count = %d, want %d (kiwi + google_flights must both survive when no price ceiling is set — issue #452)",
 				len(merged), len(kiwiFlights)+len(googleFlights))
@@ -60,7 +60,7 @@ func TestMergeFlightResults_ProfileMaxPriceHintWouldTruncateMultiProvider(t *tes
 		// 300 mirrors AvgFlightPrice(200)*1.5 from a user profile whose
 		// historical average is far below this route's real fares — the
 		// exact shape of the bug that shipped before the fix.
-		merged := mergeFlightResults(googleFlights, kiwiFlights, nil, SearchOptions{MaxPrice: 300})
+		merged, _ := mergeRankedFlights(t.Context(), googleFlights, kiwiFlights, nil, SearchOptions{MaxPrice: 300})
 		if len(merged) != len(kiwiFlights) {
 			t.Fatalf("merged count = %d, want %d (a stale price ceiling should reproduce the pre-fix truncation to kiwi-only)",
 				len(merged), len(kiwiFlights))
@@ -117,7 +117,7 @@ func TestMergeFlightResults_SortsCheapestAndFiltersStops(t *testing.T) {
 		},
 	}
 
-	merged := mergeFlightResults(googleFlights, kiwiFlights, nil, SearchOptions{
+	merged, _ := mergeRankedFlights(t.Context(), googleFlights, kiwiFlights, nil, SearchOptions{
 		MaxStops: models.OneStop,
 		SortBy:   models.SortCheapest,
 	})
@@ -215,7 +215,7 @@ func TestApplyComparableBaseline_LCCBagRanking(t *testing.T) {
 		{Price: 45, Currency: "EUR", Provider: "ryanair", Legs: leg("FR")},
 		{Price: 55, Currency: "EUR", Provider: "finnair", Legs: leg("AY")},
 	}
-	applyComparableBaseline(flights)
+	baselineFees(t.Context(), flights)
 	if flights[0].ComparablePrice == 0 {
 		t.Fatal("Ryanair comparable price not set (expected carry-on fee added)")
 	}

@@ -308,11 +308,11 @@ Flags:
 - --award-cookies string: KLM/Flying Blue Cookie header for --award (or set AFKL_KLM_COOKIES)
 - --cabin string (default economy): Cabin class: economy, premium_economy, business, first
 - --compare-cabins bool: Compare prices across all cabin classes (economy, premium, business, first)
-- --currency string: Currency every fare is converted to, compared and budgeted in (e.g. EUR, USD). Empty = EUR
+- --currency string: Currency every fare is converted to, compared and budgeted in (e.g. EUR, USD). Empty = the currency every fare already shares, else EUR
 - --deep bool: Run a budget-gated counterfactual fan-out (nearby airports, split tickets, hidden city). Issues extra provider calls, capped by a best-effort budget that never delays the primary search
 - --explain bool: Show per-factor profile match breakdown for each result
 - --format string (default table): Output format: table, json
-- --max-price int: Maximum flight price in whole units of the --currency (EUR when --currency is not given); 0 = no limit. Overrides the saved profile budget cap when set.
+- --max-price int: Maximum flight price in whole units of the ranking currency (--currency; when not given, the currency every fare already shares, else EUR); 0 = no limit. Overrides the saved profile budget cap when set.
 - --no-geo bool: Disable geo-IP origin detection (also honored via TRVL_NO_GEO=1). Origin then resolves only from an explicit code or your saved home airport.
 - --provider string: Flight provider, or a comma-separated list of providers (merged, each under its own timeout; not google/kiwi). Empty = default (Google Flights + Kiwi + Skiplagged merge), skiplagged = Skiplagged MCP only (hidden-city + virtual-interlining defaults), afklm = Air France-KLM Offers API only (opt-in, native round-trip fares; requires credential), ryanair|wizzair|transavia|easyjet|vueling|norwegian = a single low-cost carrier only (round-trips composed as two one-way tickets; transavia/easyjet/vueling/norwegian are opt-in and require a reachable endpoint)
 - --provider-timeout duration: Time budget per provider (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT, else 20s
@@ -1565,6 +1565,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - completeness: object Completeness
 - implausible_dropped: object (map of number) (optional)
 - unranked_fares: array of object FlightResult (optional)
+- budget_note: string (optional)
 - hack_saving: object HackSaving (optional)
 - destination: object DestinationInfo (optional)
 - error: string (optional)

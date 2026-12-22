@@ -335,9 +335,9 @@ Examples:
 	cmd.Flags().StringVar(&sortBy, "sort", "", "Sort by: cheapest, duration, departure, arrival")
 	cmd.Flags().StringSliceVar(&airlines, "airline", nil, "Filter by airline IATA code (repeatable)")
 	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers")
-	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the --currency (EUR when --currency is not given); 0 = no limit. Overrides the saved profile budget cap when set.")
+	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the ranking currency (--currency; when not given, the currency every fare already shares, else EUR); 0 = no limit. Overrides the saved profile budget cap when set.")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")
-	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every fare is converted to, compared and budgeted in (e.g. EUR, USD). Empty = EUR")
+	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every fare is converted to, compared and budgeted in (e.g. EUR, USD). Empty = the currency every fare already shares, else EUR")
 	cmd.Flags().BoolVar(&compareCabins, "compare-cabins", false, "Compare prices across all cabin classes (economy, premium, business, first)")
 	cmd.Flags().BoolVar(&explain, "explain", false, "Show per-factor profile match breakdown for each result")
 	cmd.Flags().BoolVar(&award, "award", false, "Search Flying Blue award availability instead of cash fares")
@@ -408,6 +408,10 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 			fmt.Println("No fares could be compared: they are in a currency with no exchange rate.")
 		} else {
 			fmt.Println(flightsEmptyMessage(result))
+		}
+		// A price limit that alone left nothing: say what is above it.
+		if result.BudgetNote != "" {
+			fmt.Println(result.BudgetNote + ".")
 		}
 		// An empty answer under filters a source could not apply is not a
 		// "no flights" for the search asked (MIK-11488).

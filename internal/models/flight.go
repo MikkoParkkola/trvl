@@ -172,6 +172,10 @@ type FlightSearchResult struct {
 	// ranking currency (no exchange rate, or no currency). They are shown
 	// apart and never ranked, paired or summed with other fares.
 	UnrankedFares []FlightResult `json:"unranked_fares,omitempty"`
+	// BudgetNote says, when the price limit alone left no fare, that fares exist
+	// above it and which is the cheapest, so a too-low limit is not read as a
+	// route with no service.
+	BudgetNote string `json:"budget_note,omitempty"`
 	// HackSaving, when non-nil, is the single best money-saving option the
 	// travel-hacks savings engine auto-composed from this naive search (e.g. a
 	// hidden-city or positioning fare cheaper than the naive cheapest flight).

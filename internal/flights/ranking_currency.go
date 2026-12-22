@@ -2,6 +2,7 @@ package flights
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -13,18 +14,42 @@ import (
 // is never ranked and never filtered by a number of another currency: it is
 // shown apart, in UnrankedFares.
 
-// defaultRankingCurrency is the ranking currency when the caller names none.
-// It is never taken from a row: a row's currency is whatever its source used.
+// defaultRankingCurrency is the ranking currency when nothing names one and the
+// fares do not share one. It is never taken from a single row.
 const defaultRankingCurrency = "EUR"
 
-// rankingCurrency is the currency the search ranks, filters by budget and
-// shows in: RankingCurrency, else Currency (Google's market parameter, which
-// the MCP tool also sets from its currency argument), else EUR.
-func rankingCurrency(opts SearchOptions) string {
+// resolveRankingCurrency is the one currency a search ranks, budgets and shows
+// in, for the one-way search, the provider list and the round trip alike:
+//  1. the caller's own: RankingCurrency (the CLI's --currency), else Currency
+//     (the market currency, which the MCP tool sets from its currency argument);
+//  2. else, when every priced fare in pools already names one and the same
+//     currency, that currency, so a search that was single-currency before is
+//     returned as it was, with no conversion and no exchange rate needed;
+//  3. else EUR.
+//
+// A fare with no price or no currency takes no part in step 2. The result is
+// upper case.
+func resolveRankingCurrency(opts SearchOptions, pools ...[]models.FlightResult) string {
 	for _, c := range []string{opts.RankingCurrency, opts.Currency} {
 		if c = strings.ToUpper(strings.TrimSpace(c)); c != "" {
 			return c
 		}
+	}
+	shared := ""
+	for _, rows := range pools {
+		for _, f := range rows {
+			c := strings.ToUpper(strings.TrimSpace(f.Currency))
+			if f.Price <= 0 || c == "" {
+				continue
+			}
+			if shared != "" && shared != c {
+				return defaultRankingCurrency
+			}
+			shared = c
+		}
+	}
+	if shared != "" {
+		return shared
 	}
 	return defaultRankingCurrency
 }
@@ -92,20 +117,43 @@ func (in *fareIntake) take(rows []models.FlightResult) []models.FlightResult {
 	return ranked
 }
 
-// takeGoogle is take for Google's rows. Google's page can leave a fare's
-// currency undetected; the page was asked for in the market currency (market,
-// when the caller named one), else it answered in the currency its other rows
-// name, so an undetected fare takes that currency. When neither says what the
-// currency is, a priced row is not comparable and is shown apart: inventing a
-// currency would rank a number that may not be in it.
-func (in *fareIntake) takeGoogle(rows []models.FlightResult, market string) []models.FlightResult {
+// googleRowsWithCurrency gives a priced Google row whose currency the page left
+// undetected the currency the page was asked in (market, when the caller named
+// one), else the one its other rows name. When neither says, the row keeps no
+// currency and is shown apart: inventing one would rank a number that may not
+// be in it.
+func googleRowsWithCurrency(rows []models.FlightResult, market string) []models.FlightResult {
 	cur := market
 	for _, f := range rows {
 		if cur == "" {
 			cur = f.Currency
 		}
 	}
-	return in.take(assumeCurrency(rows, cur))
+	return assumeCurrency(rows, cur)
+}
+
+// budgetNote explains an empty result that only the price limit caused: some
+// ranked fare exists above opts.MaxPrice, none is within it, and nothing was
+// shown (shown is the number of fares the search kept). "" otherwise.
+func budgetNote(opts SearchOptions, cur string, ranked []models.FlightResult, shown int) string {
+	if opts.MaxPrice <= 0 || shown > 0 {
+		return ""
+	}
+	cheapest := models.CheapestPriced(ranked)
+	if cheapest < 0 || len(withinBudget(ranked, opts)) > 0 {
+		return ""
+	}
+	over := 0
+	for _, f := range ranked {
+		if f.Price > 0 {
+			over++
+		}
+	}
+	plural := "s"
+	if over == 1 {
+		plural = ""
+	}
+	return fmt.Sprintf("%d fare%s above the %d %s limit; the cheapest is %.0f %s", over, plural, opts.MaxPrice, cur, ranked[cheapest].Price, cur)
 }
 
 // shownApart is what a result lists as UnrankedFares: the fares gathered so

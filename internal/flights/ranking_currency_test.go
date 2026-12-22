@@ -8,24 +8,6 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-func TestRankingCurrencyPrecedence(t *testing.T) {
-	cases := []struct {
-		name string
-		opts SearchOptions
-		want string
-	}{
-		{"ranking currency wins", SearchOptions{RankingCurrency: "usd", Currency: "GBP"}, "USD"},
-		{"market currency next", SearchOptions{Currency: "GBP"}, "GBP"},
-		{"EUR when none is named", SearchOptions{}, "EUR"},
-		{"blank is none", SearchOptions{RankingCurrency: "  "}, "EUR"},
-	}
-	for _, c := range cases {
-		if got := rankingCurrency(c.opts); got != c.want {
-			t.Errorf("%s: rankingCurrency = %q, want %q", c.name, got, c.want)
-		}
-	}
-}
-
 func TestWithinBudgetKeepsFaresAtOrUnderTheCeiling(t *testing.T) {
 	rows := []models.FlightResult{{Price: 90}, {Price: 100}, {Price: 101}, {Price: 0}}
 	got := withinBudget(rows, SearchOptions{MaxPrice: 100})
@@ -100,8 +82,9 @@ func TestNativeFaresKeepsUnconvertedRowsLastAndCountsTheConverted(t *testing.T) 
 }
 
 // Google's undetected currency is never invented: it comes from the market the
-// page was asked in or from the page's other rows, else the rows stay as given.
-func TestTakeGoogleNeverInventsACurrency(t *testing.T) {
+// page was asked in or from the page's other rows; when neither says, the priced
+// row is shown apart, not ranked.
+func TestGoogleRowsWithCurrencyNeverInventsOne(t *testing.T) {
 	saved := flightCurrencyConverter
 	t.Cleanup(func() { flightCurrencyConverter = saved })
 	flightCurrencyConverter = failFastRate // 1 USD = 1.2 EUR
@@ -109,19 +92,21 @@ func TestTakeGoogleNeverInventsACurrency(t *testing.T) {
 		return []models.FlightResult{{Price: 100}, {Price: 90, Currency: "USD"}}
 	}
 
-	in := newFareIntake(context.Background(), "EUR")
 	// The blank row takes the page's other row's currency (USD) and is converted.
-	if got := in.takeGoogle(rows(), ""); len(got) != 2 || got[0].Price != 120 || got[0].Currency != "EUR" || got[0].OriginalCurrency != "USD" {
+	in := newFareIntake(context.Background(), "EUR")
+	got := in.take(googleRowsWithCurrency(rows(), ""))
+	if len(got) != 2 || got[0].Price != 120 || got[0].Currency != "EUR" || got[0].OriginalCurrency != "USD" {
 		t.Errorf("page currency from its rows: %+v, want 120 EUR quoted in USD", got)
 	}
-	if got := newFareIntake(context.Background(), "EUR").takeGoogle(rows(), "EUR"); got[0].Currency != "EUR" || got[0].Price != 100 {
+	// The market the page was asked in wins over the other rows.
+	got = newFareIntake(context.Background(), "EUR").take(googleRowsWithCurrency(rows(), "EUR"))
+	if got[0].Currency != "EUR" || got[0].Price != 100 {
 		t.Errorf("market EUR: first row = %+v, want 100 EUR", got[0])
 	}
 
 	// Nothing names the currency: a priced row is shown apart, not ranked.
-	blank := []models.FlightResult{{Price: 100}}
 	in = newFareIntake(context.Background(), "EUR")
-	if got := in.takeGoogle(blank, ""); len(got) != 0 || len(in.unranked) != 1 || in.unranked[0].Currency != "" {
+	if got := in.take(googleRowsWithCurrency([]models.FlightResult{{Price: 100}}, "")); len(got) != 0 || len(in.unranked) != 1 || in.unranked[0].Currency != "" {
 		t.Errorf("undetected currency: ranked = %+v, unranked = %+v, want the row apart and unchanged", got, in.unranked)
 	}
 }
