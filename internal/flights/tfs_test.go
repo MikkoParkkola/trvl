@@ -157,14 +157,14 @@ func TestBuildTfsDecodes(t *testing.T) {
 	}{
 		{
 			name:   "one-way, one adult, economy, any stops",
-			segs:   []tfsSegment{{Origin: "JFK", Dest: "LHR", Date: "2026-03-01"}},
+			segs:   []tfsSegment{{Origins: []string{"JFK"}, Dests: []string{"LHR"}, Date: "2026-03-01"}},
 			oneWay: true, pax: []int{tfsPassengerAdult}, cabin: tfsCabinEconomy,
 			want: []wantSeg{{Date: "2026-03-01", Origin: "JFK", Dest: "LHR"}},
 			wPax: []uint64{1}, wTrip: tfsTripOneWay,
 		},
 		{
 			name:   "one-way nonstop writes stop ceiling 0",
-			segs:   []tfsSegment{{Origin: "HEL", Dest: "AMS", Date: "2026-04-02", MaxStops: intp(0)}},
+			segs:   []tfsSegment{{Origins: []string{"HEL"}, Dests: []string{"AMS"}, Date: "2026-04-02", MaxStops: intp(0)}},
 			oneWay: true, pax: []int{tfsPassengerAdult}, cabin: tfsCabinEconomy,
 			want: []wantSeg{{Date: "2026-04-02", MaxStops: intp(0), Origin: "HEL", Dest: "AMS"}},
 			wPax: []uint64{1}, wTrip: tfsTripOneWay,
@@ -172,8 +172,8 @@ func TestBuildTfsDecodes(t *testing.T) {
 		{
 			name: "round trip, outbound pinned, one stop max",
 			segs: []tfsSegment{
-				{Origin: "AMS", Dest: "HEL", Date: "2026-05-10", MaxStops: intp(1), Legs: []tfsLeg{klLeg}},
-				{Origin: "HEL", Dest: "AMS", Date: "2026-05-17", MaxStops: intp(1)},
+				{Origins: []string{"AMS"}, Dests: []string{"HEL"}, Date: "2026-05-10", MaxStops: intp(1), Legs: []tfsLeg{klLeg}},
+				{Origins: []string{"HEL"}, Dests: []string{"AMS"}, Date: "2026-05-17", MaxStops: intp(1)},
 			},
 			oneWay: false, pax: []int{tfsPassengerAdult}, cabin: tfsCabinPremiumEconomy,
 			want: []wantSeg{
@@ -184,7 +184,7 @@ func TestBuildTfsDecodes(t *testing.T) {
 		},
 		{
 			name:   "two adults and a child in business",
-			segs:   []tfsSegment{{Origin: "LHR", Dest: "SIN", Date: "2026-06-01"}},
+			segs:   []tfsSegment{{Origins: []string{"LHR"}, Dests: []string{"SIN"}, Date: "2026-06-01"}},
 			oneWay: true, cabin: tfsCabinBusiness,
 			pax:  []int{tfsPassengerAdult, tfsPassengerAdult, tfsPassengerChild},
 			want: []wantSeg{{Date: "2026-06-01", Origin: "LHR", Dest: "SIN"}},
@@ -192,7 +192,7 @@ func TestBuildTfsDecodes(t *testing.T) {
 		},
 		{
 			name:   "every passenger kind, first class",
-			segs:   []tfsSegment{{Origin: "JFK", Dest: "LHR", Date: "2026-07-01"}},
+			segs:   []tfsSegment{{Origins: []string{"JFK"}, Dests: []string{"LHR"}, Date: "2026-07-01"}},
 			oneWay: true, cabin: tfsCabinFirst,
 			pax:  []int{tfsPassengerAdult, tfsPassengerChild, tfsPassengerInfantOnLap, tfsPassengerInfantInSeat},
 			want: []wantSeg{{Date: "2026-07-01", Origin: "JFK", Dest: "LHR"}},
@@ -200,7 +200,7 @@ func TestBuildTfsDecodes(t *testing.T) {
 		},
 		{
 			name:   "no passengers defaults to one adult",
-			segs:   []tfsSegment{{Origin: "JFK", Dest: "LHR", Date: "2026-07-01"}},
+			segs:   []tfsSegment{{Origins: []string{"JFK"}, Dests: []string{"LHR"}, Date: "2026-07-01"}},
 			oneWay: true, cabin: tfsCabinEconomy,
 			want: []wantSeg{{Date: "2026-07-01", Origin: "JFK", Dest: "LHR"}},
 			wPax: []uint64{1}, wTrip: tfsTripOneWay,
@@ -237,17 +237,17 @@ func TestBuildTfsDecodes(t *testing.T) {
 // then origin and dest; the second is 1a 20 (32 bytes). Passengers 40 01
 // 40 01 40 02, cabin 48 03, 70 01, trip 98 01 01 (round trip).
 func TestBuildTfsGolden(t *testing.T) {
-	oneWay := buildTfs([]tfsSegment{{Origin: "JFK", Dest: "LHR", Date: "2026-03-01"}},
+	oneWay := buildTfs([]tfsSegment{{Origins: []string{"JFK"}, Dests: []string{"LHR"}, Date: "2026-03-01"}},
 		true, []int{tfsPassengerAdult}, tfsCabinEconomy)
 	if want := "CBwQAhoeEgoyMDI2LTAzLTAxagcIARIDSkZLcgcIARIDTEhSQAFIAXABmAEC"; oneWay != want {
 		t.Errorf("one-way golden\n got %s\nwant %s", oneWay, want)
 	}
 
 	round := buildTfs([]tfsSegment{
-		{Origin: "AMS", Dest: "HEL", Date: "2026-05-10", MaxStops: intp(0), Legs: []tfsLeg{
+		{Origins: []string{"AMS"}, Dests: []string{"HEL"}, Date: "2026-05-10", MaxStops: intp(0), Legs: []tfsLeg{
 			{Origin: "AMS", Date: "2026-05-10", Dest: "HEL", Airline: "KL", FlightNumber: "1167"},
 		}},
-		{Origin: "HEL", Dest: "AMS", Date: "2026-05-17", MaxStops: intp(0)},
+		{Origins: []string{"HEL"}, Dests: []string{"AMS"}, Date: "2026-05-17", MaxStops: intp(0)},
 	}, false, []int{tfsPassengerAdult, tfsPassengerAdult, tfsPassengerChild}, tfsCabinBusiness)
 	want := "CBwQAhpCEgoyMDI2LTA1LTEwKAAiIAoDQU1TEgoyMDI2LTA1LTEwGgNIRUwqAktMMgQxMTY3agcIARIDQU1TcgcIARIDSEVM" +
 		"GiASCjIwMjYtMDUtMTcoAGoHCAESA0hFTHIHCAESA0FNU0ABQAFAAkgDcAGYAQE"

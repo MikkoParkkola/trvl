@@ -360,7 +360,7 @@ func TestGooglePageURLCarriesTheSearch(t *testing.T) {
 	opts := SearchOptions{Adults: 2, CabinClass: models.Business, MaxStops: models.NonStop, Currency: "EUR"}
 	raw := GooglePageURL("AMS", "BCN", "2027-04-08", opts)
 	zero := 0
-	wantTfs := buildTfs([]tfsSegment{{Origin: "AMS", Dest: "BCN", Date: "2027-04-08", MaxStops: &zero}}, true,
+	wantTfs := buildTfs([]tfsSegment{{Origins: []string{"AMS"}, Dests: []string{"BCN"}, Date: "2027-04-08", MaxStops: &zero}}, true,
 		[]int{tfsPassengerAdult, tfsPassengerAdult}, tfsCabinBusiness)
 	for _, want := range []string{"tfs=" + wantTfs, "hl=en", "curr=EUR", "gl="} {
 		if !strings.Contains(raw, want) {
