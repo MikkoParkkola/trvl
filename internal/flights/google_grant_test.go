@@ -196,3 +196,19 @@ func TestMultiAirportGivesThePageToTheFirstSearchedPair(t *testing.T) {
 		t.Fatalf("the other pair's Google note is %q, want %q", note, errGoogleNotAsked)
 	}
 }
+
+// The search that starts a shared page request keeps its own deadline: a slow
+// page does not hold it past the time its caller gave it.
+func TestThePageStarterKeepsItsOwnDeadline(t *testing.T) {
+	release := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { <-release }))
+	t.Cleanup(slow.Close)
+	t.Cleanup(func() { close(release) }) // runs first: frees the handler so Close can return
+	short, cancel := context.WithTimeout(WithGoogleGrant(t.Context()), 100*time.Millisecond)
+	defer cancel()
+	began := time.Now()
+	_, err := SearchGooglePage(short, batchexec.NewTestClient(slow.URL), "HEL", "NRT", "2026-06-15", SearchOptions{})
+	if took := time.Since(began); err == nil || took > 2*time.Second {
+		t.Fatalf("returned after %v with %v; want its own deadline's error within about 100 ms", took, err)
+	}
+}

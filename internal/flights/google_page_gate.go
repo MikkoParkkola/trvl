@@ -2,6 +2,7 @@ package flights
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -37,33 +38,45 @@ var (
 func fetchGooglePage(ctx context.Context, client *batchexec.Client, url string, stealth bool) (batchexec.FlightsPage, error) {
 	key := fmt.Sprintf("%p|%v|%s", client, stealth, url)
 	pagesMu.Lock()
-	if call, ok := pagesInFlight[key]; ok {
-		pagesMu.Unlock()
-		spendGrant(ctx)
-		select {
-		case <-call.done:
-			return call.page, call.err
-		case <-ctx.Done():
-			return batchexec.FlightsPage{}, ctx.Err()
-		}
-	}
-	if !claimGooglePage(ctx) {
+	call, joined := pagesInFlight[key]
+	switch {
+	case joined:
+		spendGrant(ctx) // under the lock: no sibling can claim in between
+	case claimGooglePage(ctx):
+		call = &pageInFlight{done: make(chan struct{})}
+		pagesInFlight[key] = call
+		go sendPage(ctx, client, key, url, stealth, call)
+	default:
 		pagesMu.Unlock()
 		return batchexec.FlightsPage{}, errGoogleNotAsked
 	}
-	call := &pageInFlight{done: make(chan struct{})}
-	pagesInFlight[key] = call
 	pagesMu.Unlock()
-	// Released even if the fetch panics, so waiters never hang.
+	// Every caller, the one that started the request too, waits on its own
+	// deadline; the request itself runs on its own (sendPage).
+	select {
+	case <-call.done:
+		return call.page, call.err
+	case <-ctx.Done():
+		return batchexec.FlightsPage{}, ctx.Err()
+	}
+}
+
+// errPagePanic is a shared page request that panicked.
+var errPagePanic = errors.New("google flights page request failed unexpectedly")
+
+// sendPage sends one shared page request on a deadline of its own, then
+// releases its waiters, also if the fetch panics.
+func sendPage(ctx context.Context, client *batchexec.Client, key, url string, stealth bool, call *pageInFlight) {
 	defer func() {
+		if recover() != nil {
+			call.page, call.err = batchexec.FlightsPage{}, errPagePanic
+		}
 		pagesMu.Lock()
 		delete(pagesInFlight, key)
 		pagesMu.Unlock()
 		close(call.done)
 	}()
-
 	shared, cancel := searchctx.DetachedWithin(ctx, pageFetchTimeout)
 	defer cancel()
 	call.page, call.err = client.FetchFlightsPageStealth(shared, url, stealth)
-	return call.page, call.err
 }
