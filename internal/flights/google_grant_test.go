@@ -161,17 +161,18 @@ func TestTwoActionsShareOnePageInFlight(t *testing.T) {
 	client := batchexec.NewTestClient(slow.URL)
 	var wg sync.WaitGroup
 	actions := []context.Context{WithGoogleGrant(t.Context()), WithGoogleGrant(t.Context())}
-	ask := func(action context.Context) <-chan struct{} {
+	results := make([]*models.FlightSearchResult, len(actions))
+	ask := func(i int) <-chan struct{} {
 		done := make(chan struct{})
 		wg.Go(func() {
 			defer close(done)
-			_, _ = SearchGooglePage(action, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+			results[i], _ = SearchGooglePage(actions[i], client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 		})
 		return done
 	}
 	// Every wait also ends when the search it waits on returns, so a search
 	// that never reaches its signal fails the test instead of hanging it.
-	firstDone := ask(actions[0])
+	firstDone := ask(0)
 	select {
 	case <-firstIn: // the first request is held upstream
 	case <-firstDone:
@@ -179,7 +180,7 @@ func TestTwoActionsShareOnePageInFlight(t *testing.T) {
 		wg.Wait()
 		t.Fatal("the first action returned without sending its page")
 	}
-	secondDone := ask(actions[1])
+	secondDone := ask(1)
 	// A second request instead of a join also releases the first, so a
 	// broken share fails on the count below instead of hanging.
 	select {
@@ -191,6 +192,12 @@ func TestTwoActionsShareOnePageInFlight(t *testing.T) {
 	wg.Wait()
 	if got := pages.Load(); got != 1 {
 		t.Fatalf("two actions asking one page at once sent %d requests, want 1", got)
+	}
+	// Sharing loses no fares: both actions get the page's Google rows.
+	for i, res := range results {
+		if googleRows(res) == 0 {
+			t.Fatalf("action %d got no Google rows from the shared page: %+v", i, res)
+		}
 	}
 	// The action that joined spent its grant too: nothing later in it, a
 	// cross-shop segment say, may send a page of its own.
