@@ -173,6 +173,10 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// date, return before arrival, direction) before they join the capped merge,
 	// for the same reason as the pairs above.
 	nativeRT, nativeUnranked := roundTripIngest(ctx, ledger, nativeRT, cur, "native")
+	// The stops filter reaches native fares too, per direction (RT.5); before,
+	// only Google's were filtered.
+	nativeRT = filterNativeStops(nativeRT, opts.MaxStops, causes)
+	nativeUnranked = filterNativeStops(nativeUnranked, opts.MaxStops, causes)
 	causes.markDrops(nativeRT, origin, destination, returnDate)
 	causes.markDrops(nativeUnranked, origin, destination, returnDate)
 	nativeRT, implNative := dropImplausible(nativeRT, origin, destination, returnDate)

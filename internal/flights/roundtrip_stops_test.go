@@ -1,8 +1,14 @@
 package flights
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -73,5 +79,83 @@ func TestGoogleRoundTripStopsSkipTheTurnaround(t *testing.T) {
 	out := tagGoogleNativeRoundTrip(in, "AMS", "BCN", "2027-02-20", "2027-02-27", "EUR")
 	if len(out) != 1 || out[0].Stops != 0 {
 		t.Fatalf("got %+v, want one fare with 0 stops", out)
+	}
+}
+
+// The stops filter, run through the whole round-trip search: a Kiwi fare
+// (built by Kiwi's own mapper) that is nonstop out and one stop back is not
+// a nonstop round trip and is left out, with its cause named. Before RT.5 the
+// filter never reached native fares at all.
+func TestNonstopFilterDropsAOneStopReturn(t *testing.T) {
+	seg := func(from, to, dep, arr string) kiwiSegment {
+		return kiwiSegment{From: from, To: to, DepartureTime: dep, ArrivalTime: arr, Carrier: "VY", FlightNumber: "2"}
+	}
+	fare := mapKiwiItinerary(kiwiItinerary{Price: 60,
+		Outbound: &kiwiLeg{From: "AMS", To: "BCN", Segments: []kiwiSegment{seg("AMS", "BCN", "2027-04-08T07:00", "2027-04-08T09:20")}},
+		Inbound: &kiwiLeg{From: "BCN", To: "AMS", Stops: 1, Segments: []kiwiSegment{
+			seg("BCN", "MAD", "2027-04-15T10:00", "2027-04-15T11:20"),
+			seg("MAD", "AMS", "2027-04-15T13:00", "2027-04-15T15:40"),
+		}},
+	}, "EUR")
+	orig := searchSkiplaggedNativeRT
+	searchSkiplaggedNativeRT = func(_ context.Context, _ *batchexec.Client, from, to, out, back string, _ SearchOptions, cur string) ([]models.FlightResult, []models.ProviderStatus) {
+		return []models.FlightResult{fare}, nil
+	}
+	t.Cleanup(func() { searchSkiplaggedNativeRT = orig })
+	page, err := os.ReadFile("../batchexec/testdata/google_flights_page_ams_bcn_rt.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { _, _ = rw.Write(page) }))
+	t.Cleanup(srv.Close)
+	opts := SearchOptions{ReturnDate: "2027-04-15", MaxStops: models.NonStop, afklmNewProvider: noAFKLM}
+	res, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(srv.URL), "AMS", "BCN", "2027-04-08", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range res.Flights {
+		if f.Provider == "kiwi" {
+			t.Fatalf("a fare with a one-stop return passed the nonstop filter: %+v", f)
+		}
+	}
+	if hint := composerHint(res); !strings.Contains(hint, "kiwi 1 of 1 (over the stops filter 1)") {
+		t.Fatalf("composer hint %q does not name the filtered fare", hint)
+	}
+}
+
+// One stop: at most one stop each way, as Google's page filter means it.
+func TestOneStopFilterIsPerDirection(t *testing.T) {
+	fare := func(outLegs, backLegs int) models.FlightResult {
+		f := models.FlightResult{Provider: "kiwi", Stops: outLegs - 1 + backLegs - 1}
+		for i := 0; i < outLegs; i++ {
+			f.Legs = append(f.Legs, models.FlightLeg{Direction: "outbound"})
+		}
+		for i := 0; i < backLegs; i++ {
+			f.Legs = append(f.Legs, models.FlightLeg{Direction: "inbound"})
+		}
+		return f
+	}
+	causes := rowCauses{}
+	kept := filterNativeStops([]models.FlightResult{fare(2, 2), fare(3, 1)}, models.OneStop, causes)
+	if len(kept) != 1 || kept[0].Stops != 2 || len(kept[0].Legs) != 4 {
+		t.Fatalf("kept %+v, want only the one-stop-each-way fare", kept)
+	}
+}
+
+// A fare whose direction split is unknown (untagged legs) is never passed
+// silently: it stays only when all its stops would fit in one direction.
+func TestStopsFilterUnknownSplit(t *testing.T) {
+	untagged := func(legs int) models.FlightResult {
+		f := models.FlightResult{Provider: "afklm", Stops: legs - 1, SourceRows: []string{"afklm#native#" + strings.Repeat("x", legs)}}
+		f.Legs = make([]models.FlightLeg, legs)
+		return f
+	}
+	causes := rowCauses{}
+	kept := filterNativeStops([]models.FlightResult{untagged(2), untagged(3)}, models.OneStop, causes)
+	if len(kept) != 1 || len(kept[0].Legs) != 2 {
+		t.Fatalf("kept %+v, want only the fare whose stops fit one direction", kept)
+	}
+	if got := causes["afklm#native#xxx"]; got != causeStopsUnknownSplit {
+		t.Fatalf("cause %q, want %q", got, causeStopsUnknownSplit)
 	}
 }
