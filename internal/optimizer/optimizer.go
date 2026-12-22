@@ -254,9 +254,7 @@ func expandCandidates(input OptimizeInput) []*candidate {
 		})
 	}
 
-	// 5. Date flexibility: generate candidates with shifted dates.
-	// These are priced by one date-range search in the SEARCH phase when the
-	// budget covers its window, else searched one by one.
+	// 5. Date flexibility: shifted-date candidates, priced in the SEARCH phase.
 	if input.FlexDays > 0 {
 		for d := -input.FlexDays; d <= input.FlexDays; d++ {
 			if d == 0 {
@@ -387,15 +385,12 @@ func shiftDate(date string, days int) string {
 // searchCandidates executes flight searches for candidates within the API budget.
 // It prioritizes the baseline (direct) search first, then alternatives.
 //
-// Date-flex candidates are priced first by one date-range search over the flex
-// window (see resolveFlexDatesViaCalendar for its cost).
+// Date-flex candidates are priced first (resolveFlexDatesViaCalendar).
 func searchCandidates(ctx context.Context, candidates []*candidate, client *batchexec.Client, input OptimizeInput) string {
 	budget := int64(input.MaxAPICalls)
 	var used atomic.Int64
 
-	// Pre-resolve date-flex candidates with one date-range search, charged
-	// one unit per day it searches. It gets at most half of the time left, so
-	// the baseline and the other candidates still have time to run.
+	// Flex-date hint first, with at most half of the time left.
 	hintCtx, cancelHint := halfTimeLeft(ctx)
 	note := resolveFlexDatesViaCalendar(hintCtx, candidates, input, &used, budget)
 	cancelHint()
@@ -427,8 +422,7 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 		if ctx.Err() != nil {
 			break
 		}
-		// Claimed here, in sorted order, so the baseline (first) always gets
-		// its unit before any alternative.
+		// Claimed in sorted order: the baseline gets its unit first.
 		if used.Add(1) > budget {
 			break
 		}
@@ -467,8 +461,7 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 	return note
 }
 
-// halfTimeLeft bounds a step to half of the caller's remaining deadline;
-// without a deadline it adds none.
+// halfTimeLeft caps a step at half the caller's remaining deadline, if any.
 func halfTimeLeft(ctx context.Context) (context.Context, context.CancelFunc) {
 	deadline, ok := ctx.Deadline()
 	if !ok {
@@ -480,14 +473,9 @@ func halfTimeLeft(ctx context.Context) (context.Context, context.CancelFunc) {
 // searchCalendar is the date-range search; tests replace it to stay offline.
 var searchCalendar = flights.SearchCalendar
 
-// resolveFlexDatesViaCalendar prices the whole flex window with one date-range
-// search and fills the date-flex candidates from it. The range search runs one
-// flight search per day (Kiwi and Skiplagged), so it costs the budget one unit
-// per day of the window; when the budget cannot cover that and still leave
-// one unit for the baseline search, the hint is skipped
-// and the flex days are searched one by one like any candidate. It returns a
-// note when the range failed or was not fully searched, so that is reported,
-// not dropped.
+// resolveFlexDatesViaCalendar prices the flex window with one date-range
+// search (one budget unit per day, skipped when that would leave no unit for
+// the baseline) and returns a note when the range failed or was partial.
 func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, input OptimizeInput, used *atomic.Int64, budget int64) string {
 	if input.FlexDays <= 0 {
 		return ""
