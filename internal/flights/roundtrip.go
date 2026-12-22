@@ -50,6 +50,13 @@ const (
 // replace it: Skiplagged answers only through the shared client.
 var searchSkiplaggedNativeRT = searchNativeRoundTrip
 
+// searchLeg is one one-way leg of a composed round trip. Tests replace it:
+// the legs otherwise need a live provider. It is set in init because
+// SearchFlightsWithClient reaches the round-trip composer, which reads it.
+var searchLeg func(context.Context, *batchexec.Client, string, string, string, SearchOptions) (*models.FlightSearchResult, error)
+
+func init() { searchLeg = SearchFlightsWithClient }
+
 // searchRoundTripComposed answers a round-trip query (opts.ReturnDate set) by
 // running two one-way searches and composing the results. It reuses
 // SearchFlightsWithClient for each leg so every working one-way provider
@@ -91,8 +98,8 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		legOpts.Currency = cur
 	}
 
-	outbound, outErr := SearchFlightsWithClient(legCtx, client, origin, destination, date, legOpts)
-	inbound, inErr := SearchFlightsWithClient(legCtx, client, destination, origin, returnDate, legOpts)
+	outbound, outErr := searchLeg(legCtx, client, origin, destination, date, legOpts)
+	inbound, inErr := searchLeg(legCtx, client, destination, origin, returnDate, legOpts)
 
 	var outFlights, inFlights []models.FlightResult
 	if outbound != nil {
