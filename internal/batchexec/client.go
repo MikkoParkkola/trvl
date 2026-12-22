@@ -422,6 +422,7 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 		}
 
 		slog.Debug("response", "status", resp.StatusCode, "body_len", len(body), "duration_ms", elapsed.Milliseconds())
+		saveResponse(req.URL.String(), body)
 
 		lastStatus = resp.StatusCode
 		lastBody = body
