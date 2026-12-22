@@ -20,10 +20,6 @@ import (
 // never changes what a search prints or returns.
 const saveResponsesEnv = "TRVL_SAVE_RESPONSES"
 
-// redProofSaveOff makes the save a no-op for the red-proof head only; the
-// next commit removes it.
-const redProofSaveOff = true
-
 // saveResponsesUnsupported is said once: on Windows a 0600 mode does not make
 // a file owner-only, so nothing is saved there.
 var saveResponsesUnsupported sync.Once
@@ -62,9 +58,6 @@ func saveResponse(rawURL string, body []byte, partial bool) {
 // link never replaces an existing file, so a name taken in the same clock
 // tick gets -1, -2, ... instead.
 func writeInside(dir, base, suffix string, body []byte) error {
-	if redProofSaveOff {
-		return nil
-	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
