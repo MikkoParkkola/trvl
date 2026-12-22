@@ -21,8 +21,8 @@ schema:
         description: Date of every leg except the flight home (YYYY-MM-DD)
       return_date:
         type: string
-        description: Date of the flight home (YYYY-MM-DD, optional; depart_date when omitted)
-    required: [home_airport, cities, depart_date]
+        description: Date of the flight home (YYYY-MM-DD; the same as depart_date for a trip that returns that day)
+    required: [home_airport, cities, depart_date, return_date]
   output:
     type: object
     properties:
