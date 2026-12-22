@@ -109,7 +109,7 @@ Examples:
 	cmd.Flags().StringSliceVar(&visit, "visit", nil, "Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)")
 	cmd.Flags().StringVar(&dates, "dates", "", "Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD): every leg on start, the flight home on end")
 	cmd.Flags().StringVar(&formatOut, "format", "table", "Output format: table, json")
-	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Convert prices to this currency (e.g. EUR, USD). Empty = show API default")
+	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Convert prices to this currency (e.g. EUR, USD). Empty = the ranking currency (display currency preference, else EUR)")
 
 	_ = cmd.MarkFlagRequired("visit")
 	_ = cmd.MarkFlagRequired("dates")
