@@ -29,6 +29,9 @@ func flightSummaryCore(result *models.FlightSearchResult, origin, dest string) s
 		// so first, and add the coverage note when providers are missing.
 		if len(result.UnrankedFares) > 0 {
 			text := fmt.Sprintf("No comparable fares from %s to %s.", origin, dest) + unrankedText(result)
+			if result.BudgetNote != "" {
+				text += " No ranked fare is within the price limit: " + result.BudgetNote + "."
+			}
 			if !result.Completeness.MayClaimExhaustive() {
 				text += " " + result.Completeness.IncompleteNote()
 			}

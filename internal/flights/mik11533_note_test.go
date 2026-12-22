@@ -39,13 +39,14 @@ func TestMIK11533_BaggageBreakdownIsInTheFareCurrency(t *testing.T) {
 	}
 }
 
-// A converted amount in the breakdown is written to the currency's minor units,
-// the figure the all-in cost actually adds: cents where a currency has them, no
-// decimals where it has none.
+// A converted amount in the breakdown is written to the currency's smallest
+// unit: cents where a currency has them, thousandths where it has three, no
+// decimals where it has none. This is display rounding; the all-in cost keeps
+// the unrounded sum.
 func TestMIK11533_BaggageBreakdownKeepsTheMinorUnits(t *testing.T) {
 	saved := flightCurrencyConverter
 	t.Cleanup(func() { flightCurrencyConverter = saved })
-	rates := map[string]float64{"USD": 1.1, "JPY": 161}
+	rates := map[string]float64{"USD": 1.1, "JPY": 161, "KWD": 0.333}
 	flightCurrencyConverter = func(_ context.Context, amount float64, _, to string) (float64, string) {
 		return amount * rates[to], to
 	}
@@ -55,6 +56,9 @@ func TestMIK11533_BaggageBreakdownKeepsTheMinorUnits(t *testing.T) {
 	}
 	if _, breakdown, _ := AllInCostIn(t.Context(), 10000, "JPY", "FR", false, true, nil); breakdown != "+JPY 2415 carry-on" {
 		t.Errorf("JPY: breakdown = %q, want \"+JPY 2415 carry-on\"", breakdown)
+	}
+	if _, breakdown, _ := AllInCostIn(t.Context(), 100, "KWD", "FR", false, true, nil); breakdown != "+KWD 4.995 carry-on" {
+		t.Errorf("KWD: breakdown = %q, want \"+KWD 4.995 carry-on\"", breakdown)
 	}
 }
 

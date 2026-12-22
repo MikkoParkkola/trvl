@@ -110,8 +110,8 @@ func TestMIK11533_LegsInTheSameCurrencyAreNotSplitByLetterCase(t *testing.T) {
 	}
 }
 
-// Two legs that name no currency are not like-priced; and when the search names
-// a ranking currency, legs in another one are not paired for it either.
+// Legs in a currency other than the named ranking currency are not paired for
+// it, and legs of two currencies are not paired with each other.
 func TestMIK11533_LegsWithoutTheRankingCurrencyAreNotPaired(t *testing.T) {
 	blank := func(day string) models.FlightResult {
 		f := legFare("AMS", "BCN", day)

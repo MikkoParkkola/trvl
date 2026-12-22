@@ -60,14 +60,21 @@ func breakdownIn(ctx context.Context, breakdown, currency string) string {
 	})
 }
 
-// noDecimalCurrencies are the currencies whose smallest unit is the whole unit.
+// noDecimalCurrencies are the currencies whose smallest unit is the whole unit;
+// threeDecimalCurrencies those whose smallest unit is a thousandth.
 var noDecimalCurrencies = map[string]bool{"JPY": true, "KRW": true, "VND": true, "CLP": true, "ISK": true, "UGX": true}
+var threeDecimalCurrencies = map[string]bool{"KWD": true, "BHD": true, "OMR": true, "JOD": true, "TND": true}
 
 // minorUnits writes an amount to its currency's smallest unit: whole units where
-// the currency has no decimals, else cents, with no trailing zeros.
+// the currency has no decimals, thousandths where it has three, else cents, with
+// no trailing zeros.
 func minorUnits(amount float64, currency string) string {
-	if noDecimalCurrencies[strings.ToUpper(currency)] {
+	c := strings.ToUpper(currency)
+	if noDecimalCurrencies[c] {
 		return strconv.FormatFloat(math.Round(amount), 'f', 0, 64)
+	}
+	if threeDecimalCurrencies[c] {
+		return strconv.FormatFloat(math.Round(amount*1000)/1000, 'f', -1, 64)
 	}
 	return strconv.FormatFloat(math.Round(amount*100)/100, 'f', -1, 64)
 }

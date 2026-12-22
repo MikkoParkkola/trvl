@@ -126,6 +126,19 @@ func TestMIK11533_SummaryCountsTheFaresTheListHoldsBack(t *testing.T) {
 	}
 }
 
+// A price limit that left no ranked fare is named even when fares remain apart.
+func TestMIK11533_SummaryNamesTheBudgetWhenFaresAreListedApart(t *testing.T) {
+	result := &models.FlightSearchResult{
+		Success:       true,
+		TripType:      "one_way",
+		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "XYZ"}},
+		BudgetNote:    "2 fares above the 100 EUR limit; the cheapest is 150 EUR",
+	}
+	if got := flightSummary(result, "HEL", "AMS"); !strings.Contains(got, "2 fares above the 100 EUR limit") {
+		t.Errorf("summary = %q, want the price limit named", got)
+	}
+}
+
 // The structured reply carries the fares shown apart.
 func TestMIK11533_ReplyCarriesTheUnrankedFares(t *testing.T) {
 	field, ok := reflect.TypeOf(enrichedFlightSearchResult{}).FieldByName("UnrankedFares")

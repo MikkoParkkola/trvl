@@ -3,6 +3,7 @@ package flights
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -17,29 +18,37 @@ func joinNotes(existing, more string) string {
 	return existing + "; " + more
 }
 
-// budgetInFaresCurrency is the saved flight budget in the currency of the fares
-// it is compared with. The budget is in the user's display currency (EUR when
-// none is saved). A search ranks every fare in one currency, so the fares'
-// currency is that one; the budget is converted to it. Fares that name no
-// currency, or more than one, have nothing to convert to: the budget is not
-// applied (0, no limit), never as a bare number. 0 as well when there is no
-// rate into the fares' currency. The second value is the reason the budget was
-// not applied, "" when it was.
-func budgetInFaresCurrency(flights []models.FlightResult, prefs *preferences.Preferences) (float64, string) {
+// sharedFareCurrency is the one currency all the fares are in, upper case; ""
+// when there are no fares, one names no currency, or they differ.
+func sharedFareCurrency(flights []models.FlightResult) string {
+	if len(flights) == 0 {
+		return ""
+	}
+	cur := strings.ToUpper(strings.TrimSpace(flights[0].Currency))
+	for _, f := range flights {
+		if strings.ToUpper(strings.TrimSpace(f.Currency)) != cur {
+			return ""
+		}
+	}
+	return cur
+}
+
+// budgetInFaresCurrency is the saved flight budget in cur, the currency of the
+// fares it is compared with. The budget is in the user's display currency (EUR
+// when none is saved). A search ranks every fare in one currency, so the fares'
+// currency is that one; the budget is converted to it. With no currency (the
+// fares name none, or more than one) there is nothing to convert to: the budget
+// is not applied (0, no limit), never as a bare number. 0 as well when there is
+// no rate into cur. The second value is the reason the budget was not applied,
+// "" when it was.
+func budgetInFaresCurrency(cur string, prefs *preferences.Preferences) (float64, string) {
 	budget := prefs.BudgetFlightMax
-	if budget <= 0 || len(flights) == 0 {
+	if budget <= 0 {
 		return budget, ""
 	}
 	display := strings.ToUpper(strings.TrimSpace(prefs.DisplayCurrency))
 	if display == "" {
 		display = defaultRankingCurrency
-	}
-	cur := strings.ToUpper(strings.TrimSpace(flights[0].Currency))
-	for _, f := range flights {
-		if strings.ToUpper(strings.TrimSpace(f.Currency)) != cur {
-			cur = ""
-			break
-		}
 	}
 	if cur == "" {
 		return 0, "saved flight budget not applied: the fares do not share one known currency"
@@ -80,11 +89,29 @@ func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferenc
 	if prefs == nil || result == nil || !result.Success {
 		return
 	}
-	if !skipBudgetPref {
-		budget, unapplied := budgetInFaresCurrency(result.Flights, prefs)
+	// The fares' one currency and the limit as applied to them; promoted
+	// candidates below meet the same two.
+	cur, limit, emptiedBy := sharedFareCurrency(result.Flights), 0.0, ""
+	hadFares := len(result.Flights) > 0
+	if !skipBudgetPref && hadFares {
+		before := result.Flights
+		budget, unapplied := budgetInFaresCurrency(cur, prefs)
 		result.Flights = FilterFlightsByBudget(result.Flights, budget)
+		limit = budget
 		if unapplied != "" {
 			result.CurrencyNote = joinNotes(result.CurrencyNote, unapplied)
+		}
+		if budget > 0 && len(result.Flights) == 0 {
+			// The saved budget alone left no fare: say what is above it.
+			emptiedBy = budgetNote(SearchOptions{MaxPrice: int(math.Floor(budget))}, cur, before, 0)
+		}
+	}
+	if !hadFares && !skipBudgetPref && prefs.BudgetFlightMax > 0 {
+		// No fares to take a currency from: a candidate is held to the budget in
+		// the display currency it is saved in.
+		cur, limit = strings.ToUpper(strings.TrimSpace(prefs.DisplayCurrency)), prefs.BudgetFlightMax
+		if cur == "" {
+			cur = defaultRankingCurrency
 		}
 	}
 	// #473: split the time-of-day window into a SOFT window plus a hard-floor
@@ -107,6 +134,11 @@ func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferenc
 		if !prefs.HackSuppressed(hs.Type) {
 			for _, c := range hs.Candidates {
 				f := c // copy
+				// A candidate joins the ranked fares only in their currency and
+				// within the saved limit, like every fare in the list.
+				if cur != "" && !strings.EqualFold(f.Currency, cur) || limit > 0 && f.Price > limit {
+					continue
+				}
 				// Ensure the tradeoff annotation is present on promoted candidate.
 				hasNote := false
 				for _, w := range f.Warnings {
@@ -123,5 +155,8 @@ func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferenc
 		}
 	}
 
+	if len(result.Flights) == 0 && result.BudgetNote == "" {
+		result.BudgetNote = emptiedBy
+	}
 	result.Count = len(result.Flights)
 }

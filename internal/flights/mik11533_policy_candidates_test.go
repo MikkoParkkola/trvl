@@ -1,0 +1,78 @@
+package flights
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/preferences"
+)
+
+func promotedPolicyResult() *models.FlightSearchResult {
+	cand := func(price float64, currency string) models.FlightResult {
+		return models.FlightResult{Price: price, Currency: currency, Provider: "rail_fly"}
+	}
+	return &models.FlightSearchResult{
+		Success: true, Count: 1,
+		Flights: []models.FlightResult{{Price: 90, Currency: "EUR"}},
+		HackSaving: &models.HackSaving{Type: "rail_fly", Candidates: []models.FlightResult{
+			cand(500, "EUR"), // over the budget
+			cand(40, "USD"),  // not in the fares' currency
+			cand(60, "EUR"),  // within the budget, in the fares' currency
+		}},
+	}
+}
+
+// A promoted rail+fly candidate meets the same saved budget and currency as the
+// fares it joins: one over the limit, or in another currency, is not added.
+func TestMIK11533_PromotedCandidatesMeetTheSavedBudgetAndCurrency(t *testing.T) {
+	r := promotedPolicyResult()
+	ApplySharedFlightPolicy(r, &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}, false)
+	if len(r.Flights) != 2 || r.Flights[1].Price != 60 || r.Count != 2 {
+		t.Errorf("flights = %+v, count = %d, want the 90 EUR fare and the 60 EUR candidate only", r.Flights, r.Count)
+	}
+}
+
+// When the saved budget alone leaves no fare, the result says how many are above
+// it and which is the cheapest, as it does for an explicit price limit.
+func TestMIK11533_SavedBudgetThatEmptiesTheListIsNamed(t *testing.T) {
+	r := &models.FlightSearchResult{Success: true, Count: 2, Flights: []models.FlightResult{
+		{Price: 150, Currency: "EUR"}, {Price: 250, Currency: "EUR"},
+	}}
+	ApplySharedFlightPolicy(r, &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}, false)
+	if len(r.Flights) != 0 || r.BudgetNote != "2 fares above the 100 EUR limit; the cheapest is 150 EUR" {
+		t.Errorf("flights = %d, note = %q, want the two fares counted and the 150 EUR one named", len(r.Flights), r.BudgetNote)
+	}
+}
+
+// Both legs are quoted in a currency other than the one the search names; each
+// converts, and the composed pair survives the rule that pairs only legs in the
+// ranking currency.
+func TestMIK11533_ConvertedLegsStillComposeIntoAPair(t *testing.T) {
+	savedLeg, savedNative, savedConv := searchLeg, searchSkiplaggedNativeRT, flightCurrencyConverter
+	t.Cleanup(func() {
+		searchLeg, searchSkiplaggedNativeRT, flightCurrencyConverter = savedLeg, savedNative, savedConv
+	})
+	flightCurrencyConverter = failFastRate // 1 USD = 1.2 EUR
+	searchLeg = func(_ context.Context, _ *batchexec.Client, from, to, day string, _ SearchOptions) (*models.FlightSearchResult, error) {
+		f := legFare(from, to, day)
+		f.Price, f.Currency = 250, "USD" // 300 EUR
+		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{f}}, nil
+	}
+	searchSkiplaggedNativeRT = func(context.Context, *batchexec.Client, string, string, string, string, SearchOptions, string) ([]models.FlightResult, []models.ProviderStatus) {
+		return nil, nil
+	}
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	result, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(srv.URL), "AMS", "BCN", "2027-04-08",
+		SearchOptions{ReturnDate: "2027-04-15", Currency: "EUR", afklmNewProvider: noAFKLM})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Flights) != 1 || result.Flights[0].Price != 600 || result.Flights[0].Currency != "EUR" {
+		t.Errorf("flights = %+v, want the one composed pair at 600 EUR", result.Flights)
+	}
+}
