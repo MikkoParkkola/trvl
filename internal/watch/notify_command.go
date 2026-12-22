@@ -33,6 +33,12 @@ func sanitizeNotifyText(s string) string { return s }
 // clipNotifyPiece cuts one outside piece to notifyPieceCap runes.
 func clipNotifyPiece(s string) string { return s }
 
+// roomAlertMessage composes the desktop text of a room alert. The hotel and the
+// keywords are outside text and are cut so the price always survives the cap.
+func roomAlertMessage(hotel string, rooms int, keywords string, price float64, currency string) string {
+	return ""
+}
+
 // notifyCommand builds the helper command for one platform: the executable, its
 // arguments, and extra environment entries.
 func notifyCommand(goos, title, message string) (name string, args, env []string) {
