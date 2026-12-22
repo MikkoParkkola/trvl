@@ -187,6 +187,10 @@ type DateSearchResult struct {
 	// Note states, once for the whole range, a source the search did not ask
 	// and why (a per-day sweep does not ask Google Flights).
 	Note string `json:"note,omitempty"`
+	// Partial names the days a date range did not fully search and why, so a
+	// missing day never reads as "no fare that day". Empty when every day was
+	// fully searched.
+	Partial string `json:"partial,omitempty"`
 }
 
 // CabinClass represents the cabin/service class for a flight.

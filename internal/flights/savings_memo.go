@@ -35,7 +35,15 @@ func withCallerFlags(caller, passCtx context.Context) context.Context {
 		passCtx = context.WithValue(passCtx, prefetchCtxKey{}, struct{}{})
 	}
 	if inDateSweep(caller) {
-		passCtx = withDateSweep(passCtx)
+		// The caller's own stop list and day, not a fresh sweep: a refusal
+		// the shared search sees must stop the sweep that asked for it.
+		passCtx = context.WithValue(passCtx, dateSweepCtxKey{}, struct{}{})
+		if s := stopsOf(caller); s != nil {
+			passCtx = context.WithValue(passCtx, sweepStopsKey{}, s)
+		}
+		if d, ok := caller.Value(sweepDayKey{}).(string); ok {
+			passCtx = withSweepDay(passCtx, d)
+		}
 	}
 	if inRoundTripLeg(caller) {
 		passCtx = withRoundTripLeg(passCtx)
@@ -59,8 +67,10 @@ func flightQueryKey(ctx context.Context, client *batchexec.Client, origin, desti
 // callerFlagsKey is the part of a query that lives in the caller's context:
 // whether the search attaches savings, and whether a round-trip leg skips
 // one-way Skiplagged or a prefetch spawned it. Searches that differ in any of
-// these never share an in-flight call or a memo entry.
+// these never share an in-flight call or a memo entry. A date sweep is keyed
+// by its own stop list, so two sweeps never share a day: each must apply its
+// own provider stops.
 func callerFlagsKey(ctx context.Context, opts SearchOptions) string {
-	return fmt.Sprintf("|savingsoff=%v|skip1w=%v|prefetch=%v|sweep=%v|rtleg=%v",
-		searchctx.SavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx), inDateSweep(ctx), inRoundTripLeg(ctx))
+	return fmt.Sprintf("|savingsoff=%v|skip1w=%v|prefetch=%v|sweep=%v|rtleg=%v|stops=%p",
+		searchctx.SavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx), inDateSweep(ctx), inRoundTripLeg(ctx), stopsOf(ctx))
 }

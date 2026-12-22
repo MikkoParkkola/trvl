@@ -4,15 +4,12 @@ package explore
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
-
-// warmupTimeout is the deadline for the TLS warmup ping.
-const warmupTimeout = 5 * time.Second
 
 // SearchExplore searches for cheapest flight destinations from the given origin.
 //
@@ -20,32 +17,23 @@ const warmupTimeout = 5 * time.Second
 // return a list of destinations with their cheapest prices, optionally filtered
 // by geographic coordinates.
 //
-// To reduce timeout failures, this function:
-//  1. Warms up the TLS connection with a lightweight GET before the heavy POST
-//  2. Retries once if the API returns empty results within 10 seconds
+// It sends the explore request alone: no Flights page is loaded first, since
+// that page request would spend Google's page budget for nothing, and an
+// empty answer is not asked again.
 func SearchExplore(ctx context.Context, client *batchexec.Client, origin string, opts ExploreOptions) (*models.ExploreResult, error) {
 	if origin == "" {
 		return nil, fmt.Errorf("origin airport is required")
 	}
 
-	// Warm up the TLS connection to reduce cold-start latency.
-	warmupTLS(ctx, client)
-
 	encoded := EncodeExplorePayload(origin, opts)
 
 	result, err := doExploreRequest(ctx, client, encoded)
 	if err != nil {
-		return nil, err
+		return nil, namedRefusal(err)
 	}
 
-	// If empty results came back quickly, retry once -- Google sometimes
-	// returns empty on the first request when the backend is cold.
-	if result.Count == 0 {
-		result, err = doExploreRequest(ctx, client, encoded)
-		if err != nil {
-			return nil, err
-		}
-	}
+	// An empty answer is reported as empty: Google is asked once per user
+	// action, never again on its own.
 
 	// Enforce the budget cap client-side. This is the authoritative price
 	// filter (see ExploreOptions.MaxPrice); it stays correct even if a future
@@ -55,6 +43,17 @@ func SearchExplore(ctx context.Context, client *batchexec.Client, origin string,
 
 	return result, nil
 }
+
+// namedRefusal says, for a Google refusal (blocked, rate limited, or the
+// cooldown it armed), that trvl cannot get explore data now, so the user does
+// not read it as "no destinations".
+func namedRefusal(err error) error {
+	if errors.Is(err, models.ErrRateLimited) || errors.Is(err, batchexec.ErrRefused) || errors.Is(err, batchexec.ErrBlocked) {
+		return fmt.Errorf("trvl cannot currently retrieve Google's explore data: %w", err)
+	}
+	return err
+}
+
 func doExploreRequest(ctx context.Context, client *batchexec.Client, encoded string) (*models.ExploreResult, error) {
 	status, body, err := client.PostExplore(ctx, encoded)
 	if err != nil {
@@ -81,16 +80,6 @@ func doExploreRequest(ctx context.Context, client *batchexec.Client, encoded str
 		Count:        len(destinations),
 		Destinations: destinations,
 	}, nil
-}
-
-// warmupTLS sends a lightweight GET to Google to establish the TLS connection
-// before the heavy explore POST. This avoids paying TLS handshake cost inside
-// the main request's timeout budget.
-func warmupTLS(ctx context.Context, client *batchexec.Client) {
-	warmCtx, cancel := context.WithTimeout(ctx, warmupTimeout)
-	defer cancel()
-	// A simple GET to the flights domain warms the connection pool.
-	_, _, _ = client.Get(warmCtx, "https://www.google.com/travel/flights")
 }
 
 // ExploreOptions configures an explore destination search.

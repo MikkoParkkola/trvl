@@ -76,6 +76,8 @@ type OptimizeResult struct {
 	Options  []BookingOption `json:"options"`
 	Baseline *BookingOption  `json:"baseline,omitempty"`
 	Error    string          `json:"error,omitempty"`
+	// Note reports a flex-date range that failed or was not fully searched.
+	Note string `json:"note,omitempty"`
 }
 
 // candidate is an internal search candidate generated during the EXPAND phase.
@@ -146,7 +148,7 @@ func Optimize(ctx context.Context, input OptimizeInput) (*OptimizeResult, error)
 
 	// Phase 2: SEARCH candidates with budget.
 	client := batchexec.NewClient()
-	searchCandidates(ctx, candidates, client, input)
+	note := searchCandidates(ctx, candidates, client, input)
 
 	// Phase 3: PRICE candidates.
 	for _, c := range candidates {
@@ -156,7 +158,11 @@ func Optimize(ctx context.Context, input OptimizeInput) (*OptimizeResult, error)
 	}
 
 	// Phase 4: RANK by all-in cost.
-	return rankCandidates(candidates, input), nil
+	result := rankCandidates(candidates, input)
+	if result != nil {
+		result.Note = note
+	}
+	return result, nil
 }
 
 func validateInput(in OptimizeInput) error {
@@ -248,9 +254,7 @@ func expandCandidates(input OptimizeInput) []*candidate {
 		})
 	}
 
-	// 5. Date flexibility: generate candidates with shifted dates.
-	// These are searched via CalendarGraph in the SEARCH phase (1 API call)
-	// rather than N individual searches.
+	// 5. Date flexibility: shifted-date candidates, priced in the SEARCH phase.
 	if input.FlexDays > 0 {
 		for d := -input.FlexDays; d <= input.FlexDays; d++ {
 			if d == 0 {
@@ -381,14 +385,17 @@ func shiftDate(date string, days int) string {
 // searchCandidates executes flight searches for candidates within the API budget.
 // It prioritizes the baseline (direct) search first, then alternatives.
 //
-// Date-flex candidates are resolved via a single CalendarGraph call (1 API call
-// for the entire flex range) instead of N individual searches.
-func searchCandidates(ctx context.Context, candidates []*candidate, client *batchexec.Client, input OptimizeInput) {
+// Date-flex candidates are priced first (resolveFlexDatesViaCalendar).
+func searchCandidates(ctx context.Context, candidates []*candidate, client *batchexec.Client, input OptimizeInput) string {
 	budget := int64(input.MaxAPICalls)
 	var used atomic.Int64
 
-	// Pre-resolve date-flex candidates via CalendarGraph (1 API call).
-	resolveFlexDatesViaCalendar(ctx, candidates, input, &used, budget)
+	// Flex-date hint first, with at most half of the time left, so the
+	// baseline and the other candidates still have time to run.
+	sweep := flights.WithDateSweep(ctx)
+	hintCtx, cancelHint := halfTimeLeft(sweep)
+	note := resolveFlexDatesViaCalendar(hintCtx, candidates, input, &used, budget)
+	cancelHint()
 
 	// Sort remaining candidates: baseline (no hacks) first, then by transfer cost.
 	var remaining []*candidate
@@ -414,10 +421,11 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 	var wg sync.WaitGroup
 
 	for _, c := range remaining {
-		if used.Load() >= budget {
+		if ctx.Err() != nil {
 			break
 		}
-		if ctx.Err() != nil {
+		// Claimed in sorted order: the baseline gets its unit first.
+		if used.Add(1) > budget {
 			break
 		}
 
@@ -429,10 +437,6 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 			defer wg.Done()
 			defer func() { <-sem }() // release
 
-			if used.Add(1) > budget {
-				return
-			}
-
 			opts := flights.SearchOptions{
 				SortBy:   models.SortCheapest,
 				Adults:   input.Guests,
@@ -442,7 +446,7 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 				opts.ReturnDate = c.returnDate
 			}
 
-			result, err := flights.SearchFlightsWithClient(ctx, client, c.origin, c.dest, c.departDate, opts)
+			result, err := flights.SearchFlightsWithClient(searchCtx(c, ctx, sweep), client, c.origin, c.dest, c.departDate, opts)
 			if err != nil || result == nil || !result.Success || len(result.Flights) == 0 {
 				return
 			}
@@ -456,17 +460,31 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 	}
 
 	wg.Wait()
+	return withUnpriced(note, candidates)
 }
 
-// resolveFlexDatesViaCalendar uses a single CalendarGraph API call to get
-// prices for the entire flex date range. It populates date-flex candidates
-// with synthetic FlightResult entries containing the calendar prices.
-func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, input OptimizeInput, used *atomic.Int64, budget int64) {
+// halfTimeLeft caps a step at half the caller's remaining deadline, if any.
+func halfTimeLeft(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, time.Until(deadline)/2)
+}
+
+// searchCalendar is the date-range search; tests replace it to stay offline.
+var searchCalendar = flights.SearchCalendar
+
+// resolveFlexDatesViaCalendar prices the flex window with one date-range
+// search. That search runs one flight search per day (Kiwi and Skiplagged), so
+// it costs one budget unit per day; when that would leave no unit for the
+// baseline it is skipped and the flex days are searched one by one. A failed
+// or partial range comes back as a note, so it is reported, not dropped.
+func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, input OptimizeInput, used *atomic.Int64, budget int64) string {
 	if input.FlexDays <= 0 {
-		return
+		return ""
 	}
 
-	// Collect date-flex candidates.
 	flexCandidates := make(map[string]*candidate) // departDate -> candidate
 	for _, c := range candidates {
 		if len(c.hackTypes) == 1 && c.hackTypes[0] == "date_flex" {
@@ -474,12 +492,15 @@ func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, i
 		}
 	}
 	if len(flexCandidates) == 0 {
-		return
+		return ""
 	}
 
-	if used.Add(1) > budget {
-		return
+	days := int64(2*input.FlexDays + 1)
+	// One unit stays for the baseline (direct) search, which runs after.
+	if used.Load()+days >= budget {
+		return ""
 	}
+	used.Add(days)
 
 	origin := strings.ToUpper(input.Origin)
 	dest := strings.ToUpper(input.Destination)
@@ -488,7 +509,7 @@ func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, i
 	fromDate := shiftDate(input.DepartDate, -input.FlexDays)
 	toDate := shiftDate(input.DepartDate, input.FlexDays)
 	if fromDate == "" || toDate == "" {
-		return
+		return ""
 	}
 
 	tripLength := 0
@@ -501,18 +522,23 @@ func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, i
 		}
 	}
 
-	calResult, err := flights.SearchCalendar(ctx, origin, dest, flights.CalendarOptions{
+	calResult, err := searchCalendar(ctx, origin, dest, flights.CalendarOptions{
 		FromDate:   fromDate,
 		ToDate:     toDate,
 		TripLength: tripLength,
 		RoundTrip:  roundTrip,
 		Adults:     input.Guests,
+		Currency:   input.Currency,
 	})
-	if err != nil || calResult == nil || !calResult.Success || len(calResult.Dates) == 0 {
-		return
+	switch {
+	case err != nil:
+		return "flex-date prices: " + err.Error()
+	case calResult == nil:
+		return ""
+	case !calResult.Success:
+		return strings.TrimSpace("flex-date prices failed: " + calResult.Error + " " + calResult.Partial + " " + calResult.Note)
 	}
 
-	// Map calendar prices to flex candidates.
 	for _, dp := range calResult.Dates {
 		if c, ok := flexCandidates[dp.Date]; ok && dp.Price > 0 {
 			c.searched = true
@@ -522,6 +548,10 @@ func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, i
 			}
 		}
 	}
+	if rest := strings.TrimSpace(calResult.Partial + " " + calResult.Note); rest != "" {
+		return "flex-date prices: " + rest
+	}
+	return ""
 }
 
 // priceCandidate computes all-in cost for a searched candidate.
@@ -537,7 +567,6 @@ func priceCandidate(c *candidate, input OptimizeInput) {
 		return
 	}
 
-	// Find cheapest flight.
 	bestFlight := c.flights[0]
 	for _, f := range c.flights[1:] {
 		if f.Price > 0 && (bestFlight.Price <= 0 || f.Price < bestFlight.Price) {
@@ -638,7 +667,6 @@ func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResul
 		return priced[i].allInCost < priced[j].allInCost
 	})
 
-	// Build result.
 	n := input.MaxResults
 	if n > len(priced) {
 		n = len(priced)

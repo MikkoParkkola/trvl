@@ -88,6 +88,7 @@ func optimizeBookingOutputSchema() interface{} {
 					"currency":    schemaString(),
 				},
 			},
+			"note": schemaString(),
 		},
 		"required": []string{"success"},
 	}
@@ -161,6 +162,10 @@ func handleOptimizeBooking(ctx context.Context, args map[string]any, _ ElicitFun
 			summary += ": " + result.Error
 		}
 	}
+	// A flex-date range that failed or was cut short is said in the text too.
+	if result.Note != "" {
+		summary += ". " + result.Note
+	}
 
 	content, err := buildAnnotatedContentBlocks(summary, result)
 	if err != nil {
@@ -202,7 +207,9 @@ func suggestDatesOutputSchema() interface{} {
 					"savings":     schemaNum(),
 				},
 			}),
-			"error": schemaString(),
+			"error":   schemaString(),
+			"partial": schemaString(),
+			"note":    schemaString(),
 		},
 		"required": []string{"success"},
 	}
@@ -259,6 +266,12 @@ func handleSuggestDates(ctx context.Context, args map[string]any, elicit ElicitF
 	}
 
 	summary := suggestDatesSummary(result, origin, dest)
+	// The days not fully searched and what was not asked, in the text too.
+	for _, s := range []string{result.Partial, result.Note} {
+		if s != "" {
+			summary += " " + s
+		}
+	}
 	content, err := buildAnnotatedContentBlocks(summary, result)
 	if err != nil {
 		return nil, nil, err
