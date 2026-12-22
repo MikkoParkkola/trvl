@@ -629,7 +629,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 			Completeness:     models.ComputeCompleteness(statuses),
 		}
 		result.ImplausibleDropped = implausible
-		result.UnrankedFares = intake.shownApart(opts)
+		result.UnrankedFares, result.UnrankedOmitted = intake.shownApart(opts)
 		result.BudgetNote = budgetNote(opts, intake.cur, plausibleDistinct(rankedPool, origin, destination, opts.ReturnDate), len(mergedFlights))
 		result.CurrencyNote = intake.currencyNote()
 		// Auto-compose the savings engine: surface the single best cheaper

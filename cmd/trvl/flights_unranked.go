@@ -18,9 +18,9 @@ func convertedPriceCell(f models.FlightResult) string {
 	return cell
 }
 
-// printUnrankedFares lists the fares a search could not put in the ranking
-// currency, apart from the table and its cheapest line.
-func printUnrankedFares(unranked []models.FlightResult) {
+// printUnrankedFares prints the fares that had no usable rate, below the
+// table; omitted is how many more the bounded list holds back.
+func printUnrankedFares(unranked []models.FlightResult, omitted int) {
 	if len(unranked) == 0 {
 		return
 	}
@@ -35,5 +35,8 @@ func printUnrankedFares(unranked []models.FlightResult) {
 			line += "  " + label
 		}
 		fmt.Println("  " + line)
+	}
+	if omitted > 0 {
+		fmt.Printf("  ... and %d more not listed\n", omitted)
 	}
 }

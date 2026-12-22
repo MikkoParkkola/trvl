@@ -196,18 +196,19 @@ func plausibleDistinct(rows []models.FlightResult, origin, destination, returnDa
 // shownApart is what a result lists as UnrankedFares: the fares gathered so
 // far, held to the search's non-price filters like the ranked rows (a fare with
 // no rate has no price to compare with the budget), then bounded as the round
-// trip's section is.
-func (in *fareIntake) shownApart(opts SearchOptions) []models.FlightResult {
+// trip's section is. The second value counts the fares the bound leaves out.
+func (in *fareIntake) shownApart(opts SearchOptions) (shown []models.FlightResult, omitted int) {
 	if len(in.unranked) == 0 {
-		return nil
+		return nil, 0
 	}
 	noBudget := opts
 	noBudget.MaxPrice = 0
 	rows := filterFlightResults(in.unranked, noBudget)
 	if len(rows) == 0 {
-		return nil
+		return nil, 0
 	}
-	return unrankedSection(rows)
+	shown = unrankedSection(rows)
+	return shown, len(rows) - len(shown)
 }
 
 // overBudget reports a fare dearer than opts.MaxPrice. The fare is already in

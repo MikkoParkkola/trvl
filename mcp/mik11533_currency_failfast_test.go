@@ -109,6 +109,19 @@ func TestMIK11533_SummaryCarriesTheCurrencyNote(t *testing.T) {
 	}
 }
 
+// The summary counts the fares the bounded list holds back.
+func TestMIK11533_SummaryCountsTheFaresTheListHoldsBack(t *testing.T) {
+	result := &models.FlightSearchResult{
+		Success:         true,
+		TripType:        "one_way",
+		UnrankedFares:   []models.FlightResult{{Price: 90, Currency: "XYZ"}},
+		UnrankedOmitted: 3,
+	}
+	if got := flightSummary(result, "HEL", "AMS"); !strings.Contains(got, "3 more are not listed") {
+		t.Errorf("summary = %q, want the 3 held-back fares counted", got)
+	}
+}
+
 // The structured reply carries the fares shown apart.
 func TestMIK11533_ReplyCarriesTheUnrankedFares(t *testing.T) {
 	field, ok := reflect.TypeOf(enrichedFlightSearchResult{}).FieldByName("UnrankedFares")

@@ -131,6 +131,8 @@ type enrichedFlightSearchResult struct {
 	// UnrankedFares are fares with no currency or no exchange rate to the
 	// ranking currency: shown apart, never ranked or counted.
 	UnrankedFares []models.FlightResult `json:"unranked_fares,omitempty"`
+	// UnrankedOmitted counts the fares shown apart that the bounded list holds back.
+	UnrankedOmitted int `json:"unranked_omitted,omitempty"`
 	// BudgetNote says, when the price limit alone left no fare, what is above it.
 	BudgetNote string `json:"budget_note,omitempty"`
 	// CurrencyNote says, when no exchange rate existed, that the fares are
@@ -480,6 +482,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		TripType:         result.TripType,
 		Flights:          enrichedFlights,
 		UnrankedFares:    result.UnrankedFares,
+		UnrankedOmitted:  result.UnrankedOmitted,
 		BudgetNote:       result.BudgetNote,
 		CurrencyNote:     result.CurrencyNote,
 		Error:            result.Error,

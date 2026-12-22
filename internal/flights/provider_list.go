@@ -181,10 +181,14 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 	intake := newFareIntake(ctx, resolveRankingCurrency(opts))
 	if len(outcomes) == 1 && outcomes[0].result != nil {
 		answer := *outcomes[0].result
-		ranked := intake.take(answer.Flights)
+		ranked, implRanked := dropImplausible(intake.take(answer.Flights), origin, dest, opts.ReturnDate)
+		intake.unranked, _ = dropImplausible(intake.unranked, origin, dest, opts.ReturnDate)
 		answer.Flights = withinBudget(ranked, opts)
 		answer.Count = len(answer.Flights)
-		answer.UnrankedFares = append(answer.UnrankedFares, intake.shownApart(opts)...)
+		shown, omitted := intake.shownApart(opts)
+		answer.UnrankedFares = append(answer.UnrankedFares, shown...)
+		answer.UnrankedOmitted += omitted
+		answer.ImplausibleDropped = sumDrops(answer.ImplausibleDropped, implRanked)
 		answer.BudgetNote = budgetNote(opts, intake.cur, ranked, answer.Count)
 		answer.CurrencyNote = intake.currencyNote()
 		return labelFlightLinks(&answer, nil)
@@ -212,9 +216,12 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 			firstErr = out.err
 		}
 	}
-	ranked := result.Flights
+	ranked, implRanked := dropImplausible(result.Flights, origin, dest, opts.ReturnDate)
+	var implApart map[string]int
+	intake.unranked, implApart = dropImplausible(intake.unranked, origin, dest, opts.ReturnDate)
+	result.ImplausibleDropped = sumDrops(implRanked, implApart)
 	result.Flights = withinBudget(ranked, opts)
-	result.UnrankedFares = intake.shownApart(opts)
+	result.UnrankedFares, result.UnrankedOmitted = intake.shownApart(opts)
 	result.BudgetNote = budgetNote(opts, intake.cur, ranked, len(result.Flights))
 	result.CurrencyNote = intake.currencyNote()
 	sortFlightResults(result.Flights, opts.SortBy)

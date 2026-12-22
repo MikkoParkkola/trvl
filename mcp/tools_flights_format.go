@@ -108,10 +108,14 @@ func unrankedText(result *models.FlightSearchResult) string {
 	if n == 0 {
 		return ""
 	}
-	if n == 1 {
+	more := ""
+	if result.UnrankedOmitted > 0 {
+		more = fmt.Sprintf(" (%d more are not listed)", result.UnrankedOmitted)
+	}
+	if n == 1 && result.UnrankedOmitted == 0 {
 		return " 1 fare with no currency or no exchange rate to the ranking currency is listed apart in unranked_fares, not compared."
 	}
-	return fmt.Sprintf(" %d fares with no currency or no exchange rate to the ranking currency are listed apart in unranked_fares, not compared.", n)
+	return fmt.Sprintf(" %d fares with no currency or no exchange rate to the ranking currency are listed apart in unranked_fares%s, not compared.", n, more)
 }
 
 func flightProviderSummaryLabel(provider string) string {
