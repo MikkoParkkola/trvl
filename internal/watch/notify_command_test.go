@@ -153,6 +153,34 @@ func TestNotifyCommand_LinuxDashMessageFollowsTheSeparator(t *testing.T) {
 	}
 }
 
+// A notification body is markup on most Linux desktops and plain text on
+// others, and no single escape is right on both. So the three markup
+// characters are shown as look-alikes, and a backslash is doubled because
+// notify-send reads backslash sequences in the body.
+func TestNotifyCommand_LinuxBodyShowsMarkupCharactersAsLookalikes(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{`Hotel & Spa <a href="https://x">y</a>`, "Hotel + Spa ‹a href=\"https://x\"›y‹/a›"},
+		{`back\slash and \n`, `back\\slash and \\n`},
+		{"a\nb", "a b"},
+		{`<img src=x onerror=y>`, "‹img src=x onerror=y›"},
+	}
+	for _, c := range cases {
+		_, args, _ := notifyCommand("linux", "trvl: x", c.in)
+		if len(args) != 3 || args[2] != c.want {
+			t.Errorf("body for %q = %q, want %q", c.in, args, c.want)
+		}
+	}
+}
+
+// The title is a constant with no outside text, so it is not rewritten for
+// markup; it only goes through the shared sanitiser.
+func TestNotifyCommand_LinuxTitleOnlyGoesThroughTheSanitiser(t *testing.T) {
+	_, args, _ := notifyCommand("linux", "trvl: A & B\n", "m")
+	if len(args) != 3 || args[1] != "trvl: A & B " {
+		t.Fatalf("args = %q", args)
+	}
+}
+
 func TestNotifyCommand_UnknownSystemBuildsNothing(t *testing.T) {
 	for _, goos := range []string{"plan9", "freebsd", ""} {
 		if name, args, env := notifyCommand(goos, "t", "m"); name != "" || args != nil || env != nil {
