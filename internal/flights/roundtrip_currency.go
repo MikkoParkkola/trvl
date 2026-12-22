@@ -64,6 +64,10 @@ func roundTripIngest(ctx context.Context, ledger rowLedger, rows []models.Flight
 	return ranked, unranked
 }
 
+// unconvertibleFares starts the composer's error when fares were found and none
+// could be converted; the date sweep reads a day by this text, not by any error.
+const unconvertibleFares = "fares found but not convertible to "
+
 // noteUnconvertible names why a round trip ranked nothing when fares were
 // found and none could be converted to the ranking currency: "no priced
 // pairing" would blame the dates, and "try different dates" would not help.
@@ -71,7 +75,7 @@ func noteUnconvertible(st *models.ProviderStatus, ranked, unranked []models.Flig
 	if len(ranked) > 0 || len(unranked) == 0 || st.Status != models.StatusCheckedNoHit {
 		return
 	}
-	st.Error = fmt.Sprintf("fares found but not convertible to %s: no exchange rate", cur)
+	st.Error = unconvertibleFares + cur + ": no exchange rate"
 	st.FixHint = ""
 }
 

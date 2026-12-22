@@ -55,6 +55,19 @@ func TestFlexDayTheBudgetCannotCoverIsNamed(t *testing.T) {
 	}
 }
 
+// The baseline search is the user's own search: it carries no sweep marker, so
+// it still asks Google.
+func TestBaselineSearchStillAsksGoogle(t *testing.T) {
+	client, google := googleCounter(t)
+	in := flexInput()
+	in.MaxAPICalls = 15
+	base := &candidate{origin: "HEL", dest: "BCN", departDate: in.DepartDate}
+	searchCandidates(context.Background(), []*candidate{base}, client, in)
+	if google.Load() == 0 {
+		t.Fatal("the baseline search did not ask Google: the sweep marker leaked past the flex days")
+	}
+}
+
 // The flex hint's range search runs under the sweep marker the ordinary flex
 // searches then share (stop list included).
 func TestFlexHintRunsUnderTheSweepMarker(t *testing.T) {

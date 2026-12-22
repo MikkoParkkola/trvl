@@ -1,6 +1,10 @@
 package flights
 
-import "github.com/MikkoParkkola/trvl/internal/models"
+import (
+	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
 
 // dayFail is why one day of a date-range search did not finish (MIK-11488
 // row 1.6): the deciding failure text and whether it is expected to pass.
@@ -73,7 +77,7 @@ func unconvertedDay(date string, res *models.FlightSearchResult) *dayFail {
 		return nil
 	}
 	for _, st := range res.ProviderStatuses {
-		if st.ID == "roundtrip_composer" && st.Error != "" {
+		if st.ID == "roundtrip_composer" && strings.HasPrefix(st.Error, unconvertibleFares) {
 			return &dayFail{date: date, msg: st.Error}
 		}
 	}
