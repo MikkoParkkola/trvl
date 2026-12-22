@@ -2,6 +2,7 @@ package batchexec
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,15 +12,17 @@ import (
 	"testing"
 )
 
-// fetchOnce asks a stub page server for one results page that answers page.
-func fetchOnce(t *testing.T, page string) {
+// fetchOnce asks a stub page server for one results page that answers page,
+// and returns what the fetch returned: its body and error text.
+func fetchOnce(t *testing.T, page string) string {
 	t.Helper()
 	answer := func(rw http.ResponseWriter, _ *http.Request) { _, _ = rw.Write([]byte(page)) }
 	stub := httptest.NewServer(http.HandlerFunc(answer))
 	defer stub.Close()
 	client := NewTestClient(stub.URL)
 	client.refusalDir = t.TempDir()
-	_, _ = client.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=save")
+	got, err := client.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=save")
+	return fmt.Sprintf("%q %v", got.Body, err)
 }
 
 // TRVL_SAVE_RESPONSES set: the response body lands in that directory as one
@@ -51,13 +54,15 @@ func TestSaveResponsesOffOrMissingDirWritesNothing(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv(saveResponsesEnv, "")
 	t.Chdir(dir)
-	fetchOnce(t, "<html>x</html>")
+	off := fetchOnce(t, "<html>x</html>")
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("switch off, yet %d files were written", len(entries))
 	}
 	missing := filepath.Join(dir, "absent")
 	t.Setenv(saveResponsesEnv, missing)
-	fetchOnce(t, "<html>x</html>")
+	if got := fetchOnce(t, "<html>x</html>"); got != off {
+		t.Fatalf("a failed save changed the fetch: %s, want %s", got, off)
+	}
 	if _, err := os.Stat(missing); !os.IsNotExist(err) {
 		t.Fatalf("the save directory was created: %v", err)
 	}

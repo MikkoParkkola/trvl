@@ -66,7 +66,7 @@ func writeInside(dir, base, suffix string, body []byte) error {
 	if err != nil {
 		return err
 	}
-	if info.Mode().Perm()&0o077 != 0 {
+	if info.Mode().Perm() != 0o700 {
 		return fmt.Errorf("%s must be a directory only its owner can open (chmod 700), mode is %v", dir, info.Mode().Perm())
 	}
 	staging := "." + base + suffix + ".staging"
@@ -74,7 +74,11 @@ func writeInside(dir, base, suffix string, body []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(body)
+	// A restrictive umask could have taken bits off; the file is 0600 exactly.
+	err = f.Chmod(0o600)
+	if err == nil {
+		_, err = f.Write(body)
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
