@@ -72,10 +72,11 @@ func countWorker(t *testing.T, holdFirst bool) (*batchexec.Client, <-chan struct
 				close(firstIn)
 				// Held until the second search runs its own worker. If it
 				// wrongly joins this one instead, nothing else can release
-				// it: the fail-safe ends the hold and the count fails.
+				// it: the fail-safe ends the hold and fails the test.
 				select {
 				case <-secondIn:
 				case <-time.After(30 * time.Second):
+					t.Error("the second search never ran its own worker within 30 s")
 				}
 			}
 		case 2:

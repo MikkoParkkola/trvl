@@ -161,17 +161,31 @@ func TestTwoActionsShareOnePageInFlight(t *testing.T) {
 	client := batchexec.NewTestClient(slow.URL)
 	var wg sync.WaitGroup
 	actions := []context.Context{WithGoogleGrant(t.Context()), WithGoogleGrant(t.Context())}
-	ask := func(action context.Context) {
-		wg.Go(func() { _, _ = SearchGooglePage(action, client, "HEL", "NRT", "2026-06-15", SearchOptions{}) })
+	ask := func(action context.Context) <-chan struct{} {
+		done := make(chan struct{})
+		wg.Go(func() {
+			defer close(done)
+			_, _ = SearchGooglePage(action, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+		})
+		return done
 	}
-	ask(actions[0])
-	<-firstIn // the first request is held upstream
-	ask(actions[1])
+	// Every wait also ends when the search it waits on returns, so a search
+	// that never reaches its signal fails the test instead of hanging it.
+	firstDone := ask(actions[0])
+	select {
+	case <-firstIn: // the first request is held upstream
+	case <-firstDone:
+		close(release)
+		wg.Wait()
+		t.Fatal("the first action returned without sending its page")
+	}
+	secondDone := ask(actions[1])
 	// A second request instead of a join also releases the first, so a
 	// broken share fails on the count below instead of hanging.
 	select {
 	case <-joined:
 	case <-secondIn:
+	case <-secondDone:
 	}
 	close(release)
 	wg.Wait()
