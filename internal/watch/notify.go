@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -38,7 +39,7 @@ func (n *Notifier) Notify(r CheckResult) {
 		if n.Desktop {
 			n.desktopNotify(
 				"trvl: Alert Threshold Cleared",
-				fmt.Sprintf("%s now quoted in %s -- re-watch to set a new price alert", route, r.Currency),
+				fmt.Sprintf("%s now quoted in %s -- re-watch to set a new price alert", clipNotifyPiece(route), r.Currency),
 			)
 		}
 	}
@@ -79,7 +80,7 @@ func (n *Notifier) Notify(r CheckResult) {
 		if n.Desktop {
 			n.desktopNotify(
 				"trvl: Last-Minute Hotel Deal!",
-				fmt.Sprintf("%s %s — %.1f%% below last seen", route, priceStr, r.LastMinuteDiscountPercent),
+				fmt.Sprintf("%s %s — %.1f%% below last seen", clipNotifyPiece(route), priceStr, r.LastMinuteDiscountPercent),
 			)
 		}
 		return
@@ -100,7 +101,7 @@ func (n *Notifier) Notify(r CheckResult) {
 			n.desktopNotify(
 				"trvl: Price Alert!",
 				fmt.Sprintf("%s %s — below your %.0f %s goal",
-					route, priceStr, r.Watch.BelowPrice, r.Currency),
+					clipNotifyPiece(route), priceStr, r.Watch.BelowPrice, r.Currency),
 			)
 		}
 		return
@@ -122,7 +123,7 @@ func (n *Notifier) Notify(r CheckResult) {
 		if n.Desktop {
 			n.desktopNotify(
 				"trvl: Price Drop!",
-				fmt.Sprintf("%s %s — %.1f%% below baseline", route, priceStr, r.AlertDropPercent),
+				fmt.Sprintf("%s %s — %.1f%% below baseline", clipNotifyPiece(route), priceStr, r.AlertDropPercent),
 			)
 		}
 		return
@@ -211,12 +212,8 @@ func (n *Notifier) notifyRoom(r CheckResult) {
 	}
 
 	if n.Desktop {
-		msg := fmt.Sprintf("%s: %d matching room(s) found [%s]",
-			hotel, len(r.RoomMatches), keywords)
-		if r.NewPrice > 0 {
-			msg += fmt.Sprintf(" from %.0f %s", r.NewPrice, r.Currency)
-		}
-		n.desktopNotify("trvl: Room Available!", msg)
+		n.desktopNotify("trvl: Room Available!",
+			roomAlertMessage(hotel, len(r.RoomMatches), keywords, r.NewPrice, r.Currency))
 	}
 }
 
@@ -284,43 +281,39 @@ func desktopNotifyDispatch(goos, title, message string) {
 	// display, and nothing here is waiting to answer it. A notification is
 	// fire-and-forget, so a few seconds is generous.
 	ctx := context.Background()
-	switch goos {
-	case "darwin":
-		script := fmt.Sprintf(`display notification %q with title %q`, message, title)
-		if err := runNotifier(ctx, "osascript", "-e", script); err != nil {
-			slog.Debug("desktop notification unavailable", "goos", goos, "channel", "osascript", "err", logredact.Err(err))
-		}
-	case "linux":
-		// notify-send is the standard libnotify CLI on Linux desktops.
-		if err := runNotifier(ctx, "notify-send", title, message); err != nil {
-			slog.Debug("desktop notification unavailable", "goos", goos, "channel", "notify-send", "err", logredact.Err(err))
-		}
-	case "windows":
-		// Best-effort balloon via PowerShell, no third-party module required.
-		ps := fmt.Sprintf(
-			`[reflection.assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null; `+
-				`$n = New-Object System.Windows.Forms.NotifyIcon; `+
-				`$n.Icon = [System.Drawing.SystemIcons]::Information; `+
-				`$n.BalloonTipTitle = %q; $n.BalloonTipText = %q; `+
-				`$n.Visible = $true; $n.ShowBalloonTip(5000)`,
-			title, message)
-		if err := runNotifier(ctx, "powershell", "-NoProfile", "-Command", ps); err != nil {
-			slog.Debug("desktop notification unavailable", "goos", goos, "channel", "powershell", "err", logredact.Err(err))
-		}
-	default:
+	name, args, env := notifyCommand(goos, title, message)
+	if name == "" {
 		slog.Debug("desktop notification unavailable", "goos", goos, "channel", "none")
+		return
+	}
+	if err := runNotifier(ctx, env, name, args...); err != nil {
+		slog.Debug("desktop notification unavailable", "goos", goos, "channel", name, "err", logredact.Err(err))
 	}
 }
+
+// notifyPSShow is the PowerShell text that shows the balloon from the two
+// values notifyPSRead read. It only assigns $t and $m, once each; nothing
+// evaluates them.
+// It stays in this file, where the lines were; moving it would be a copy.
+const notifyPSShow = (`[reflection.assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null; ` +
+	`$n = New-Object System.Windows.Forms.NotifyIcon; ` +
+	`$n.Icon = [System.Drawing.SystemIcons]::Information; ` +
+	`$n.BalloonTipTitle = $t; $n.BalloonTipText = $m; ` +
+	`$n.Visible = $true; $n.ShowBalloonTip(5000)`)
 
 // notifyTimeout bounds a desktop-notification helper. Generous for a call that
 // should return immediately, short enough that a wedged one cannot pause the
 // watch loop for long.
 const notifyTimeout = 5 * time.Second
 
-// runNotifier runs a notification helper bounded and terminal-detached.
-func runNotifier(ctx context.Context, name string, args ...string) error {
+// runNotifier runs a notification helper bounded and terminal-detached. env
+// entries, when given, are added to the helper's environment.
+func runNotifier(ctx context.Context, env []string, name string, args ...string) error {
 	cmd, _, cancel := safeexec.Command(ctx, notifyTimeout, name, args...)
 	defer cancel()
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	_, err := safeexec.Output(cmd)
 	return err
 }

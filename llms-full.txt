@@ -163,7 +163,6 @@ Flags:
 - --duration int (default 7): Trip duration in days (for round-trip). Shorthand for --min-duration N --max-duration N
 - --format string (default table): Output format: table, json
 - --from string: Start of date range (YYYY-MM-DD); default: tomorrow
-- --legacy bool: Use legacy per-date search (slower, more requests)
 - --max-duration int: Maximum stay length in nights for a flexible-duration window (round-trip)
 - --min-duration int: Minimum stay length in nights for a flexible-duration window (round-trip)
 - --no-geo bool: Disable geo-IP origin detection (also via TRVL_NO_GEO=1)

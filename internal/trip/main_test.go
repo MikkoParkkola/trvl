@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/testoffline"
 )
 
 // TestMain points the home directory this package's tests resolve at a
@@ -29,7 +31,7 @@ func TestMain(m *testing.M) {
 	_ = os.Setenv("HOME", dir)
 	_ = os.Setenv("USERPROFILE", dir)
 	_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, ".config"))
-	code := m.Run()
+	code := testoffline.GuardMain(m) // and no test may reach the network
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }

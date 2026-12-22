@@ -63,3 +63,27 @@ func TestSearchDatesToolRendersAFailure(t *testing.T) {
 		t.Fatalf("a failed range reads as empty: %q", text)
 	}
 }
+
+// MIK-11523 DATES.4: the days not fully searched reach the text an agent
+// reads and the structured result.
+func TestSearchDatesToolCarriesThePartialRange(t *testing.T) {
+	const partial = "partial: 1 of 3 days not searched (2027-03-03)."
+	prev := searchCalendar
+	t.Cleanup(func() { searchCalendar = prev })
+	searchCalendar = func(context.Context, string, string, flights.CalendarOptions) (*models.DateSearchResult, error) {
+		return &models.DateSearchResult{Success: true, Count: 1, Partial: partial,
+			Dates: []models.DatePriceResult{{Date: "2027-03-01", Price: 99, Currency: "EUR"}}}, nil
+	}
+	content, structured, err := handleSearchDates(context.Background(), map[string]any{
+		"origin": "HEL", "destination": "BCN", "start_date": "2027-03-01", "end_date": "2027-03-03",
+	}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(content[0].Text, partial) {
+		t.Fatalf("summary %q lacks the partial range", content[0].Text)
+	}
+	if r, ok := structured.(*models.DateSearchResult); !ok || r.Partial != partial {
+		t.Fatalf("structured result = %#v, want the partial range", structured)
+	}
+}

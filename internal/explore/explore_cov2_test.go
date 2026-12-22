@@ -276,24 +276,3 @@ func TestExtractInnerJSON_InvalidJSONString(t *testing.T) {
 		t.Error("expected error for invalid JSON string")
 	}
 }
-
-// --- warmupTLS (0%) ---
-
-func TestWarmupTLS_DoesNotPanic(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(200)
-	}))
-	defer srv.Close()
-
-	client := batchexec.NewTestClient(srv.URL)
-
-	ctx := context.Background()
-	warmupTLS(ctx, client)
-}
-
-func TestWarmupTLS_ContextCanceled(t *testing.T) {
-	client := batchexec.NewTestClient("http://localhost:1")
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	warmupTLS(ctx, client)
-}

@@ -495,6 +495,15 @@ func TestDatesCmd_AdultsFlag(t *testing.T) {
 	}
 }
 
+// DATES.5 (MIK-11523): --legacy still parses for old scripts but is hidden,
+// since the default is now the same per-date search.
+func TestDatesCmd_LegacyFlagHidden(t *testing.T) {
+	f := datesCmd().Flags().Lookup("legacy")
+	if f == nil || !f.Hidden {
+		t.Fatalf("--legacy flag %+v: want present and hidden", f)
+	}
+}
+
 func TestWeekendCmd_NightsDefault(t *testing.T) {
 	cmd := weekendCmd()
 	f := cmd.Flags().Lookup("nights")

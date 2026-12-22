@@ -104,6 +104,9 @@ func BrowserReadPage(ctx context.Context, url string, waitSeconds int) (text str
 	return "", fmt.Errorf("could not read page from any browser")
 }
 
+// No longer called: the address reaches osascript as an argument. Kept with its
+// tests until the owner rules on removing it together with the unused page-read
+// pair.
 // sanitizeURL removes characters that could enable AppleScript injection.
 func sanitizeURL(url string) string {
 	s := strings.ReplaceAll(url, `"`, "")
@@ -112,30 +115,34 @@ func sanitizeURL(url string) string {
 
 // browserReadPageWith opens a URL in a specific browser and reads the rendered text.
 func browserReadPageWith(ctx context.Context, browser, url string, waitSeconds int) (string, error) {
-	safeURL := sanitizeURL(url)
-
 	// Open the URL in the browser.
-	openScript := fmt.Sprintf(`tell application "%s"
+	openScript := fmt.Sprintf(`on run argv
+set theURL to item 2 of argv
+tell application "%s"
 	activate
 	if (count of windows) = 0 then
 		make new window
 	end if
-	set URL of active tab of front window to "%s"
-end tell`, browser, safeURL)
+	set URL of active tab of front window to theURL
+end tell
+end run`, browser)
 
 	if browser == "Safari" {
-		openScript = fmt.Sprintf(`tell application "Safari"
+		openScript = `on run argv
+set theURL to item 2 of argv
+tell application "Safari"
 	activate
 	if (count of documents) = 0 then
 		make new document
 	end if
-	set URL of front document to "%s"
-end tell`, safeURL)
+	set URL of front document to theURL
+end tell
+end run`
 	}
 
 	// #nosec G204 -- fixed osascript executable; browser is from the two-value
-	// allowlist above and sanitizeURL removes AppleScript string delimiters.
-	cmd := exec.CommandContext(ctx, "osascript", "-e", openScript)
+	// allowlist above and the address is an argument, not script text.
+	cmd := exec.CommandContext(ctx, "osascript", "-e", openScript, "open", url)
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("open %s: %w", browser, err)
 	}
