@@ -76,3 +76,31 @@ func TestMIK11533_ConvertedLegsStillComposeIntoAPair(t *testing.T) {
 		t.Errorf("flights = %+v, want the one composed pair at 600 EUR", result.Flights)
 	}
 }
+
+// An explicit price limit reaches the savings engine through the naive fare it
+// compares with: that is the cheapest fare within the limit, and a promoted
+// candidate is always cheaper than it. With no fare within the limit the engine
+// is not asked at all, so no candidate above the limit can come back.
+func TestMIK11533_SavingsEngineSeesOnlyFaresWithinTheExplicitLimit(t *testing.T) {
+	var asked []float64
+	withStubComposer(t, func(_ context.Context, req HackComposeRequest) *models.HackSaving {
+		asked = append(asked, req.NaivePrice)
+		return nil
+	})
+	ts := flightsTestServer(t, 200, makeFlightResponseBody(t)) // one HEL-NRT fare, 350 EUR
+	defer ts.Close()
+	client := batchexec.NewTestClient(ts.URL)
+
+	if _, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 200}); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 0 {
+		t.Errorf("engine asked with naive prices %v under a 200 limit, want it not asked: the one fare is 350", asked)
+	}
+	if _, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 400}); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0] != 350 {
+		t.Errorf("engine asked with naive prices %v under a 400 limit, want the one 350 fare", asked)
+	}
+}

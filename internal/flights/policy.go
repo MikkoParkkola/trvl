@@ -135,7 +135,10 @@ func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferenc
 			for _, c := range hs.Candidates {
 				f := c // copy
 				// A candidate joins the ranked fares only in their currency and
-				// within the saved limit, like every fare in the list.
+				// within the saved limit, like every fare in the list. An EXPLICIT
+				// limit (skipBudgetPref) is enforced upstream: the engine compares
+				// with the cheapest fare within it and promotes only cheaper ones
+				// (attachFlightHackSaving, hacks/rail_fly.go).
 				if cur != "" && !strings.EqualFold(f.Currency, cur) || limit > 0 && f.Price > limit {
 					continue
 				}
