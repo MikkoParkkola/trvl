@@ -83,3 +83,21 @@ func TestFlightToolLetsTheUserRouteAskGoogle(t *testing.T) {
 		t.Fatalf("route %q, page answer %q; want HEL-NRT let out to Google", route, answer)
 	}
 }
+
+// Reading a legacy watch URI is one user action: its quick price search may
+// ask Google its one page (MIK-11488 RT.7).
+func TestWatchResourceLetsItsRouteAskGoogle(t *testing.T) {
+	before := watchQuickSearch
+	t.Cleanup(func() { watchQuickSearch = before })
+	var answer string
+	watchQuickSearch = func(ctx context.Context, from, to, day string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
+		if _, err := flights.SearchGooglePage(ctx, batchexec.NewTestClient("http://127.0.0.1:1"), from, to, day, o); err != nil {
+			answer = err.Error()
+		}
+		return &models.FlightSearchResult{Success: true}, nil
+	}
+	_, _ = (&Server{}).readWatchResource("", "trvl://watch/HEL-NRT-2026-06-15")
+	if answer == "" || strings.HasPrefix(answer, "not asked") {
+		t.Fatalf("watch search page answer %q; want the request let out", answer)
+	}
+}

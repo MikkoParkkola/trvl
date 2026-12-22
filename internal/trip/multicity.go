@@ -99,7 +99,7 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			pc := fetchCheapestPriceWithClient(ctx, client, from, to, opts.DepartDate)
+			pc := cheapestPrice(ctx, client, from, to, opts.DepartDate)
 
 			mu.Lock()
 			priceCache[from+"->"+to] = pc.price

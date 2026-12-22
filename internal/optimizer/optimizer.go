@@ -378,6 +378,9 @@ func shiftDate(date string, days int) string {
 	return t.AddDate(0, 0, days).Format("2006-01-02")
 }
 
+// candidateSearch is the flight search of one candidate; tests replace it.
+var candidateSearch = flights.SearchFlightsWithClient
+
 // searchCandidates executes flight searches for candidates within the API budget.
 // It prioritizes the baseline (direct) search first, then alternatives.
 //
@@ -442,7 +445,7 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 				opts.ReturnDate = c.returnDate
 			}
 
-			result, err := flights.SearchFlightsWithClient(ctx, client, c.origin, c.dest, c.departDate, opts)
+			result, err := candidateSearch(ctx, client, c.origin, c.dest, c.departDate, opts)
 			if err != nil || result == nil || !result.Success || len(result.Flights) == 0 {
 				return
 			}

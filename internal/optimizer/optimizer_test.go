@@ -1,8 +1,13 @@
 package optimizer
 
 import (
+	"context"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -393,5 +398,33 @@ func TestRankCandidates_limits_results(t *testing.T) {
 
 	if len(result.Options) != 2 {
 		t.Fatalf("expected 2 options (MaxResults=2), got %d", len(result.Options))
+	}
+}
+
+// An optimisation is one user action: of its candidates only the baseline
+// (the direct booking the user asked about) asks Google its page; nearby
+// origins and other alternatives are priced by the other providers
+// (MIK-11488 RT.7).
+func TestOptimizerGivesThePageToTheBaseline(t *testing.T) {
+	before := candidateSearch
+	t.Cleanup(func() { candidateSearch = before })
+	closed := batchexec.NewTestClient("http://127.0.0.1:1")
+	var mu sync.Mutex
+	asked := map[string]bool{}
+	candidateSearch = func(ctx context.Context, _ *batchexec.Client, from, to, day string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
+		_, err := flights.SearchGooglePage(ctx, closed, from, to, day, o)
+		mu.Lock()
+		asked[from] = err != nil && !strings.HasPrefix(err.Error(), "not asked")
+		mu.Unlock()
+		return &models.FlightSearchResult{Success: true}, nil
+	}
+	candidates := []*candidate{
+		{origin: "TKU", dest: "BCN", departDate: "2026-07-01", hackTypes: []string{"positioning"}},
+		{origin: "HEL", dest: "BCN", departDate: "2026-07-01"},
+		{origin: "TMP", dest: "BCN", departDate: "2026-07-01", hackTypes: []string{"positioning"}},
+	}
+	searchCandidates(t.Context(), candidates, closed, OptimizeInput{MaxAPICalls: 10})
+	if !asked["HEL"] || asked["TKU"] || asked["TMP"] {
+		t.Fatalf("asked Google per origin %v; want only the baseline HEL", asked)
 	}
 }

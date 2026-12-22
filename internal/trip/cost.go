@@ -133,10 +133,11 @@ func CalculateTripCost(ctx context.Context, input TripCostInput) (*TripCostResul
 		wg          sync.WaitGroup
 	)
 
+	outCtx, retCtx := costFlightContexts(ctx)
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		outResult, outErr = flights.SearchFlightsWithClient(ctx, client, input.Origin, input.Destination, input.DepartDate, flights.SearchOptions{
+		outResult, outErr = flights.SearchFlightsWithClient(outCtx, client, input.Origin, input.Destination, input.DepartDate, flights.SearchOptions{
 			SortBy:   models.SortCheapest,
 			Adults:   1,
 			Currency: input.Currency,
@@ -144,7 +145,7 @@ func CalculateTripCost(ctx context.Context, input TripCostInput) (*TripCostResul
 	}()
 	go func() {
 		defer wg.Done()
-		retResult, retErr = flights.SearchFlightsWithClient(ctx, client, input.Destination, input.Origin, input.ReturnDate, flights.SearchOptions{
+		retResult, retErr = flights.SearchFlightsWithClient(retCtx, client, input.Destination, input.Origin, input.ReturnDate, flights.SearchOptions{
 			SortBy:   models.SortCheapest,
 			Adults:   1,
 			Currency: input.Currency,

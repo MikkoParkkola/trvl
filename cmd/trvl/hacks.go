@@ -43,10 +43,11 @@ Examples:
 
 			ctx, cancel := context.WithTimeout(cmd.Context(), 60*time.Second)
 			defer cancel()
+			baseCtx, detectorCtx := hacksContexts(ctx)
 
 			// Get baseline price for context.
 			naivePrice := 0.0
-			if r, err := flights.SearchFlights(ctx, origin, dest, date, flights.SearchOptions{}); err == nil && r.Success && len(r.Flights) > 0 {
+			if r, err := flights.SearchFlights(baseCtx, origin, dest, date, flights.SearchOptions{}); err == nil && r.Success && len(r.Flights) > 0 {
 				for _, f := range r.Flights {
 					if f.Price > 0 && (naivePrice == 0 || f.Price < naivePrice) {
 						naivePrice = f.Price
@@ -72,7 +73,7 @@ Examples:
 				input.Loyalty = hacks.LoyaltyFromPreferences(prefs)
 			}
 
-			detected, complete := hacks.DetectAll(ctx, input)
+			detected, complete := hacks.DetectAll(detectorCtx, input)
 			if !complete {
 				fmt.Fprintln(os.Stderr, "Note: not every detector was confirmed to finish; results below are partial.")
 			}

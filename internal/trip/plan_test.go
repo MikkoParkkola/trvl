@@ -1,6 +1,68 @@
 package trip
 
-import "testing"
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/flights"
+)
+
+// pageLetOut tries a search context's Google page against a closed local
+// port: true when the request was let out, false when the one-page
+// allowance answered "not asked" (MIK-11488 RT.7).
+func pageLetOut(ctx context.Context, from, to, day string) bool {
+	_, err := flights.SearchGooglePage(ctx, batchexec.NewTestClient("http://127.0.0.1:1"), from, to, day, flights.SearchOptions{})
+	return err != nil && !strings.HasPrefix(err.Error(), "not asked")
+}
+
+// A trip plan is one user action. A round trip's page goes to its native
+// round-trip search; a one-way plan's to its outbound. The other legs are
+// priced by the other providers.
+func TestPlanGivesThePageToItsPrimaryFlightSearch(t *testing.T) {
+	out, ret, rt := planFlightContexts(t.Context(), true)
+	got := []bool{pageLetOut(out, "HEL", "BCN", "2026-07-01"), pageLetOut(ret, "BCN", "HEL", "2026-07-08"), pageLetOut(rt, "HEL", "BCN", "2026-07-01")}
+	if got[0] || got[1] || !got[2] {
+		t.Errorf("round trip: outbound, return, round trip asked Google %v; want [false false true]", got)
+	}
+	out, _, _ = planFlightContexts(t.Context(), false)
+	if !pageLetOut(out, "HEL", "BCN", "2026-07-01") {
+		t.Error("one-way plan: the outbound did not ask Google")
+	}
+}
+
+// A trip cost is one user action: its outbound asks Google, its return not.
+func TestTripCostGivesThePageToTheOutbound(t *testing.T) {
+	out, ret := costFlightContexts(t.Context())
+	if !pageLetOut(out, "HEL", "BCN", "2026-07-01") || pageLetOut(ret, "BCN", "HEL", "2026-07-08") {
+		t.Error("want the outbound, and only the outbound, to ask Google")
+	}
+}
+
+// A multi-city optimisation is one user action: of all the legs it prices,
+// only home to the first city the user named asks Google.
+func TestMultiCityGivesThePageToTheFirstLeg(t *testing.T) {
+	before := cheapestPrice
+	t.Cleanup(func() { cheapestPrice = before })
+	var mu sync.Mutex
+	var asked []string
+	cheapestPrice = func(ctx context.Context, _ *batchexec.Client, from, to, day string) priceAndCurrency {
+		if pageLetOut(ctx, from, to, day) {
+			mu.Lock()
+			asked = append(asked, from+"-"+to)
+			mu.Unlock()
+		}
+		return priceAndCurrency{price: 100, currency: "EUR"}
+	}
+	if _, err := OptimizeMultiCity(t.Context(), "HEL", []string{"BCN", "ROM"}, MultiCityOptions{DepartDate: "2026-07-01"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0] != "HEL-BCN" {
+		t.Fatalf("legs that asked Google: %v; want only HEL-BCN", asked)
+	}
+}
 
 func TestPlanTrip_RejectsNonPositiveGuests(t *testing.T) {
 	for _, guests := range []int{0, -2} {

@@ -458,6 +458,10 @@ func (s *Server) readWatchByID(owner, id string) (*ResourcesReadResult, error) {
 	}, nil
 }
 
+// watchQuickSearch is the flight search behind a legacy watch URI; tests
+// replace it.
+var watchQuickSearch = flights.SearchFlights
+
 // readWatchResource handles trvl://watch/{id} URIs.
 // First checks the watch store for an ID match, then falls back to
 // the legacy trvl://watch/{origin}-{dest}-{date} flight price format.
@@ -485,7 +489,7 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 	defer cancel()
 
 	opts := flights.SearchOptions{}
-	result, err := flights.SearchFlights(ctx, origin, dest, date, opts)
+	result, err := watchQuickSearch(ctx, origin, dest, date, opts)
 	if err != nil {
 		return nil, fmt.Errorf("watch search failed: %w", err)
 	}
