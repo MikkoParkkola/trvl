@@ -176,10 +176,13 @@ func TestRoundTripNoRateLeavesFaresUnranked(t *testing.T) {
 		}
 	}
 	hint := composerHint(res)
-	for _, want := range []string{"not converted, not compared", "skiplagged 7 of 12"} {
+	for _, want := range []string{"not converted, not compared", "skiplagged 7 of 12 (beyond the unranked list's limit 7)"} {
 		if !strings.Contains(hint, want) {
 			t.Fatalf("composer hint %q lacks %q", hint, want)
 		}
+	}
+	if strings.Contains(hint, causeUnexplained) {
+		t.Fatalf("a row left out with no cause recorded: %q", hint)
 	}
 }
 
@@ -259,9 +262,39 @@ func TestRowLedgerCountsEachRowOnce(t *testing.T) {
 		{SourceRows: []string{"kiwi#outbound#1", "kiwi#inbound#0"}},
 		{SourceRows: []string{"google_flights#native#0"}},
 	}
-	note := ledger.leftOutNote(shown)
-	if !strings.Contains(note, "google_flights 2 of 3") || strings.Contains(note, "kiwi") {
-		t.Fatalf("note %q, want google_flights 2 of 3 and no kiwi", note)
+	causes := rowCauses{}
+	causes.mark([]models.FlightResult{{SourceRows: []string{"google_flights#native#1"}}}, causeCap)
+	causes.mark([]models.FlightResult{{SourceRows: []string{"google_flights#native#2"}}}, reasonStopsContradictLegs)
+	// A later mark never overwrites the first cause.
+	causes.mark([]models.FlightResult{{SourceRows: []string{"google_flights#native#1"}}}, reasonLegTimes)
+	note := ledger.leftOutNote(causes, shown)
+	want := "google_flights 2 of 3 (beyond the 12-row cap 1, stops_contradict_legs 1)"
+	if !strings.Contains(note, want) || strings.Contains(note, "kiwi") {
+		t.Fatalf("note %q, want %q and no kiwi", note, want)
+	}
+}
+
+// Every row left out carries its cause: a leg row that is in no pair shown
+// reads "not paired", and markDrops names the rule that removed a row.
+func TestRowCausesNameTheRule(t *testing.T) {
+	ledger := rowLedger{"kiwi#native#0": "kiwi", "kiwi#outbound#0": "kiwi"}
+	leg := func(from, to, dep, arr, dir string) models.FlightLeg {
+		return models.FlightLeg{DepartureAirport: models.AirportInfo{Code: from}, ArrivalAirport: models.AirportInfo{Code: to},
+			DepartureTime: dep, ArrivalTime: arr, Direction: dir}
+	}
+	// Kiwi's shape: Stops counts the outbound only, the return has a connection.
+	kiwi := models.FlightResult{Provider: "kiwi", Price: 150, Currency: "EUR", SourceRows: []string{"kiwi#native#0"},
+		Legs: []models.FlightLeg{
+			leg("AMS", "BCN", "2027-02-20T07:00", "2027-02-20T09:20", "outbound"),
+			leg("BCN", "MAD", "2027-02-27T10:00", "2027-02-27T11:20", "inbound"),
+			leg("MAD", "AMS", "2027-02-27T13:00", "2027-02-27T15:40", "inbound"),
+		}}
+	causes := rowCauses{}
+	causes.markDrops([]models.FlightResult{kiwi}, "AMS", "BCN", "2027-02-27")
+	note := ledger.leftOutNote(causes)
+	want := "kiwi 2 of 2 (not paired 1, stops_contradict_legs 1)"
+	if !strings.Contains(note, want) {
+		t.Fatalf("note %q, want %q", note, want)
 	}
 }
 

@@ -68,7 +68,7 @@ func roundTripIngest(ctx context.Context, ledger rowLedger, rows []models.Flight
 // shown apart, and the per-source count of rows the result leaves out
 // (shown = the table, a pair's legs, the unranked section). A table that
 // lacks a source's rows must never read as if that source answered nothing.
-func noteRoundTripRows(st *models.ProviderStatus, ledger rowLedger, ranked, unranked []models.FlightResult) {
+func noteRoundTripRows(st *models.ProviderStatus, ledger rowLedger, causes rowCauses, ranked, unranked []models.FlightResult) {
 	var notes []string
 	if st.FixHint != "" {
 		notes = append(notes, st.FixHint)
@@ -76,7 +76,7 @@ func noteRoundTripRows(st *models.ProviderStatus, ledger rowLedger, ranked, unra
 	if len(unranked) > 0 {
 		notes = append(notes, noteUnranked)
 	}
-	if left := ledger.leftOutNote(ranked, unranked); left != "" {
+	if left := ledger.leftOutNote(causes, ranked, unranked); left != "" {
 		notes = append(notes, left)
 		st.FixHintCode = models.FixHintRowsLeftOut
 	}
@@ -108,10 +108,47 @@ func unrankedSection(rows []models.FlightResult) []models.FlightResult {
 	return shown
 }
 
-// leftOutNote names each source with rows received but not shown, as
-// "source N of M", counting distinct row ids: a leg used by two pairs is one
-// row. Empty when every row is shown.
-func (l rowLedger) leftOutNote(shown ...[]models.FlightResult) string {
+// Causes a row can be left out for, besides the plausibility rules' own names.
+const (
+	causeCap           = "beyond the 12-row cap"
+	causeUnrankedLimit = "beyond the unranked list's limit"
+	causeNotConverted  = "not converted"
+	causeNotPaired     = "not paired"
+	// causeUnexplained is a row left out that no stage recorded; tests require
+	// it never appears.
+	causeUnexplained = "cause not recorded"
+)
+
+// rowCauses holds, per row id, why the round trip left the row out: the
+// first stage that recorded a cause wins.
+type rowCauses map[string]string
+
+// mark records cause for every row id in rows that has none yet.
+func (c rowCauses) mark(rows []models.FlightResult, cause string) {
+	for _, f := range rows {
+		for _, id := range f.SourceRows {
+			if _, ok := c[id]; !ok {
+				c[id] = cause
+			}
+		}
+	}
+}
+
+// markDrops records, for each row the plausibility rules reject, the rule.
+// It judges the rows the same way dropImplausible does.
+func (c rowCauses) markDrops(rows []models.FlightResult, origin, destination, returnDate string) {
+	for _, f := range rows {
+		if r := implausibleReason(f, origin, destination, returnDate); r != "" {
+			c.mark([]models.FlightResult{f}, r)
+		}
+	}
+}
+
+// leftOutNote names each source with rows received but not shown as
+// "source N of M (cause n, ...)", counting distinct row ids: a leg used by two
+// pairs is one row. A leg row with no cause was in no pair shown. Empty when
+// every row is shown.
+func (l rowLedger) leftOutNote(causes rowCauses, shown ...[]models.FlightResult) string {
 	seen := map[string]bool{}
 	for _, rows := range shown {
 		for _, f := range rows {
@@ -120,18 +157,35 @@ func (l rowLedger) leftOutNote(shown ...[]models.FlightResult) string {
 			}
 		}
 	}
-	total, kept := map[string]int{}, map[string]int{}
+	total := map[string]int{}
+	out := map[string]map[string]int{}
 	for id, src := range l {
 		total[src]++
 		if seen[id] {
-			kept[src]++
+			continue
 		}
+		cause, ok := causes[id]
+		if !ok {
+			cause = causeUnexplained
+			if strings.Contains(id, "#outbound#") || strings.Contains(id, "#inbound#") {
+				cause = causeNotPaired
+			}
+		}
+		if out[src] == nil {
+			out[src] = map[string]int{}
+		}
+		out[src][cause]++
 	}
 	var parts []string
-	for src, n := range total {
-		if kept[src] < n {
-			parts = append(parts, fmt.Sprintf("%s %d of %d", src, n-kept[src], n))
+	for src, byCause := range out {
+		var why []string
+		n := 0
+		for cause, k := range byCause {
+			why = append(why, fmt.Sprintf("%s %d", cause, k))
+			n += k
 		}
+		sort.Strings(why)
+		parts = append(parts, fmt.Sprintf("%s %d of %d (%s)", src, n, total[src], strings.Join(why, ", ")))
 	}
 	if len(parts) == 0 {
 		return ""

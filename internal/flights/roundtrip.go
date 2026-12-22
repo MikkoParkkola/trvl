@@ -106,13 +106,23 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 
 	// One currency from here on: a leg fare with no rate enters only the
 	// counts, never a pair.
-	ledger := rowLedger{}
-	outFlights, _ = roundTripIngest(ctx, ledger, outFlights, cur, "outbound")
-	inFlights, _ = roundTripIngest(ctx, ledger, inFlights, cur, "inbound")
+	ledger, causes := rowLedger{}, rowCauses{}
+	var outNoRate, inNoRate []models.FlightResult
+	outFlights, outNoRate = roundTripIngest(ctx, ledger, outFlights, cur, "outbound")
+	inFlights, inNoRate = roundTripIngest(ctx, ledger, inFlights, cur, "inbound")
+	causes.mark(append(outNoRate, inNoRate...), causeNotConverted)
 
 	// Judge the pairs BEFORE the cap: implausible cheap pairs must not fill the
 	// window and push the valid ones out.
 	composed, truncated, implComposed := composePlausibleRoundTrips(outFlights, inFlights, opts, origin, destination)
+	// Why each leg row that no shown pair uses is left out: its pairs were cut
+	// by the cap, else rejected by a plausibility rule.
+	// ponytail: pairs again (at most 8 x 8, pure) rather than threading causes
+	// through composePlausibleRoundTrips.
+	allPairs := composeAllRoundTrips(outFlights, inFlights, opts)
+	plausiblePairs, _ := dropImplausible(allPairs, origin, destination, opts.ReturnDate)
+	causes.mark(plausiblePairs, causeCap)
+	causes.markDrops(allPairs, origin, destination, opts.ReturnDate)
 
 	// Native round-trip pass (Skiplagged, then the Google fares fetched above, then
 	// Kiwi): providers that price a return as a single fare can beat the sum of two
@@ -163,10 +173,15 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// date, return before arrival, direction) before they join the capped merge,
 	// for the same reason as the pairs above.
 	nativeRT, nativeUnranked := roundTripIngest(ctx, ledger, nativeRT, cur, "native")
+	causes.markDrops(nativeRT, origin, destination, returnDate)
+	causes.markDrops(nativeUnranked, origin, destination, returnDate)
 	nativeRT, implNative := dropImplausible(nativeRT, origin, destination, returnDate)
 	// A fare left unranked is checked the same way before it is shown apart.
 	nativeUnranked, implUnranked := dropImplausible(nativeUnranked, origin, destination, returnDate)
 	unranked := unrankedSection(nativeUnranked)
+	// Plausible fares not shown were cut by a limit (marks never overwrite).
+	causes.mark(nativeRT, causeCap)
+	causes.mark(nativeUnranked, causeUnrankedLimit)
 
 	if len(nativeRT) > 0 {
 		merged := make([]models.FlightResult, 0, len(nativeRT)+len(composed))
@@ -195,7 +210,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	statuses = append(statuses, noteDroppedPairs(
 		roundTripComposerStatus(len(outFlights), len(inFlights), len(composed), truncated, upstreamAnswered),
 		len(composed)+len(unranked), totalDrops(stageDrops)))
-	noteRoundTripRows(&statuses[len(statuses)-1], ledger, composed, unranked)
+	noteRoundTripRows(&statuses[len(statuses)-1], ledger, causes, composed, unranked)
 
 	// Fares shown apart are an answer: only with neither ranked nor unranked
 	// fares left do the leg errors decide the result.

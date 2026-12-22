@@ -54,7 +54,10 @@ func roundTripGoogleRows(t *testing.T, base float64) {
 	if google < 12 && !googleLossSaid(res) {
 		t.Fatalf("%d of 12 Google rows in the output and nothing says why the rest are missing: %+v", google, res.ProviderStatuses)
 	}
-	want := fmt.Sprintf("google_flights %d of 12", 12-google)
+	want := fmt.Sprintf("google_flights %d of 12 (beyond the 12-row cap %d)", 12-google, 12-google)
+	if strings.Contains(fmt.Sprint(res.ProviderStatuses), causeUnexplained) {
+		t.Fatalf("a row left out with no cause recorded: %+v", res.ProviderStatuses)
+	}
 	if google < 12 && !strings.Contains(fmt.Sprint(res.ProviderStatuses), want) {
 		t.Fatalf("statuses %+v lack the exact count %q", res.ProviderStatuses, want)
 	}
