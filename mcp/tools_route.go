@@ -108,17 +108,13 @@ func handleSearchRoute(ctx context.Context, args map[string]any, elicit ElicitFu
 	sendProgress(progress, 90, 100, "Ranking itineraries...")
 
 	if !result.Success {
-		msg := fmt.Sprintf("No multi-modal routes found from %s to %s on %s", result.Origin, result.Destination, date)
-		if result.Error != "" {
-			msg += ": " + result.Error
-		}
 		sendProgress(progress, 100, 100, "Done")
-		return []ContentBlock{{Type: "text", Text: msg}}, result, nil
+		return []ContentBlock{{Type: "text", Text: routeText(result)}}, result, nil
 	}
 
 	sendProgress(progress, 100, 100, fmt.Sprintf("Found %d routes", result.Count))
 
-	summary := buildRouteSummary(result)
+	summary := routeText(result)
 	content, err := buildAnnotatedContentBlocks(summary, result)
 	if err != nil {
 		return nil, nil, err
@@ -131,6 +127,22 @@ func sendProgress(progress ProgressFunc, current, total float64, message string)
 	if progress != nil {
 		progress(current, total, message)
 	}
+}
+
+// routeText is a route answer's text: the summary, or why nothing was
+// found, then the answer's notes (MIK-11488 RT.7).
+func routeText(result *models.RouteSearchResult) string {
+	text := buildRouteSummary(result)
+	if !result.Success {
+		text = fmt.Sprintf("No multi-modal routes found from %s to %s on %s", result.Origin, result.Destination, result.Date)
+		if result.Error != "" {
+			text += ": " + result.Error
+		}
+	}
+	for _, n := range result.Notes {
+		text += "\n\n" + n
+	}
+	return text
 }
 
 func buildRouteSummary(result *models.RouteSearchResult) string {
