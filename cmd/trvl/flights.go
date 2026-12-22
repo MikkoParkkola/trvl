@@ -405,7 +405,11 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 
 	if result.Count == 0 {
 		if len(result.UnrankedFares) > 0 {
-			fmt.Println("No fares could be compared: they are in a currency with no exchange rate.")
+			plural := "s"
+			if len(result.UnrankedFares) == 1 {
+				plural = ""
+			}
+			fmt.Printf("No fare could be ranked: %d fare%s listed apart (no currency, or no exchange rate to the ranking currency).\n", len(result.UnrankedFares), plural)
 		} else {
 			fmt.Println(flightsEmptyMessage(result))
 		}

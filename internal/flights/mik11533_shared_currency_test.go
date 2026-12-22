@@ -11,8 +11,9 @@ import (
 )
 
 // searchUSDFares runs two providers whose fares are both in USD, with no
-// currency named, under the given display currency and exchange rates.
-func searchUSDFares(t *testing.T, display string, conv currencyConverter) *models.FlightSearchResult {
+// currency named, under the given display currency, exchange rates and price
+// limit (0 = none).
+func searchUSDFares(t *testing.T, display string, conv currencyConverter, limit int) *models.FlightSearchResult {
 	t.Helper()
 	savedSolo, savedConv, savedDisplay := soloSearch, flightCurrencyConverter, displayCurrency
 	t.Cleanup(func() { soloSearch, flightCurrencyConverter, displayCurrency = savedSolo, savedConv, savedDisplay })
@@ -22,7 +23,7 @@ func searchUSDFares(t *testing.T, display string, conv currencyConverter) *model
 		"easyjet": {Price: 90, Currency: "USD"},
 		"vueling": {Price: 80, Currency: "USD"},
 	})
-	answer, err := SearchProviders(t.Context(), []string{"easyjet", "vueling"}, "AMS", "LIS", "2027-04-02", SearchOptions{})
+	answer, err := SearchProviders(t.Context(), []string{"easyjet", "vueling"}, "AMS", "LIS", "2027-04-02", SearchOptions{MaxPrice: limit})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func searchUSDFares(t *testing.T, display string, conv currencyConverter) *model
 // The ranking currency is the user's display currency: USD fares are shown
 // converted, and they say what they were quoted as.
 func TestMIK11533_FaresAreShownInTheDisplayCurrency(t *testing.T) {
-	answer := searchUSDFares(t, "EUR", failFastRate) // 1 USD = 1.2 EUR
+	answer := searchUSDFares(t, "EUR", failFastRate, 0) // 1 USD = 1.2 EUR
 	if len(answer.Flights) != 2 || answer.Flights[0].Currency != "EUR" || answer.Flights[0].Price != 96 ||
 		answer.Flights[0].OriginalPrice != 80 || answer.Flights[0].OriginalCurrency != "USD" {
 		t.Errorf("flights = %+v, want 96 EUR quoted as 80 USD first", answer.Flights)
@@ -45,26 +46,33 @@ func TestMIK11533_FaresAreShownInTheDisplayCurrency(t *testing.T) {
 // A fare already in the display currency is never converted: same price,
 // no original, whatever the rates.
 func TestMIK11533_FaresInTheDisplayCurrencyAreReturnedByteForByte(t *testing.T) {
-	answer := searchUSDFares(t, "USD", failFastRate)
+	answer := searchUSDFares(t, "USD", failFastRate, 0)
 	if len(answer.Flights) != 2 || answer.Flights[0].Price != 80 || answer.Flights[1].Price != 90 ||
 		answer.Flights[0].Currency != "USD" || answer.Flights[0].OriginalCurrency != "" {
 		t.Errorf("flights = %+v, want 80 USD then 90 USD, unchanged", answer.Flights)
 	}
 }
 
-// An exchange-rate outage must not empty a result whose fares share a
-// currency: they are ranked in it, and the note says so.
-func TestMIK11533_NoRateRanksTheSharedCurrencyUnconverted(t *testing.T) {
+// With no exchange rate to the ranking currency a fare is listed apart, never
+// ranked in its own currency (which a limit in the ranking currency could not
+// judge), and the result says why. The budget is not applied to them.
+func TestMIK11533_NoRateListsTheFaresApartWithTheReason(t *testing.T) {
 	noRate := func(_ context.Context, amount float64, from, _ string) (float64, string) { return amount, from }
-	answer := searchUSDFares(t, "EUR", noRate)
-	if len(answer.Flights) != 2 || answer.Flights[0].Price != 80 || answer.Flights[0].Currency != "USD" {
-		t.Errorf("flights = %+v, want 80 USD then 90 USD", answer.Flights)
+	answer := searchUSDFares(t, "EUR", noRate, 50) // a 50 EUR limit
+	if len(answer.Flights) != 0 {
+		t.Errorf("flights = %+v, want none ranked", answer.Flights)
 	}
-	if len(answer.UnrankedFares) != 0 {
-		t.Errorf("unranked fares = %+v, want none", answer.UnrankedFares)
+	if len(answer.UnrankedFares) != 2 || answer.UnrankedFares[0].Currency != "USD" {
+		t.Errorf("unranked fares = %+v, want both USD fares listed apart, the limit not applied", answer.UnrankedFares)
 	}
-	if answer.CurrencyNote != "no exchange rate from USD to EUR: fares are ranked in USD, unconverted" {
+	if !answer.Success {
+		t.Error("the search answered; Success = false")
+	}
+	if answer.CurrencyNote != "no exchange rate from USD to EUR: fares listed apart, not ranked" {
 		t.Errorf("note = %q", answer.CurrencyNote)
+	}
+	if answer.BudgetNote != "" {
+		t.Errorf("budget note = %q, want none: nothing was ranked against the limit", answer.BudgetNote)
 	}
 }
 

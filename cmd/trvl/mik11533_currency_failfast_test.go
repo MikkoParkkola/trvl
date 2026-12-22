@@ -139,24 +139,24 @@ func TestMIK11533_EmptyResultNamesTheFaresAboveTheLimit(t *testing.T) {
 	}
 }
 
-// When no exchange rate existed and the fares are ranked in their own
-// currency, the table says so.
-func TestMIK11533_TableSaysWhenFaresAreRankedUnconverted(t *testing.T) {
+// When no exchange rate existed and fares are listed apart, the table says why.
+func TestMIK11533_TableSaysWhyFaresAreListedApart(t *testing.T) {
 	models.UseColor = false
 	result := &models.FlightSearchResult{
-		Success:      true,
-		Count:        1,
-		TripType:     "one_way",
-		Flights:      []models.FlightResult{{Price: 90, Currency: "USD"}},
-		CurrencyNote: "no exchange rate from USD to EUR: fares are ranked in USD, unconverted",
+		Success:       true,
+		TripType:      "one_way",
+		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "USD"}},
+		CurrencyNote:  "no exchange rate from USD to EUR: fares listed apart, not ranked",
 	}
 	out := captureStdout(t, func() {
 		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})
-	if !strings.Contains(out, "no exchange rate from USD to EUR: fares are ranked in USD, unconverted") {
-		t.Errorf("output does not carry the currency note:\n%s", out)
+	for _, want := range []string{"1 fare listed apart", "no exchange rate from USD to EUR: fares listed apart, not ranked", "USD 90"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
 	}
 }
 

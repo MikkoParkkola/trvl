@@ -86,7 +86,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	statuses = append(statuses, googleStatuses...)
 	// The legs are priced in the round trip's ranking currency unless the
 	// caller named one (MIK-11488 RT.2).
-	cur, _ := resolveRankingCurrency(ctx, opts, googleRT)
+	cur := resolveRankingCurrency(opts)
 	if legOpts.Currency == "" {
 		legOpts.Currency = cur
 	}

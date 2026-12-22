@@ -262,48 +262,28 @@ func TestComposeRoundTrips_ExcludesUnpriced(t *testing.T) {
 }
 
 func TestResolveRankingCurrency_Priority(t *testing.T) {
-	savedDisplay, savedConv := displayCurrency, flightCurrencyConverter
-	t.Cleanup(func() { displayCurrency, flightCurrencyConverter = savedDisplay, savedConv })
-	rates := func(_ context.Context, amount float64, from, to string) (float64, string) {
-		return amount * 2, to // every pair converts
-	}
-	noRates := func(_ context.Context, amount float64, from, _ string) (float64, string) {
-		return amount, from // nothing converts
-	}
-	eur := []models.FlightResult{{Price: 100, Currency: "EUR"}}
-	usd := []models.FlightResult{{Price: 100, Currency: "USD"}}
-	blank := []models.FlightResult{{Price: 100}}
-	unpriced := []models.FlightResult{{Currency: "GBP"}}
+	savedDisplay := displayCurrency
+	t.Cleanup(func() { displayCurrency = savedDisplay })
 
 	cases := []struct {
-		name     string
-		opts     SearchOptions
-		display  string
-		conv     currencyConverter
-		pools    [][]models.FlightResult
-		want     string
-		wantNote bool
+		name    string
+		opts    SearchOptions
+		display string
+		want    string
 	}{
-		{"explicit ranking currency wins, normalised", SearchOptions{RankingCurrency: "gbp", Currency: "SEK"}, "USD", rates, [][]models.FlightResult{eur, usd}, "GBP", false},
-		{"market currency next, normalised", SearchOptions{Currency: " sek "}, "USD", rates, [][]models.FlightResult{eur, usd}, "SEK", false},
+		{"explicit ranking currency wins, normalised", SearchOptions{RankingCurrency: "gbp", Currency: "SEK"}, "USD", "GBP"},
+		{"market currency next, normalised", SearchOptions{Currency: " sek "}, "USD", "SEK"},
 		// Explicit currency holds with no fare yet: the native Google round trip
 		// is queried before the legs run (MIK-6612).
-		{"explicit with no fares", SearchOptions{Currency: "GBP"}, "USD", rates, nil, "GBP", false},
-		{"display currency when none is named", SearchOptions{}, "USD", rates, [][]models.FlightResult{eur, usd}, "USD", false},
-		{"EUR when there is no display currency", SearchOptions{}, "", rates, [][]models.FlightResult{eur, usd}, "EUR", false},
-		{"fares in other currencies convert at a rate", SearchOptions{}, "EUR", rates, [][]models.FlightResult{usd, usd}, "EUR", false},
-		{"fares already in the currency need no rate", SearchOptions{}, "EUR", noRates, [][]models.FlightResult{eur, eur}, "EUR", false},
-		{"no rate and one shared currency: ranked unconverted, with a note", SearchOptions{}, "EUR", noRates, [][]models.FlightResult{usd, usd}, "USD", true},
-		{"no rate and mixed currencies: the chosen currency, the rest apart", SearchOptions{}, "EUR", noRates, [][]models.FlightResult{eur, usd}, "EUR", false},
-		{"a fare with no currency or no price takes no part", SearchOptions{}, "EUR", noRates, [][]models.FlightResult{usd, blank, unpriced}, "USD", true},
-		{"no fares: the chosen currency", SearchOptions{}, "EUR", noRates, nil, "EUR", false},
+		{"explicit with no fares", SearchOptions{Currency: "GBP"}, "USD", "GBP"},
+		{"display currency when none is named", SearchOptions{}, " usd ", "USD"},
+		{"EUR when there is no display currency", SearchOptions{}, "", "EUR"},
+		{"blank ranking currency is none", SearchOptions{RankingCurrency: "  "}, "SEK", "SEK"},
 	}
 	for _, c := range cases {
 		displayCurrency = func() string { return c.display }
-		flightCurrencyConverter = c.conv
-		got, note := resolveRankingCurrency(t.Context(), c.opts, c.pools...)
-		if got != c.want || (note != "") != c.wantNote {
-			t.Errorf("%s: got %q note %q, want %q (note %v)", c.name, got, note, c.want, c.wantNote)
+		if got := resolveRankingCurrency(c.opts); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
 }

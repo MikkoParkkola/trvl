@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -36,40 +37,15 @@ var displayCurrency = func() string {
 // market currency, which the MCP tool sets from its currency argument), else
 // the user's display currency preference (EUR by default), else EUR. The same
 // rule serves every search of one command, so two legs of a trip rank in one
-// currency without coordinating. The result is upper case.
-//
-// One guard keeps an exchange-rate failure from emptying a result: when every
-// priced fare already shares one currency and no rate from it to the chosen
-// currency exists, the fares are ranked unconverted in their own currency and
-// the second return value says so.
-func resolveRankingCurrency(ctx context.Context, opts SearchOptions, pools ...[]models.FlightResult) (cur, note string) {
-	cur = defaultRankingCurrency
+// currency without coordinating. The result is upper case. A fare with no rate
+// to it is never ranked in another currency: it is listed apart.
+func resolveRankingCurrency(opts SearchOptions) string {
 	for _, c := range []string{opts.RankingCurrency, opts.Currency, displayCurrency()} {
 		if c = strings.ToUpper(strings.TrimSpace(c)); c != "" {
-			cur = c
-			break
+			return c
 		}
 	}
-	shared := ""
-	for _, rows := range pools {
-		for _, f := range rows {
-			c := strings.ToUpper(strings.TrimSpace(f.Currency))
-			if f.Price <= 0 || c == "" {
-				continue
-			}
-			if shared != "" && shared != c {
-				return cur, ""
-			}
-			shared = c
-		}
-	}
-	if shared == "" || shared == cur {
-		return cur, ""
-	}
-	if amount, got := flightCurrencyConverter(ctx, 1, shared, cur); strings.EqualFold(got, cur) && amount > 0 {
-		return cur, ""
-	}
-	return shared, fmt.Sprintf("no exchange rate from %s to %s: fares are ranked in %s, unconverted", shared, cur, shared)
+	return defaultRankingCurrency
 }
 
 // convertFare returns f in cur, with the amount and currency the source quoted
@@ -121,20 +97,28 @@ func ingestFares(ctx context.Context, rows []models.FlightResult, cur string, co
 type fareIntake struct {
 	ctx      context.Context
 	cur      string
-	note     string // why the ranking currency is not the chosen one, "" normally
 	conv     currencyConverter
 	unranked []models.FlightResult
 }
 
-// newResolvedIntake is an intake in the currency resolveRankingCurrency picks
-// for opts and the fares in pools.
-func newResolvedIntake(ctx context.Context, opts SearchOptions, pools ...[]models.FlightResult) *fareIntake {
-	cur, note := resolveRankingCurrency(ctx, opts, pools...)
-	return &fareIntake{ctx: ctx, cur: cur, note: note, conv: flightCurrencyConverter}
-}
-
 func newFareIntake(ctx context.Context, cur string) *fareIntake {
 	return &fareIntake{ctx: ctx, cur: cur, conv: flightCurrencyConverter}
+}
+
+// currencyNote says why fares are listed apart when some have a currency but no
+// exchange rate to the ranking currency; "" when none is in that case.
+func (in *fareIntake) currencyNote() string {
+	var codes []string
+	for _, f := range in.unranked {
+		c := strings.ToUpper(strings.TrimSpace(f.Currency))
+		if f.Price > 0 && c != "" && !slices.Contains(codes, c) {
+			codes = append(codes, c)
+		}
+	}
+	if len(codes) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("no exchange rate from %s to %s: fares listed apart, not ranked", strings.Join(codes, ", "), in.cur)
 }
 
 // take converts rows and returns the ones that can be compared.

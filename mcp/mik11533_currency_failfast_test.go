@@ -95,17 +95,17 @@ func TestMIK11533_SummaryNamesTheFaresAboveTheLimit(t *testing.T) {
 	}
 }
 
-// The summary carries the currency note.
+// The summary says fares are listed apart and why, when none could be ranked.
 func TestMIK11533_SummaryCarriesTheCurrencyNote(t *testing.T) {
 	result := &models.FlightSearchResult{
-		Success:      true,
-		Count:        1,
-		TripType:     "one_way",
-		Flights:      []models.FlightResult{{Price: 90, Currency: "USD", Stops: 1}},
-		CurrencyNote: "no exchange rate from USD to EUR: fares are ranked in USD, unconverted",
+		Success:       true,
+		TripType:      "one_way",
+		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "USD"}},
+		CurrencyNote:  "no exchange rate from USD to EUR: fares listed apart, not ranked",
 	}
-	if got := flightSummary(result, "HEL", "AMS"); !strings.Contains(got, "fares are ranked in USD, unconverted") {
-		t.Errorf("summary = %q, want the currency note", got)
+	got := flightSummary(result, "HEL", "AMS")
+	if !strings.Contains(got, "1 fare") || !strings.Contains(got, "listed apart") || !strings.Contains(got, "no exchange rate from USD to EUR") {
+		t.Errorf("summary = %q, want the fare listed apart and the reason", got)
 	}
 }
 
