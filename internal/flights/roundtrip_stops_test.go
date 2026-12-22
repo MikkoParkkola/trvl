@@ -49,6 +49,20 @@ func TestStopsRuleStillDropsAContradiction(t *testing.T) {
 	}
 }
 
+// Google, same-day round trip: the leg that leaves the destination after
+// arriving there starts the return, so a nonstop day trip each way is
+// nonstop and carries its inbound half.
+func TestGoogleSameDayRoundTripCountsEachDirection(t *testing.T) {
+	in := []models.FlightResult{{Price: 120, Currency: "EUR", Stops: 1, Legs: []models.FlightLeg{
+		rtLeg("AMS", "BCN", "2027-02-20T07:00", "2027-02-20T09:20", ""),
+		rtLeg("BCN", "AMS", "2027-02-20T19:00", "2027-02-20T21:20", ""),
+	}}}
+	out := tagGoogleNativeRoundTrip(in, "AMS", "BCN", "2027-02-20", "2027-02-20", "EUR")
+	if len(out) != 1 || out[0].Stops != 0 || out[0].FareType != models.FareRoundTrip || out[0].Legs[1].Direction != "inbound" {
+		t.Fatalf("got %+v, want a nonstop round-trip fare with an inbound leg", out)
+	}
+}
+
 // Google: a native fare that carries both directions, each nonstop, is
 // nonstop; the turnaround is not a stop.
 func TestGoogleRoundTripStopsSkipTheTurnaround(t *testing.T) {

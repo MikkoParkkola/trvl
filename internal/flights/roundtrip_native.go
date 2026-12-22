@@ -202,8 +202,9 @@ func tagNativeRoundTrip(flights []models.FlightResult, warning, bookingURL, dest
 // leg on or after returnDate that departs from the destination (MIK-11488), or,
 // when no leg leaves a place matching the destination, the first leg on or after
 // returnDate. That leg and every leg after it are inbound; the rest are
-// outbound. No split applies when returnDate is empty, the same day as
-// departDate or before it, or when no leg's date qualifies; then every leg is
+// outbound. A same-day trip splits only at a later leg leaving the
+// destination. No split applies when returnDate is empty or before departDate,
+// or when no leg qualifies; then every leg is
 // "outbound", the safe, non-fabricating default. A split that does not bring the
 // trip back to its start is undone (returnsToStart). hasInbound reports whether
 // any inbound leg was found.
@@ -221,6 +222,13 @@ func directionTaggedLegs(legs []models.FlightLeg, destination, departDate, retur
 			// code such as LON, say): fall back to the date alone; the
 			// return-to-start check below still guards it.
 			split = returnSplit(out, destination, returnDate, false)
+		}
+	} else if returnDate != "" && returnDate == departDate {
+		// A day trip: the date cannot split it, but a later leg that leaves
+		// the destination can; the return-to-start check still guards it
+		// (MIK-11488 RT.6).
+		if split = returnSplit(out, destination, returnDate, true); split == 0 {
+			split = -1
 		}
 	}
 	for i := range out {
