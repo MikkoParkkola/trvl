@@ -52,7 +52,7 @@ func countingFlightsServer(t *testing.T) (*batchexec.Client, *atomic.Int32) {
 }
 
 // holdFirstFlightsServer is countingFlightsServer whose first worker run is
-// held for up to a second, so a second search starts while it is in flight.
+// held until a second worker run starts, so the two are in flight together.
 func holdFirstFlightsServer(t *testing.T) (*batchexec.Client, <-chan struct{}, *atomic.Int32) {
 	t.Helper()
 	return countWorker(t, true)
@@ -62,13 +62,24 @@ func countWorker(t *testing.T, holdFirst bool) (*batchexec.Client, <-chan struct
 	t.Helper()
 	client, _ := pageCounter(t, rpcBodyAsPage(makeFlightResponseBody(t)))
 	var n atomic.Int32
-	firstIn := make(chan struct{})
+	firstIn, secondIn := make(chan struct{}), make(chan struct{})
 	real := flightsCore
 	t.Cleanup(func() { flightsCore = real })
 	flightsCore = func(ctx context.Context, c *batchexec.Client, from, to, day string, o SearchOptions) (*models.FlightSearchResult, error) {
-		if n.Add(1) == 1 && holdFirst {
-			close(firstIn)
-			time.Sleep(time.Second)
+		switch n.Add(1) {
+		case 1:
+			if holdFirst {
+				close(firstIn)
+				// Held until the second search runs its own worker. If it
+				// wrongly joins this one instead, nothing else can release
+				// it: the fail-safe ends the hold and the count fails.
+				select {
+				case <-secondIn:
+				case <-time.After(30 * time.Second):
+				}
+			}
+		case 2:
+			close(secondIn)
 		}
 		res, err := real(ctx, c, from, to, day, o)
 		if res != nil && len(res.Flights) == 0 {

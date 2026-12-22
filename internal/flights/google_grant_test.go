@@ -137,24 +137,42 @@ func TestARefusalRedirectIsNotFollowed(t *testing.T) {
 // the second waits for the first's request instead of sending its own.
 func TestTwoActionsShareOnePageInFlight(t *testing.T) {
 	var pages atomic.Int32
-	release := make(chan struct{})
+	firstIn, secondIn, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	page := oneWayPage(t)
 	slow := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/travel/flights" && pages.Add(1) == 1 {
+		if r.URL.Path != "/travel/flights" {
+			_, _ = rw.Write(page)
+			return
+		}
+		switch pages.Add(1) {
+		case 1:
+			close(firstIn)
 			<-release
+		case 2:
+			close(secondIn)
 		}
 		_, _ = rw.Write(page)
 	}))
 	t.Cleanup(slow.Close)
+	joined := make(chan struct{})
+	real := pageJoined
+	t.Cleanup(func() { pageJoined = real })
+	pageJoined = func() { close(joined) }
 	client := batchexec.NewTestClient(slow.URL)
 	var wg sync.WaitGroup
 	actions := []context.Context{WithGoogleGrant(t.Context()), WithGoogleGrant(t.Context())}
-	for _, action := range actions {
-		wg.Go(func() {
-			_, _ = SearchGooglePage(action, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
-		})
+	ask := func(action context.Context) {
+		wg.Go(func() { _, _ = SearchGooglePage(action, client, "HEL", "NRT", "2026-06-15", SearchOptions{}) })
 	}
-	time.Sleep(200 * time.Millisecond) // both callers are at the page by now
+	ask(actions[0])
+	<-firstIn // the first request is held upstream
+	ask(actions[1])
+	// A second request instead of a join also releases the first, so a
+	// broken share fails on the count below instead of hanging.
+	select {
+	case <-joined:
+	case <-secondIn:
+	}
 	close(release)
 	wg.Wait()
 	if got := pages.Load(); got != 1 {

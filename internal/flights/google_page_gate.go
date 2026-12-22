@@ -26,6 +26,9 @@ type pageInFlight struct {
 var (
 	pagesMu       sync.Mutex
 	pagesInFlight = map[string]*pageInFlight{}
+	// pageJoined runs, under pagesMu, when a caller joins a page already in
+	// flight; tests replace it to wait for the join instead of sleeping.
+	pageJoined = func() {}
 )
 
 // fetchGooglePage is the only way to Google's results page. An identical page
@@ -42,6 +45,7 @@ func fetchGooglePage(ctx context.Context, client *batchexec.Client, url string, 
 	switch {
 	case joined:
 		spendGrant(ctx) // under the lock: no sibling can claim in between
+		pageJoined()
 	case claimGooglePage(ctx):
 		call = &pageInFlight{done: make(chan struct{})}
 		pagesInFlight[key] = call
