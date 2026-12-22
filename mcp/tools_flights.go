@@ -294,7 +294,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	// matching the CLI's --max-price behavior.
 	prefs, _ := preferences.Load()
 	_, explicitMaxPrice := args["max_price"]
-	flights.ApplySharedFlightPolicyContext(ctx, result, prefs, explicitMaxPrice)
+	flights.ApplySharedFlightPolicy(ctx, result, prefs, explicitMaxPrice)
 
 	// Apply Mikko-mental-model filters when the caller set them. Parity with
 	// plan_flight_bundle — lets agents stick with search_flights and still

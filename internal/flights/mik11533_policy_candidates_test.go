@@ -30,7 +30,7 @@ func promotedPolicyResult() *models.FlightSearchResult {
 // fares it joins: one over the limit, or in another currency, is not added.
 func TestMIK11533_PromotedCandidatesMeetTheSavedBudgetAndCurrency(t *testing.T) {
 	r := promotedPolicyResult()
-	ApplySharedFlightPolicy(r, &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}, false)
+	ApplySharedFlightPolicy(t.Context(), r, &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}, false)
 	if len(r.Flights) != 2 || r.Flights[1].Price != 60 || r.Count != 2 {
 		t.Errorf("flights = %+v, count = %d, want the 90 EUR fare and the 60 EUR candidate only", r.Flights, r.Count)
 	}
@@ -42,7 +42,7 @@ func TestMIK11533_SavedBudgetThatEmptiesTheListIsNamed(t *testing.T) {
 	r := &models.FlightSearchResult{Success: true, Count: 2, Flights: []models.FlightResult{
 		{Price: 150, Currency: "EUR"}, {Price: 250, Currency: "EUR"},
 	}}
-	ApplySharedFlightPolicy(r, &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}, false)
+	ApplySharedFlightPolicy(t.Context(), r, &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}, false)
 	if len(r.Flights) != 0 || r.BudgetNote != "2 fares above the 100 EUR limit; the cheapest is 150 EUR" {
 		t.Errorf("flights = %d, note = %q, want the two fares counted and the 150 EUR one named", len(r.Flights), r.BudgetNote)
 	}
@@ -53,7 +53,7 @@ func TestMIK11533_SavedBudgetNoteShowsTheLimitApplied(t *testing.T) {
 	r := &models.FlightSearchResult{Success: true, Count: 2, Flights: []models.FlightResult{
 		{Price: 150, Currency: "EUR"}, {Price: 250, Currency: "EUR"},
 	}}
-	ApplySharedFlightPolicy(r, &preferences.Preferences{BudgetFlightMax: 100.5, DisplayCurrency: "EUR"}, false)
+	ApplySharedFlightPolicy(t.Context(), r, &preferences.Preferences{BudgetFlightMax: 100.5, DisplayCurrency: "EUR"}, false)
 	if r.BudgetNote != "2 fares above the 100.5 EUR limit; the cheapest is 150 EUR" {
 		t.Errorf("note = %q, want the 100.5 limit", r.BudgetNote)
 	}
@@ -69,7 +69,7 @@ func TestMIK11533_PromotedCandidateRestoresAListTheSavedBudgetEmptied(t *testing
 			{Price: 80, Currency: "EUR", Provider: "rail_fly"},
 		}},
 	}
-	ApplySharedFlightPolicy(r, &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}, false)
+	ApplySharedFlightPolicy(t.Context(), r, &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}, false)
 	if len(r.Flights) != 1 || r.Count != 1 || r.BudgetNote != "" {
 		t.Errorf("flights = %d, count = %d, note = %q, want the one 80 EUR candidate and no note", len(r.Flights), r.Count, r.BudgetNote)
 	}

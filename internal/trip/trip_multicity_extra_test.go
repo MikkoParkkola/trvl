@@ -3,6 +3,7 @@ package trip
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -37,11 +38,10 @@ func TestOptimizeMultiCity_TwoCities_LiveAPI(t *testing.T) {
 }
 
 // TestOptimizeMultiCity_TwoCities_NoNetworkFallback runs OptimizeMultiCity with
-// 2 cities without network. fetchCheapestPriceWithClient will return price=9999
-// for all legs, then optimizeRoute is called and exercises the `continue` branch.
+// 2 cities without network: no leg has a fare, so there is no route and no total.
 func TestOptimizeMultiCity_TwoCities_NoNetworkFallback(t *testing.T) {
 	// A cancelled context makes every leg search fail without a network call
-	// (MIK-8107); each leg falls back to the 9999 placeholder price.
+	// (MIK-8107); no leg has a fare then, and the answer names the legs.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	result, err := OptimizeMultiCity(ctx, "HEL", []string{"AMS", "CDG"}, MultiCityOptions{
@@ -50,7 +50,7 @@ func TestOptimizeMultiCity_TwoCities_NoNetworkFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if result.Permutations != 2 || len(result.Segments) != 3 || result.TotalCost != 29997 {
-		t.Errorf("permutations=%d segments=%d total=%v, want 2 / 3 / 29997", result.Permutations, len(result.Segments), result.TotalCost)
+	if result.Success || result.TotalCost != 0 || !strings.Contains(result.Error, "no fare for") {
+		t.Errorf("result = %+v, want a failure naming the legs without a fare, with no total", result)
 	}
 }

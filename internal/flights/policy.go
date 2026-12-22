@@ -78,14 +78,10 @@ func budgetInFaresCurrency(ctx context.Context, cur string, prefs *preferences.P
 // preference-derived budget filter is skipped to avoid double-constraining the
 // result; the time-of-day and bag adjustments still apply. This matches the
 // CLI's long-standing behavior and brings the MCP surface into line with it.
-func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferences.Preferences, skipBudgetPref bool) {
-	ApplySharedFlightPolicyContext(context.Background(), result, prefs, skipBudgetPref)
-}
-
-// ApplySharedFlightPolicyContext is ApplySharedFlightPolicy under the caller's
-// context: the saved budget's currency conversion shares the search's
+//
+// ctx is the search's context: the saved budget's currency conversion shares its
 // cancellation and deadline.
-func ApplySharedFlightPolicyContext(ctx context.Context, result *models.FlightSearchResult, prefs *preferences.Preferences, skipBudgetPref bool) {
+func ApplySharedFlightPolicy(ctx context.Context, result *models.FlightSearchResult, prefs *preferences.Preferences, skipBudgetPref bool) {
 	// Every surface runs this step, so every flight link is labelled here,
 	// whatever the preferences say (MIK-11197).
 	if result != nil {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
@@ -126,7 +127,11 @@ func optimizeRoute(homeAirport string, cities []string, priceCache map[string]fl
 	var visit func(last string, cost float64)
 	visit = func(last string, cost float64) {
 		if len(currentOrder) == len(cities) {
-			total := cost + priceCache[last+"->"+homeAirport]
+			back := priceCache[last+"->"+homeAirport]
+			if back <= 0 {
+				return // no fare for the way home: not a route with a price
+			}
+			total := cost + back
 			permutationCount++
 			if total < bestCost {
 				bestCost = total
@@ -142,14 +147,25 @@ func optimizeRoute(homeAirport string, cities []string, priceCache map[string]fl
 			if used[i] {
 				continue
 			}
+			leg := priceCache[last+"->"+city]
+			if leg <= 0 {
+				continue // no fare for this leg: no route through it has a price
+			}
 			used[i] = true
 			currentOrder = append(currentOrder, city)
-			visit(city, cost+priceCache[last+"->"+city])
+			visit(city, cost+leg)
 			currentOrder = currentOrder[:len(currentOrder)-1]
 			used[i] = false
 		}
 	}
 	visit(homeAirport, 0)
+
+	if permutationCount == 0 {
+		return &MultiCityResult{
+			HomeAirport: homeAirport,
+			Error:       "no complete route: no fare for " + unpricedLegs(homeAirport, cities, priceCache),
+		}
+	}
 
 	// Build segments for the best route.
 	route := append([]string{homeAirport}, bestOrder...)
@@ -204,16 +220,34 @@ type priceAndCurrency struct {
 	currency string
 }
 
+// unpricedLegs names the legs between the airports that have no fare, at most
+// six, in a fixed order.
+func unpricedLegs(home string, cities []string, priceCache map[string]float64) string {
+	codes := append([]string{home}, cities...)
+	var missing []string
+	for _, from := range codes {
+		for _, to := range codes {
+			if from != to && priceCache[from+"->"+to] <= 0 {
+				missing = append(missing, from+"->"+to)
+			}
+		}
+	}
+	if len(missing) > 6 {
+		return strings.Join(missing[:6], ", ") + fmt.Sprintf(" and %d more", len(missing)-6)
+	}
+	return strings.Join(missing, ", ")
+}
+
 // fetchCheapestPriceWithClient searches for the cheapest one-way flight
-// between two airports. Returns price=9999 if the search fails so the route
-// is deprioritized but not excluded outright.
+// between two airports. Returns price=0 (no fare) if the search fails or finds
+// no ranked fare: the leg is then left out of every route, never priced.
 func fetchCheapestPriceWithClient(ctx context.Context, client *batchexec.Client, from, to, date string) priceAndCurrency {
 	result, err := flights.SearchFlightsWithClient(ctx, client, from, to, date, flights.SearchOptions{
 		SortBy: models.SortCheapest,
 		Adults: 1,
 	})
 	if err != nil || !result.Success || len(result.Flights) == 0 {
-		return priceAndCurrency{price: 9999}
+		return priceAndCurrency{}
 	}
 
 	cheapest := result.Flights[0]
@@ -223,7 +257,7 @@ func fetchCheapestPriceWithClient(ctx context.Context, client *batchexec.Client,
 		}
 	}
 	if cheapest.Price <= 0 {
-		return priceAndCurrency{price: 9999}
+		return priceAndCurrency{}
 	}
 	return priceAndCurrency{price: cheapest.Price, currency: cheapest.Currency}
 }
