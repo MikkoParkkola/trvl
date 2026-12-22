@@ -1,0 +1,52 @@
+package mcp
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
+
+// MIK-11533: what the flight search summary names, and what the reply carries,
+// when some fares cannot be compared.
+
+// The cheapest and nonstop picks are fares that have a price.
+func TestMIK11533_SummaryPicksSkipAnUnpricedFirstRow(t *testing.T) {
+	list := []models.FlightResult{
+		{Price: 0, Currency: "EUR", Stops: 0},
+		{Price: 120, Currency: "EUR", Stops: 1},
+		{Price: 100, Currency: "EUR", Stops: 1},
+	}
+	cheapest, nonstop := flightSummaryPicks(list)
+	if cheapest != 2 {
+		t.Errorf("cheapest pick = %d, want 2 (the 100 EUR fare)", cheapest)
+	}
+	if nonstop != -1 {
+		t.Errorf("nonstop pick = %d, want -1 (the only nonstop has no price)", nonstop)
+	}
+}
+
+// A reply whose only fares have no rate says so in its summary, not "no
+// flights found" alone.
+func TestMIK11533_UnrankedOnlySummaryNamesTheFaresShownApart(t *testing.T) {
+	result := &models.FlightSearchResult{
+		Success:       true,
+		TripType:      "one_way",
+		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "XYZ"}},
+	}
+	if got := flightSummary(result, "HEL", "AMS"); !strings.Contains(got, "listed apart") {
+		t.Errorf("summary = %q, want it to say the XYZ fare is listed apart", got)
+	}
+}
+
+// The structured reply carries the fares shown apart.
+func TestMIK11533_ReplyCarriesTheUnrankedFares(t *testing.T) {
+	field, ok := reflect.TypeOf(enrichedFlightSearchResult{}).FieldByName("UnrankedFares")
+	if !ok {
+		t.Fatal("enrichedFlightSearchResult has no UnrankedFares field")
+	}
+	if tag := field.Tag.Get("json"); !strings.HasPrefix(tag, "unranked_fares") {
+		t.Errorf("json tag = %q, want unranked_fares", tag)
+	}
+}
