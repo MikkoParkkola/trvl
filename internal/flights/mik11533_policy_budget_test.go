@@ -96,3 +96,23 @@ func TestMIK11533_NamedProviderBudgetNoteCountsDistinctFares(t *testing.T) {
 		t.Errorf("note = %q, want the one itinerary counted once", answer.BudgetNote)
 	}
 }
+
+type budgetCtxKey struct{}
+
+// The saved budget is converted with the caller's context, so it shares the
+// search's cancellation and deadline, not a context of its own.
+func TestMIK11533_SavedBudgetIsConvertedWithTheCallersContext(t *testing.T) {
+	saved := flightCurrencyConverter
+	t.Cleanup(func() { flightCurrencyConverter = saved })
+	var got any
+	flightCurrencyConverter = func(ctx context.Context, amount float64, _, to string) (float64, string) {
+		got = ctx.Value(budgetCtxKey{})
+		return amount * 2, to
+	}
+	r := &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{{Price: 150, Currency: "USD"}}}
+	ctx := context.WithValue(t.Context(), budgetCtxKey{}, "the search")
+	ApplySharedFlightPolicyContext(ctx, r, &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}, false)
+	if got != "the search" {
+		t.Errorf("converter context value = %v, want the caller's context", got)
+	}
+}

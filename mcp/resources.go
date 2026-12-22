@@ -183,9 +183,11 @@ func (s *Server) refreshWatchStore() {
 	}
 }
 
-// watchCacheKey keys the watch price cache: the route and date, per owner.
-func watchCacheKey(owner, origin, dest, date string) string {
-	return fmt.Sprintf("%s|%s-%s-%s", owner, origin, dest, date)
+// watchCacheKey keys the watch price cache: the route and date, per owner, and
+// the currency of the price, so a check that answers in another currency is a
+// first check there, not a move of the number.
+func watchCacheKey(owner, origin, dest, date, currency string) string {
+	return fmt.Sprintf("%s|%s-%s-%s|%s", owner, origin, dest, date, strings.ToUpper(currency))
 }
 
 // readResource returns the content for a resource URI, including dynamic resources.
@@ -490,8 +492,6 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 		return nil, fmt.Errorf("watch search failed: %w", err)
 	}
 
-	cacheKey := watchCacheKey(owner, origin, dest, date)
-
 	if !result.Success || result.Count == 0 {
 		return &ResourcesReadResult{
 			Contents: []ResourceContent{{
@@ -509,6 +509,7 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 			cheapest = f
 		}
 	}
+	cacheKey := watchCacheKey(owner, origin, dest, date, cheapest.Currency)
 
 	// Check delta from cached price.
 	var text string

@@ -198,9 +198,9 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 		hacks := tripsearch.Annotations(f, result.Origins)
 		savings := ""
 		if baseline > 0 && f.Price < baseline && hacks != "" {
-			savings = fmt.Sprintf("  [saves €%.0f vs direct]", baseline-f.Price)
+			savings = fmt.Sprintf("  [saves %s vs direct]", bundleAmount(f.Currency, baseline-f.Price, true))
 		}
-		fmt.Printf("%d. €%.0f  %s  %s%s\n", i+1, f.Price, tripsearch.RouteSummary(f), hacks, savings)
+		fmt.Printf("%d. %s  %s  %s%s\n", i+1, bundleAmount(f.Currency, f.Price, true), tripsearch.RouteSummary(f), hacks, savings)
 	}
 
 	if calendarInsert && len(result.Flights) > 0 {
@@ -283,6 +283,19 @@ func nextSaturdayISO(from time.Time) string {
 	offset := (int(time.Saturday) - int(target.Weekday()) + 7) % 7
 	target = target.AddDate(0, 0, offset)
 	return target.Format("2006-01-02")
+}
+
+// bundleAmount writes a bundle's price in the currency it is in: "USD 108", or
+// "€108" for euro when euroSign is set (the one-date table's long-standing
+// form); the bare number when the fare names no currency.
+func bundleAmount(currency string, amount float64, euroSign bool) string {
+	switch {
+	case currency == "":
+		return fmt.Sprintf("%.0f", amount)
+	case euroSign && strings.EqualFold(currency, "EUR"):
+		return fmt.Sprintf("€%.0f", amount)
+	}
+	return fmt.Sprintf("%s %.0f", strings.ToUpper(currency), amount)
 }
 
 // baselineDirectPrice returns the cheapest fare across bundles whose first
@@ -402,10 +415,10 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		}
 		savings := ""
 		if baseline > 0 && f.Price < baseline && hacks != "" {
-			savings = fmt.Sprintf("  [saves EUR %.0f vs direct]", baseline-f.Price)
+			savings = fmt.Sprintf("  [saves %s vs direct]", bundleAmount(f.Currency, baseline-f.Price, false))
 		}
-		fmt.Printf("%d. EUR %.0f  %s  %s  %s%s\n",
-			i+1, f.Price, dep, tripsearch.RouteSummary(f), hacks, savings)
+		fmt.Printf("%d. %s  %s  %s  %s%s\n",
+			i+1, bundleAmount(f.Currency, f.Price, false), dep, tripsearch.RouteSummary(f), hacks, savings)
 	}
 	return nil
 }

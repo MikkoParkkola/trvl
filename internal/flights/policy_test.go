@@ -154,8 +154,8 @@ func TestFlightSearchPolicyParity(t *testing.T) {
 				t.Fatalf("%s: read %s: %v", name, path, err)
 			}
 			src := string(b)
-			if !strings.Contains(src, "ApplySharedFlightPolicy(") {
-				t.Errorf("%s (%s) no longer calls ApplySharedFlightPolicy — the shared post-search policy must be exercised by both surfaces", name, path)
+			if !strings.Contains(src, "ApplySharedFlightPolicyContext(") {
+				t.Errorf("%s (%s) no longer calls ApplySharedFlightPolicyContext — the shared post-search policy must be exercised by both surfaces", name, path)
 			}
 			for _, fn := range sharedChain {
 				if strings.Contains(src, fn) {

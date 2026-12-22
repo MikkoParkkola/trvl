@@ -566,7 +566,7 @@ func (s *Server) recordSearchFromArgsFor(owner string, args map[string]any, stru
 
 		// Cache the price for watch resources.
 		if bestPrice > 0 {
-			s.priceCache.set(watchCacheKey(owner, origin, dest, date), bestPrice)
+			s.priceCache.set(watchCacheKey(owner, origin, dest, date, currency), bestPrice)
 		}
 
 	case location != "":
