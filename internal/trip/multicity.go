@@ -238,11 +238,14 @@ func unpricedLegs(home string, cities []string, priceCache map[string]float64) s
 	return strings.Join(missing, ", ")
 }
 
+// searchLeg is the one-way search behind each leg; tests swap in a fake.
+var searchLeg = flights.SearchFlightsWithClient
+
 // fetchCheapestPriceWithClient searches for the cheapest one-way flight
 // between two airports. Returns price=0 (no fare) if the search fails or finds
 // no ranked fare: the leg is then left out of every route, never priced.
 func fetchCheapestPriceWithClient(ctx context.Context, client *batchexec.Client, from, to, date string) priceAndCurrency {
-	result, err := flights.SearchFlightsWithClient(ctx, client, from, to, date, flights.SearchOptions{
+	result, err := searchLeg(ctx, client, from, to, date, flights.SearchOptions{
 		SortBy: models.SortCheapest,
 		Adults: 1,
 	})

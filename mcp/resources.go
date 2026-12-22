@@ -183,6 +183,9 @@ func (s *Server) refreshWatchStore() {
 	}
 }
 
+// watchSearch is the search behind a legacy watch link; tests swap in a fake.
+var watchSearch = flights.SearchFlights
+
 // watchCacheKey keys the watch price cache: the route and date, per owner, and
 // the currency of the price, so a check that answers in another currency is a
 // first check there, not a move of the number.
@@ -487,7 +490,7 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 	defer cancel()
 
 	opts := flights.SearchOptions{}
-	result, err := flights.SearchFlights(ctx, origin, dest, date, opts)
+	result, err := watchSearch(ctx, origin, dest, date, opts)
 	if err != nil {
 		return nil, fmt.Errorf("watch search failed: %w", err)
 	}
