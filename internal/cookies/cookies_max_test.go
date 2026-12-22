@@ -272,10 +272,11 @@ func TestOpenBrowserForAuth_EmptyURL(t *testing.T) {
 
 	browserAuthStart = func(name string, args ...string) error { return nil }
 
-	// Empty URL: domain becomes "".
+	// Empty URL: refused before anything is launched (only http and https
+	// addresses with a host are opened).
 	err := OpenBrowserForAuth("")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if err == nil {
+		t.Fatal("want an error for an empty address")
 	}
 }
 
