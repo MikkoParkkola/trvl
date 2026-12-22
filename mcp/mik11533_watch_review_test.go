@@ -82,3 +82,22 @@ func TestMIK11533_LegacyWatchCheckWithNoPricedFare(t *testing.T) {
 		t.Errorf("a zero fare was kept as the price: %v", v)
 	}
 }
+
+// A fare with no currency is no watch price either: the reader skips it, and
+// with only such fares it keeps nothing.
+func TestMIK11533_LegacyWatchCheckNeedsACurrency(t *testing.T) {
+	s := NewServer()
+	fakeWatch(t,
+		[]models.FlightResult{{Price: 50}, {Price: 100, Currency: "EUR"}},
+		[]models.FlightResult{{Price: 40}},
+	)
+	if got := readLegacyWatch(t, s); !strings.Contains(got, "EUR100 (first check)") {
+		t.Errorf("check 1 = %q, want EUR100: the 50 names no currency", got)
+	}
+	if got := readLegacyWatch(t, s); !strings.Contains(got, "No priced fare") {
+		t.Errorf("check 2 = %q, want a no-priced-fare answer", got)
+	}
+	if v, ok := s.priceCache.get(watchCacheKey("", "HEL", "BCN", "2026-06-15", "")); ok {
+		t.Errorf("a fare with no currency was kept: %v", v)
+	}
+}

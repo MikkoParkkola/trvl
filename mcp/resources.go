@@ -506,8 +506,15 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 		}, nil
 	}
 
-	// Find the cheapest priced fare; a zero is no price and is never kept.
-	i := models.CheapestPriced(result.Flights)
+	// Find the cheapest priced fare that names its currency; a zero, or an
+	// amount in no known currency, is no price and is never kept.
+	var known []models.FlightResult
+	for _, f := range result.Flights {
+		if f.Currency != "" {
+			known = append(known, f)
+		}
+	}
+	i := models.CheapestPriced(known)
 	if i < 0 {
 		return &ResourcesReadResult{
 			Contents: []ResourceContent{{
@@ -517,7 +524,7 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 			}},
 		}, nil
 	}
-	cheapest := result.Flights[i]
+	cheapest := known[i]
 	cacheKey := watchCacheKey(owner, origin, dest, date, cheapest.Currency)
 
 	// Check delta from cached price.

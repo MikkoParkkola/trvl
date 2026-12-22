@@ -422,6 +422,13 @@ func multiCitySummary(result *trip.MultiCityResult) string {
 	if result.Savings > 0 {
 		summary += fmt.Sprintf(" Saves %s %.0f vs worst order.", result.Currency, result.Savings)
 	}
+	legs := make([]string, len(result.Segments))
+	for i, s := range result.Segments {
+		legs[i] = fmt.Sprintf("%s->%s on %s (%s %.0f)", s.From, s.To, s.Date, s.Currency, s.Price)
+	}
+	if len(legs) > 0 {
+		summary += " Legs: " + strings.Join(legs, ", ") + "."
+	}
 
 	return summary
 }
