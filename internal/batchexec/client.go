@@ -13,7 +13,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -387,7 +386,7 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 			return 0, nil, lastErr
 		}
 
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 10*1024*1024)) // 10MB limit
+		body, readErr := readAndSave(req.URL.String(), resp.Body) // 10MB limit; see save_responses.go
 		_ = resp.Body.Close()
 		elapsed := time.Since(start)
 
