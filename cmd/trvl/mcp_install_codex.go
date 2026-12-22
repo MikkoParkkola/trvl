@@ -20,6 +20,9 @@ var (
 	codexDeadline = 30 * time.Second
 	// installBinaryPath names the trvl binary written into the client config.
 	installBinaryPath = trvlBinaryPath
+	// codexRunner runs one Codex command; a test wraps it to see the context
+	// each command is run with.
+	codexRunner = runCodex
 )
 
 // codexWaitDelay bounds how long the installer waits for inherited pipes after a
@@ -87,7 +90,7 @@ type codexServer struct {
 // every element has a non-empty string name; anything else is an error, so a failure
 // to load the config can never be read as "not installed".
 func codexServers(ctx context.Context, codexPath, home string) ([]codexServer, error) {
-	out, err := runCodex(ctx, codexPath, home, "mcp", "list", "--json")
+	out, err := codexRunner(ctx, codexPath, home, "mcp", "list", "--json")
 	if err != nil {
 		return nil, err
 	}
