@@ -10,7 +10,8 @@ import (
 
 // MIK-11546: the exact command built for each platform. Scripts and sanitised
 // text are literals in this file, never computed from the code under test, so a
-// changed script constant or a wrong sanitiser fails here.
+// changed script constant or a wrong sanitiser fails here. The file holds only
+// ASCII: special characters are built with cp (see notify_sanitize_test.go).
 
 // The read halves are pinned as exact text. The PowerShell show half is
 // checked by property (see psShowProblems), because what matters is that each
@@ -56,6 +57,11 @@ func psShowProblems(show string) []string {
 // replacement.
 type hostileCase struct{ name, in, plain, linux string }
 
+var (
+	lsq = cp(0x2039) // single left angle quotation mark, the Linux look-alike for <
+	rsq = cp(0x203a) // single right angle quotation mark, the look-alike for >
+)
+
 var hostileCases = []hostileCase{
 	{"subexpression", `Grand $(Start-Process calc) Hotel`, `Grand $(Start-Process calc) Hotel`, `Grand $(Start-Process calc) Hotel`},
 	{"quotes and operators", "quote \" and ' and ` and ; and | and &", "quote \" and ' and ` and ; and | and &", "quote \" and ' and ` and ; and | and +"},
@@ -64,7 +70,7 @@ var hostileCases = []hostileCase{
 	{"environment references", "$env:USERNAME ${env:PATH} %PATH% $(New-Item marker)", "$env:USERNAME ${env:PATH} %PATH% $(New-Item marker)", "$env:USERNAME ${env:PATH} %PATH% $(New-Item marker)"},
 	{"nul", "nul\x00inside", "nul inside", "nul inside"},
 	{"empty", "", "", ""},
-	{"markup and backslash", `<a href="https://x">y</a> a\b`, `<a href="https://x">y</a> a\b`, "‹a href=\"https://x\"›y‹/a› a\\\\b"},
+	{"markup and backslash", `<a href="https://x">y</a> a\b`, `<a href="https://x">y</a> a\b`, lsq + `a href="https://x"` + rsq + "y" + lsq + "/a" + rsq + ` a\\b`},
 	{"too long", strings.Repeat("m", 400), strings.Repeat("m", 255), strings.Repeat("m", 255)},
 }
 
@@ -74,7 +80,7 @@ var hostileTitles = []hostileCase{
 	{"subexpression", "trvl: $(calc)\n", "trvl: $(calc) ", "trvl: $(calc) "},
 	{"leading dash", "-t 1", "-t 1", "-t 1"},
 	{"too long", strings.Repeat("T", 300), strings.Repeat("T", 255), strings.Repeat("T", 255)},
-	{"bidi", "trvl‮!", "trvl !", "trvl !"},
+	{"bidi", "trvl" + cp(0x202e) + "!", "trvl !", "trvl !"},
 }
 
 func TestNotifyScripts_AreExactlyThePinnedText(t *testing.T) {
@@ -212,9 +218,9 @@ func TestNotifyCommand_Linux(t *testing.T) {
 // A backslash is doubled because notify-send reads backslash sequences.
 func TestNotifyCommand_LinuxLookalikes(t *testing.T) {
 	cases := []struct{ in, want string }{
-		{`Hotel & Spa <a href="https://x">y</a>`, "Hotel + Spa ‹a href=\"https://x\"›y‹/a›"},
+		{`Hotel & Spa <a href="https://x">y</a>`, `Hotel + Spa ` + lsq + `a href="https://x"` + rsq + `y` + lsq + `/a` + rsq},
 		{`back\slash and \n`, `back\\slash and \\n`},
-		{`<img src=x onerror=y>`, "‹img src=x onerror=y›"},
+		{`<img src=x onerror=y>`, lsq + `img src=x onerror=y` + rsq},
 	}
 	for _, c := range cases {
 		_, args, _ := notifyCommand("linux", "trvl: x", c.in)
