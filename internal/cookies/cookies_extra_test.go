@@ -78,10 +78,11 @@ func TestOpenBrowserForAuth_NoSchemeURL(t *testing.T) {
 		return nil
 	}
 
-	// URL without scheme: "plain.example.com/path"
+	// An address without a scheme is refused: only http and https addresses
+	// with a host are opened.
 	err := OpenBrowserForAuth("plain.example.com/path")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if err == nil {
+		t.Fatal("want an error for an address without a scheme")
 	}
 }
 

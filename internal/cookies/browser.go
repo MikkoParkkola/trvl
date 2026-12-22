@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -473,17 +472,9 @@ func OpenBrowserForAuth(url string) error {
 		domain = domain[:idx]
 	}
 
-	var cmd string
-	var args []string
-	switch runtime.GOOS {
-	case "darwin":
-		cmd, args = "open", []string{url}
-	case "linux":
-		cmd, args = "xdg-open", []string{url}
-	case "windows":
-		cmd, args = "cmd", []string{"/c", "start", url}
-	default:
-		return fmt.Errorf("unsupported OS: %s", runtime.GOOS)
+	cmd, args, err := OpenURLArgv(browserAuthGOOS, url)
+	if err != nil {
+		return err
 	}
 
 	browserAuthOpened.mu.Lock()

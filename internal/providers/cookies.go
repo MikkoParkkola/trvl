@@ -105,37 +105,24 @@ type openerFunc func(goos, browserPreference, targetURL string) error
 // zombie for the life of the parent, and trvl's MCP server is long-lived, so that
 // would be one dead entry per challenge.
 func defaultOpenURL(goos, browserPreference, targetURL string) error {
-	switch goos {
-	case "darwin":
-		if browserPreference != "" {
-			// #nosec G204 -- fixed executable; preference and URL are separate argv
-			// values and never interpreted by a shell.
-			if err := startAndReapWithin(exec.Command("open", "-a", browserPreference, targetURL), launcherFailureWindow); err == nil {
-				return nil
-			}
-		}
-		// #nosec G204 -- fixed executable and shell-free URL argument.
-		if err := startAndReap(exec.Command("open", targetURL)); err != nil {
-			return fmt.Errorf("open: %w", err)
-		}
-		return nil
-	case "linux":
-		// #nosec G204 -- fixed executable and shell-free URL argument.
-		if err := startAndReap(exec.Command("xdg-open", targetURL)); err != nil {
-			return fmt.Errorf("xdg-open: %w", err)
-		}
-		return nil
-	case "windows":
-		// Avoid cmd.exe: a URL containing shell metacharacters would be parsed as
-		// command syntax. rundll32 receives the URL as an ordinary argv value.
-		// #nosec G204 -- fixed executable and shell-free URL argument.
-		if err := startAndReap(exec.Command("rundll32", "url.dll,FileProtocolHandler", targetURL)); err != nil {
-			return fmt.Errorf("start: %w", err)
-		}
-		return nil
-	default:
-		return fmt.Errorf("openURLInBrowser: unsupported OS %q", goos)
+	// One function builds the launcher command for every system, so no caller
+	// reimplements it; this one only adds the macOS browser preference.
+	name, args, err := cookies.OpenURLArgv(goos, targetURL)
+	if err != nil {
+		return fmt.Errorf("openURLInBrowser: %w", err)
 	}
+	if goos == "darwin" && browserPreference != "" {
+		// The serialised address is the last argument OpenURLArgv built.
+		// #nosec G204 -- fixed executable; the preference and the address are
+		// separate arguments, never interpreted by a shell.
+		if err := startAndReapWithin(exec.Command("open", "-a", browserPreference, args[len(args)-1]), launcherFailureWindow); err == nil {
+			return nil
+		}
+	}
+	if err := openURLStart(name, args...); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
 }
 
 // currentOpenURL is the active openerFunc. Tests may swap it out.
