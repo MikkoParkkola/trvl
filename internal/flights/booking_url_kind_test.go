@@ -16,7 +16,7 @@ func requireKinds(t *testing.T, name string, res *models.FlightSearchResult, err
 		t.Fatalf("%s: %v", name, err)
 	}
 	links := 0
-	for _, f := range res.Flights {
+	for _, f := range append(append([]models.FlightResult(nil), res.Flights...), res.UnrankedFares...) {
 		if f.BookingURL == "" {
 			continue
 		}
@@ -48,6 +48,8 @@ func TestSearchFlightsPathsLabelTheirLinks(t *testing.T) {
 	t.Run("round trip composed", func(t *testing.T) {
 		rt := roundTripTestServer(t)
 		defer rt.Close()
+		// The synthetic page carries no currency, so its fare is shown apart,
+		// unranked (MIK-11488 RT.2); requireKinds checks those links too.
 		res, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(rt.URL), "HEL", "NRT", "2026-06-15", SearchOptions{ReturnDate: "2026-06-22"})
 		requireKinds(t, "round trip", res, err)
 	})

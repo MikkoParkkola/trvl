@@ -37,19 +37,8 @@ func roundTripGoogleRows(t *testing.T, base float64) {
 		http.NotFound(w, r)
 	}))
 	defer ts.Close()
-	prev := searchSkiplaggedNativeRT
-	t.Cleanup(func() { searchSkiplaggedNativeRT = prev })
-	searchSkiplaggedNativeRT = func(context.Context, *batchexec.Client, string, string, string, string, SearchOptions, string) ([]models.FlightResult, []models.ProviderStatus) {
-		var rows []models.FlightResult
-		for i := 0; i < 12; i++ {
-			rows = append(rows, models.FlightResult{Provider: "skiplagged", Price: base + float64(3*i), Currency: "USD", FareType: "round_trip", Stops: 1,
-				Legs: []models.FlightLeg{
-					{DepartureAirport: models.AirportInfo{Code: "AMS"}, ArrivalAirport: models.AirportInfo{Code: "BCN"}, DepartureTime: "2027-04-08T07:00", ArrivalTime: "2027-04-08T09:20", Direction: "outbound"},
-					{DepartureAirport: models.AirportInfo{Code: "BCN"}, ArrivalAirport: models.AirportInfo{Code: "AMS"}, DepartureTime: "2027-04-15T18:00", ArrivalTime: "2027-04-15T20:20", Direction: "inbound"},
-				}})
-		}
-		return rows, []models.ProviderStatus{{ID: "native_roundtrip:skiplagged", Name: "Skiplagged (native round-trip)", Status: models.StatusOK, Results: len(rows)}}
-	}
+	stubRate(t, 1) // the stand-ins rank in EUR, so at base 40 they push Google rows out
+	usdStandIn(t, 12, base)
 
 	res, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(ts.URL), "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
 	if err != nil {
@@ -65,7 +54,10 @@ func roundTripGoogleRows(t *testing.T, base float64) {
 	if google < 12 && !googleLossSaid(res) {
 		t.Fatalf("%d of 12 Google rows in the output and nothing says why the rest are missing: %+v", google, res.ProviderStatuses)
 	}
-	want := fmt.Sprintf("%d of 12 Google round-trip rows left out of the result: 0 failed the plausibility checks, %d were beyond the 12 rows shown", 12-google, 12-google)
+	want := fmt.Sprintf("google_flights %d of 12 (beyond the 12-row cap %d)", 12-google, 12-google)
+	if strings.Contains(fmt.Sprint(res.ProviderStatuses), causeUnexplained) {
+		t.Fatalf("a row left out with no cause recorded: %+v", res.ProviderStatuses)
+	}
 	if google < 12 && !strings.Contains(fmt.Sprint(res.ProviderStatuses), want) {
 		t.Fatalf("statuses %+v lack the exact count %q", res.ProviderStatuses, want)
 	}
@@ -79,7 +71,7 @@ func googleLossSaid(res *models.FlightSearchResult) bool {
 		if st.ID == "native_roundtrip:google_flights" && st.FixHintCode == models.FixHintRowsLeftOut {
 			return false
 		}
-		if st.FixHintCode == models.FixHintRowsLeftOut && strings.Contains(st.FixHint, "Google round-trip rows left out") {
+		if st.FixHintCode == models.FixHintRowsLeftOut && strings.Contains(st.FixHint, "google_flights ") {
 			said = true
 		}
 	}

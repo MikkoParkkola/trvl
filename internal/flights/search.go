@@ -721,6 +721,12 @@ func cloneFlightSearchResult(shared *models.FlightSearchResult) *models.FlightSe
 		}
 	}
 	cp.ProviderStatuses = slices.Clone(shared.ProviderStatuses)
+	if shared.UnrankedFares != nil {
+		cp.UnrankedFares = make([]models.FlightResult, len(shared.UnrankedFares))
+		for i, f := range shared.UnrankedFares {
+			cp.UnrankedFares[i] = f.Clone()
+		}
+	}
 	cp.Completeness = shared.Completeness.Clone()
 	cp.ImplausibleDropped = maps.Clone(shared.ImplausibleDropped)
 	cp.HackSaving = shared.HackSaving.Clone()

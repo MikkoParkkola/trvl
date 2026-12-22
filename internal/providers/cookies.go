@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -21,6 +22,7 @@ import (
 	_ "github.com/browserutils/kooky/browser/all" // register all browser cookie finders
 	"github.com/browserutils/kooky/browser/brave"
 	"github.com/browserutils/kooky/browser/chrome"
+	"golang.org/x/net/publicsuffix"
 )
 
 // providerInteractiveKey is the context key that marks a call as interactive —
@@ -365,7 +367,7 @@ func readBrowserCookiesDirect(targetURL, browserHint string) (out []*http.Cookie
 	defer cancel()
 
 	host := u.Hostname()
-	domainSuffix := registrableSuffix(host)
+	storeFilter := cookieStoreFilter(host)
 	cookienotice.Announce(host) // MIK-9169: once per site, after the decline check above
 
 	if browserHint != "" {
@@ -373,11 +375,11 @@ func readBrowserCookiesDirect(targetURL, browserHint string) (out []*http.Cookie
 		switch strings.ToLower(browserHint) {
 		case "brave":
 			if path := findBraveCookiePath(); path != "" {
-				kookyCookies, _ = brave.ReadCookies(ctx, path, kooky.Valid, kooky.DomainHasSuffix(domainSuffix))
+				kookyCookies, _ = brave.ReadCookies(ctx, path, kooky.Valid, storeFilter)
 			}
 		case "chrome":
 			if path := findChromeCookiePath(); path != "" {
-				kookyCookies, _ = chrome.ReadCookies(ctx, path, kooky.Valid, kooky.DomainHasSuffix(domainSuffix))
+				kookyCookies, _ = chrome.ReadCookies(ctx, path, kooky.Valid, storeFilter)
 			}
 		}
 		if len(kookyCookies) > 0 {
@@ -400,7 +402,7 @@ func readBrowserCookiesDirect(targetURL, browserHint string) (out []*http.Cookie
 	}
 
 	// Fall through to all-browser auto-discovery.
-	cookies, err := kooky.ReadCookies(ctx, kooky.Valid, kooky.DomainHasSuffix(domainSuffix))
+	cookies, err := kooky.ReadCookies(ctx, kooky.Valid, storeFilter)
 	if err != nil && len(cookies) == 0 {
 		return nil
 	}
@@ -581,17 +583,36 @@ func findChromeCookiePath() string {
 	return ""
 }
 
-// registrableSuffix returns a suffix of host suitable for a DomainHasSuffix
-// filter. For e.g. "www.booking.com" it returns "booking.com"; for short
-// hosts it returns the original host. This is a heuristic — we filter
-// precisely afterwards in cookieDomainMatchesHost.
-func registrableSuffix(host string) string {
-	host = strings.TrimPrefix(host, ".")
-	parts := strings.Split(host, ".")
-	if len(parts) <= 2 {
-		return host
+// cookieStoreFilter is the one filter every browser-store read of a host
+// uses: the cookies of the host's site, nothing wider. The reads that go on to
+// filter precisely (cookieDomainMatchesHost) still do; this keeps the store
+// read itself, which may decrypt every cookie it takes, to the site.
+func cookieStoreFilter(host string) kooky.Filter {
+	site := registrableSuffix(host)
+	// No site to take cookies for: an empty host, or a host that is itself a
+	// public suffix ("co.uk", or a private one such as "github.io"), which no
+	// site owns. A suffix filter would take every cookie under it, so take
+	// none. An address, and a single-label name the list does not know
+	// ("localhost", an intranet host), is a site of its own and stays.
+	if suffix, icann := publicsuffix.PublicSuffix(site); site == "" || (net.ParseIP(site) == nil && suffix == site && (icann || strings.Contains(site, "."))) {
+		return kooky.FilterFunc(func(*kooky.Cookie) bool { return false })
 	}
-	return strings.Join(parts[len(parts)-2:], ".")
+	// The cookie's own site must be the host's site. A plain suffix test on the
+	// domain text would also take evilbooking.co.uk for booking.co.uk.
+	return kooky.FilterFunc(func(c *kooky.Cookie) bool {
+		return c != nil && cookienotice.Site(c.Domain) == site
+	})
+}
+
+// registrableSuffix returns the site of host for a DomainHasSuffix filter: its
+// registrable domain, the rule the one-time cookie notice and the warm-cache
+// invalidation already use (cookienotice.Site). For "www.booking.com" it is
+// "booking.com"; for "www.booking.co.uk" it is "booking.co.uk", not the public
+// suffix "co.uk", which would read every co.uk cookie in the store. An address
+// or a name the public-suffix list cannot place stays as it is. The reads that
+// use it still filter precisely afterwards in cookieDomainMatchesHost.
+func registrableSuffix(host string) string {
+	return cookienotice.Site(host)
 }
 
 // cookieDomainMatchesHost reports whether a cookie's Domain attribute applies

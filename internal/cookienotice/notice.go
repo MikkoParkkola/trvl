@@ -22,7 +22,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 
 	"github.com/MikkoParkkola/trvl/internal/atomicjson"
@@ -32,6 +35,11 @@ import (
 // fileName is the record of the sites already announced, kept in ~/.trvl and
 // disclosed in the README. A lock file beside it serialises updates.
 const fileName = "browser_cookie_notices.json"
+
+// maxRecordBytes bounds the read of the record: a list of site names stays far
+// below it, so a larger file is not a record trvl wrote and counts as
+// unreadable.
+const maxRecordBytes = 64 << 10
 
 var (
 	// stateDir finds ~/.trvl; tests replace it. Under go test the default
@@ -59,11 +67,20 @@ func resetProcessMemory() {
 	mu.Unlock()
 }
 
+// lockWait is how long Announce waits for the record's file lock. Another trvl
+// process holds it only for a read and a tiny write, so a longer wait only ever
+// delays the browser-cookie read that called Announce. When the wait runs out
+// the notice falls back to once per process: in that rare case a site can be
+// announced again by another process (MIK-11522).
+const lockWait = 25 * time.Millisecond
+
 // Announce prints a single stderr line, kept off stdout so results and JSON
 // stay clean, the first time trvl reads browser cookies for the site that host
 // belongs to (its registrable domain, so www.booking.com and
 // secure.booking.com are one site). The record is per home directory; when it
-// cannot be read, locked or written, the fallback is once per process.
+// cannot be read, locked or written, the fallback is once per process. A
+// contended lock is waited for at most lockWait, and a record path that is not
+// a regular file (a symlink, a FIFO, a device) counts as unreadable.
 func Announce(host string) {
 	site := Site(host)
 	if site == "" {
@@ -77,7 +94,7 @@ func Announce(host string) {
 	path := recordPath()
 	canStore := false
 	if path != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), lockWait)
 		defer cancel()
 		if unlock, err := filelock.Lock(ctx, path+".lock"); err == nil {
 			defer unlock()
@@ -119,12 +136,27 @@ func warn(site string) bool {
 // Site reduces a host (or a bare domain) to its registrable domain, the one
 // site key trvl uses for both this notice and site-wide cookie-cache
 // invalidation. An IP address or a name the public-suffix list cannot place
-// stays as it is.
+// stays as it is. A non-ASCII name is its punycode spelling (so the Unicode and
+// the punycode form are one site), and a letter that only lower-cases to an
+// ASCII one stays a different site.
 func Site(host string) string {
-	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	host = strings.TrimSpace(host)
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
+	// After the port is gone, so "booking.com.:443" and ".booking.com" lose
+	// their dots too: two spellings of one host are one site.
+	host = strings.Trim(host, ".")
+	// Fold case letter by letter, but never let a non-ASCII letter fold to an
+	// ASCII one (the Kelvin sign, the dotted capital I): such a letter would
+	// turn a lookalike into the real site. Then encode as punycode. Punycode
+	// maps nothing; a name it cannot encode has no site, never a spelling
+	// that was folded behind the user's back.
+	ascii, err := idna.Punycode.ToASCII(strings.Map(foldKeepingNonASCII, host))
+	if err != nil {
+		return ""
+	}
+	host = ascii
 	if host == "" || net.ParseIP(host) != nil {
 		return host
 	}
@@ -132,6 +164,16 @@ func Site(host string) string {
 		return site
 	}
 	return host
+}
+
+// foldKeepingNonASCII lower-cases a letter except where that would turn a
+// non-ASCII letter into an ASCII one.
+func foldKeepingNonASCII(r rune) rune {
+	lower := unicode.ToLower(r)
+	if r >= utf8.RuneSelf && lower < utf8.RuneSelf {
+		return r
+	}
+	return lower
 }
 
 func recordPath() string {
@@ -144,7 +186,13 @@ func recordPath() string {
 
 // readSites loads the record. A missing file is an empty, writable record; a
 // file that exists but cannot be read or parsed is reported as unreadable, so
-// the caller does not overwrite the sites already recorded in it.
+// the caller does not overwrite the sites already recorded in it. So is a path
+// that is not a regular file (a symlink, a FIFO, a device): reading one could
+// block, or read a file elsewhere (MIK-11522). On unix the file is opened
+// without following a link and without waiting on a FIFO, and the opened
+// descriptor is what is checked and read, so no swap of the path can slip
+// between the check and the read. Windows checks the path just before the open
+// (see record_open_windows.go).
 func readSites(path string) (map[string]bool, bool) {
 	sites := map[string]bool{}
 	if path == "" {
@@ -152,11 +200,23 @@ func readSites(path string) (map[string]bool, bool) {
 	}
 	// The path is ~/.trvl plus a fixed file name, never user input; Clean makes
 	// that explicit to the reader and to gosec (G304).
-	raw, err := os.ReadFile(filepath.Clean(path))
-	if errors.Is(err, fs.ErrNotExist) {
+	clean := filepath.Clean(path)
+	f, err := openRecord(clean)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return sites, true
+	case err != nil:
+		return sites, false
 	}
-	if err != nil {
+	defer func() { _ = f.Close() }()
+	// The opened descriptor is what is checked and read, so nothing can be
+	// swapped in between.
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return sites, false
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, maxRecordBytes+1))
+	if err != nil || len(raw) > maxRecordBytes {
 		return sites, false
 	}
 	var list []string

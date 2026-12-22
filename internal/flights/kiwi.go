@@ -430,6 +430,14 @@ func mapKiwiItinerary(itinerary kiwiItinerary, fallbackCurrency string) models.F
 			inbound[i].Direction = "inbound"
 		}
 		legs = append(legs, inbound...)
+		// A round trip's Stops counts both directions, like Skiplagged's rows
+		// and composed pairs, so the stops rule reads every source alike
+		// (MIK-11488 RT.5).
+		back := max(len(inbound)-1, 0)
+		if itinerary.Inbound.Stops > 0 {
+			back = itinerary.Inbound.Stops
+		}
+		stops += back
 	}
 
 	// Duration: prefer the provider's trip total (covers both halves of a

@@ -372,7 +372,7 @@ func TestRoundTripComposerStatus_TruncationVisible(t *testing.T) {
 	if s.Status != models.StatusOK {
 		t.Errorf("status: got %q, want ok", s.Status)
 	}
-	if !strings.Contains(s.FixHint, "more pairings exist") {
+	if !strings.Contains(s.FixHint, "reached its limit of 12") {
 		t.Errorf("truncation must be visible in fix hint, got %q", s.FixHint)
 	}
 }
