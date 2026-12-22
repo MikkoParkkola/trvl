@@ -28,7 +28,7 @@ func TestSaveResponsesWritesTheBody(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the switch saves nothing on Windows; see TestSaveResponsesOffOnWindows")
 	}
-	dir := t.TempDir()
+	dir := ownerOnlyDir(t)
 	t.Setenv(saveResponsesEnv, dir)
 	fetchOnce(t, "<html>page bytes</html>")
 	entries, err := os.ReadDir(dir)
@@ -82,7 +82,7 @@ func TestSaveResponsesNeverOverwritesAndMarksPartial(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the switch saves nothing on Windows")
 	}
-	dir := t.TempDir()
+	dir := ownerOnlyDir(t)
 	for _, b := range []string{"first", "second"} {
 		if err := writeInside(dir, "same", ".body", []byte(b)); err != nil {
 			t.Fatal(err)
@@ -99,4 +99,35 @@ func TestSaveResponsesNeverOverwritesAndMarksPartial(t *testing.T) {
 	if len(parts) != 1 {
 		t.Fatalf("partial files %v, want one", parts)
 	}
+	if staged, _ := filepath.Glob(filepath.Join(dir, ".*.staging")); len(staged) != 0 {
+		t.Fatalf("staging files left: %v", staged)
+	}
+}
+
+// A directory others can open is refused: a file's 0600 does not keep out
+// what the directory grants.
+func TestSaveResponsesRefusesASharedDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the switch saves nothing on Windows")
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeInside(dir, "x", ".body", []byte("b")); err == nil {
+		t.Fatal("a group- and world-readable directory was accepted")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("%d files written into a shared directory", len(entries))
+	}
+}
+
+// ownerOnlyDir is a temporary directory only its owner can open.
+func ownerOnlyDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

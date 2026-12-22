@@ -50,35 +50,50 @@ func saveResponse(rawURL string, body []byte, partial bool) {
 	}
 }
 
-// writeInside creates base+suffix inside dir only (os.Root), never
-// overwriting: a name taken in the same clock tick gets -1, -2, ... A write
-// or close that fails removes the file, so no truncated file is left.
+// writeInside writes body inside dir only (os.Root). The directory must be
+// owner-only (no group or other mode bits): a file's own 0600 does not keep
+// out access a shared directory grants. The bytes go to a staging file first
+// and are linked to the final name only after the write and close succeed; a
+// link never replaces an existing file, so a name taken in the same clock
+// tick gets -1, -2, ... instead.
 func writeInside(dir, base, suffix string, body []byte) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	for i := 0; i < 10; i++ {
+	info, err := root.Stat(".")
+	if err != nil {
+		return err
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		return fmt.Errorf("%s must be a directory only its owner can open (chmod 700), mode is %v", dir, info.Mode().Perm())
+	}
+	staging := "." + base + suffix + ".staging"
+	f, err := root.OpenFile(staging, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(body)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	for i := 0; err == nil && i < 10; i++ {
 		name := base + suffix
 		if i > 0 {
 			name = fmt.Sprintf("%s-%d%s", base, i, suffix)
 		}
-		f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if errors.Is(err, fs.ErrExist) {
+		if err = root.Link(staging, name); errors.Is(err, fs.ErrExist) {
+			err = nil
+			if i == 9 {
+				err = fmt.Errorf("%s%s: ten names already taken", base, suffix)
+			}
 			continue
 		}
-		if err != nil {
-			return err
-		}
-		_, werr := f.Write(body)
-		if cerr := f.Close(); werr == nil {
-			werr = cerr
-		}
-		if werr != nil {
-			_ = root.Remove(name)
-		}
-		return werr
+		break
 	}
-	return fmt.Errorf("%s%s: ten names already taken", base, suffix)
+	if rerr := root.Remove(staging); rerr != nil && err == nil {
+		err = fmt.Errorf("staging file left behind: %w", rerr)
+	}
+	return err
 }

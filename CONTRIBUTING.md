@@ -123,7 +123,7 @@ normal source files.
   - `TestLiveProbe_X` — single live call, guarded by the probe env var.
 - Test names follow `TestX_Success`, `TestX_Error_<Cause>`, and
   `TestLiveProbe_<Name>`. Stick to that scheme; CI log-grep depends on it.
-- Diagnosing a live run: `TRVL_SAVE_RESPONSES=<existing dir>` keeps each response body the shared Google client reads as a 0600 file named by UTC time and the `url#` hash of the `-v` log (bodies only, never headers; off when unset; not on Windows, where 0600 is not owner-only).
+- Diagnosing a live run: `TRVL_SAVE_RESPONSES=<existing dir, mode 700>` keeps each response body the shared Google client reads (up to its 10 MiB read cap) as a 0600 file named by UTC time and the `url#` hash of the `-v` log, `.partial.body` when the body broke off (bodies only, never headers; off when unset; not on Windows, where 0600 is not owner-only).
 
 ## Security and Legal
 
