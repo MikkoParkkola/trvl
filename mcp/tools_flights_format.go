@@ -41,8 +41,12 @@ func flightSummaryCore(result *models.FlightSearchResult, origin, dest string) s
 		// when every relevant provider was actually reached. If some timed
 		// out or failed, absence is not established — say so instead of lying.
 		if !result.Completeness.MayClaimExhaustive() {
-			return fmt.Sprintf("No flights returned from %s to %s yet. %s",
-				origin, dest, result.Completeness.IncompleteNote()) + rowsLeftOutText(result)
+			text := fmt.Sprintf("No flights returned from %s to %s yet. %s",
+				origin, dest, result.Completeness.IncompleteNote())
+			if result.BudgetNote != "" {
+				text += " Of the fares found, none is within the price limit: " + result.BudgetNote + "."
+			}
+			return text + rowsLeftOutText(result)
 		}
 		if result.BudgetNote != "" {
 			return fmt.Sprintf("No flights within the price limit from %s to %s: %s.", origin, dest, result.BudgetNote) + rowsLeftOutText(result)

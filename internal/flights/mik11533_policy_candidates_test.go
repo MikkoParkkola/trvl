@@ -48,6 +48,49 @@ func TestMIK11533_SavedBudgetThatEmptiesTheListIsNamed(t *testing.T) {
 	}
 }
 
+// A limit that came from a conversion is worded as applied, not floored.
+func TestMIK11533_SavedBudgetNoteShowsTheLimitApplied(t *testing.T) {
+	r := &models.FlightSearchResult{Success: true, Count: 2, Flights: []models.FlightResult{
+		{Price: 150, Currency: "EUR"}, {Price: 250, Currency: "EUR"},
+	}}
+	ApplySharedFlightPolicy(r, &preferences.Preferences{BudgetFlightMax: 100.5, DisplayCurrency: "EUR"}, false)
+	if r.BudgetNote != "2 fares above the 100.5 EUR limit; the cheapest is 150 EUR" {
+		t.Errorf("note = %q, want the 100.5 limit", r.BudgetNote)
+	}
+}
+
+// A candidate within the saved limit restores a list the limit emptied: one
+// fare shown, and no claim that nothing is within the limit.
+func TestMIK11533_PromotedCandidateRestoresAListTheSavedBudgetEmptied(t *testing.T) {
+	r := &models.FlightSearchResult{
+		Success: true, Count: 2,
+		Flights: []models.FlightResult{{Price: 150, Currency: "EUR"}, {Price: 250, Currency: "EUR"}},
+		HackSaving: &models.HackSaving{Type: "rail_fly", Candidates: []models.FlightResult{
+			{Price: 80, Currency: "EUR", Provider: "rail_fly"},
+		}},
+	}
+	ApplySharedFlightPolicy(r, &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}, false)
+	if len(r.Flights) != 1 || r.Count != 1 || r.BudgetNote != "" {
+		t.Errorf("flights = %d, count = %d, note = %q, want the one 80 EUR candidate and no note", len(r.Flights), r.Count, r.BudgetNote)
+	}
+}
+
+// Currencies with three decimals keep them, those with none lose them.
+func TestMIK11533_MinorUnitsByCurrency(t *testing.T) {
+	for _, c := range []struct {
+		amount   float64
+		currency string
+		want     string
+	}{
+		{1234.5678, "IQD", "1234.568"}, {2.34567, "LYD", "2.346"}, {2.34567, "kwd", "2.346"},
+		{2415.4, "JPY", "2415"}, {16.456, "USD", "16.46"}, {16.5, "EUR", "16.5"},
+	} {
+		if got := minorUnits(c.amount, c.currency); got != c.want {
+			t.Errorf("minorUnits(%v, %s) = %q, want %q", c.amount, c.currency, got, c.want)
+		}
+	}
+}
+
 // Both legs are quoted in a currency other than the one the search names; each
 // converts, and the composed pair survives the rule that pairs only legs in the
 // ranking currency.

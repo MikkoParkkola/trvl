@@ -63,7 +63,7 @@ func breakdownIn(ctx context.Context, breakdown, currency string) string {
 // noDecimalCurrencies are the currencies whose smallest unit is the whole unit;
 // threeDecimalCurrencies those whose smallest unit is a thousandth.
 var noDecimalCurrencies = map[string]bool{"JPY": true, "KRW": true, "VND": true, "CLP": true, "ISK": true, "UGX": true}
-var threeDecimalCurrencies = map[string]bool{"KWD": true, "BHD": true, "OMR": true, "JOD": true, "TND": true}
+var threeDecimalCurrencies = map[string]bool{"KWD": true, "BHD": true, "OMR": true, "JOD": true, "TND": true, "IQD": true, "LYD": true}
 
 // minorUnits writes an amount to its currency's smallest unit: whole units where
 // the currency has no decimals, thousandths where it has three, else cents, with

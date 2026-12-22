@@ -109,6 +109,21 @@ func TestMIK11533_SummaryCarriesTheCurrencyNote(t *testing.T) {
 	}
 }
 
+// With providers missing and no fare left by the price limit, the reply still
+// names the limit.
+func TestMIK11533_IncompleteCoverageStillNamesThePriceLimit(t *testing.T) {
+	result := &models.FlightSearchResult{
+		Success:      true,
+		TripType:     "one_way",
+		BudgetNote:   "2 fares above the 100 EUR limit; the cheapest is 150 EUR",
+		Completeness: models.ComputeCompleteness([]models.ProviderStatus{{ID: "kiwi", Name: "Kiwi", Status: models.StatusError, Error: "timeout"}}),
+	}
+	got := flightSummary(result, "HEL", "AMS")
+	if !strings.Contains(got, "No flights returned") || !strings.Contains(got, "2 fares above the 100 EUR limit") {
+		t.Errorf("summary = %q, want the coverage note and the price limit", got)
+	}
+}
+
 // The summary counts the fares the bounded list holds back.
 func TestMIK11533_SummaryCountsTheFaresTheListHoldsBack(t *testing.T) {
 	result := &models.FlightSearchResult{

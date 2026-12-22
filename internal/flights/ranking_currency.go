@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -172,16 +173,23 @@ func budgetNote(opts SearchOptions, cur string, ranked []models.FlightResult, sh
 			over++
 		}
 	}
+	return budgetNoteText(float64(opts.MaxPrice), cur, over, eligible[cheapest].Price)
+}
+
+// budgetNoteText words the note: over fares above the limit, the cheapest at
+// cheapest. The limit reads as the number applied (cents when it has them), the
+// cheapest fare in cents when rounding would hide that it is above the limit.
+func budgetNoteText(limit float64, cur string, over int, cheapest float64) string {
 	plural := "s"
 	if over == 1 {
 		plural = ""
 	}
-	price := fmt.Sprintf("%.0f", eligible[cheapest].Price)
-	if math.Round(eligible[cheapest].Price) <= float64(opts.MaxPrice) {
+	price := fmt.Sprintf("%.0f", cheapest)
+	if math.Round(cheapest) <= limit {
 		// Rounded, it would read as no more than the limit it exceeds.
-		price = fmt.Sprintf("%.2f", eligible[cheapest].Price)
+		price = fmt.Sprintf("%.2f", cheapest)
 	}
-	return fmt.Sprintf("%d fare%s above the %d %s limit; the cheapest is %s %s", over, plural, opts.MaxPrice, cur, price, cur)
+	return fmt.Sprintf("%d fare%s above the %s %s limit; the cheapest is %s %s", over, plural, strconv.FormatFloat(math.Round(limit*100)/100, 'f', -1, 64), cur, price, cur)
 }
 
 // appendBookDirect adds the book-direct alternatives to the merged fares: each

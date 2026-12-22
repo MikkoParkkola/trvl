@@ -3,7 +3,6 @@ package flights
 import (
 	"context"
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -90,10 +89,11 @@ func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferenc
 		return
 	}
 	// The fares' one currency and the limit as applied to them; promoted
-	// candidates below meet the same two.
+	// candidates below meet the same two. The savings engine is not asked when no
+	// fare survived the search (attachFlightHackSaving), and neither caller
+	// filters between the search and here, so candidates come with fares.
 	cur, limit, emptiedBy := sharedFareCurrency(result.Flights), 0.0, ""
-	hadFares := len(result.Flights) > 0
-	if !skipBudgetPref && hadFares {
+	if !skipBudgetPref && len(result.Flights) > 0 {
 		before := result.Flights
 		budget, unapplied := budgetInFaresCurrency(cur, prefs)
 		result.Flights = FilterFlightsByBudget(result.Flights, budget)
@@ -103,15 +103,15 @@ func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferenc
 		}
 		if budget > 0 && len(result.Flights) == 0 {
 			// The saved budget alone left no fare: say what is above it.
-			emptiedBy = budgetNote(SearchOptions{MaxPrice: int(math.Floor(budget))}, cur, before, 0)
-		}
-	}
-	if !hadFares && !skipBudgetPref && prefs.BudgetFlightMax > 0 {
-		// No fares to take a currency from: a candidate is held to the budget in
-		// the display currency it is saved in.
-		cur, limit = strings.ToUpper(strings.TrimSpace(prefs.DisplayCurrency)), prefs.BudgetFlightMax
-		if cur == "" {
-			cur = defaultRankingCurrency
+			over := 0
+			for _, f := range before {
+				if f.Price > 0 {
+					over++
+				}
+			}
+			if i := models.CheapestPriced(before); i >= 0 {
+				emptiedBy = budgetNoteText(budget, cur, over, before[i].Price)
+			}
 		}
 	}
 	// #473: split the time-of-day window into a SOFT window plus a hard-floor
@@ -132,16 +132,19 @@ func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferenc
 	// bookable list.
 	if hs := result.HackSaving; hs != nil && len(hs.Candidates) > 0 {
 		if !prefs.HackSuppressed(hs.Type) {
+			var promoted []models.FlightResult
 			for _, c := range hs.Candidates {
-				f := c // copy
-				// A candidate joins the ranked fares only in their currency and
-				// within the saved limit, like every fare in the list. An EXPLICIT
-				// limit (skipBudgetPref) is enforced upstream: the engine compares
-				// with the cheapest fare within it and promotes only cheaper ones
+				// A candidate joins the ranked fares only in their currency (no
+				// currency check when the fares share none) and within the saved
+				// limit, like every fare in the list. An EXPLICIT limit
+				// (skipBudgetPref) is enforced upstream: the engine compares with
+				// the cheapest fare within it and promotes only cheaper ones
 				// (attachFlightHackSaving, hacks/rail_fly.go).
-				if cur != "" && !strings.EqualFold(f.Currency, cur) || limit > 0 && f.Price > limit {
-					continue
+				if cur == "" || strings.EqualFold(c.Currency, cur) {
+					promoted = append(promoted, c)
 				}
+			}
+			for _, f := range FilterFlightsByBudget(promoted, limit) {
 				// Ensure the tradeoff annotation is present on promoted candidate.
 				hasNote := false
 				for _, w := range f.Warnings {
