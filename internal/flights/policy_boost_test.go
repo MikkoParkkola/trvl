@@ -62,7 +62,7 @@ func TestApplySharedFlightPolicy_PartialProviderCounts(t *testing.T) {
 	// Simulate a result that had partial provider success (some statuses reflect 0 or checked no hit)
 	r := &models.FlightSearchResult{
 		Success: true,
-		Flights: []models.FlightResult{{Price: 80}, {Price: 3000}},
+		Flights: []models.FlightResult{{Price: 80, Currency: "EUR"}, {Price: 3000, Currency: "EUR"}},
 		ProviderStatuses: []models.ProviderStatus{
 			{ID: "google_flights", Status: "ok", Results: 2},
 			{ID: "kiwi", Status: "checked_no_hit", Results: 0},

@@ -20,8 +20,9 @@ func polResult(prices ...float64) *models.FlightSearchResult {
 	fl := make([]models.FlightResult, 0, len(prices))
 	for _, p := range prices {
 		fl = append(fl, models.FlightResult{
-			Price: p,
-			Legs:  []models.FlightLeg{{DepartureTime: "2026-08-10T10:00"}},
+			Price:    p,
+			Currency: "EUR", // a fare with no currency gets no budget (MIK-11533)
+			Legs:     []models.FlightLeg{{DepartureTime: "2026-08-10T10:00"}},
 		})
 	}
 	return &models.FlightSearchResult{Success: true, Flights: fl, Count: len(fl)}

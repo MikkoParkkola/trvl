@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -50,6 +51,13 @@ const (
 // replace it: Skiplagged answers only through the shared client.
 var searchSkiplaggedNativeRT = searchNativeRoundTrip
 
+// searchLeg is one one-way leg of a composed round trip. Tests replace it:
+// the legs otherwise need a live provider. It is set in init because
+// SearchFlightsWithClient reaches the round-trip composer, which reads it.
+var searchLeg func(context.Context, *batchexec.Client, string, string, string, SearchOptions) (*models.FlightSearchResult, error)
+
+func init() { searchLeg = SearchFlightsWithClient }
+
 // searchRoundTripComposed answers a round-trip query (opts.ReturnDate set) by
 // running two one-way searches and composing the results. It reuses
 // SearchFlightsWithClient for each leg so every working one-way provider
@@ -63,6 +71,9 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	legOpts := opts
 	legOpts.ReturnDate = ""
 	legOpts.FirstResult = false
+	// The price limit is the round trip's total, held to the pairs below; a leg
+	// searched with it would leave no quote to explain an empty result with.
+	legOpts.MaxPrice = 0
 
 	// Leg sub-searches run with auto-compose disabled (a single round-trip-level
 	// savings pass is attached below) and with the one-way Skiplagged provider
@@ -91,8 +102,8 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		legOpts.Currency = cur
 	}
 
-	outbound, outErr := SearchFlightsWithClient(legCtx, client, origin, destination, date, legOpts)
-	inbound, inErr := SearchFlightsWithClient(legCtx, client, destination, origin, returnDate, legOpts)
+	outbound, outErr := searchLeg(legCtx, client, origin, destination, date, legOpts)
+	inbound, inErr := searchLeg(legCtx, client, destination, origin, returnDate, legOpts)
 
 	var outFlights, inFlights []models.FlightResult
 	if outbound != nil {
@@ -180,12 +191,10 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	causes.markDrops(nativeRT, origin, destination, returnDate)
 	causes.markDrops(nativeUnranked, origin, destination, returnDate)
 	nativeRT, implNative := dropImplausible(nativeRT, origin, destination, returnDate)
-	// The price limit is the round trip's total: it is held to every complete
-	// candidate, the composed pairs' sums and every source's native fare, in the
-	// ranking currency, before the cap. (The legs were searched one-way, so the
-	// limit only bounded each leg.)
-	budgetPool := slices.Concat(composed, nativeRT)
-	composed = withinBudget(composed, opts)
+	// The price limit is the round trip's total: it is held to the composed pairs
+	// before the cap and here to every source's native fare, in the ranking
+	// currency. The note counts the plausible candidates before the limit.
+	budgetPool := slices.Concat(plausiblePairs, nativeRT)
 	nativeRT = withinBudget(nativeRT, opts)
 	// A fare left unranked is checked the same way before it is shown apart.
 	nativeUnranked, implUnranked := dropImplausible(nativeUnranked, origin, destination, returnDate)
@@ -272,7 +281,8 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	}
 	result.ImplausibleDropped = implausible
 	result.UnrankedFares = unranked
-	result.BudgetNote = budgetNote(opts, cur, budgetPool, len(composed))
+	result.UnrankedOmitted = len(nativeUnranked) - len(unranked)
+	result.BudgetNote = budgetNote(opts, cur, plausibleDistinct(budgetPool, origin, destination, returnDate), len(composed))
 	// Round-trip-level savings pass (split / throwaway / hidden-city become
 	// applicable once ReturnDate is known). Uses the original ctx so it is not
 	// suppressed by the leg-level disable above.
@@ -292,7 +302,10 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 // a pure function (no I/O), so it is unit-tested deterministically.
 func composePlausibleRoundTrips(outbound, inbound []models.FlightResult, opts SearchOptions, origin, destination string) (composed []models.FlightResult, truncated bool, dropped map[string]int) {
 	all, dropped := dropImplausible(composeAllRoundTrips(outbound, inbound, opts), origin, destination, opts.ReturnDate)
-	composed, truncated = capRoundTrips(all)
+	// The limit is the pair's total, held before the cap: when the result is
+	// sorted by something other than price, over-limit pairs must not take the
+	// places of the ones within it.
+	composed, truncated = capRoundTrips(withinBudget(all, opts))
 	return composed, truncated, dropped
 }
 
@@ -305,13 +318,21 @@ func composeAllRoundTrips(outbound, inbound []models.FlightResult, opts SearchOp
 		return nil
 	}
 
+	// A search that names its ranking currency pairs only legs in it.
+	named := strings.TrimSpace(opts.RankingCurrency)
+	if named == "" {
+		named = strings.TrimSpace(opts.Currency)
+	}
+
 	all := make([]models.FlightResult, 0, len(out)*len(in))
 	for _, o := range out {
 		for _, i := range in {
 			// Only pair like-priced legs. Both directions are normalised to the
 			// session currency upstream, so a mismatch means one leg could not be
-			// converted; summing across currencies would fabricate a total.
-			if o.Currency != i.Currency {
+			// converted; summing across currencies would fabricate a total. (A leg
+			// with no currency never gets here: topPricedFlights drops it.)
+			if !strings.EqualFold(o.Currency, i.Currency) ||
+				(named != "" && !strings.EqualFold(o.Currency, named)) {
 				continue
 			}
 			all = append(all, composeItinerary(o, i))

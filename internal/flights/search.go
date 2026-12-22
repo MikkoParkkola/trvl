@@ -551,7 +551,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		alts, xshopStatus := enrichCrossShop(ctx, mergedFlights, googleSegmentPricer(intake.cur), crossShopDefaultWindow, opts)
 		statuses = append(statuses, xshopStatus)
 		if len(alts) > 0 {
-			mergedFlights = append(mergedFlights, alts...)
+			mergedFlights = appendBookDirect(mergedFlights, alts, intake, opts)
 		}
 	}
 
@@ -572,8 +572,8 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 			Completeness:     models.ComputeCompleteness(statuses),
 		}
 		result.ImplausibleDropped = implausible
-		result.UnrankedFares = intake.shownApart(opts)
-		result.BudgetNote = budgetNote(opts, intake.cur, rankedPool, len(mergedFlights))
+		result.UnrankedFares, result.UnrankedOmitted = intake.shownApart(opts)
+		result.BudgetNote = budgetNote(opts, intake.cur, plausibleDistinct(rankedPool, origin, destination, opts.ReturnDate), len(mergedFlights))
 		result.CurrencyNote = intake.currencyNote()
 		// Auto-compose the savings engine: surface the single best cheaper
 		// synthesized option (hidden-city, positioning, split, …) alongside the

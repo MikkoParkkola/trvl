@@ -425,7 +425,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 		if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {
 			fmt.Println(notes)
 		}
-		printUnrankedFares(result.UnrankedFares)
+		printUnrankedFares(result.UnrankedFares, result.UnrankedOmitted)
 		return nil
 	}
 
@@ -606,7 +606,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 
 	// Fares that could not be put in the ranking currency: shown apart, never
 	// in the table, never the cheapest line.
-	printUnrankedFares(result.UnrankedFares)
+	printUnrankedFares(result.UnrankedFares, result.UnrankedOmitted)
 
 	// Deal-feed matches (cached, non-blocking), kept apart from the results.
 	printDealFeed(matchedDeals)
