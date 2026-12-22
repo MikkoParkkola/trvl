@@ -1564,6 +1564,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - completeness: object Completeness
 - implausible_dropped: object (map of number) (optional)
 - unranked_fares: array of object FlightResult (optional)
+- unranked_omitted: number (optional)
 - budget_note: string (optional)
 - currency_note: string (optional)
 - hack_saving: object HackSaving (optional)
