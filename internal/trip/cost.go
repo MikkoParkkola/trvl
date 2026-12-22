@@ -170,6 +170,12 @@ func CalculateTripCost(ctx context.Context, input TripCostInput) (*TripCostResul
 	return result, nil
 }
 
+// noComparableFare reports a flight search that answered with fares, none of
+// which could be put in the ranking currency.
+func noComparableFare(err error, result *models.FlightSearchResult) bool {
+	return err == nil && result != nil && result.Success && len(result.UnrankedFares) > 0 && models.CheapestPriced(result.Flights) < 0
+}
+
 // assembleTripCost populates the TripCostResult from search results.
 // It extracts cheapest flights/hotels, aggregates costs, and computes per-person/per-day.
 func assembleTripCost(ctx context.Context, result *TripCostResult, requestedCurrency string, outResult *models.FlightSearchResult, outErr error, retResult *models.FlightSearchResult, retErr error, hotelResult *models.HotelSearchResult, hotelErr error, nights, guests int) {
@@ -181,14 +187,22 @@ func assembleTripCost(ctx context.Context, result *TripCostResult, requestedCurr
 		result.Flights.OutboundStops = cheapest.Stops
 	}
 
-	// Extract cheapest return flight.
+	// Extract cheapest return flight. A return fare in another currency than the
+	// outbound's is not added to it: the sum would be two currencies at one
+	// face value, and the result says so below.
+	var returnMismatch string
 	if retErr == nil && retResult != nil && retResult.Success && len(retResult.Flights) > 0 {
 		cheapest := cheapestFlight(retResult.Flights)
-		result.Flights.Return = cheapest.Price
-		if result.Flights.Currency == "" {
-			result.Flights.Currency = cheapest.Currency
+		if result.Flights.Outbound > 0 && result.Flights.Currency != "" && cheapest.Currency != "" &&
+			!strings.EqualFold(result.Flights.Currency, cheapest.Currency) {
+			returnMismatch = fmt.Sprintf("return flights: priced in %s, outbound in %s, so the return is not added", cheapest.Currency, result.Flights.Currency)
+		} else {
+			result.Flights.Return = cheapest.Price
+			if result.Flights.Currency == "" {
+				result.Flights.Currency = cheapest.Currency
+			}
+			result.Flights.ReturnStops = cheapest.Stops
 		}
-		result.Flights.ReturnStops = cheapest.Stops
 	}
 
 	// Extract cheapest hotel.
@@ -207,6 +221,17 @@ func assembleTripCost(ctx context.Context, result *TripCostResult, requestedCurr
 	}
 	if retErr != nil {
 		errors = append(errors, fmt.Sprintf("return flights: %v", retErr))
+	}
+	// A leg whose only fares could not be put in one currency has no price in
+	// the total: say so, as for a leg that failed.
+	if noComparableFare(outErr, outResult) {
+		errors = append(errors, "outbound flights: no fare could be compared (no currency or exchange rate)")
+	}
+	if noComparableFare(retErr, retResult) {
+		errors = append(errors, "return flights: no fare could be compared (no currency or exchange rate)")
+	}
+	if returnMismatch != "" {
+		errors = append(errors, returnMismatch)
 	}
 	if hotelErr != nil {
 		errors = append(errors, fmt.Sprintf("hotels: %v", hotelErr))
@@ -360,9 +385,9 @@ func formatTripCostError(errors []string, partial bool) string {
 }
 
 // cheapestFlight returns the lowest-priced flight within the most common
-// currency cohort. normalizeFlightCurrencies (search.go) rewrites successfully
-// converted flights to the session/requested currency, so the largest
-// same-currency bucket is the comparable set; conversion-failure stragglers
+// currency cohort. The flights search (ingestFares in internal/flights) rewrites
+// successfully converted flights to the ranking currency and lists the rest
+// apart, so the largest same-currency bucket is the comparable set; stragglers
 // left in a foreign currency are excluded so a nominally-small foreign number
 // can't win the ranking on raw magnitude alone.
 func cheapestFlight(flts []models.FlightResult) models.FlightResult {

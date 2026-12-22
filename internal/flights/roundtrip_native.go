@@ -9,7 +9,6 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
-	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/flights/afklm"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -51,7 +50,7 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 			}
 		}
 	}
-	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+	native, _ = nativeFares(ctx, native, target)
 
 	status := models.ProviderStatus{
 		ID:      "native_roundtrip:skiplagged",
@@ -117,11 +116,15 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 	if result != nil {
 		native = tagGoogleNativeRoundTrip(result.Flights, origin, destination, date, returnDate, opts.Currency)
 	}
-	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+	if target == "" {
+		target = resolveRankingCurrency(opts)
+	}
+	native, converted := nativeFares(ctx, native, target)
 	// The results page carries no price, duration, airline, alliance or time
 	// filter (MIK-11488), so the native fares get the same local filters the
-	// one-way rows get in the merge.
-	native = filterFlightResults(native, opts)
+	// one-way rows get in the merge. The budget is held to the converted fares
+	// only; a fare with no rate is not compared with it.
+	native = append(filterFlightResults(native[:converted:converted], opts), native[converted:]...)
 
 	status := models.ProviderStatus{
 		ID:      "native_roundtrip:google_flights",
@@ -356,7 +359,7 @@ func searchKiwiNativeRoundTrip(ctx context.Context, client *batchexec.Client, or
 
 	// Keep Kiwi's own deep link (bookingURL=="") — it already encodes the return.
 	native := tagNativeRoundTrip(flights, kiwiNativeRoundTripWarning, "", destination, date, returnDate)
-	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+	native, _ = nativeFares(ctx, native, target)
 
 	status := models.ProviderStatus{
 		ID:      "native_roundtrip:kiwi",
@@ -380,8 +383,8 @@ func searchAFKLMNativeRoundTrip(ctx context.Context, origin, destination, date, 
 	// test seam: synthetic results (used by unit tests for deterministic AFKLM merge coverage)
 	if len(opts.afklmTestFlights) > 0 {
 		native := append([]models.FlightResult(nil), opts.afklmTestFlights...)
-		target := nativeRoundTripCurrency(opts, nil, nil)
-		normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+		target := resolveRankingCurrency(opts)
+		native, _ = nativeFares(ctx, native, target)
 		return native, []models.ProviderStatus{{
 			ID: "native_roundtrip:afklm", Name: "AFKLM (native round-trip)", Status: models.StatusOK, Results: len(native),
 		}}
@@ -467,8 +470,8 @@ func searchAFKLMNativeRoundTrip(ctx context.Context, origin, destination, date, 
 	}
 
 	native := append([]models.FlightResult(nil), res.Flights...)
-	target := nativeRoundTripCurrency(opts, nil, nil)
-	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+	target := resolveRankingCurrency(opts)
+	native, _ = nativeFares(ctx, native, target)
 
 	st := models.ProviderStatus{
 		ID:      "native_roundtrip:afklm",
@@ -550,23 +553,6 @@ func retainCompliantNativeRoundTrip(merged []models.FlightResult, earliest, late
 // fare (FareRoundTrip) whose directional departures all fall inside the window.
 func isCompliantNativeRoundTrip(f models.FlightResult, earliest, latest string) bool {
 	return f.FareType == models.FareRoundTrip && directionalDeparturesInWindow(f, earliest, latest)
-}
-
-// nativeRoundTripCurrency picks the currency to normalise native round-trip fares
-// to, so they rank against the composed pairs in one currency: the caller's
-// explicit currency if set, else the currency the composed pairs are already in,
-// else the outbound legs' currency. Empty (no signal) lets normalisation no-op.
-func nativeRoundTripCurrency(opts SearchOptions, composed, outbound []models.FlightResult) string {
-	if opts.Currency != "" {
-		return opts.Currency
-	}
-	if len(composed) > 0 && composed[0].Currency != "" {
-		return composed[0].Currency
-	}
-	if len(outbound) > 0 {
-		return outbound[0].Currency
-	}
-	return ""
 }
 
 // flightHasInboundLeg reports whether a result carries a tagged return leg.

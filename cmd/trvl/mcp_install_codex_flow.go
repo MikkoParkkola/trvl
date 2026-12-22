@@ -163,7 +163,7 @@ func installViaCodex(codexPath, cfgPath, binary string, force, dryRun bool) erro
 		fmt.Println()
 		return nil
 	}
-	if _, addErr := runCodex(ctx, codexPath, tmp, addArgs...); addErr != nil {
+	if _, addErr := codexRunner(ctx, codexPath, tmp, addArgs...); addErr != nil {
 		return addErr
 	}
 	after, err := codexServers(ctx, codexPath, tmp)

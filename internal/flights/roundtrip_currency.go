@@ -21,17 +21,9 @@ const (
 	noteUnranked        = "fares with no currency, or none convertible to the ranking currency, are listed apart in unranked_fares: not converted, not compared"
 )
 
-// roundTripRankingCurrency is the user's currency, else the one Google's
-// native round-trip page answered in, else EUR.
-func roundTripRankingCurrency(opts SearchOptions, googleRT []models.FlightResult) string {
-	if opts.Currency != "" {
-		return opts.Currency
-	}
-	if len(googleRT) > 0 && googleRT[0].Currency != "" {
-		return googleRT[0].Currency
-	}
-	return "EUR"
-}
+// The round trip's ranking currency is resolveRankingCurrency over the fares
+// Google's native round-trip page answered with: the caller's currency, else
+// the one those fares share, else EUR.
 
 // rowLedger maps each row id the round trip received to its source, so the
 // rows shown can be counted per source, each row once.
@@ -47,15 +39,9 @@ func roundTripIngest(ctx context.Context, ledger rowLedger, rows []models.Flight
 		}
 		id := fmt.Sprintf("%s#%s#%d", src, response, i)
 		ledger[id] = src
+		f, _ = convertFare(ctx, f, cur, flightCurrencyConverter)
 		f.SourceRows = []string{id}
-		if f.Currency != cur && f.Currency != "" && f.Price > 0 {
-			amt, got := flightCurrencyConverter(ctx, f.Price, f.Currency, cur)
-			if got == cur && amt > 0 {
-				f.ComparablePrice *= amt / f.Price
-				f.Price, f.Currency = amt, cur
-			}
-		}
-		if f.Currency == cur {
+		if strings.EqualFold(f.Currency, cur) {
 			ranked = append(ranked, f)
 		} else {
 			unranked = append(unranked, f)
