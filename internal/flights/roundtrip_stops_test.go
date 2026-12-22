@@ -158,4 +158,13 @@ func TestStopsFilterUnknownSplit(t *testing.T) {
 	if got := causes["afklm#native#xxx"]; got != causeStopsUnknownSplit {
 		t.Fatalf("cause %q, want %q", got, causeStopsUnknownSplit)
 	}
+	// A two-leg loop with no direction tags is out and back, nonstop: the
+	// turnaround is not a stop.
+	loop := models.FlightResult{Provider: "skiplagged", Legs: []models.FlightLeg{
+		{DepartureAirport: models.AirportInfo{Code: "AMS"}, ArrivalAirport: models.AirportInfo{Code: "BCN"}},
+		{DepartureAirport: models.AirportInfo{Code: "BCN"}, ArrivalAirport: models.AirportInfo{Code: "AMS"}},
+	}}
+	if kept := filterNativeStops([]models.FlightResult{loop}, models.NonStop, rowCauses{}); len(kept) != 1 {
+		t.Fatal("a nonstop out-and-back fare with untagged legs was removed by the nonstop filter")
+	}
 }

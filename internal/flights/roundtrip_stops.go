@@ -38,7 +38,7 @@ func filterNativeStops(rows []models.FlightResult, limit models.MaxStops, causes
 		outStops, backStops := max(len(out)-1, 0), max(len(back)-1, 0)
 		switch {
 		case !tagged || f.Stops > outStops+backStops:
-			if max(f.Stops, len(f.Legs)-1) > ceiling {
+			if max(f.Stops, legStops(f.Legs)) > ceiling {
 				causes.mark([]models.FlightResult{f}, causeStopsUnknownSplit)
 				continue
 			}
@@ -49,4 +49,16 @@ func filterNativeStops(rows []models.FlightResult, limit models.MaxStops, causes
 		kept = append(kept, f)
 	}
 	return kept
+}
+
+// legStops is the connections the legs show when no direction is known: one
+// per leg after the first, less the turnaround when the legs end where they
+// began (an out-and-back trip), which is not a stop.
+func legStops(legs []models.FlightLeg) int {
+	n := max(len(legs)-1, 0)
+	if len(legs) >= 2 && legs[0].DepartureAirport.Code != "" &&
+		samePlace(legs[0].DepartureAirport.Code, legs[len(legs)-1].ArrivalAirport.Code) {
+		n--
+	}
+	return n
 }
