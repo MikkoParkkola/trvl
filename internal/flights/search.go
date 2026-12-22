@@ -608,7 +608,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		alts, xshopStatus := enrichCrossShop(ctx, mergedFlights, googleSegmentPricer(intake.cur), crossShopDefaultWindow, opts)
 		statuses = append(statuses, xshopStatus)
 		if len(alts) > 0 {
-			mergedFlights = append(mergedFlights, alts...)
+			mergedFlights = appendBookDirect(mergedFlights, alts, intake, opts)
 		}
 	}
 
