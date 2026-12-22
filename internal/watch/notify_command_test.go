@@ -97,8 +97,8 @@ func TestNotifyScripts_AreExactlyThePinnedText(t *testing.T) {
 }
 
 func TestNotifyScripts_PowerShellShowHalfOnlyAssigns(t *testing.T) {
-	if bad := psShowProblems(notifyPSShow); len(bad) != 0 {
-		t.Fatalf("show half %q: %q", notifyPSShow, bad)
+	if bad := psShowProblems(notifyPSShowHalf()); len(bad) != 0 {
+		t.Fatalf("show half %q: %q", notifyPSShowHalf(), bad)
 	}
 }
 
