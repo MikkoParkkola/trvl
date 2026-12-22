@@ -399,6 +399,14 @@ func TestAssembleTripCost_LegWithOnlyUnrankedFaresIsReported(t *testing.T) {
 	if !strings.Contains(result.Error, "outbound flights: no fare could be compared") {
 		t.Errorf("error = %q, want the outbound leg named as having no comparable fare", result.Error)
 	}
+
+	// An unpriced itinerary beside the unranked fares changes nothing.
+	again := &TripCostResult{Currency: "EUR", Nights: 2}
+	outResult.Flights = []models.FlightResult{{Price: 0, Currency: "EUR"}}
+	assembleTripCost(context.Background(), again, "", outResult, nil, retResult, nil, nil, fmt.Errorf("hotel error"), 2, 1)
+	if !strings.Contains(again.Error, "outbound flights: no fare could be compared") {
+		t.Errorf("with an unpriced row, error = %q, want the outbound leg still named", again.Error)
+	}
 }
 
 func TestAssembleTripCost_SuccessKeepsMultiplePartialFailures(t *testing.T) {

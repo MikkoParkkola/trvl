@@ -91,7 +91,7 @@ func filterFlightResults(flights []models.FlightResult, opts SearchOptions) []mo
 
 	filtered := make([]models.FlightResult, 0, len(flights))
 	for _, f := range flights {
-		if opts.MaxPrice > 0 && f.Price > float64(opts.MaxPrice) {
+		if overBudget(f, opts) {
 			continue
 		}
 		if opts.MaxDuration > 0 && f.Duration > opts.MaxDuration {

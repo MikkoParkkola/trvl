@@ -118,11 +118,11 @@ func TestTakeGoogleNeverInventsACurrency(t *testing.T) {
 		t.Errorf("market EUR: first row = %+v, want 100 EUR", got[0])
 	}
 
-	// Nothing names the currency: the rows come back as the page gave them.
+	// Nothing names the currency: a priced row is shown apart, not ranked.
 	blank := []models.FlightResult{{Price: 100}}
 	in = newFareIntake(context.Background(), "EUR")
-	if got := in.takeGoogle(blank, ""); len(got) != 1 || got[0].Currency != "" || len(in.unranked) != 0 {
-		t.Errorf("undetected currency: rows = %+v, unranked = %+v, want the row unchanged and nothing apart", got, in.unranked)
+	if got := in.takeGoogle(blank, ""); len(got) != 0 || len(in.unranked) != 1 || in.unranked[0].Currency != "" {
+		t.Errorf("undetected currency: ranked = %+v, unranked = %+v, want the row apart and unchanged", got, in.unranked)
 	}
 }
 

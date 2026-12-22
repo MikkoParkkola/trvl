@@ -172,7 +172,7 @@ func CalculateTripCost(ctx context.Context, input TripCostInput) (*TripCostResul
 // noComparableFare reports a flight search that answered with fares, none of
 // which could be put in the ranking currency.
 func noComparableFare(err error, result *models.FlightSearchResult) bool {
-	return err == nil && result != nil && result.Success && len(result.Flights) == 0 && len(result.UnrankedFares) > 0
+	return err == nil && result != nil && result.Success && len(result.UnrankedFares) > 0 && models.CheapestPriced(result.Flights) < 0
 }
 
 // assembleTripCost populates the TripCostResult from search results.

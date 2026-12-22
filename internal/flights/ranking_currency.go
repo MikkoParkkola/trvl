@@ -96,17 +96,14 @@ func (in *fareIntake) take(rows []models.FlightResult) []models.FlightResult {
 // currency undetected; the page was asked for in the market currency (market,
 // when the caller named one), else it answered in the currency its other rows
 // name, so an undetected fare takes that currency. When neither says what the
-// currency is, the rows are returned as the page gave them: nothing can be
-// converted, and inventing a currency would be worse than the number alone.
+// currency is, a priced row is not comparable and is shown apart: inventing a
+// currency would rank a number that may not be in it.
 func (in *fareIntake) takeGoogle(rows []models.FlightResult, market string) []models.FlightResult {
 	cur := market
 	for _, f := range rows {
 		if cur == "" {
 			cur = f.Currency
 		}
-	}
-	if cur == "" {
-		return rows
 	}
 	return in.take(assumeCurrency(rows, cur))
 }
@@ -128,15 +125,21 @@ func (in *fareIntake) shownApart(opts SearchOptions) []models.FlightResult {
 	return unrankedSection(rows)
 }
 
-// withinBudget keeps the rows at or under opts.MaxPrice. The rows are already in
-// the ranking currency, so the ceiling is compared with the converted fare.
+// overBudget reports a fare dearer than opts.MaxPrice. The fare is already in
+// the ranking currency, so the ceiling is compared with the converted price;
+// one predicate serves the merge's filter and the provider list's.
+func overBudget(f models.FlightResult, opts SearchOptions) bool {
+	return opts.MaxPrice > 0 && f.Price > float64(opts.MaxPrice)
+}
+
+// withinBudget keeps the rows at or under opts.MaxPrice.
 func withinBudget(rows []models.FlightResult, opts SearchOptions) []models.FlightResult {
 	if opts.MaxPrice <= 0 {
 		return rows
 	}
 	kept := rows[:0:0]
 	for _, f := range rows {
-		if f.Price <= float64(opts.MaxPrice) {
+		if !overBudget(f, opts) {
 			kept = append(kept, f)
 		}
 	}

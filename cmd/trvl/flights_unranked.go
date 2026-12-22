@@ -7,18 +7,6 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-// cheapestPricedFlight is the index of the cheapest fare that has a price, or
-// -1 when none has: an unpriced first row is not the cheapest.
-func cheapestPricedFlight(list []models.FlightResult) int {
-	best := -1
-	for i, f := range list {
-		if f.Price > 0 && (best < 0 || f.Price < list[best].Price) {
-			best = i
-		}
-	}
-	return best
-}
-
 // convertedPriceCell is the price cell of a fare. A fare converted into the
 // ranking currency reads "~EUR 108 (USD 90)": the converted amount, then what
 // the source quoted.

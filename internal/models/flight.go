@@ -113,6 +113,18 @@ type FlightResult struct {
 	Confidence *Confidence `json:"confidence,omitempty"`
 }
 
+// CheapestPriced is the index of the cheapest fare that has a price, or -1 when
+// none has: an unpriced row is never the cheapest.
+func CheapestPriced(list []FlightResult) int {
+	best := -1
+	for i, f := range list {
+		if f.Price > 0 && (best < 0 || f.Price < list[best].Price) {
+			best = i
+		}
+	}
+	return best
+}
+
 // PriceForRanking returns ComparablePrice when computed, else the base Price.
 func (f FlightResult) PriceForRanking() float64 {
 	if f.ComparablePrice > 0 {

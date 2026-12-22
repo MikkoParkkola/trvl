@@ -555,7 +555,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 
 	// Summary: cheapest flight, picked among the fares that have a price
 	// (the unranked fares are not in result.Flights at all).
-	if cheapestAt := cheapestPricedFlight(result.Flights); cheapestAt >= 0 {
+	if cheapestAt := models.CheapestPriced(result.Flights); cheapestAt >= 0 {
 		cheapest := result.Flights[cheapestAt]
 		airline := ""
 		if len(cheapest.Legs) > 0 {

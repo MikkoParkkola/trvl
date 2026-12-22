@@ -15,15 +15,21 @@ func flightSummary(result *models.FlightSearchResult, origin, dest string) strin
 		if result.Error != "" {
 			return fmt.Sprintf("Flight search from %s to %s failed: %s", origin, dest, result.Error) + rowsLeftOutText(result)
 		}
+		// Fares that could not be compared are not an absence of flights; say
+		// so first, and add the coverage note when providers are missing.
+		if len(result.UnrankedFares) > 0 {
+			text := fmt.Sprintf("No comparable fares from %s to %s.", origin, dest) + unrankedText(result)
+			if !result.Completeness.MayClaimExhaustive() {
+				text += " " + result.Completeness.IncompleteNote()
+			}
+			return text + rowsLeftOutText(result)
+		}
 		// Evidence guard (MIK-4950): only claim a definitive "no flights"
 		// when every relevant provider was actually reached. If some timed
 		// out or failed, absence is not established — say so instead of lying.
 		if !result.Completeness.MayClaimExhaustive() {
 			return fmt.Sprintf("No flights returned from %s to %s yet. %s",
-				origin, dest, result.Completeness.IncompleteNote()) + rowsLeftOutText(result) + unrankedText(result)
-		}
-		if len(result.UnrankedFares) > 0 {
-			return fmt.Sprintf("No comparable fares from %s to %s.", origin, dest) + rowsLeftOutText(result) + unrankedText(result)
+				origin, dest, result.Completeness.IncompleteNote()) + rowsLeftOutText(result)
 		}
 		return fmt.Sprintf("No flights found from %s to %s.", origin, dest) + rowsLeftOutText(result)
 	}
@@ -214,16 +220,11 @@ func rowsLeftOutText(result *models.FlightSearchResult) string {
 // nonstop (-1 when there is none). list must not be empty.
 func flightSummaryPicks(list []models.FlightResult) (cheapest, nonstop int) {
 	nonstop = -1
-	found := false
+	// With no priced fare the pick is index 0, as callers index the list.
+	cheapest = max(models.CheapestPriced(list), 0)
 	for i, f := range list {
-		// A fare with no price is neither the cheapest nor the cheapest nonstop.
-		if f.Price <= 0 {
-			continue
-		}
-		if !found || f.Price < list[cheapest].Price {
-			cheapest, found = i, true
-		}
-		if f.Stops == 0 && (nonstop < 0 || f.Price < list[nonstop].Price) {
+		// A fare with no price is not the cheapest nonstop either.
+		if f.Price > 0 && f.Stops == 0 && (nonstop < 0 || f.Price < list[nonstop].Price) {
 			nonstop = i
 		}
 	}

@@ -67,6 +67,21 @@ func TestMIK11533_NonstopPickIsPricedAndSummaryNamesUnrankedFares(t *testing.T) 
 	}
 }
 
+// With providers missing, a reply of only unranked fares still says the fares
+// could not be compared, and adds the coverage note.
+func TestMIK11533_IncompleteCoverageDoesNotHideUnrankedFares(t *testing.T) {
+	result := &models.FlightSearchResult{
+		Success:       true,
+		TripType:      "one_way",
+		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "XYZ"}},
+		Completeness:  models.ComputeCompleteness([]models.ProviderStatus{{ID: "kiwi", Name: "Kiwi", Status: models.StatusError, Error: "timeout"}}),
+	}
+	got := flightSummary(result, "HEL", "AMS")
+	if !strings.Contains(got, "No comparable fares") || !strings.Contains(got, "listed apart") || strings.Contains(got, "No flights returned") {
+		t.Errorf("summary = %q, want the unranked fares named, not \"No flights returned\"", got)
+	}
+}
+
 // The structured reply carries the fares shown apart.
 func TestMIK11533_ReplyCarriesTheUnrankedFares(t *testing.T) {
 	field, ok := reflect.TypeOf(enrichedFlightSearchResult{}).FieldByName("UnrankedFares")

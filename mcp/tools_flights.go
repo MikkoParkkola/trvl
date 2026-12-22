@@ -299,10 +299,12 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		// when a provider returns near-matches.
 		if len(opts.Airlines) > 0 {
 			result.Flights = flights.FilterByAirline(result.Flights, opts.Airlines)
+			result.UnrankedFares = flights.FilterByAirline(result.UnrankedFares, opts.Airlines)
 			result.Count = len(result.Flights)
 		}
 		if mins := argInt(args, "min_layover_minutes", 0); mins > 0 || len(argStringSlice(args, "layover_at")) > 0 {
 			result.Flights = flights.FilterByLongLayover(result.Flights, mins, argStringSlice(args, "layover_at"))
+			result.UnrankedFares = flights.FilterByLongLayover(result.UnrankedFares, mins, argStringSlice(args, "layover_at"))
 			result.Count = len(result.Flights)
 		}
 		if argBool(args, "lounge_required", false) {
@@ -311,6 +313,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 				cards = prefs.LoungeCards
 			}
 			result.Flights = flights.FilterByLoungeAccess(result.Flights, cards, nil)
+			result.UnrankedFares = flights.FilterByLoungeAccess(result.UnrankedFares, cards, nil)
 			result.Count = len(result.Flights)
 		}
 		if argBool(args, "no_early_connection", false) {
@@ -319,6 +322,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 				floor = prefs.EarlyConnectionFloor
 			}
 			result.Flights = flights.FilterByEarlyConnection(result.Flights, floor)
+			result.UnrankedFares = flights.FilterByEarlyConnection(result.UnrankedFares, floor)
 			result.Count = len(result.Flights)
 		}
 	}
