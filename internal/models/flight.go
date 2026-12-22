@@ -64,6 +64,7 @@ type FlightResult struct {
 	FareType            FareType       `json:"fare_type,omitempty"`
 	Warnings            []string       `json:"warnings,omitempty"`
 	Legs                []FlightLeg    `json:"legs"`
+	SourceRows          []string       `json:"-"` // ids of the provider rows behind it (two for a pair); round-trip counts only
 	BookingURL          string         `json:"booking_url,omitempty"`
 	BookingURLKind      BookingURLKind `json:"booking_url_kind,omitempty"`      // offer|search|unknown; absent without a link
 	CarryOnIncluded     *bool          `json:"carry_on_included,omitempty"`     // true if carry-on bag is included in price
@@ -150,6 +151,10 @@ type FlightSearchResult struct {
 	// outbound lands, a nonstop that takes a day, ...). Absent when none were.
 	// Count and Flights exclude them, so "no flights" never hides a drop.
 	ImplausibleDropped map[string]int `json:"implausible_dropped,omitempty"`
+	// UnrankedFares are whole fares a round trip could not convert to its
+	// ranking currency (no exchange rate, or no currency). They are shown
+	// apart and never ranked, paired or summed with other fares.
+	UnrankedFares []FlightResult `json:"unranked_fares,omitempty"`
 	// HackSaving, when non-nil, is the single best money-saving option the
 	// travel-hacks savings engine auto-composed from this naive search (e.g. a
 	// hidden-city or positioning fare cheaper than the naive cheapest flight).
