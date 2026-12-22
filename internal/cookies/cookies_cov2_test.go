@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"reflect"
 	"runtime"
 	"testing"
 	"time"
@@ -400,8 +401,9 @@ func TestOpenBrowserForAuth_VerifiesCommand(t *testing.T) {
 	})
 
 	var gotCmd string
+	var gotArgs []string
 	browserAuthStart = func(name string, args ...string) error {
-		gotCmd = name
+		gotCmd, gotArgs = name, args
 		return nil
 	}
 
@@ -421,8 +423,13 @@ func TestOpenBrowserForAuth_VerifiesCommand(t *testing.T) {
 			t.Errorf("on linux expected 'xdg-open', got %q", gotCmd)
 		}
 	case "windows":
-		if gotCmd != "cmd" {
-			t.Errorf("on windows expected 'cmd', got %q", gotCmd)
+		// rundll32 hands the address to the default browser as one further
+		// argument; there is no cmd.exe in between.
+		if gotCmd != "rundll32" {
+			t.Errorf("on windows expected 'rundll32', got %q", gotCmd)
+		}
+		if want := []string{"url.dll,FileProtocolHandler", "https://cmd-test.example.com/auth"}; !reflect.DeepEqual(gotArgs, want) {
+			t.Errorf("on windows args = %q, want %q", gotArgs, want)
 		}
 	}
 }
