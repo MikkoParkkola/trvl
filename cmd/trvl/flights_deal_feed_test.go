@@ -44,7 +44,7 @@ func TestFlightsBannerDescribesOnlyTheReturnedRows(t *testing.T) {
 		},
 	}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(context.Background(), "HEL", "BCN", "", result, false); err != nil {
+		if err := printFlightsTable(context.Background(), "HEL", "BCN", result, false); err != nil {
 			t.Errorf("printFlightsTable: %v", err)
 		}
 	})

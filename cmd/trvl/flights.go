@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"strings"
 	"time"
@@ -14,7 +13,6 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/cfprobe"
 	"github.com/MikkoParkkola/trvl/internal/counterfactual"
 	"github.com/MikkoParkkola/trvl/internal/deals"
-	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/hacks"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -187,8 +185,10 @@ Examples:
 				Airlines:   airlines,
 				Adults:     adults,
 				Stealth:    stealth,
-				MaxPrice:   maxPrice,
 			}
+			// The currency the user asked for ranks, budgets and shows every
+			// fare; Google's market parameter is left alone.
+			applyCurrencyFlags(&opts, targetCurrency, maxPrice)
 			opts.ProviderTimeout = providerTO
 			opts.SuppressedHacks = prefs.SuppressedHacks
 
@@ -307,7 +307,7 @@ Examples:
 				return models.FormatJSON(os.Stdout, result)
 			}
 
-			if err := printFlightsTable(cmd.Context(), strings.Join(origins, ","), strings.Join(destinations, ","), targetCurrency, result, explain); err != nil {
+			if err := printFlightsTable(cmd.Context(), strings.Join(origins, ","), strings.Join(destinations, ","), result, explain); err != nil {
 				return err
 			}
 			printPricePosition(os.Stdout, pricePos)
@@ -335,9 +335,9 @@ Examples:
 	cmd.Flags().StringVar(&sortBy, "sort", "", "Sort by: cheapest, duration, departure, arrival")
 	cmd.Flags().StringSliceVar(&airlines, "airline", nil, "Filter by airline IATA code (repeatable)")
 	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers")
-	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole currency units (0 = no limit). Overrides the saved profile budget cap when set.")
+	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default); 0 = no limit. Overrides the saved profile budget cap when set.")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")
-	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Convert prices to this currency (e.g. EUR, USD). Empty = show API default")
+	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every fare is converted to, compared and budgeted in (e.g. EUR, USD). Empty = your display currency (EUR by default)")
 	cmd.Flags().BoolVar(&compareCabins, "compare-cabins", false, "Compare prices across all cabin classes (economy, premium, business, first)")
 	cmd.Flags().BoolVar(&explain, "explain", false, "Show per-factor profile match breakdown for each result")
 	cmd.Flags().BoolVar(&award, "award", false, "Search Flying Blue award availability instead of cash fares")
@@ -382,21 +382,50 @@ func dealFeedLine(d deals.Deal) string {
 	return fmt.Sprintf("Deal feed (%s): %s (not part of the results above)", name, d.Title)
 }
 
-// printFlightsTable renders flight results as an ASCII table.
-// If targetCurrency is set and differs from API currency, converts prices.
-func printFlightsTable(ctx context.Context, origin, destination, targetCurrency string, result *models.FlightSearchResult, explain bool) error {
+// allInCostIn is the shared all-in helper; a variable so a test can make the
+// fee unconvertible without a network.
+var allInCostIn = flights.AllInCostIn
+
+// applyCurrencyFlags sets the options the --currency and --max-price flags
+// name: the currency every fare is ranked, budgeted and shown in, and the
+// ceiling, which is in that currency.
+func applyCurrencyFlags(opts *flights.SearchOptions, currency string, maxPrice int) {
+	opts.RankingCurrency = currency
+	opts.MaxPrice = maxPrice
+}
+
+// printFlightsTable renders flight results as an ASCII table. Every fare in
+// result.Flights is already in the ranking currency (the search converts them);
+// fares that could not be converted are listed apart under the table.
+func printFlightsTable(ctx context.Context, origin, destination string, result *models.FlightSearchResult, explain bool) error {
 	if !result.Success {
 		_, _ = fmt.Fprintf(os.Stderr, "Search failed: %s\n", result.Error)
 		return nil
 	}
 
 	if result.Count == 0 {
-		fmt.Println(flightsEmptyMessage(result))
+		if len(result.UnrankedFares) > 0 {
+			plural := "s"
+			if len(result.UnrankedFares) == 1 {
+				plural = ""
+			}
+			fmt.Printf("No fare could be ranked: %d fare%s listed apart (no currency, or no exchange rate to the ranking currency).\n", len(result.UnrankedFares), plural)
+		} else {
+			fmt.Println(flightsEmptyMessage(result))
+		}
+		// A price limit that alone left nothing: say what is above it.
+		if result.BudgetNote != "" {
+			fmt.Println(result.BudgetNote + ".")
+		}
+		if result.CurrencyNote != "" {
+			fmt.Println(result.CurrencyNote + ".")
+		}
 		// An empty answer under filters a source could not apply is not a
 		// "no flights" for the search asked (MIK-11488).
 		if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {
 			fmt.Println(notes)
 		}
+		printUnrankedFares(result.UnrankedFares)
 		return nil
 	}
 
@@ -411,22 +440,15 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 	// cheapest line below are not read as the whole market (MIK-8088).
 	partialNote := models.PartialCoverageNote(result.ProviderStatuses)
 	printPartialNote(partialNote)
+	if result.CurrencyNote != "" {
+		fmt.Println(result.CurrencyNote + ".")
+		fmt.Println()
+	}
 	// Stated limits (MIK-11488): filters a source could not apply, and the
 	// native Google round-trip fare the results page cannot give.
 	if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {
 		fmt.Println(notes)
 		fmt.Println()
-	}
-
-	// Convert prices if --currency specified and differs from API currency.
-	if targetCurrency != "" && len(result.Flights) > 0 && result.Flights[0].Currency != targetCurrency {
-		for i := range result.Flights {
-			if result.Flights[i].Price > 0 && result.Flights[i].Currency != targetCurrency {
-				converted, cur := destinations.ConvertCurrency(ctx, result.Flights[i].Price, result.Flights[i].Currency, targetCurrency)
-				result.Flights[i].Price = math.Round(converted)
-				result.Flights[i].Currency = cur
-			}
-		}
 	}
 
 	showProvider := false
@@ -443,8 +465,9 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 	// Compute all-in costs (base fare + baggage fees - FF benefits).
 	// Only shown when at least one flight's all-in cost differs from base.
 	type allInInfo struct {
-		cost      float64
-		breakdown string
+		cost        float64
+		breakdown   string
+		unavailable bool // the fee has no exchange rate into the fare's currency
 	}
 	allInData := make([]allInInfo, len(result.Flights))
 	showAllIn := false
@@ -467,7 +490,12 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 			if airlineCode == "" {
 				continue
 			}
-			allIn, breakdown := baggage.AllInCost(f.Price, airlineCode, needCheckedBag, needCarryOn, ffStatuses)
+			allIn, breakdown, ok := allInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses)
+			if !ok {
+				allInData[i] = allInInfo{unavailable: true}
+				showAllIn = true
+				continue
+			}
 			allInData[i] = allInInfo{cost: allIn, breakdown: breakdown}
 			if allIn != f.Price {
 				showAllIn = true
@@ -509,10 +537,14 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 
 		row := []string{
 			fmt.Sprintf("%d", i+1),
-			prices.Apply(f.Price, formatPrice(f.Price, f.Currency)),
+			prices.Apply(f.Price, convertedPriceCell(f)),
 		}
 		if showAllIn {
-			row = append(row, formatAllIn(f.Price, f.Currency, allInData[i].cost, allInData[i].breakdown))
+			if allInData[i].unavailable {
+				row = append(row, "n/a")
+			} else {
+				row = append(row, formatAllIn(f.Price, f.Currency, allInData[i].cost, allInData[i].breakdown))
+			}
 		}
 		row = append(row,
 			formatDuration(f.Duration),
@@ -536,14 +568,10 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 	// alignment, so they live in a list beneath the grid.
 	printBookingLinks(os.Stdout, result.Flights)
 
-	// Summary: cheapest flight
-	if len(result.Flights) > 0 {
-		cheapest := result.Flights[0]
-		for _, f := range result.Flights[1:] {
-			if f.Price > 0 && f.Price < cheapest.Price {
-				cheapest = f
-			}
-		}
+	// Summary: cheapest flight, picked among the fares that have a price
+	// (the unranked fares are not in result.Flights at all).
+	if cheapestAt := models.CheapestPriced(result.Flights); cheapestAt >= 0 {
+		cheapest := result.Flights[cheapestAt]
 		airline := ""
 		if len(cheapest.Legs) > 0 {
 			airline = cheapest.Legs[0].Airline
@@ -575,6 +603,10 @@ func printFlightsTable(ctx context.Context, origin, destination, targetCurrency 
 			printMilesEarning(prefs, origin, destination, cheapest)
 		}
 	}
+
+	// Fares that could not be put in the ranking currency: shown apart, never
+	// in the table, never the cheapest line.
+	printUnrankedFares(result.UnrankedFares)
 
 	// Deal-feed matches (cached, non-blocking), kept apart from the results.
 	printDealFeed(matchedDeals)

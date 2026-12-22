@@ -261,31 +261,30 @@ func TestComposeRoundTrips_ExcludesUnpriced(t *testing.T) {
 	}
 }
 
-func TestNativeRoundTripCurrency_Priority(t *testing.T) {
-	eur := []models.FlightResult{{Currency: "EUR"}}
-	usd := []models.FlightResult{{Currency: "USD"}}
+func TestResolveRankingCurrency_Priority(t *testing.T) {
+	savedDisplay := displayCurrency
+	t.Cleanup(func() { displayCurrency = savedDisplay })
 
-	// Explicit opts.Currency wins over everything.
-	if got := nativeRoundTripCurrency(SearchOptions{Currency: "GBP"}, eur, usd); got != "GBP" {
-		t.Errorf("explicit currency: got %q want GBP", got)
+	cases := []struct {
+		name    string
+		opts    SearchOptions
+		display string
+		want    string
+	}{
+		{"explicit ranking currency wins, normalised", SearchOptions{RankingCurrency: "gbp", Currency: "SEK"}, "USD", "GBP"},
+		{"market currency next, normalised", SearchOptions{Currency: " sek "}, "USD", "SEK"},
+		// Explicit currency holds with no fare yet: the native Google round trip
+		// is queried before the legs run (MIK-6612).
+		{"explicit with no fares", SearchOptions{Currency: "GBP"}, "USD", "GBP"},
+		{"display currency when none is named", SearchOptions{}, " usd ", "USD"},
+		{"EUR when there is no display currency", SearchOptions{}, "", "EUR"},
+		{"blank ranking currency is none", SearchOptions{RankingCurrency: "  "}, "SEK", "SEK"},
 	}
-	// Explicit opts.Currency holds even with no leg/composed signal yet — the
-	// contract searchRoundTripComposed relies on when it queries the native Google
-	// round-trip BEFORE the legs run (MIK-6612), so currency is not lost by reorder.
-	if got := nativeRoundTripCurrency(SearchOptions{Currency: "GBP"}, nil, nil); got != "GBP" {
-		t.Errorf("explicit currency with nil signals: got %q want GBP", got)
-	}
-	// Else fall back to the composed pairs' currency.
-	if got := nativeRoundTripCurrency(SearchOptions{}, eur, usd); got != "EUR" {
-		t.Errorf("composed currency: got %q want EUR", got)
-	}
-	// Else fall back to the outbound legs' currency.
-	if got := nativeRoundTripCurrency(SearchOptions{}, nil, usd); got != "USD" {
-		t.Errorf("outbound currency: got %q want USD", got)
-	}
-	// No signal at all -> empty (normalisation no-ops).
-	if got := nativeRoundTripCurrency(SearchOptions{}, nil, nil); got != "" {
-		t.Errorf("no signal: got %q want empty", got)
+	for _, c := range cases {
+		displayCurrency = func() string { return c.display }
+		if got := resolveRankingCurrency(c.opts); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 

@@ -87,7 +87,10 @@ func makeFlightResponseBodyFor(t *testing.T, from, to string, year, month, day f
 	offer := make([]any, 7)
 	offer[6] = []any{0.0, 1.0} // carry-on included, 1 checked bag
 
-	flight := []any{flightInfo, []any{[]any{nil, 350.0}}, nil, nil, offer}
+	// The booking token names the currency, as the live page's does
+	// (protobuf: a 3-byte string field, EUR).
+	token := base64.StdEncoding.EncodeToString([]byte{0x08, 0x01, 0x12, 0x03, 'E', 'U', 'R', 0x18, 0x01, 0x20, 0x01})
+	flight := []any{flightInfo, []any{[]any{nil, 350.0}, token}, nil, nil, offer}
 
 	inner := make([]any, 4)
 	inner[2] = []any{[]any{flight}}

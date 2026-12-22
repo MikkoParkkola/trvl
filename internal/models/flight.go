@@ -45,6 +45,11 @@ const (
 type FlightResult struct {
 	Price    float64 `json:"price"`
 	Currency string  `json:"currency"`
+	// OriginalPrice and OriginalCurrency are the fare as the source quoted it,
+	// set only when Price and Currency are a conversion into the ranking
+	// currency, so the reply never shows a converted number as the source's.
+	OriginalPrice    float64 `json:"original_price,omitempty"`
+	OriginalCurrency string  `json:"original_currency,omitempty"`
 	// PriceProvenance is "unavailable" when the source listed the itinerary
 	// without a fare (Price 0), so it never reads as a free flight.
 	PriceProvenance PriceProvenance `json:"price_provenance,omitempty"`
@@ -108,6 +113,18 @@ type FlightResult struct {
 	Confidence *Confidence `json:"confidence,omitempty"`
 }
 
+// CheapestPriced is the index of the cheapest fare that has a price, or -1 when
+// none has: an unpriced row is never the cheapest.
+func CheapestPriced(list []FlightResult) int {
+	best := -1
+	for i, f := range list {
+		if f.Price > 0 && (best < 0 || f.Price < list[best].Price) {
+			best = i
+		}
+	}
+	return best
+}
+
 // PriceForRanking returns ComparablePrice when computed, else the base Price.
 func (f FlightResult) PriceForRanking() float64 {
 	if f.ComparablePrice > 0 {
@@ -155,6 +172,13 @@ type FlightSearchResult struct {
 	// ranking currency (no exchange rate, or no currency). They are shown
 	// apart and never ranked, paired or summed with other fares.
 	UnrankedFares []FlightResult `json:"unranked_fares,omitempty"`
+	// BudgetNote says, when the price limit alone left no fare, that fares exist
+	// above it and which is the cheapest, so a too-low limit is not read as a
+	// route with no service.
+	BudgetNote string `json:"budget_note,omitempty"`
+	// CurrencyNote says, when no exchange rate existed, that the fares are
+	// ranked in their own currency instead of the chosen one.
+	CurrencyNote string `json:"currency_note,omitempty"`
 	// HackSaving, when non-nil, is the single best money-saving option the
 	// travel-hacks savings engine auto-composed from this naive search (e.g. a
 	// hidden-city or positioning fare cheaper than the naive cheapest flight).
