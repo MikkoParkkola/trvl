@@ -49,12 +49,3 @@ func inRoundTripLeg(ctx context.Context) bool {
 
 // roundTripLegNote is the Google status of a round trip's leg search.
 const roundTripLegNote = "not asked: one Google page per search, and this round trip's page is its native round-trip page (see that status)"
-
-// googleSkipped reports a search that must not ask Google Flights: a prefetch
-// warm, one day of a date sweep, or a round trip's one-way leg. The results
-// page is not cached and costs one request per search, so a warm or a 31-day
-// sweep would spend the page budget that a user's own searches need, and a
-// round trip already spent its one page on the native round-trip page.
-func googleSkipped(ctx context.Context) bool {
-	return prefetchDisabled(ctx) || inDateSweep(ctx) || inRoundTripLeg(ctx)
-}
