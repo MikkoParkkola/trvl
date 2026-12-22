@@ -20,6 +20,7 @@ func stopsCeiling(limit models.MaxStops) (int, bool) {
 	case models.OneStop:
 		return 1, true
 	}
+	// TwoPlusStops sets no ceiling, as in the one-way filter (filterFlightResults).
 	return 0, false
 }
 
