@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -53,37 +54,48 @@ func TestCodexTight_FailedAndHangingAddLeaveTheLiveConfigAlone(t *testing.T) {
 	}
 }
 
-// 6. One shared deadline: the list call spends part of the budget, add is seen to
-// start, and the install returns within the shared budget (plus tolerance), well
-// before two separate budgets would allow.
+// 6. One shared deadline: every Codex command of one install is run under the
+// same context, so each carries the same deadline instant. The runner is wrapped
+// to record the deadline of each command it is given; the install runs end to end
+// against the fake. A command given a budget of its own would carry a different
+// instant, so this fails for it without measuring any time.
 func TestCodexTight_ListAndAddShareOneDeadline(t *testing.T) {
-	calls := installFakeCodex(t)
-	t.Setenv("FAKE_CODEX_MODE", "add-hang")
-	t.Setenv("FAKE_CODEX_LIST_DELAY_MS", "1500")
-	orig := codexDeadline
-	codexDeadline = 3 * time.Second
-	t.Cleanup(func() { codexDeadline = orig })
-	_, cfg := codexLive(t, codexFixtureCfg)
-	start := time.Now()
-	err := runInstall("codex", false, false)
-	elapsed := time.Since(start)
-	if err == nil || !strings.Contains(err.Error(), "timed out") {
-		t.Fatalf("want a timeout, got %v", err)
+	type seen struct {
+		argv     string
+		deadline time.Time
+		set      bool
 	}
-	sawAdd := false
-	for _, c := range codexCalls(t, calls) {
-		if strings.HasPrefix(c[1], "mcp add") {
-			sawAdd = true
+	var got []seen
+	installFakeCodex(t)
+	prev := codexRunner
+	t.Cleanup(func() { codexRunner = prev })
+	codexRunner = func(ctx context.Context, codexPath, home string, args ...string) ([]byte, error) {
+		d, ok := ctx.Deadline()
+		got = append(got, seen{strings.Join(args, " "), d, ok})
+		return prev(ctx, codexPath, home, args...)
+	}
+	codexLive(t, codexFixtureCfg)
+	if err := runInstall("codex", false, false); err != nil {
+		t.Fatalf("the install failed: %v", err)
+	}
+	var lists, adds int
+	for _, s := range got {
+		switch {
+		case strings.HasPrefix(s.argv, "mcp list"):
+			lists++
+		case strings.HasPrefix(s.argv, "mcp add"):
+			adds++
+		}
+		if !s.set {
+			t.Errorf("%q ran with no deadline", s.argv)
 		}
 	}
-	if !sawAdd {
-		t.Error("add never started: the listing used the whole budget")
+	if lists < 2 || adds != 1 {
+		t.Fatalf("the install ran %d listings and %d adds (%v), want the listings around one add", lists, adds, got)
 	}
-	// Separate budgets would take about 1.5s + 3s; a shared one stops near 3s.
-	if elapsed < 1500*time.Millisecond || elapsed > 4*time.Second {
-		t.Errorf("elapsed %v is not within the one shared budget", elapsed)
-	}
-	if mustRead(t, cfg) != codexFixtureCfg {
-		t.Error("the live config changed")
+	for _, s := range got[1:] {
+		if !s.deadline.Equal(got[0].deadline) {
+			t.Errorf("%q has deadline %v, but %q has %v: the commands do not share one deadline", s.argv, s.deadline, got[0].argv, got[0].deadline)
+		}
 	}
 }

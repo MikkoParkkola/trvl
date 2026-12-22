@@ -42,14 +42,14 @@ func searchFlightsTool() ToolDef {
 				"alliances":           {Type: "string", Description: "Filter by airline alliance (comma-separated): STAR_ALLIANCE, ONEWORLD, SKYTEAM (default: no filter)"},
 				"depart_after":        {Type: "string", Description: "Earliest departure time HH:MM, e.g. 06:00 (default: no filter)"},
 				"depart_before":       {Type: "string", Description: "Latest departure time HH:MM, e.g. 22:00 (default: no filter)"},
-				"max_price":           {Type: "integer", Description: "Maximum price in whole currency units (0 = no limit). Server-side filter."},
+				"max_price":           {Type: "integer", Description: "Maximum price in whole units of the ranking currency (the `currency` argument; when not given, your display currency, EUR by default); 0 = no limit. Each fare is converted to that currency first, and a fare that cannot be converted is listed apart, not filtered."},
 				"max_duration":        {Type: "integer", Description: "Maximum total flight duration in minutes (0 = no limit). Server-side filter."},
 				"exclude_basic":       {Type: "boolean", Description: "Exclude basic economy fares (default: false). Server-side filter."},
 				"less_emissions":      {Type: "boolean", Description: "Only show flights with lower CO2 emissions (default: false)"},
 				"carry_on_bags":       {Type: "integer", Description: "Require N carry-on bags included in price (0 = no filter, 1 = require carry-on). Server-side price recalculation."},
 				"checked_bags":        {Type: "integer", Description: "Checked bags pricing hint (0 = default, 1+ = recalculate prices including N checked bags). Changes price display, does not remove flights. Use require_checked_bag for actual filtering."},
 				"require_checked_bag": {Type: "boolean", Description: "Only show flights with ≥1 free checked bag included (default: false). Client-side post-filter on response data."},
-				"currency":            {Type: "string", Description: "Target currency for prices (ISO 4217, e.g. USD, EUR, JPY). Controls server-side pricing via Google's curr parameter. Empty = IP-based default."},
+				"currency":            {Type: "string", Description: "Currency every fare is converted to, compared and budgeted in (ISO 4217, e.g. USD, EUR, JPY); it is also sent to Google as the market. Empty = your display currency (EUR by default)."},
 				// Mental-model filter args — parity with plan_flight_bundle/hunt_interactive
 				// so agents using the lower-level search_flights still get Mikko's filter stack.
 				"min_layover_minutes": {Type: "integer", Description: "Only keep flights with a layover of at least N minutes (0 = no duration constraint). Post-fetch filter."},
@@ -124,10 +124,18 @@ type enrichedFlight struct {
 // declared here, not inside the handler, so the usage recorder can read its
 // Success, Error and Count.
 type enrichedFlightSearchResult struct {
-	Success        bool                    `json:"success"`
-	Count          int                     `json:"count"`
-	TripType       string                  `json:"trip_type"`
-	Flights        []enrichedFlight        `json:"flights"`
+	Success  bool             `json:"success"`
+	Count    int              `json:"count"`
+	TripType string           `json:"trip_type"`
+	Flights  []enrichedFlight `json:"flights"`
+	// UnrankedFares are fares with no currency or no exchange rate to the
+	// ranking currency: shown apart, never ranked or counted.
+	UnrankedFares []models.FlightResult `json:"unranked_fares,omitempty"`
+	// BudgetNote says, when the price limit alone left no fare, what is above it.
+	BudgetNote string `json:"budget_note,omitempty"`
+	// CurrencyNote says, when no exchange rate existed, that the fares are
+	// ranked in their own currency instead of the chosen one.
+	CurrencyNote   string                  `json:"currency_note,omitempty"`
 	Error          string                  `json:"error,omitempty"`
 	Suggestions    []Suggestion            `json:"suggestions,omitempty"`
 	Hacks          []hacks.Hack            `json:"hacks,omitempty"`
@@ -296,10 +304,12 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		// when a provider returns near-matches.
 		if len(opts.Airlines) > 0 {
 			result.Flights = flights.FilterByAirline(result.Flights, opts.Airlines)
+			result.UnrankedFares = flights.FilterByAirline(result.UnrankedFares, opts.Airlines)
 			result.Count = len(result.Flights)
 		}
 		if mins := argInt(args, "min_layover_minutes", 0); mins > 0 || len(argStringSlice(args, "layover_at")) > 0 {
 			result.Flights = flights.FilterByLongLayover(result.Flights, mins, argStringSlice(args, "layover_at"))
+			result.UnrankedFares = flights.FilterByLongLayover(result.UnrankedFares, mins, argStringSlice(args, "layover_at"))
 			result.Count = len(result.Flights)
 		}
 		if argBool(args, "lounge_required", false) {
@@ -308,6 +318,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 				cards = prefs.LoungeCards
 			}
 			result.Flights = flights.FilterByLoungeAccess(result.Flights, cards, nil)
+			result.UnrankedFares = flights.FilterByLoungeAccess(result.UnrankedFares, cards, nil)
 			result.Count = len(result.Flights)
 		}
 		if argBool(args, "no_early_connection", false) {
@@ -316,6 +327,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 				floor = prefs.EarlyConnectionFloor
 			}
 			result.Flights = flights.FilterByEarlyConnection(result.Flights, floor)
+			result.UnrankedFares = flights.FilterByEarlyConnection(result.UnrankedFares, floor)
 			result.Count = len(result.Flights)
 		}
 	}
@@ -353,8 +365,10 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 			if len(f.Legs) > 0 {
 				airlineCode = f.Legs[0].AirlineCode
 			}
-			if airlineCode != "" {
-				allIn, breakdown := baggage.AllInCost(f.Price, airlineCode, needCheckedBag, needCarryOn, ffStatuses)
+			// The baggage fees are in euro: the shared helper converts them into
+			// the fare's currency, and reports a fee it cannot convert, for which
+			// no all-in cost is shown.
+			if allIn, breakdown, rated := flights.AllInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses); airlineCode != "" && rated {
 				if breakdown != "" {
 					enrichedFlights[i].AllInCost = allIn
 					enrichedFlights[i].BagBreakdown = breakdown
@@ -398,12 +412,8 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	// Run zero-API-call hack detectors for auto-tips.
 	var flightHacks []hacks.Hack
 	if result.Success && len(result.Flights) > 0 {
-		cheapest := result.Flights[0]
-		for _, f := range result.Flights[1:] {
-			if f.Price > 0 && f.Price < cheapest.Price {
-				cheapest = f
-			}
-		}
+		cheapestAt, _ := flightSummaryPicks(result.Flights)
+		cheapest := result.Flights[cheapestAt]
 		hackCurrency := cheapest.Currency
 		if hackCurrency == "" {
 			hackCurrency = "EUR"
@@ -469,6 +479,9 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		Count:            result.Count,
 		TripType:         result.TripType,
 		Flights:          enrichedFlights,
+		UnrankedFares:    result.UnrankedFares,
+		BudgetNote:       result.BudgetNote,
+		CurrencyNote:     result.CurrencyNote,
 		Error:            result.Error,
 		Suggestions:      suggestions,
 		Hacks:            flightHacks,

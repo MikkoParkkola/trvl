@@ -156,11 +156,10 @@ func TestDetectSourceCurrencyWithClient_Success(t *testing.T) {
 
 	client := batchexec.NewTestClient(ts.URL)
 	got := detectSourceCurrencyWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15")
-	// The fixture body carries no currency token, so an honest empty result
-	// is correct here -- round 22 removed the fabricated "EUR" fallback that
-	// used to mask this. See TestParsePrice_NoFabricatedDefaultCurrency.
-	if got != "" {
-		t.Errorf("got %q, want empty (fixture has no currency data)", got)
+	// The fixture's booking token names the currency (EUR), so it is detected;
+	// a fixture without one is covered by TestParsePrice_NoFabricatedDefaultCurrency.
+	if got != "EUR" {
+		t.Errorf("got %q, want EUR from the fixture's booking token", got)
 	}
 }
 

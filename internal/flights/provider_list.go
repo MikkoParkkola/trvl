@@ -141,16 +141,24 @@ var flightCurrencyConverter currencyConverter = destinations.ConvertCurrency
 // own timeout, and merges their flights. A provider that fails or times out
 // keeps its typed status in ProviderStatuses and never discards the others'
 // results; an error is returned only when every provider failed. One name is a
-// list of one: its own result comes back unchanged. Each provider's budget is
+// list of one: its own result comes back with its fares converted into the
+// ranking currency, held to the budget in that currency, and the fares that
+// could not be converted listed apart in UnrankedFares; its order and
+// statuses are the provider's. Each provider's budget is
 // opts.ProviderTimeout (see EffectiveProviderTimeout).
 func SearchProviders(ctx context.Context, names []string, origin, dest, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	// Read the seam once, on the caller's goroutine: a task that outlives its
 	// timeout must not read the variable later.
+	// A provider never gets the budget: the ceiling is in the ranking currency
+	// and a provider would read it in its own. It is applied below, to fares
+	// converted into the ranking currency.
+	providerOpts := opts
+	providerOpts.MaxPrice = 0
 	solo := soloSearch
 	tasks := make([]providerTask, len(names))
 	for i, name := range names {
 		tasks[i] = providerTask{name: name, run: func(ctx context.Context) providerOutcome {
-			res, err := solo(ctx, name, origin, dest, date, opts)
+			res, err := solo(ctx, name, origin, dest, date, providerOpts)
 			if err != nil {
 				return providerOutcome{
 					status: models.ProviderStatus{ID: name, Name: name, Status: models.ClassifyProviderError(err), Error: err.Error(), Reason: models.ReasonOf(err)},
@@ -167,39 +175,48 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 
 	outcomes := runProviderTasks(ctx, tasks, providerConcurrencyLimit, EffectiveProviderTimeout(opts.ProviderTimeout))
 
+	// Fares come back in each provider's native currency; every one enters the
+	// result through the same conversion into the ranking currency, the single
+	// provider's too, and the budget is held to the converted fare.
+	intake := newFareIntake(ctx, resolveRankingCurrency(opts))
 	if len(outcomes) == 1 && outcomes[0].result != nil {
-		return labelFlightLinks(outcomes[0].result, nil)
+		answer := *outcomes[0].result
+		ranked := intake.take(answer.Flights)
+		answer.Flights = withinBudget(ranked, opts)
+		answer.Count = len(answer.Flights)
+		answer.UnrankedFares = append(answer.UnrankedFares, intake.shownApart(opts)...)
+		answer.BudgetNote = budgetNote(opts, intake.cur, ranked, answer.Count)
+		answer.CurrencyNote = intake.currencyNote()
+		return labelFlightLinks(&answer, nil)
 	}
 
-	// Fares come back in each provider's native currency; convert them to one
-	// before sorting, as the default search does.
-	target := opts.Currency
-	for _, out := range outcomes {
-		for _, f := range out.flights {
-			if target == "" && f.Currency != "" {
-				target = f.Currency
-			}
-		}
-	}
 	result := &models.FlightSearchResult{TripType: "one_way"}
 	if opts.ReturnDate != "" {
 		result.TripType = "round_trip"
 	}
 	var firstErr error
 	for _, out := range outcomes {
-		normalizeFlightCurrencies(ctx, out.flights, target, flightCurrencyConverter)
 		if out.result != nil && len(out.result.ProviderStatuses) > 0 {
 			result.ProviderStatuses = append(result.ProviderStatuses, out.result.ProviderStatuses...)
 		} else {
 			result.ProviderStatuses = append(result.ProviderStatuses, out.status)
 		}
-		result.Flights = append(result.Flights, out.flights...)
+		result.Flights = append(result.Flights, intake.take(out.flights)...)
+		// A provider's own fares shown apart are carried into the merge.
+		if out.result != nil {
+			intake.unranked = append(intake.unranked, out.result.UnrankedFares...)
+		}
 		if out.succeeded {
 			result.Success = true
 		} else if firstErr == nil {
 			firstErr = out.err
 		}
 	}
+	ranked := result.Flights
+	result.Flights = withinBudget(ranked, opts)
+	result.UnrankedFares = intake.shownApart(opts)
+	result.BudgetNote = budgetNote(opts, intake.cur, ranked, len(result.Flights))
+	result.CurrencyNote = intake.currencyNote()
 	sortFlightResults(result.Flights, opts.SortBy)
 	result.Count = len(result.Flights)
 	result.Completeness = models.ComputeCompleteness(result.ProviderStatuses)

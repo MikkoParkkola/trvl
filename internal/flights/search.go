@@ -57,6 +57,12 @@ type SearchOptions struct {
 	// ensure all candidates are priced in the same currency (EUR).
 	Currency string
 
+	// RankingCurrency is the currency every fare is converted to, compared in,
+	// held to MaxPrice in and shown in. It never reaches Google's market
+	// parameter. Empty means Currency, else the user's display currency
+	// preference, else EUR (see resolveRankingCurrency).
+	RankingCurrency string
+
 	// Server-side filters passed to Google Flights batchexecute.
 	MaxPrice    int // Max price in whole currency units (0 = no limit)
 	MaxDuration int // Max total flight duration in minutes (0 = no limit)
@@ -169,11 +175,11 @@ func SearchFlights(ctx context.Context, origin, destination, date string, opts S
 // AFKLM-suppressed and an AFKLM-included request cannot collide on one cache
 // entry and serve each other's results.
 func flightSearchKey(origin, destination, date string, opts SearchOptions) string {
-	return fmt.Sprintf("flight|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%v|%v|%v|%s|%s|%s|%v|%s",
+	return fmt.Sprintf("flight|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%v|%v|%v|%s|%s|%s|%v|%s",
 		origin, destination, date, opts.ReturnDate,
 		opts.CabinClass, opts.MaxStops, opts.SortBy, opts.Adults,
 		opts.MaxPrice, opts.MaxDuration, opts.CarryOnBags, opts.CheckedBags,
-		opts.Currency, canonicalStringSlice(opts.Airlines),
+		opts.Currency, opts.RankingCurrency, canonicalStringSlice(opts.Airlines),
 		opts.ExcludeBasic, opts.LessEmissions, opts.RequireCheckedBag,
 		canonicalStringSlice(opts.Alliances), opts.DepartAfter, opts.DepartBefore,
 		opts.suppressAFKLM, providerTimeoutKey(opts.ProviderTimeout),
@@ -274,54 +280,6 @@ func envBool(name string, def bool) bool {
 	}
 	return v
 }
-
-// prefetchCtxKey marks a context as belonging to a prefetch (also any nested)
-// search so speculative prefetch does not recurse.
-type prefetchCtxKey struct{}
-
-func prefetchDisabled(ctx context.Context) bool {
-	return ctx.Value(prefetchCtxKey{}) != nil
-}
-
-// dateSweepCtxKey marks the per-day searches of a date sweep (SearchDates).
-type dateSweepCtxKey struct{}
-
-func withDateSweep(ctx context.Context) context.Context {
-	// A search already inside a sweep joins it: its stop list is the one the
-	// sweep's days wrote to, so a refusal stays remembered.
-	if stopsOf(ctx) == nil {
-		ctx = context.WithValue(ctx, sweepStopsKey{}, &sweepStops{by: map[string]sweepStop{}})
-	}
-	return context.WithValue(ctx, dateSweepCtxKey{}, struct{}{})
-}
-
-func inDateSweep(ctx context.Context) bool {
-	return ctx.Value(dateSweepCtxKey{}) != nil
-}
-
-// WithDateSweep marks ctx as one date sweep for a caller outside this package
-// (the trip optimizer) whose own searches belong to the same sweep: they skip
-// Google and share the sweep's stop list. SearchDates reuses the list.
-func WithDateSweep(ctx context.Context) context.Context { return withDateSweep(ctx) }
-
-// InDateSweep reports whether ctx carries the sweep marker.
-func InDateSweep(ctx context.Context) bool { return inDateSweep(ctx) }
-
-// roundTripLegCtxKey marks the one-way leg searches of a round trip. They do
-// not ask Google: the round trip's one Google page is its native round-trip
-// page, and pages sent seconds apart are bot-checked (MIK-11488 RT.1).
-type roundTripLegCtxKey struct{}
-
-func withRoundTripLeg(ctx context.Context) context.Context {
-	return context.WithValue(ctx, roundTripLegCtxKey{}, struct{}{})
-}
-
-func inRoundTripLeg(ctx context.Context) bool {
-	return ctx.Value(roundTripLegCtxKey{}) != nil
-}
-
-// roundTripLegNote is the Google status of a round trip's leg search.
-const roundTripLegNote = "not asked: one Google page per search, and this round trip's page is its native round-trip page (see that status)"
 
 // flightPrefetchTarget is one likely-next one-way search to warm.
 type flightPrefetchTarget struct {
@@ -566,24 +524,27 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	norwegianErr := norwegianOut.err
 	norwegianSucceeded := norwegianOut.succeeded
 
-	// Normalize all provider prices to the session currency so resolution and
-	// ranking compare like with like (Skiplagged returns USD, Kiwi its own).
-	// Best-effort and offline-safe: same-currency conversions never hit the net.
-	target := currency
-	if opts.Currency != "" {
-		target = opts.Currency
-	}
-	normalizeFlightCurrencies(ctx, googleFlights, target, flightCurrencyConverter)
-	normalizeFlightCurrencies(ctx, kiwiFlights, target, flightCurrencyConverter)
-	normalizeFlightCurrencies(ctx, skiplaggedFlights, target, flightCurrencyConverter)
-	normalizeFlightCurrencies(ctx, ryanairFlights, target, flightCurrencyConverter)
-	normalizeFlightCurrencies(ctx, wizzairFlights, target, flightCurrencyConverter)
-	normalizeFlightCurrencies(ctx, transaviaFlights, target, flightCurrencyConverter)
-	normalizeFlightCurrencies(ctx, easyjetFlights, target, flightCurrencyConverter)
-	normalizeFlightCurrencies(ctx, vuelingFlights, target, flightCurrencyConverter)
-	normalizeFlightCurrencies(ctx, norwegianFlights, target, flightCurrencyConverter)
+	// Every provider's fares enter the result through one conversion into the
+	// ranking currency (the caller's, else the user's display currency; see
+	// resolveRankingCurrency), so the merge, the budget and the sort compare like
+	// with like. A fare that cannot be converted is kept apart in UnrankedFares,
+	// never ranked.
+	googleFlights = googleRowsWithCurrency(googleFlights, opts.Currency)
+	intake := newFareIntake(ctx, resolveRankingCurrency(opts))
+	googleFlights = intake.take(googleFlights)
+	kiwiFlights = intake.take(kiwiFlights)
+	skiplaggedFlights = intake.take(skiplaggedFlights)
+	ryanairFlights = intake.take(ryanairFlights)
+	wizzairFlights = intake.take(wizzairFlights)
+	transaviaFlights = intake.take(transaviaFlights)
+	easyjetFlights = intake.take(easyjetFlights)
+	vuelingFlights = intake.take(vuelingFlights)
+	norwegianFlights = intake.take(norwegianFlights)
+	rankedPool := slices.Concat(googleFlights, kiwiFlights, skiplaggedFlights, ryanairFlights, wizzairFlights,
+		transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights)
 
-	mergedFlights := mergeFlightResults(googleFlights, kiwiFlights, skiplaggedFlights, opts, ryanairFlights, wizzairFlights, transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights)
+	mergedFlights, feeUnranked := mergeRankedFlights(ctx, googleFlights, kiwiFlights, skiplaggedFlights, opts, ryanairFlights, wizzairFlights, transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights)
+	intake.unranked = append(intake.unranked, feeUnranked...)
 
 	// Cross-shop re-pricing (MIK-4956 Phase C): re-price each segment of a
 	// Kiwi-discovered self-connect itinerary on Google Flights and append a
@@ -592,7 +553,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	// priced yields a non-definitive status -> completeness goes partial below
 	// (no fabricated total). Only runs when Google succeeded (it is the pricer).
 	if crossShopEnabled() && googleSucceeded {
-		alts, xshopStatus := enrichCrossShop(ctx, mergedFlights, googleSegmentPricer(target), crossShopDefaultWindow, opts)
+		alts, xshopStatus := enrichCrossShop(ctx, mergedFlights, googleSegmentPricer(intake.cur), crossShopDefaultWindow, opts)
 		statuses = append(statuses, xshopStatus)
 		if len(alts) > 0 {
 			mergedFlights = append(mergedFlights, alts...)
@@ -602,6 +563,8 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	// One plausibility pass after every merge and append, so book-direct
 	// alternatives are held to the same checks as provider fares.
 	mergedFlights, implausible := dropImplausible(mergedFlights, origin, destination, opts.ReturnDate)
+	// The fares shown apart are held to the same plausibility rules.
+	intake.unranked, _ = dropImplausible(intake.unranked, origin, destination, opts.ReturnDate)
 
 	if googleSucceeded || kiwiSucceeded || skiplaggedSucceeded || ryanairSucceeded || wizzairSucceeded || transaviaSucceeded || easyjetSucceeded || vuelingSucceeded || norwegianSucceeded {
 		annotateFlightConfidence(mergedFlights, time.Now())
@@ -614,6 +577,9 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 			Completeness:     models.ComputeCompleteness(statuses),
 		}
 		result.ImplausibleDropped = implausible
+		result.UnrankedFares = intake.shownApart(opts)
+		result.BudgetNote = budgetNote(opts, intake.cur, rankedPool, len(mergedFlights))
+		result.CurrencyNote = intake.currencyNote()
 		// Auto-compose the savings engine: surface the single best cheaper
 		// synthesized option (hidden-city, positioning, split, …) alongside the
 		// naive flights, unless opted out or this is a nested detector search.

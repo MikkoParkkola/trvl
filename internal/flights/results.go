@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MikkoParkkola/trvl/internal/baggage"
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -16,31 +15,13 @@ import (
 // the default offline test suite never hits the network.
 type currencyConverter func(ctx context.Context, amount float64, from, to string) (float64, string)
 
-// normalizeFlightCurrencies rewrites each flight's Price into the target currency
-// so downstream resolution and ranking compare like with like. Conversion is
-// best-effort: a flight is left unchanged if conversion fails or rates are
-// unavailable. A no-op when target is empty or conv is nil.
-func normalizeFlightCurrencies(ctx context.Context, flights []models.FlightResult, target string, conv currencyConverter) {
-	if target == "" || conv == nil {
-		return
-	}
-	for i := range flights {
-		f := &flights[i]
-		if f.Price <= 0 || f.Currency == "" || f.Currency == target {
-			continue
-		}
-		amt, cur := conv(ctx, f.Price, f.Currency, target)
-		if cur == target && amt > 0 {
-			f.Price = amt
-			f.Currency = target
-		}
-	}
-}
-
 const flightTimeLayout = "2006-01-02T15:04"
 
-func mergeFlightResults(googleFlights, kiwiFlights, skiplaggedFlights []models.FlightResult, opts SearchOptions, extra ...[]models.FlightResult) []models.FlightResult {
-	merged := make([]models.FlightResult, 0, len(googleFlights)+len(kiwiFlights)+len(skiplaggedFlights))
+// mergeRankedFlights merges fares already in the ranking currency. It returns
+// the merged, filtered, sorted rows and the fares it could not rank: those
+// whose carry-on fee has no rate into the fare's currency.
+func mergeRankedFlights(ctx context.Context, googleFlights, kiwiFlights, skiplaggedFlights []models.FlightResult, opts SearchOptions, extra ...[]models.FlightResult) (merged, unranked []models.FlightResult) {
+	merged = make([]models.FlightResult, 0, len(googleFlights)+len(kiwiFlights)+len(skiplaggedFlights))
 	merged = append(merged, googleFlights...)
 	merged = append(merged, kiwiFlights...)
 	merged = append(merged, skiplaggedFlights...)
@@ -54,29 +35,40 @@ func mergeFlightResults(googleFlights, kiwiFlights, skiplaggedFlights []models.F
 	// Carry-on-baseline comparable price (base fare + unavoidable carry-on fee on
 	// overhead-only LCCs) so ranking is not fooled by bare LCC fares. FF benefits
 	// + checked-bag preference refine this at the MCP layer (user profile).
-	applyComparableBaseline(merged)
+	merged, unranked = baselineFees(ctx, merged)
 	sortFlightResults(merged, opts.SortBy)
-	return merged
+	return merged, unranked
 }
 
-// applyComparableBaseline sets ComparablePrice for each flight using the
-// no-status, carry-on-only all-in cost. Deterministic, no network/prefs.
-func applyComparableBaseline(flights []models.FlightResult) {
+// carryOnFeeCurrency is the currency the baggage package states its fees in.
+const carryOnFeeCurrency = "EUR"
+
+// baselineFees sets ComparablePrice for each flight using the no-status,
+// carry-on-only all-in cost, in the fare's own currency: the fee is stated in
+// EUR, so it is converted at the search's rate before it is added. Rows are
+// changed in place. A fare whose fee has no rate into its currency is not
+// priced: it is returned in unranked and left out of the first slice. Nothing
+// reads preferences or the network but the converter.
+func baselineFees(ctx context.Context, flights []models.FlightResult) (priced, unranked []models.FlightResult) {
+	priced = flights[:0:0]
 	for i := range flights {
 		f := &flights[i]
-		if len(f.Legs) == 0 || f.Price <= 0 {
+		if len(f.Legs) == 0 || f.Price <= 0 || f.Legs[0].AirlineCode == "" {
+			priced = append(priced, *f)
 			continue
 		}
-		code := f.Legs[0].AirlineCode
-		if code == "" {
+		allIn, breakdown, ok := AllInCostIn(ctx, f.Price, f.Currency, f.Legs[0].AirlineCode, false, true, nil)
+		if !ok {
+			unranked = append(unranked, *f)
 			continue
 		}
-		allIn, breakdown := baggage.AllInCost(f.Price, code, false, true, nil)
 		if allIn > f.Price {
 			f.ComparablePrice = allIn
 			f.ComparableBreakdown = breakdown
 		}
+		priced = append(priced, *f)
 	}
+	return priced, unranked
 }
 
 func filterFlightResults(flights []models.FlightResult, opts SearchOptions) []models.FlightResult {
@@ -86,7 +78,7 @@ func filterFlightResults(flights []models.FlightResult, opts SearchOptions) []mo
 
 	filtered := make([]models.FlightResult, 0, len(flights))
 	for _, f := range flights {
-		if opts.MaxPrice > 0 && f.Price > float64(opts.MaxPrice) {
+		if overBudget(f, opts) {
 			continue
 		}
 		if opts.MaxDuration > 0 && f.Duration > opts.MaxDuration {

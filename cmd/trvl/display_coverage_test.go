@@ -105,7 +105,7 @@ func TestPrintFlightsTable_Success(t *testing.T) {
 	}
 
 	out := captureStdout(t, func() {
-		err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", "", result, false)
+		err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false)
 		if err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
@@ -129,7 +129,7 @@ func TestPrintFlightsTable_NoFlights(t *testing.T) {
 	}
 
 	out := captureStdout(t, func() {
-		err := printFlightsTable(context.Background(), "HEL", "NRT", "", result, false)
+		err := printFlightsTable(context.Background(), "HEL", "NRT", result, false)
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -150,7 +150,7 @@ func TestPrintFlightsTable_Failed(t *testing.T) {
 
 	out := captureStdout(t, func() {
 		// Also writes to stderr, but we just check no panic and it runs.
-		_ = printFlightsTable(context.Background(), "HEL", "NRT", "", result, false)
+		_ = printFlightsTable(context.Background(), "HEL", "NRT", result, false)
 	})
 	// The error goes to stderr, stdout may be empty. Just verify no panic.
 	_ = out
@@ -193,7 +193,7 @@ func TestPrintFlightsTable_WithSelfConnect(t *testing.T) {
 	}
 
 	out := captureStdout(t, func() {
-		_ = printFlightsTable(cancelledTestContext(t), "HEL", "BCN", "", result, false)
+		_ = printFlightsTable(cancelledTestContext(t), "HEL", "BCN", result, false)
 	})
 
 	if !strings.Contains(out, "self-connect") {
@@ -228,7 +228,7 @@ func TestPrintFlightsTable_WithProvider(t *testing.T) {
 	}
 
 	out := captureStdout(t, func() {
-		_ = printFlightsTable(cancelledTestContext(t), "HEL", "AMS", "", result, false)
+		_ = printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false)
 	})
 
 	if !strings.Contains(out, "Kiwi") {

@@ -319,7 +319,7 @@ Optional parameters:
 - `carry_on_bags`: integer — require N carry-on bags included in price — server-side price recalculation
 - `checked_bags`: integer — **hidden Google feature** — require N checked bags in price. Google's UI only exposes carry-on; trvl also wires the checked-bag slot in the same filter array — server-side
 - `require_checked_bag`: true/false — drop any flight without ≥1 free checked bag — client-side post-filter
-- `max_price`: integer — maximum price in whole currency units — server-side
+- `max_price`: integer — maximum price in whole units of the ranking currency (`currency`; when not given, your display currency, EUR by default); each fare is converted first
 - `max_duration`: integer — maximum total duration in minutes — server-side
 - `exclude_basic`: true/false — exclude basic economy fares — server-side
 - `airlines`: comma-separated IATA codes to restrict results (e.g. "AY,LH")
