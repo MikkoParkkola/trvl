@@ -6,7 +6,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -18,6 +17,8 @@ func fakeOsascript(t *testing.T) (callFile func(n int) string) {
 	t.Helper()
 	dir := t.TempDir()
 	page := strings.Repeat("0123456789", 12) // longer than the 100 characters a read needs
+	// Each record is written to a .part file and renamed, so a read never sees
+	// half a record.
 	script := "#!/bin/sh\n" +
 		"n=1\n" +
 		"while [ -e '" + dir + "/call'$n ]; do n=$((n+1)); done\n" +
@@ -42,69 +43,50 @@ func recordedCall(t *testing.T, path string) []string {
 	return strings.Split(strings.TrimSuffix(string(b), "\x00"), "\x00")
 }
 
+// The open call is exactly [-e, script, a fixed word, address]; the script reads
+// the address from its arguments (the fixed word keeps an address that starts
+// with a dash from being read as an option) and does not contain it.
 func TestBrowserReadPageWith_PassesTheURLAsAnArgument(t *testing.T) {
 	const url = `https://read-argv.test/a?b="c"&d='e'\f"; do shell script "x"`
-	cases := []struct {
-		browser string
-		want    []string
-	}{
-		{"Google Chrome", []string{
-			"-e", "on run argv",
-			"-e", "set theURL to item 2 of argv",
-			"-e", `tell application "Google Chrome"`,
-			"-e", "activate",
-			"-e", "if (count of windows) = 0 then",
-			"-e", "make new window",
-			"-e", "end if",
-			"-e", "set URL of active tab of front window to theURL",
-			"-e", "end tell",
-			"-e", "end run",
-			"open", url,
-		}},
-		{"Safari", []string{
-			"-e", "on run argv",
-			"-e", "set theURL to item 2 of argv",
-			"-e", `tell application "Safari"`,
-			"-e", "activate",
-			"-e", "if (count of documents) = 0 then",
-			"-e", "make new document",
-			"-e", "end if",
-			"-e", "set URL of front document to theURL",
-			"-e", "end tell",
-			"-e", "end run",
-			"open", url,
-		}},
-	}
-	for _, c := range cases {
-		t.Run(c.browser, func(t *testing.T) {
+	for _, browser := range []string{"Google Chrome", "Safari"} {
+		t.Run(browser, func(t *testing.T) {
 			callFile := fakeOsascript(t)
-			if _, err := browserReadPageWith(context.Background(), c.browser, url, 1); err != nil {
+			if _, err := browserReadPageWith(context.Background(), browser, url, 1); err != nil {
 				t.Fatalf("browserReadPageWith: %v", err)
 			}
-			second := recordedCall(t, callFile(2))
-			if want := []string{"-e", readScripts[c.browser]}; !reflect.DeepEqual(second, want) {
-				t.Fatalf("second call:\n got %q\nwant %q", second, want)
+			first, second := recordedCall(t, callFile(1)), recordedCall(t, callFile(2))
+
+			if len(first) != 4 || first[0] != "-e" || first[2] != "open" || first[3] != url {
+				t.Fatalf("first call = %q, want [-e <script> open <address>]", first)
+			}
+			script := first[1]
+			if !strings.HasPrefix(script, "on run argv\nset theURL to item 2 of argv\n") {
+				t.Errorf("script does not start by reading the address from its arguments: %q", script)
+			}
+			if !strings.HasSuffix(script, "\nend run") {
+				t.Errorf("script does not end with end run: %q", script)
+			}
+			if !strings.Contains(script, `tell application "`+browser+`"`) {
+				t.Errorf("script does not address %s: %q", browser, script)
+			}
+			if strings.Contains(script, "read-argv.test") || strings.Contains(script, "shell script") {
+				t.Errorf("the address is part of the script text: %q", script)
+			}
+			if n := strings.Count(script, "theURL"); n != 2 {
+				t.Errorf("theURL appears %d times, want 2 (set once, used once): %q", n, script)
+			}
+
+			if len(second) != 2 || second[0] != "-e" || !strings.Contains(second[1], "document.body.innerText") {
+				t.Errorf("second call = %q, want [-e <read script>]", second)
+			}
+			if strings.Contains(strings.Join(second, "\x00"), "read-argv.test") {
+				t.Errorf("the read call carries the address: %q", second)
 			}
 			if _, err := os.Stat(callFile(3)); err == nil {
-				t.Fatal("osascript was started a third time")
-			}
-			if got := recordedCall(t, callFile(1)); !reflect.DeepEqual(got, c.want) {
-				t.Fatalf("first call:\n got %q\nwant %q", got, c.want)
-			}
-			for i, a := range recordedCall(t, callFile(1))[:len(c.want)-1] {
-				if strings.Contains(a, "read-argv.test") {
-					t.Fatalf("the read call carries the address in argument %d: %q", i, a)
-				}
+				t.Error("osascript was started a third time")
 			}
 		})
 	}
-}
-
-// readScripts are the scripts of the second call, which reads the page text and
-// takes no address.
-var readScripts = map[string]string{
-	"Google Chrome": "tell application \"Google Chrome\"\n\texecute front window's active tab javascript \"document.body.innerText\"\nend tell",
-	"Safari":        "tell application \"Safari\"\n\tdo JavaScript \"document.body.innerText\" in front document\nend tell",
 }
 
 // The deny-list that stripped quotes and backslashes is gone: the address
