@@ -256,6 +256,8 @@ When trvl runs as an MCP server, that daily send can be followed by up to eight 
 
 No hostname, no username, no search queries, no travel data. The JSON body does not contain your IP. Cloudflare terminates TLS for the default host, so Cloudflare can see the connection address. The receiver does not write that address down. From the connection, Cloudflare’s geolocation supplies a city name and a country code, and those two values are stored with the heartbeat. They are approximate: a VPN, a relay, or a mobile network can place the city at the network exit rather than where you are, and some connections have no city. Coordinates and request headers are not stored. The install id stays the same across days, so those requests can be linked to each other, including the city stored with them. It is random and contains nothing about you. The machine id links heartbeats from those tools in the same way; it is random too, belongs to your user account's home directory, and deleting the file makes a new one. The request has a 3-second timeout and a failure is ignored.
 
+How long it is kept: the receiver writes each heartbeat and usage request to Cloudflare's Analytics Engine and nowhere else (its invocation logs are off). Cloudflare's [limits page](https://developers.cloudflare.com/analytics/analytics-engine/limits/) gives three months as the storage period for that data.
+
 Development builds (`go build` / `go run`, version `dev`), CI, and tests do not send. To turn it off, set any one of these before running trvl:
 
 ```bash
