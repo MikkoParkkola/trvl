@@ -99,6 +99,56 @@ func TestNativeFaresKeepsUnconvertedRowsLastAndCountsTheConverted(t *testing.T) 
 	}
 }
 
+// Google's undetected currency is never invented: it comes from the market the
+// page was asked in or from the page's other rows, else the rows stay as given.
+func TestTakeGoogleNeverInventsACurrency(t *testing.T) {
+	saved := flightCurrencyConverter
+	t.Cleanup(func() { flightCurrencyConverter = saved })
+	flightCurrencyConverter = failFastRate // 1 USD = 1.2 EUR
+	rows := func() []models.FlightResult {
+		return []models.FlightResult{{Price: 100}, {Price: 90, Currency: "USD"}}
+	}
+
+	in := newFareIntake(context.Background(), "EUR")
+	// The blank row takes the page's other row's currency (USD) and is converted.
+	if got := in.takeGoogle(rows(), ""); len(got) != 2 || got[0].Price != 120 || got[0].Currency != "EUR" || got[0].OriginalCurrency != "USD" {
+		t.Errorf("page currency from its rows: %+v, want 120 EUR quoted in USD", got)
+	}
+	if got := newFareIntake(context.Background(), "EUR").takeGoogle(rows(), "EUR"); got[0].Currency != "EUR" || got[0].Price != 100 {
+		t.Errorf("market EUR: first row = %+v, want 100 EUR", got[0])
+	}
+
+	// Nothing names the currency: the rows come back as the page gave them.
+	blank := []models.FlightResult{{Price: 100}}
+	in = newFareIntake(context.Background(), "EUR")
+	if got := in.takeGoogle(blank, ""); len(got) != 1 || got[0].Currency != "" || len(in.unranked) != 0 {
+		t.Errorf("undetected currency: rows = %+v, unranked = %+v, want the row unchanged and nothing apart", got, in.unranked)
+	}
+}
+
+// The first conversion's source stays the quote through a second conversion.
+func TestConvertFareKeepsTheFirstOriginal(t *testing.T) {
+	conv := func(_ context.Context, amount float64, from, to string) (float64, string) {
+		return amount * 2, to
+	}
+	first, _ := convertFare(context.Background(), models.FlightResult{Price: 10, Currency: "USD"}, "EUR", conv)
+	second, _ := convertFare(context.Background(), first, "GBP", conv)
+	if second.OriginalPrice != 10 || second.OriginalCurrency != "USD" || second.Price != 40 || second.Currency != "GBP" {
+		t.Errorf("second = %+v, want 40 GBP quoted as 10 USD", second)
+	}
+}
+
+// Fares shown apart are held to the search's non-price filters.
+func TestUnrankedFaresAreHeldToTheAirlineFilter(t *testing.T) {
+	answer := failFastResult(t, map[string]models.FlightResult{
+		"easyjet": {Price: 100, Currency: "EUR", Legs: []models.FlightLeg{{AirlineCode: "U2"}}},
+		"vueling": {Price: 90, Currency: "XYZ", Legs: []models.FlightLeg{{AirlineCode: "VY"}}},
+	}, SearchOptions{Currency: "EUR", Airlines: []string{"U2"}})
+	if len(answer.UnrankedFares) != 0 {
+		t.Errorf("unranked fares = %+v, want the VY fare filtered out by --airline U2", answer.UnrankedFares)
+	}
+}
+
 // A provider never gets the budget: its number is in the ranking currency, a
 // provider would read it in its own.
 func TestSearchProvidersNeverSendsTheBudgetToAProvider(t *testing.T) {

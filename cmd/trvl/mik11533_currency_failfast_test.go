@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/baggage"
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -74,6 +76,47 @@ func TestMIK11533_UnrankedFaresAreListedApartFromTheTable(t *testing.T) {
 	}
 	if !strings.Contains(out, "Cheapest: EUR 100") {
 		t.Errorf("the XYZ fare must not be the cheapest line:\n%s", out)
+	}
+}
+
+// Not red-first: no test seam existed on main for the all-in conversion. A
+// fare whose baggage fee has no exchange rate shows no all-in cost.
+func TestMIK11533_AllInIsNotAvailableWhenTheFeeCannotBeConverted(t *testing.T) {
+	models.UseColor = false
+	saved := allInCostIn
+	t.Cleanup(func() { allInCostIn = saved })
+	allInCostIn = func(context.Context, float64, string, string, bool, bool, []baggage.FFStatus) (float64, string, bool) {
+		return 0, "", false
+	}
+	result := &models.FlightSearchResult{
+		Success:  true,
+		Count:    1,
+		TripType: "one_way",
+		Flights: []models.FlightResult{{
+			Price: 100, Currency: "USD",
+			Legs: []models.FlightLeg{{AirlineCode: "FR", Airline: "Ryanair"}},
+		}},
+	}
+	out := captureStdout(t, func() {
+		if err := printFlightsTable(context.Background(), "HEL", "AMS", result, false); err != nil {
+			t.Errorf("printFlightsTable returned error: %v", err)
+		}
+	})
+	if !strings.Contains(out, "All-in") || !strings.Contains(out, "n/a") {
+		t.Errorf("table has no All-in column reading n/a:\n%s", out)
+	}
+}
+
+// Not red-first: the options were built inline in the command. The currency
+// flag ranks, budgets and shows; Google's market parameter stays unset.
+func TestMIK11533_CurrencyFlagsReachTheSearchOptions(t *testing.T) {
+	var opts flights.SearchOptions
+	applyCurrencyFlags(&opts, "USD", 100)
+	if opts.RankingCurrency != "USD" || opts.MaxPrice != 100 {
+		t.Errorf("options = %+v, want RankingCurrency USD and MaxPrice 100", opts)
+	}
+	if opts.Currency != "" {
+		t.Errorf("Currency = %q, want it left unset: it is Google's market parameter", opts.Currency)
 	}
 }
 

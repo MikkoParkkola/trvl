@@ -35,8 +35,9 @@ func TestMIK11533_UnrankedOnlySummaryNamesTheFaresShownApart(t *testing.T) {
 		TripType:      "one_way",
 		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "XYZ"}},
 	}
-	if got := flightSummary(result, "HEL", "AMS"); !strings.Contains(got, "listed apart") {
-		t.Errorf("summary = %q, want it to say the XYZ fare is listed apart", got)
+	got := flightSummary(result, "HEL", "AMS")
+	if !strings.Contains(got, "listed apart") || !strings.Contains(got, "No comparable fares") || strings.Contains(got, "No flights found") {
+		t.Errorf("summary = %q, want \"No comparable fares\" and the XYZ fare listed apart, not \"No flights found\"", got)
 	}
 }
 

@@ -567,11 +567,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	// merge, the budget and the sort compare like with like. A fare that cannot
 	// be converted is kept apart in UnrankedFares, never ranked.
 	intake := newFareIntake(ctx, rankingCurrency(opts))
-	sessionCurrency := currency
-	if opts.Currency != "" {
-		sessionCurrency = opts.Currency
-	}
-	googleFlights = intake.take(assumeCurrency(googleFlights, sessionCurrency))
+	googleFlights = intake.takeGoogle(googleFlights, opts.Currency)
 	kiwiFlights = intake.take(kiwiFlights)
 	skiplaggedFlights = intake.take(skiplaggedFlights)
 	ryanairFlights = intake.take(ryanairFlights)
@@ -601,6 +597,8 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	// One plausibility pass after every merge and append, so book-direct
 	// alternatives are held to the same checks as provider fares.
 	mergedFlights, implausible := dropImplausible(mergedFlights, origin, destination, opts.ReturnDate)
+	// The fares shown apart are held to the same plausibility rules.
+	intake.unranked, _ = dropImplausible(intake.unranked, origin, destination, opts.ReturnDate)
 
 	if googleSucceeded || kiwiSucceeded || skiplaggedSucceeded || ryanairSucceeded || wizzairSucceeded || transaviaSucceeded || easyjetSucceeded || vuelingSucceeded || norwegianSucceeded {
 		annotateFlightConfidence(mergedFlights, time.Now())
@@ -613,7 +611,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 			Completeness:     models.ComputeCompleteness(statuses),
 		}
 		result.ImplausibleDropped = implausible
-		result.UnrankedFares = intake.shownApart()
+		result.UnrankedFares = intake.shownApart(opts)
 		// Auto-compose the savings engine: surface the single best cheaper
 		// synthesized option (hidden-city, positioning, split, …) alongside the
 		// naive flights, unless opted out or this is a nested detector search.

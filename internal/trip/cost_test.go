@@ -381,6 +381,26 @@ func TestAssembleTripCost_FlightsOnlyNoHotel(t *testing.T) {
 	}
 }
 
+// A leg whose only fares could not be put in one currency adds no price: the
+// result says so, as it does for a failed leg.
+func TestAssembleTripCost_LegWithOnlyUnrankedFaresIsReported(t *testing.T) {
+	result := &TripCostResult{Currency: "EUR", Nights: 2}
+	outResult := &models.FlightSearchResult{
+		Success:       true,
+		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "XYZ"}},
+	}
+	retResult := &models.FlightSearchResult{
+		Success: true,
+		Flights: []models.FlightResult{{Price: 120, Currency: "EUR"}},
+	}
+
+	assembleTripCost(context.Background(), result, "", outResult, nil, retResult, nil, nil, fmt.Errorf("hotel error"), 2, 1)
+
+	if !strings.Contains(result.Error, "outbound flights: no fare could be compared") {
+		t.Errorf("error = %q, want the outbound leg named as having no comparable fare", result.Error)
+	}
+}
+
 func TestAssembleTripCost_SuccessKeepsMultiplePartialFailures(t *testing.T) {
 	result := &TripCostResult{Currency: "EUR", Nights: 1}
 	outResult := &models.FlightSearchResult{

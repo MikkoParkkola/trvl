@@ -169,6 +169,12 @@ func CalculateTripCost(ctx context.Context, input TripCostInput) (*TripCostResul
 	return result, nil
 }
 
+// noComparableFare reports a flight search that answered with fares, none of
+// which could be put in the ranking currency.
+func noComparableFare(err error, result *models.FlightSearchResult) bool {
+	return err == nil && result != nil && result.Success && len(result.Flights) == 0 && len(result.UnrankedFares) > 0
+}
+
 // assembleTripCost populates the TripCostResult from search results.
 // It extracts cheapest flights/hotels, aggregates costs, and computes per-person/per-day.
 func assembleTripCost(ctx context.Context, result *TripCostResult, requestedCurrency string, outResult *models.FlightSearchResult, outErr error, retResult *models.FlightSearchResult, retErr error, hotelResult *models.HotelSearchResult, hotelErr error, nights, guests int) {
@@ -206,6 +212,14 @@ func assembleTripCost(ctx context.Context, result *TripCostResult, requestedCurr
 	}
 	if retErr != nil {
 		errors = append(errors, fmt.Sprintf("return flights: %v", retErr))
+	}
+	// A leg whose only fares could not be put in one currency has no price in
+	// the total: say so, as for a leg that failed.
+	if noComparableFare(outErr, outResult) {
+		errors = append(errors, "outbound flights: no fare could be compared (no currency or exchange rate)")
+	}
+	if noComparableFare(retErr, retResult) {
+		errors = append(errors, "return flights: no fare could be compared (no currency or exchange rate)")
 	}
 	if hotelErr != nil {
 		errors = append(errors, fmt.Sprintf("hotels: %v", hotelErr))

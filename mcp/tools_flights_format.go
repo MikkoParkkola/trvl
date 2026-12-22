@@ -22,7 +22,10 @@ func flightSummary(result *models.FlightSearchResult, origin, dest string) strin
 			return fmt.Sprintf("No flights returned from %s to %s yet. %s",
 				origin, dest, result.Completeness.IncompleteNote()) + rowsLeftOutText(result) + unrankedText(result)
 		}
-		return fmt.Sprintf("No flights found from %s to %s.", origin, dest) + rowsLeftOutText(result) + unrankedText(result)
+		if len(result.UnrankedFares) > 0 {
+			return fmt.Sprintf("No comparable fares from %s to %s.", origin, dest) + rowsLeftOutText(result) + unrankedText(result)
+		}
+		return fmt.Sprintf("No flights found from %s to %s.", origin, dest) + rowsLeftOutText(result)
 	}
 
 	summary := fmt.Sprintf("Found %d flights from %s to %s.", result.Count, origin, dest)

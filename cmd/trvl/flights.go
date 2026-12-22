@@ -185,11 +185,10 @@ Examples:
 				Airlines:   airlines,
 				Adults:     adults,
 				Stealth:    stealth,
-				MaxPrice:   maxPrice,
-				// The currency the user asked for ranks, budgets and shows
-				// every fare; Google's market parameter is left alone.
-				RankingCurrency: targetCurrency,
 			}
+			// The currency the user asked for ranks, budgets and shows every
+			// fare; Google's market parameter is left alone.
+			applyCurrencyFlags(&opts, targetCurrency, maxPrice)
 			opts.ProviderTimeout = providerTO
 			opts.SuppressedHacks = prefs.SuppressedHacks
 
@@ -383,6 +382,18 @@ func dealFeedLine(d deals.Deal) string {
 	return fmt.Sprintf("Deal feed (%s): %s (not part of the results above)", name, d.Title)
 }
 
+// allInCostIn is the shared all-in helper; a variable so a test can make the
+// fee unconvertible without a network.
+var allInCostIn = flights.AllInCostIn
+
+// applyCurrencyFlags sets the options the --currency and --max-price flags
+// name: the currency every fare is ranked, budgeted and shown in, and the
+// ceiling, which is in that currency.
+func applyCurrencyFlags(opts *flights.SearchOptions, currency string, maxPrice int) {
+	opts.RankingCurrency = currency
+	opts.MaxPrice = maxPrice
+}
+
 // printFlightsTable renders flight results as an ASCII table. Every fare in
 // result.Flights is already in the ranking currency (the search converts them);
 // fares that could not be converted are listed apart under the table.
@@ -464,7 +475,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 			if airlineCode == "" {
 				continue
 			}
-			allIn, breakdown, ok := flights.AllInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses)
+			allIn, breakdown, ok := allInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses)
 			if !ok {
 				allInData[i] = allInInfo{unavailable: true}
 				showAllIn = true

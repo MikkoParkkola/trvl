@@ -141,7 +141,10 @@ var flightCurrencyConverter currencyConverter = destinations.ConvertCurrency
 // own timeout, and merges their flights. A provider that fails or times out
 // keeps its typed status in ProviderStatuses and never discards the others'
 // results; an error is returned only when every provider failed. One name is a
-// list of one: its own result comes back unchanged. Each provider's budget is
+// list of one: its own result comes back with its fares converted into the
+// ranking currency, held to the budget in that currency, and the fares that
+// could not be converted listed apart in UnrankedFares; its order and
+// statuses are the provider's. Each provider's budget is
 // opts.ProviderTimeout (see EffectiveProviderTimeout).
 func SearchProviders(ctx context.Context, names []string, origin, dest, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	// Read the seam once, on the caller's goroutine: a task that outlives its
@@ -180,7 +183,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 		answer := *outcomes[0].result
 		answer.Flights = withinBudget(intake.take(answer.Flights), opts)
 		answer.Count = len(answer.Flights)
-		answer.UnrankedFares = append(answer.UnrankedFares, intake.shownApart()...)
+		answer.UnrankedFares = append(answer.UnrankedFares, intake.shownApart(opts)...)
 		return labelFlightLinks(&answer, nil)
 	}
 
@@ -203,7 +206,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 		}
 	}
 	result.Flights = withinBudget(result.Flights, opts)
-	result.UnrankedFares = intake.shownApart()
+	result.UnrankedFares = intake.shownApart(opts)
 	sortFlightResults(result.Flights, opts.SortBy)
 	result.Count = len(result.Flights)
 	result.Completeness = models.ComputeCompleteness(result.ProviderStatuses)

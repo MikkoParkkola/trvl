@@ -48,7 +48,11 @@ func convertFare(ctx context.Context, f models.FlightResult, cur string, conv cu
 	if f.ComparablePrice > 0 {
 		f.ComparablePrice *= amount / f.Price
 	}
-	f.OriginalPrice, f.OriginalCurrency = f.Price, f.Currency
+	// The first conversion's source is the quote; a later one must not
+	// replace it with an intermediate amount.
+	if f.OriginalCurrency == "" {
+		f.OriginalPrice, f.OriginalCurrency = f.Price, f.Currency
+	}
 	f.Price, f.Currency = amount, cur
 	return f, true
 }
@@ -88,13 +92,40 @@ func (in *fareIntake) take(rows []models.FlightResult) []models.FlightResult {
 	return ranked
 }
 
+// takeGoogle is take for Google's rows. Google's page can leave a fare's
+// currency undetected; the page was asked for in the market currency (market,
+// when the caller named one), else it answered in the currency its other rows
+// name, so an undetected fare takes that currency. When neither says what the
+// currency is, the rows are returned as the page gave them: nothing can be
+// converted, and inventing a currency would be worse than the number alone.
+func (in *fareIntake) takeGoogle(rows []models.FlightResult, market string) []models.FlightResult {
+	cur := market
+	for _, f := range rows {
+		if cur == "" {
+			cur = f.Currency
+		}
+	}
+	if cur == "" {
+		return rows
+	}
+	return in.take(assumeCurrency(rows, cur))
+}
+
 // shownApart is what a result lists as UnrankedFares: the fares gathered so
-// far, bounded as the round trip's section is.
-func (in *fareIntake) shownApart() []models.FlightResult {
+// far, held to the search's non-price filters like the ranked rows (a fare with
+// no rate has no price to compare with the budget), then bounded as the round
+// trip's section is.
+func (in *fareIntake) shownApart(opts SearchOptions) []models.FlightResult {
 	if len(in.unranked) == 0 {
 		return nil
 	}
-	return unrankedSection(in.unranked)
+	noBudget := opts
+	noBudget.MaxPrice = 0
+	rows := filterFlightResults(in.unranked, noBudget)
+	if len(rows) == 0 {
+		return nil
+	}
+	return unrankedSection(rows)
 }
 
 // withinBudget keeps the rows at or under opts.MaxPrice. The rows are already in
