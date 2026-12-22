@@ -107,6 +107,8 @@ claude mcp add trvl --transport stdio -- trvl mcp
 
 </details>
 
+**Building from source in mainland China?** Reaching Go's default module host can be slow or blocked from there. A module proxy run for users in China may help, set for a single command: `GOPROXY=https://goproxy.cn,direct go install github.com/MikkoParkkola/trvl/cmd/trvl@latest`. Whoever runs that proxy becomes a party you trust for the download, and Go still checks each module against its checksum database. We have not tried this from mainland China.
+
 ## Try it
 
 Paste any of these to your assistant once trvl is wired:
@@ -272,6 +274,8 @@ Local stdio is the default and safest transport. `trvl mcp --http` binds to `127
 
 - **No tools showing?** Restart your AI client after `trvl mcp install`; confirm `which trvl` is on `$PATH`.
 - **Google Flights results, and their limits.** Since about August 2026 Google answers its flight-search API only for its own page script, so trvl reads the public results page instead: one request per one-way search, and at most three for a round trip (Google's native round-trip fare first, then each leg). The page cannot carry every filter. Less emissions, bags and exclude basic economy are not applied, and the Google status says so. Price, duration, airline, alliance and departure-time filters are applied by trvl to the rows the page returned, so a filtered search sees only those rows, and the status says that too, with the row count when the filtered answer is empty. If Google answers with its bot check or consent page, the status reads `blocked` and trvl pauses Google Flights for up to 15 minutes on that machine; fares then come from the other sources. `trvl dates` and the calendar still use the old API, which Google refuses; that refusal pauses only those calls, not flight search.
+- **Japanese rail.** trvl has no dedicated Japanese rail provider. Ekispert, a Japanese route-search service, offers an official MCP server to companies under contract with it (https://api-info.ekispert.com/mcp/); its terms are written for corporations, so treat it as a company option.
+- **Reporting a problem.** Please write issues in English; machine translation is fine.
 - **Ground transport times out?** Rail/ferry providers throttle; retry after 30s or pass `--timeout 3m`.
 
 Full troubleshooting: [docs/CLI.md](docs/CLI.md).
