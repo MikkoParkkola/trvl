@@ -242,7 +242,7 @@ func comparableOf(flights []models.FlightResult, provider string) float64 {
 	return 0
 }
 
-func TestNormalizeFlightCurrencies(t *testing.T) {
+func TestIngestFares(t *testing.T) {
 	// Stub converter: USD->EUR at 0.9, no network.
 	conv := func(_ context.Context, amount float64, from, to string) (float64, string) {
 		if from == "USD" && to == "EUR" {
@@ -256,15 +256,22 @@ func TestNormalizeFlightCurrencies(t *testing.T) {
 	flights := []models.FlightResult{
 		{Price: 100, Currency: "USD", Provider: "skiplagged"},
 		{Price: 90, Currency: "EUR", Provider: "google"},
-		{Price: 50, Currency: "GBP", Provider: "x"}, // unconvertible -> unchanged
+		{Price: 50, Currency: "GBP", Provider: "x"}, // unconvertible -> shown apart
+		{Price: 40, Currency: "", Provider: "y"},    // no currency -> shown apart
+		{Price: 0, Currency: "", Provider: "z"},     // unpriced -> kept, never converted
 	}
-	normalizeFlightCurrencies(context.Background(), flights, "EUR", conv)
-	if flights[0].Currency != "EUR" || flights[0].Price != 90 {
-		t.Errorf("USD->EUR failed: %v %s", flights[0].Price, flights[0].Currency)
+	ranked, unranked := ingestFares(context.Background(), flights, "EUR", conv)
+	if len(ranked) != 3 || ranked[0].Currency != "EUR" || ranked[0].Price != 90 {
+		t.Fatalf("ranked = %+v, want the converted USD fare, the EUR fare and the unpriced row", ranked)
 	}
-	if flights[2].Currency != "GBP" || flights[2].Price != 50 {
-		t.Errorf("unconvertible should stay GBP 50, got %v %s", flights[2].Price, flights[2].Currency)
+	if ranked[0].OriginalPrice != 100 || ranked[0].OriginalCurrency != "USD" {
+		t.Errorf("converted fare lost its original: %+v", ranked[0])
 	}
-	normalizeFlightCurrencies(context.Background(), flights, "", conv)
-	normalizeFlightCurrencies(context.Background(), flights, "EUR", nil)
+	if len(unranked) != 2 || unranked[0].Currency != "GBP" || unranked[0].Price != 50 || unranked[1].Currency != "" {
+		t.Errorf("unranked = %+v, want the GBP fare unchanged and the fare with no currency", unranked)
+	}
+	// With no converter nothing in another currency can be ranked.
+	if ranked, _ := ingestFares(context.Background(), flights, "EUR", nil); len(ranked) != 2 {
+		t.Errorf("no converter: ranked = %+v, want only the EUR fare and the unpriced row", ranked)
+	}
 }

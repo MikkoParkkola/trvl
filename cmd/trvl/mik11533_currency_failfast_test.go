@@ -27,7 +27,7 @@ func TestMIK11533_CheapestLineSkipsAnUnpricedFirstRow(t *testing.T) {
 		},
 	}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(context.Background(), "HEL", "AMS", "", result, false); err != nil {
+		if err := printFlightsTable(context.Background(), "HEL", "AMS", result, false); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})
@@ -45,7 +45,7 @@ func TestMIK11533_UnrankedOnlyReplyShowsItsFares(t *testing.T) {
 		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "XYZ"}},
 	}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(context.Background(), "HEL", "AMS", "", result, false); err != nil {
+		if err := printFlightsTable(context.Background(), "HEL", "AMS", result, false); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})
@@ -65,7 +65,7 @@ func TestMIK11533_UnrankedFaresAreListedApartFromTheTable(t *testing.T) {
 		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "XYZ"}},
 	}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(context.Background(), "HEL", "AMS", "", result, false); err != nil {
+		if err := printFlightsTable(context.Background(), "HEL", "AMS", result, false); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})
@@ -86,7 +86,7 @@ func TestMIK11533_ConvertedFareShowsItsOriginalAmount(t *testing.T) {
 	}
 	result := &models.FlightSearchResult{Success: true, Count: 1, TripType: "one_way", Flights: []models.FlightResult{fare}}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(context.Background(), "HEL", "AMS", "", result, false); err != nil {
+		if err := printFlightsTable(context.Background(), "HEL", "AMS", result, false); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})

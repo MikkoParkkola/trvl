@@ -45,6 +45,11 @@ const (
 type FlightResult struct {
 	Price    float64 `json:"price"`
 	Currency string  `json:"currency"`
+	// OriginalPrice and OriginalCurrency are the fare as the source quoted it,
+	// set only when Price and Currency are a conversion into the ranking
+	// currency, so the reply never shows a converted number as the source's.
+	OriginalPrice    float64 `json:"original_price,omitempty"`
+	OriginalCurrency string  `json:"original_currency,omitempty"`
 	// PriceProvenance is "unavailable" when the source listed the itinerary
 	// without a fare (Price 0), so it never reads as a free flight.
 	PriceProvenance PriceProvenance `json:"price_provenance,omitempty"`

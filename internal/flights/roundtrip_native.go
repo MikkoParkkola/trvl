@@ -9,7 +9,6 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
-	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/flights/afklm"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -51,7 +50,7 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 			}
 		}
 	}
-	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+	native, _ = nativeFares(ctx, native, target)
 
 	status := models.ProviderStatus{
 		ID:      "native_roundtrip:skiplagged",
@@ -110,11 +109,12 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 	if result != nil {
 		native = tagGoogleNativeRoundTrip(result.Flights, origin, destination, date, returnDate, opts.Currency)
 	}
-	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+	native, converted := nativeFares(ctx, native, target)
 	// The results page carries no price, duration, airline, alliance or time
 	// filter (MIK-11488), so the native fares get the same local filters the
-	// one-way rows get in the merge.
-	native = filterFlightResults(native, opts)
+	// one-way rows get in the merge. The budget is held to the converted fares
+	// only; a fare with no rate is not compared with it.
+	native = append(filterFlightResults(native[:converted:converted], opts), native[converted:]...)
 
 	status := models.ProviderStatus{
 		ID:      "native_roundtrip:google_flights",
@@ -349,7 +349,7 @@ func searchKiwiNativeRoundTrip(ctx context.Context, client *batchexec.Client, or
 
 	// Keep Kiwi's own deep link (bookingURL=="") — it already encodes the return.
 	native := tagNativeRoundTrip(flights, kiwiNativeRoundTripWarning, "", destination, date, returnDate)
-	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+	native, _ = nativeFares(ctx, native, target)
 
 	status := models.ProviderStatus{
 		ID:      "native_roundtrip:kiwi",
@@ -374,7 +374,7 @@ func searchAFKLMNativeRoundTrip(ctx context.Context, origin, destination, date, 
 	if len(opts.afklmTestFlights) > 0 {
 		native := append([]models.FlightResult(nil), opts.afklmTestFlights...)
 		target := nativeRoundTripCurrency(opts, nil, nil)
-		normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+		native, _ = nativeFares(ctx, native, target)
 		return native, []models.ProviderStatus{{
 			ID: "native_roundtrip:afklm", Name: "AFKLM (native round-trip)", Status: models.StatusOK, Results: len(native),
 		}}
@@ -461,7 +461,7 @@ func searchAFKLMNativeRoundTrip(ctx context.Context, origin, destination, date, 
 
 	native := append([]models.FlightResult(nil), res.Flights...)
 	target := nativeRoundTripCurrency(opts, nil, nil)
-	normalizeFlightCurrencies(ctx, native, target, destinations.ConvertCurrency)
+	native, _ = nativeFares(ctx, native, target)
 
 	st := models.ProviderStatus{
 		ID:      "native_roundtrip:afklm",
@@ -550,6 +550,9 @@ func isCompliantNativeRoundTrip(f models.FlightResult, earliest, latest string) 
 // explicit currency if set, else the currency the composed pairs are already in,
 // else the outbound legs' currency. Empty (no signal) lets normalisation no-op.
 func nativeRoundTripCurrency(opts SearchOptions, composed, outbound []models.FlightResult) string {
+	if opts.RankingCurrency != "" {
+		return opts.RankingCurrency
+	}
 	if opts.Currency != "" {
 		return opts.Currency
 	}

@@ -20,9 +20,9 @@ func flightSummary(result *models.FlightSearchResult, origin, dest string) strin
 		// out or failed, absence is not established — say so instead of lying.
 		if !result.Completeness.MayClaimExhaustive() {
 			return fmt.Sprintf("No flights returned from %s to %s yet. %s",
-				origin, dest, result.Completeness.IncompleteNote()) + rowsLeftOutText(result)
+				origin, dest, result.Completeness.IncompleteNote()) + rowsLeftOutText(result) + unrankedText(result)
 		}
-		return fmt.Sprintf("No flights found from %s to %s.", origin, dest) + rowsLeftOutText(result)
+		return fmt.Sprintf("No flights found from %s to %s.", origin, dest) + rowsLeftOutText(result) + unrankedText(result)
 	}
 
 	summary := fmt.Sprintf("Found %d flights from %s to %s.", result.Count, origin, dest)
@@ -31,7 +31,7 @@ func flightSummary(result *models.FlightSearchResult, origin, dest string) strin
 	}
 	// A source whose rows the result does not all show says so here, so a
 	// table without them never reads as that source answering nothing.
-	summary += rowsLeftOutText(result)
+	summary += rowsLeftOutText(result) + unrankedText(result)
 
 	// Find cheapest (the same picks a budget-cut reply keeps).
 	cheapestAt, nonstopAt := flightSummaryPicks(result.Flights)
@@ -76,6 +76,20 @@ func flightSummary(result *models.FlightSearchResult, origin, dest string) strin
 	}
 
 	return summary
+}
+
+// unrankedText names the fares the search could not put in its ranking
+// currency (no currency, or no exchange rate), which are listed apart in the
+// reply's unranked_fares and never counted, ranked or named cheapest.
+func unrankedText(result *models.FlightSearchResult) string {
+	n := len(result.UnrankedFares)
+	if n == 0 {
+		return ""
+	}
+	if n == 1 {
+		return " 1 fare with no currency or no exchange rate to the ranking currency is listed apart in unranked_fares, not compared."
+	}
+	return fmt.Sprintf(" %d fares with no currency or no exchange rate to the ranking currency are listed apart in unranked_fares, not compared.", n)
 }
 
 func flightProviderSummaryLabel(provider string) string {
@@ -197,9 +211,14 @@ func rowsLeftOutText(result *models.FlightSearchResult) string {
 // nonstop (-1 when there is none). list must not be empty.
 func flightSummaryPicks(list []models.FlightResult) (cheapest, nonstop int) {
 	nonstop = -1
+	found := false
 	for i, f := range list {
-		if i > 0 && f.Price > 0 && f.Price < list[cheapest].Price {
-			cheapest = i
+		// A fare with no price is neither the cheapest nor the cheapest nonstop.
+		if f.Price <= 0 {
+			continue
+		}
+		if !found || f.Price < list[cheapest].Price {
+			cheapest, found = i, true
 		}
 		if f.Stops == 0 && (nonstop < 0 || f.Price < list[nonstop].Price) {
 			nonstop = i

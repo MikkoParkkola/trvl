@@ -359,9 +359,9 @@ func formatTripCostError(errors []string, partial bool) string {
 }
 
 // cheapestFlight returns the lowest-priced flight within the most common
-// currency cohort. normalizeFlightCurrencies (search.go) rewrites successfully
-// converted flights to the session/requested currency, so the largest
-// same-currency bucket is the comparable set; conversion-failure stragglers
+// currency cohort. The flights search (ingestFares in internal/flights) rewrites
+// successfully converted flights to the ranking currency and lists the rest
+// apart, so the largest same-currency bucket is the comparable set; stragglers
 // left in a foreign currency are excluded so a nominally-small foreign number
 // can't win the ranking on raw magnitude alone.
 func cheapestFlight(flts []models.FlightResult) models.FlightResult {

@@ -146,11 +146,16 @@ var flightCurrencyConverter currencyConverter = destinations.ConvertCurrency
 func SearchProviders(ctx context.Context, names []string, origin, dest, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	// Read the seam once, on the caller's goroutine: a task that outlives its
 	// timeout must not read the variable later.
+	// A provider never gets the budget: the ceiling is in the ranking currency
+	// and a provider would read it in its own. It is applied below, to fares
+	// converted into the ranking currency.
+	providerOpts := opts
+	providerOpts.MaxPrice = 0
 	solo := soloSearch
 	tasks := make([]providerTask, len(names))
 	for i, name := range names {
 		tasks[i] = providerTask{name: name, run: func(ctx context.Context) providerOutcome {
-			res, err := solo(ctx, name, origin, dest, date, opts)
+			res, err := solo(ctx, name, origin, dest, date, providerOpts)
 			if err != nil {
 				return providerOutcome{
 					status: models.ProviderStatus{ID: name, Name: name, Status: models.ClassifyProviderError(err), Error: err.Error(), Reason: models.ReasonOf(err)},
@@ -167,39 +172,38 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 
 	outcomes := runProviderTasks(ctx, tasks, providerConcurrencyLimit, EffectiveProviderTimeout(opts.ProviderTimeout))
 
+	// Fares come back in each provider's native currency; every one enters the
+	// result through the same conversion into the ranking currency, the single
+	// provider's too, and the budget is held to the converted fare.
+	intake := newFareIntake(ctx, rankingCurrency(opts))
 	if len(outcomes) == 1 && outcomes[0].result != nil {
-		return labelFlightLinks(outcomes[0].result, nil)
+		answer := *outcomes[0].result
+		answer.Flights = withinBudget(intake.take(answer.Flights), opts)
+		answer.Count = len(answer.Flights)
+		answer.UnrankedFares = append(answer.UnrankedFares, intake.shownApart()...)
+		return labelFlightLinks(&answer, nil)
 	}
 
-	// Fares come back in each provider's native currency; convert them to one
-	// before sorting, as the default search does.
-	target := opts.Currency
-	for _, out := range outcomes {
-		for _, f := range out.flights {
-			if target == "" && f.Currency != "" {
-				target = f.Currency
-			}
-		}
-	}
 	result := &models.FlightSearchResult{TripType: "one_way"}
 	if opts.ReturnDate != "" {
 		result.TripType = "round_trip"
 	}
 	var firstErr error
 	for _, out := range outcomes {
-		normalizeFlightCurrencies(ctx, out.flights, target, flightCurrencyConverter)
 		if out.result != nil && len(out.result.ProviderStatuses) > 0 {
 			result.ProviderStatuses = append(result.ProviderStatuses, out.result.ProviderStatuses...)
 		} else {
 			result.ProviderStatuses = append(result.ProviderStatuses, out.status)
 		}
-		result.Flights = append(result.Flights, out.flights...)
+		result.Flights = append(result.Flights, intake.take(out.flights)...)
 		if out.succeeded {
 			result.Success = true
 		} else if firstErr == nil {
 			firstErr = out.err
 		}
 	}
+	result.Flights = withinBudget(result.Flights, opts)
+	result.UnrankedFares = intake.shownApart()
 	sortFlightResults(result.Flights, opts.SortBy)
 	result.Count = len(result.Flights)
 	result.Completeness = models.ComputeCompleteness(result.ProviderStatuses)

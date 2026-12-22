@@ -46,7 +46,7 @@ schema:
         description: "Latest departure time HH:MM, e.g. 22:00 (default: no filter). MCP server only."
       max_price:
         type: integer
-        description: "Maximum price in whole currency units (0 = no limit). Server-side filter. MCP server only."
+        description: "Maximum price in whole units of the `currency` argument (EUR when it is not given); 0 = no limit. Each fare is converted to that currency first, and a fare that cannot be converted is listed apart, not filtered. MCP server only."
       max_duration:
         type: integer
         description: "Maximum total flight duration in minutes (0 = no limit). Server-side filter. MCP server only."
@@ -67,7 +67,7 @@ schema:
         description: "Only show flights with ≥1 free checked bag included (default: false). MCP server only."
       currency:
         type: string
-        description: "Target currency for prices (ISO 4217, e.g. USD, EUR, JPY). Controls server-side pricing via Google's curr parameter. Empty = IP-based default."
+        description: "Currency every fare is converted to, compared and budgeted in (ISO 4217, e.g. USD, EUR, JPY); it is also sent to Google as the market. Empty = EUR."
       first_result:
         type: boolean
         description: >-

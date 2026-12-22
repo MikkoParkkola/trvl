@@ -40,6 +40,32 @@ func TestMIK11533_UnrankedOnlySummaryNamesTheFaresShownApart(t *testing.T) {
 	}
 }
 
+// The cheapest nonstop is a priced one, and a summary over ranked fares names
+// the fares shown apart without counting them.
+func TestMIK11533_NonstopPickIsPricedAndSummaryNamesUnrankedFares(t *testing.T) {
+	list := []models.FlightResult{
+		{Price: 0, Currency: "EUR", Stops: 0},
+		{Price: 150, Currency: "EUR", Stops: 0},
+		{Price: 120, Currency: "EUR", Stops: 1},
+	}
+	if cheapest, nonstop := flightSummaryPicks(list); cheapest != 2 || nonstop != 1 {
+		t.Errorf("picks = %d, %d, want 2 (120 EUR) and 1 (the 150 EUR nonstop)", cheapest, nonstop)
+	}
+	result := &models.FlightSearchResult{
+		Success:       true,
+		Count:         3,
+		TripType:      "one_way",
+		Flights:       list,
+		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "XYZ"}, {Price: 80, Currency: "ABC"}},
+	}
+	got := flightSummary(result, "HEL", "AMS")
+	for _, want := range []string{"Found 3 flights", "Cheapest: EUR120", "Nonstop options from EUR150", "2 fares", "listed apart"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("summary = %q, want it to contain %q", got, want)
+		}
+	}
+}
+
 // The structured reply carries the fares shown apart.
 func TestMIK11533_ReplyCarriesTheUnrankedFares(t *testing.T) {
 	field, ok := reflect.TypeOf(enrichedFlightSearchResult{}).FieldByName("UnrankedFares")

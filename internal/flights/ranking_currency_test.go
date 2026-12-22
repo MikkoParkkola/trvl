@@ -1,0 +1,117 @@
+package flights
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
+
+func TestRankingCurrencyPrecedence(t *testing.T) {
+	cases := []struct {
+		name string
+		opts SearchOptions
+		want string
+	}{
+		{"ranking currency wins", SearchOptions{RankingCurrency: "usd", Currency: "GBP"}, "USD"},
+		{"market currency next", SearchOptions{Currency: "GBP"}, "GBP"},
+		{"EUR when none is named", SearchOptions{}, "EUR"},
+		{"blank is none", SearchOptions{RankingCurrency: "  "}, "EUR"},
+	}
+	for _, c := range cases {
+		if got := rankingCurrency(c.opts); got != c.want {
+			t.Errorf("%s: rankingCurrency = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestWithinBudgetKeepsFaresAtOrUnderTheCeiling(t *testing.T) {
+	rows := []models.FlightResult{{Price: 90}, {Price: 100}, {Price: 101}, {Price: 0}}
+	got := withinBudget(rows, SearchOptions{MaxPrice: 100})
+	if len(got) != 3 || got[0].Price != 90 || got[1].Price != 100 || got[2].Price != 0 {
+		t.Errorf("withinBudget = %+v, want the 90, 100 and unpriced rows", got)
+	}
+	if got := withinBudget(rows, SearchOptions{}); len(got) != len(rows) {
+		t.Errorf("no ceiling must keep every row, got %+v", got)
+	}
+}
+
+func TestAssumeCurrencyFillsOnlyPricedRowsAndCopies(t *testing.T) {
+	rows := []models.FlightResult{{Price: 90}, {Price: 0}, {Price: 80, Currency: "USD"}}
+	got := assumeCurrency(rows, "EUR")
+	if got[0].Currency != "EUR" || got[1].Currency != "" || got[2].Currency != "USD" {
+		t.Errorf("assumeCurrency = %+v", got)
+	}
+	if rows[0].Currency != "" {
+		t.Errorf("the caller's rows were changed: %+v", rows)
+	}
+	if got := assumeCurrency(rows, ""); got[0].Currency != "" {
+		t.Errorf("no currency to assume must change nothing, got %+v", got)
+	}
+}
+
+func TestAllInCostInConvertsTheEuroFeeOrSaysItCannot(t *testing.T) {
+	saved := flightCurrencyConverter
+	t.Cleanup(func() { flightCurrencyConverter = saved })
+	// 1 EUR = 2 USD; nothing else converts.
+	flightCurrencyConverter = func(_ context.Context, amount float64, from, to string) (float64, string) {
+		if from == "EUR" && to == "USD" {
+			return amount * 2, to
+		}
+		return amount, from
+	}
+	ctx := context.Background()
+
+	if allIn, _, ok := AllInCostIn(ctx, 100, "EUR", "FR", false, true, nil); !ok || allIn != 115 {
+		t.Errorf("EUR fare: all-in = %.0f, ok = %v, want 115 true", allIn, ok)
+	}
+	if allIn, _, ok := AllInCostIn(ctx, 100, "USD", "FR", false, true, nil); !ok || allIn != 130 {
+		t.Errorf("USD fare: all-in = %.0f, ok = %v, want 130 true", allIn, ok)
+	}
+	if _, _, ok := AllInCostIn(ctx, 100, "GBP", "FR", false, true, nil); ok {
+		t.Errorf("GBP fare: the fee has no rate into GBP, want ok false")
+	}
+	// A carrier with no fee never needs a rate.
+	if allIn, _, ok := AllInCostIn(ctx, 100, "GBP", "ZZ", false, true, nil); !ok || allIn != 100 {
+		t.Errorf("no-fee carrier: all-in = %.0f, ok = %v, want 100 true", allIn, ok)
+	}
+}
+
+func TestNativeFaresKeepsUnconvertedRowsLastAndCountsTheConverted(t *testing.T) {
+	saved := flightCurrencyConverter
+	t.Cleanup(func() { flightCurrencyConverter = saved })
+	flightCurrencyConverter = failFastRate
+	rows := []models.FlightResult{
+		{Price: 90, Currency: "XYZ"},
+		{Price: 90, Currency: "USD"},
+		{Price: 100, Currency: "EUR"},
+	}
+	all, ranked := nativeFares(context.Background(), rows, "EUR")
+	if ranked != 2 || len(all) != 3 {
+		t.Fatalf("ranked = %d of %d rows, want 2 of 3", ranked, len(all))
+	}
+	if all[0].Price != 108 || all[1].Price != 100 || all[2].Currency != "XYZ" {
+		t.Errorf("rows = %+v, want 108 EUR, 100 EUR, then the unconverted XYZ fare", all)
+	}
+	if got, n := nativeFares(context.Background(), rows, ""); n != 3 || got[0].Currency != "XYZ" {
+		t.Errorf("no currency to convert to must change nothing, got %+v", got)
+	}
+}
+
+// A provider never gets the budget: its number is in the ranking currency, a
+// provider would read it in its own.
+func TestSearchProvidersNeverSendsTheBudgetToAProvider(t *testing.T) {
+	savedSolo := soloSearch
+	t.Cleanup(func() { soloSearch = savedSolo })
+	var sent []int
+	soloSearch = func(_ context.Context, _, _, _, _ string, limits SearchOptions) (*models.FlightSearchResult, error) {
+		sent = append(sent, limits.MaxPrice)
+		return &models.FlightSearchResult{Success: true}, nil
+	}
+	_, _ = SearchProviders(context.Background(), []string{"easyjet"}, "AMS", "LIS", "2027-04-02",
+		SearchOptions{Currency: "EUR", MaxPrice: 105, ProviderTimeout: time.Second})
+	if len(sent) != 1 || sent[0] != 0 {
+		t.Errorf("provider was sent MaxPrice %v, want 0", sent)
+	}
+}
