@@ -3,6 +3,7 @@ package batchexec
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"runtime"
@@ -100,4 +101,19 @@ func writeInside(dir, base, suffix string, body []byte) error {
 		err = fmt.Errorf("staging file left behind: %w", rerr)
 	}
 	return err
+}
+
+// readAndSave reads a response body exactly as the client always has (at
+// most 10 MiB) and, when TRVL_SAVE_RESPONSES is set, keeps what it read: the
+// whole body, or the bytes before a broken read as a partial file, since
+// those can still tell a refusal.
+func readAndSave(rawURL string, r io.Reader) ([]byte, error) {
+	body, err := io.ReadAll(io.LimitReader(r, 10*1024*1024))
+	switch {
+	case err == nil:
+		saveResponse(rawURL, body, false)
+	case len(body) > 0:
+		saveResponse(rawURL, body, true)
+	}
+	return body, err
 }
