@@ -2,6 +2,8 @@ package watch
 
 import (
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -10,17 +12,11 @@ import (
 // text are literals in this file, never computed from the code under test, so a
 // changed script constant or a wrong sanitiser fails here.
 
-// Each statement of the pinned scripts has its own name. A later edit that adds
-// Invoke-Expression, ExpandString or a script block made from $t or $m changes
-// the joined text and fails the pin.
+// The read halves are pinned as exact text. The PowerShell show half is
+// checked by property (see psShowProblems), because what matters is that each
+// value is used once, in a plain assignment, and that nothing evaluates text.
 const (
-	psReadTitle = `$t = $env:TRVL_NOTIFY_TITLE; `
-	psReadText  = `$m = $env:TRVL_NOTIFY_MESSAGE; `
-	psLoad      = `[reflection.assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null; `
-	psIcon      = `$n = New-Object System.Windows.Forms.NotifyIcon; `
-	psImage     = `$n.Icon = [System.Drawing.SystemIcons]::Information; `
-	psTexts     = `$n.BalloonTipTitle = $t; $n.BalloonTipText = $m; `
-	psShow      = `$n.Visible = $true; $n.ShowBalloonTip(5000)`
+	wantPSRead = `$t = $env:TRVL_NOTIFY_TITLE; $m = $env:TRVL_NOTIFY_MESSAGE; `
 
 	// The AppleScript halves: no `do shell script`, no `run script`, and no
 	// value spliced into script text.
@@ -28,10 +24,32 @@ const (
 	wantOSAShow = `display notification m with title t`
 )
 
-var (
-	wantPSRead = psReadTitle + psReadText
-	wantPSShow = psLoad + psIcon + psImage + psTexts + psShow
-)
+// psShowProblems lists every way a PowerShell show half breaks the rule that
+// the two values are only assigned, never evaluated.
+func psShowProblems(show string) []string {
+	var bad []string
+	if !strings.Contains(show, "$n.BalloonTipTitle = $t; $n.BalloonTipText = $m;") {
+		bad = append(bad, "does not assign the title and text from $t and $m")
+	}
+	if n := len(regexp.MustCompile(`\$t\b`).FindAllString(show, -1)); n != 1 {
+		bad = append(bad, "$t occurs "+strconv.Itoa(n)+" times, want 1")
+	}
+	if n := len(regexp.MustCompile(`\$m\b`).FindAllString(show, -1)); n != 1 {
+		bad = append(bad, "$m occurs "+strconv.Itoa(n)+" times, want 1")
+	}
+	for _, banned := range []string{`"`, "`", "$(", "iex", "Invoke-", "ExpandString", "ScriptBlock", "-EncodedCommand"} {
+		if strings.Contains(strings.ToLower(show), strings.ToLower(banned)) {
+			bad = append(bad, "contains "+banned)
+		}
+	}
+	for _, r := range show {
+		if r < 0x20 || r > 0x7e {
+			bad = append(bad, "is not one line of printable ASCII")
+			break
+		}
+	}
+	return bad
+}
 
 // hostileCase is one piece of outside text with its literal results: plain is
 // the sanitised text (Windows, macOS); linux is the text after the look-alike
@@ -62,7 +80,6 @@ var hostileTitles = []hostileCase{
 func TestNotifyScripts_AreExactlyThePinnedText(t *testing.T) {
 	pins := []struct{ name, got, want string }{
 		{"PowerShell read half", notifyPSRead, wantPSRead},
-		{"PowerShell show half", notifyPSShow, wantPSShow},
 		{"AppleScript read half", notifyOSARead, wantOSARead},
 		{"AppleScript show half", notifyOSAShow, wantOSAShow},
 	}
@@ -73,16 +90,47 @@ func TestNotifyScripts_AreExactlyThePinnedText(t *testing.T) {
 	}
 }
 
-// The script is one ASCII line with single quotes only, so no quoting rule of
-// the Windows command line has anything to re-interpret.
-func TestNotifyScripts_WindowsScriptShape(t *testing.T) {
-	for _, r := range wantPSRead + wantPSShow {
-		if r < 0x20 || r > 0x7e {
-			t.Fatalf("script has a non-printable or non-ASCII rune %q", r)
+func TestNotifyScripts_PowerShellShowHalfOnlyAssigns(t *testing.T) {
+	if bad := psShowProblems(notifyPSShow); len(bad) != 0 {
+		t.Fatalf("show half %q: %q", notifyPSShow, bad)
+	}
+}
+
+// The checker must catch the ways a show half could start evaluating text.
+func TestPsShowProblems_CatchesEvaluation(t *testing.T) {
+	const ok = "$n.BalloonTipTitle = $t; $n.BalloonTipText = $m; $n.Visible = $true"
+	if bad := psShowProblems(ok); len(bad) != 0 {
+		t.Fatalf("a plain assignment was flagged: %q", bad)
+	}
+	for name, show := range map[string]string{
+		"iex":          ok + "; iex $m",
+		"Invoke-":      ok + "; Invoke-Expression $m",
+		"ExpandString": ok + "; $ExecutionContext.InvokeCommand.ExpandString($m)",
+		"ScriptBlock":  ok + "; [scriptblock]::Create($m)",
+		"subexpr":      ok + "; $(1)",
+		"quote":        ok + `; "x"`,
+		"backtick":     ok + "; `x",
+		"second use":   ok + "; $t",
+		"encoded":      ok + " -EncodedCommand",
+		"two lines":    ok + "\n$x",
+		"no assign":    "$n.Visible = $true",
+	} {
+		if bad := psShowProblems(show); len(bad) == 0 {
+			t.Errorf("%s: the checker accepted %q", name, show)
 		}
 	}
-	if strings.ContainsRune(wantPSRead+wantPSShow, '"') {
-		t.Fatal("script holds a double quote")
+}
+
+// The read half is one ASCII line with single quotes only, so no quoting rule
+// of the Windows command line has anything to re-interpret.
+func TestNotifyScripts_WindowsReadHalfShape(t *testing.T) {
+	for _, r := range wantPSRead {
+		if r < 0x20 || r > 0x7e {
+			t.Fatalf("read half has a non-printable or non-ASCII rune %q", r)
+		}
+	}
+	if strings.ContainsRune(wantPSRead, '"') {
+		t.Fatal("read half holds a double quote")
 	}
 }
 
@@ -94,9 +142,16 @@ func TestNotifyCommand_Windows(t *testing.T) {
 				if name != "powershell" {
 					t.Fatalf("name = %q", name)
 				}
-				wantArgs := []string{"-NoProfile", "-NonInteractive", "-Command", wantPSRead + wantPSShow}
-				if !reflect.DeepEqual(args, wantArgs) {
-					t.Fatalf("args = %q, want %q", args, wantArgs)
+				wantFlags := []string{"-NoProfile", "-NonInteractive", "-Command"}
+				if len(args) != 4 || !reflect.DeepEqual(args[:3], wantFlags) {
+					t.Fatalf("args = %q, want the flags %q and one script", args, wantFlags)
+				}
+				script := args[3]
+				if !strings.HasPrefix(script, wantPSRead) {
+					t.Fatalf("script does not start with the pinned read half: %q", script)
+				}
+				if bad := psShowProblems(strings.TrimPrefix(script, wantPSRead)); len(bad) != 0 {
+					t.Fatalf("script remainder %q: %q", script, bad)
 				}
 				wantEnv := []string{"TRVL_NOTIFY_TITLE=" + title.plain, "TRVL_NOTIFY_MESSAGE=" + msg.plain}
 				if !reflect.DeepEqual(env, wantEnv) {
