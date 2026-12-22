@@ -28,6 +28,7 @@ func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferenc
 	// whatever the preferences say (MIK-11197).
 	if result != nil {
 		models.AnnotateFlightBookingURLKinds(result.Flights)
+		models.AnnotateFlightBookingURLKinds(result.UnrankedFares)
 	}
 	if prefs == nil || result == nil || !result.Success {
 		return

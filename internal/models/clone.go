@@ -24,6 +24,7 @@ func (f FlightResult) Clone() FlightResult {
 	f.Legs = slices.Clone(f.Legs)
 	f.Sources = slices.Clone(f.Sources)
 	f.SegmentSources = slices.Clone(f.SegmentSources)
+	f.SourceRows = slices.Clone(f.SourceRows)
 	if f.CarryOnIncluded != nil {
 		v := *f.CarryOnIncluded
 		f.CarryOnIncluded = &v

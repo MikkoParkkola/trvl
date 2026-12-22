@@ -540,15 +540,16 @@ func HeaderIfPermittedForURL(header, rawURL, site string) string {
 // that takes a URL from outside can refuse the request outright rather than
 // only withholding credentials from it.
 func IsHTTPSOnSite(rawURL, site string) bool {
-	site = strings.ToLower(strings.TrimSpace(site))
-	if site == "" {
+	site = strings.TrimSpace(site)
+	if site == "" || !isASCII(site) {
 		return false
 	}
+	site = strings.ToLower(site)
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != "https" {
 		return false
 	}
-	host := strings.ToLower(u.Hostname())
+	host := u.Hostname()
 
 	// url.Hostname strips the brackets from an IPv6 literal but keeps the zone
 	// identifier, so "https://[::1%25.booking.com]/" arrives here as the string
@@ -569,11 +570,23 @@ func IsHTTPSOnSite(rawURL, site string) bool {
 	// admits one host and its subdomains, all of which are ASCII, so a non-ASCII
 	// hostname is by definition not one of them and does not need a theory of
 	// harm to be turned away.
-	for i := 0; i < len(host); i++ {
-		if host[i] >= utf8.RuneSelf {
+	if !isASCII(host) {
+		return false
+	}
+
+	// Case is folded only now that the name is known to be ASCII: folded
+	// earlier, the Kelvin sign would turn into a plain k and the lookalike
+	// would count as the real site.
+	host = strings.ToLower(host)
+	return host == site || strings.HasSuffix(host, "."+site)
+}
+
+// isASCII reports whether s holds no byte outside ASCII.
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
 			return false
 		}
 	}
-
-	return host == site || strings.HasSuffix(host, "."+site)
+	return true
 }

@@ -81,9 +81,9 @@ func TestMapKiwiItineraryRoundTrip(t *testing.T) {
 	if flight.Price != 323 {
 		t.Errorf("Price = %v, want 323 (the full round-trip total)", flight.Price)
 	}
-	// Outbound stops only — the inbound airports must not inflate the count.
-	if flight.Stops != 1 {
-		t.Errorf("Stops = %d, want 1 (outbound legs-1, return excluded)", flight.Stops)
+	// Stops counts both directions, one connection each way (MIK-11488 RT.5).
+	if flight.Stops != 2 {
+		t.Errorf("Stops = %d, want 2 (1 out + 1 back)", flight.Stops)
 	}
 	// totalDurationSeconds (47700) / 60 = 795 minutes covers both halves.
 	if flight.Duration != 795 {

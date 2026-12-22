@@ -45,6 +45,13 @@ func TestRegistrableSuffix(t *testing.T) {
 		"a.b.c.booking.com":    "booking.com",
 		"localhost":            "localhost",
 		".leading.booking.com": "booking.com",
+		// MIK-11522 FU.6: the same site rule as the notice. A multi-label
+		// public suffix is not the site, and an address is not cut to octets.
+		"www.booking.co.uk":  "booking.co.uk",
+		"booking.co.uk":      "booking.co.uk",
+		".api.booking.co.uk": "booking.co.uk",
+		"192.168.1.5":        "192.168.1.5",
+		"booking.com.":       "booking.com",
 	}
 	for in, want := range cases {
 		if got := registrableSuffix(in); got != want {
