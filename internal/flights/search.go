@@ -15,7 +15,6 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/cache"
-	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/fareintel"
 	"github.com/MikkoParkkola/trvl/internal/flights/afklm"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -295,12 +294,29 @@ func inDateSweep(ctx context.Context) bool {
 	return ctx.Value(dateSweepCtxKey{}) != nil
 }
 
+// roundTripLegCtxKey marks the one-way leg searches of a round trip. They do
+// not ask Google: the round trip's one Google page is its native round-trip
+// page, and pages sent seconds apart are bot-checked (MIK-11488 RT.1).
+type roundTripLegCtxKey struct{}
+
+func withRoundTripLeg(ctx context.Context) context.Context {
+	return context.WithValue(ctx, roundTripLegCtxKey{}, struct{}{})
+}
+
+func inRoundTripLeg(ctx context.Context) bool {
+	return ctx.Value(roundTripLegCtxKey{}) != nil
+}
+
+// roundTripLegNote is the Google status of a round trip's leg search.
+const roundTripLegNote = "not asked: one Google page per search, and this round trip's page is its native round-trip page (see that status)"
+
 // googleSkipped reports a search that must not ask Google Flights: a prefetch
-// warm or one day of a date sweep. The results page is not cached and costs
-// one request per date, so a warm or a 31-day sweep would spend the page
-// budget that a user's own searches need (MIK-11488).
+// warm, one day of a date sweep, or a round trip's one-way leg. The results
+// page is not cached and costs one request per search, so a warm or a 31-day
+// sweep would spend the page budget that a user's own searches need, and a
+// round trip already spent its one page on the native round-trip page.
 func googleSkipped(ctx context.Context) bool {
-	return prefetchDisabled(ctx) || inDateSweep(ctx)
+	return prefetchDisabled(ctx) || inDateSweep(ctx) || inRoundTripLeg(ctx)
 }
 
 // flightPrefetchTarget is one likely-next one-way search to warm.
@@ -448,6 +464,9 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	switch {
 	case warm:
 		googleStatus.Status = models.StatusSkipped
+		if inRoundTripLeg(ctx) {
+			googleStatus.Error = roundTripLegNote
+		}
 	case googleSucceeded:
 		googleStatus.Status = okOrNoHit(len(googleFlights))
 		googleStatus.Results = len(googleFlights)
@@ -545,15 +564,15 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	if opts.Currency != "" {
 		target = opts.Currency
 	}
-	normalizeFlightCurrencies(ctx, googleFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, kiwiFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, skiplaggedFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, ryanairFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, wizzairFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, transaviaFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, easyjetFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, vuelingFlights, target, destinations.ConvertCurrency)
-	normalizeFlightCurrencies(ctx, norwegianFlights, target, destinations.ConvertCurrency)
+	normalizeFlightCurrencies(ctx, googleFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, kiwiFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, skiplaggedFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, ryanairFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, wizzairFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, transaviaFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, easyjetFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, vuelingFlights, target, flightCurrencyConverter)
+	normalizeFlightCurrencies(ctx, norwegianFlights, target, flightCurrencyConverter)
 
 	mergedFlights := mergeFlightResults(googleFlights, kiwiFlights, skiplaggedFlights, opts, ryanairFlights, wizzairFlights, transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights)
 
@@ -629,11 +648,20 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		}, err
 	}
 
+	// No source answered and none failed: every source was skipped for this
+	// search (for example a round trip's leg, where Google is not asked and
+	// the others cannot serve the options). Said as such, not as a fault.
 	return &models.FlightSearchResult{
-		Error:            "unreachable flight search state",
+		Error:            errNoSourceAsked.Error(),
 		ProviderStatuses: statuses,
-	}, fmt.Errorf("unreachable flight search state")
+	}, errNoSourceAsked
 }
+
+// errNoSourceAsked is a search in which every source was skipped: nothing
+// failed. A round trip still counts it as a leg error when no row is left
+// (a known limit, kept because a failed native provider then still reads
+// as a failed search).
+var errNoSourceAsked = errors.New("no flight source was asked: every source was skipped for this search")
 
 // annotateFlightConfidence attaches an honest bookability Confidence to every
 // flight (innovation #3). Prices are scored from the freshness of the just-

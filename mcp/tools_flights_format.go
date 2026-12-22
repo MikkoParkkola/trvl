@@ -13,22 +13,25 @@ import (
 func flightSummary(result *models.FlightSearchResult, origin, dest string) string {
 	if !result.Success || result.Count == 0 {
 		if result.Error != "" {
-			return fmt.Sprintf("Flight search from %s to %s failed: %s", origin, dest, result.Error)
+			return fmt.Sprintf("Flight search from %s to %s failed: %s", origin, dest, result.Error) + rowsLeftOutText(result)
 		}
 		// Evidence guard (MIK-4950): only claim a definitive "no flights"
 		// when every relevant provider was actually reached. If some timed
 		// out or failed, absence is not established — say so instead of lying.
 		if !result.Completeness.MayClaimExhaustive() {
 			return fmt.Sprintf("No flights returned from %s to %s yet. %s",
-				origin, dest, result.Completeness.IncompleteNote())
+				origin, dest, result.Completeness.IncompleteNote()) + rowsLeftOutText(result)
 		}
-		return fmt.Sprintf("No flights found from %s to %s.", origin, dest)
+		return fmt.Sprintf("No flights found from %s to %s.", origin, dest) + rowsLeftOutText(result)
 	}
 
 	summary := fmt.Sprintf("Found %d flights from %s to %s.", result.Count, origin, dest)
 	if note := result.Completeness.IncompleteNote(); note != "" {
 		summary += " " + note
 	}
+	// A source whose rows the result does not all show says so here, so a
+	// table without them never reads as that source answering nothing.
+	summary += rowsLeftOutText(result)
 
 	// Find cheapest (the same picks a budget-cut reply keeps).
 	cheapestAt, nonstopAt := flightSummaryPicks(result.Flights)
@@ -175,6 +178,18 @@ func flightSuggestions(result *models.FlightSearchResult, origin, dest, date str
 	}
 
 	return suggestions
+}
+
+// rowsLeftOutText names, for each status marked ROWS_LEFT_OUT, the rows the
+// result does not show, also when the table is empty.
+func rowsLeftOutText(result *models.FlightSearchResult) string {
+	var s string
+	for _, st := range result.ProviderStatuses {
+		if st.FixHintCode == models.FixHintRowsLeftOut {
+			s += " " + st.Name + ": " + st.FixHint + "."
+		}
+	}
+	return s
 }
 
 // flightSummaryPicks returns the indices of the flights flightSummary names:
