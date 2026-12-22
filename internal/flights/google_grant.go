@@ -1,7 +1,79 @@
 package flights
 
-import "context"
+import (
+	"context"
+	"errors"
+	"sync/atomic"
 
-// WithGoogleGrant gives a user action its one Google results page
-// (MIK-11488 RT.7). Stub: the behaviour comes after the failing tests.
-func WithGoogleGrant(ctx context.Context) context.Context { return ctx }
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
+)
+
+// One Google results page per user action (MIK-11488 RT.7). Google answered a
+// second page 2.6 s after the first with its bot check, and one one-way search
+// with its savings pass once sent eight. So the outermost boundary of a user
+// action (a CLI command, an MCP tool call, a composite entry) creates one
+// grant, and only that action's primary query may spend it, once.
+
+// googleGrant is shared by every search of one user action.
+type googleGrant struct{ spent atomic.Bool }
+
+type googleGrantKey struct{}
+
+// WithGoogleGrant gives a user action its one Google results page. A context
+// that already carries a grant keeps it: a nested call never gets a fresh one.
+func WithGoogleGrant(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(googleGrantKey{}).(*googleGrant); ok {
+		return ctx
+	}
+	return context.WithValue(ctx, googleGrantKey{}, &googleGrant{})
+}
+
+type notPrimaryKey struct{}
+
+// withNotPrimary marks a search of a composite action that is not the one
+// the user named first: it may not spend the action's grant.
+func withNotPrimary(ctx context.Context) context.Context {
+	return context.WithValue(ctx, notPrimaryKey{}, struct{}{})
+}
+
+// googleEligible is the one rule for who may ask Google's results page: a
+// context with a grant, and none of the nested marks (prefetch, a date-sweep
+// day, a round-trip leg, the savings pass, or a non-primary search).
+func googleEligible(ctx context.Context) bool {
+	if _, ok := ctx.Value(googleGrantKey{}).(*googleGrant); !ok {
+		return false
+	}
+	return !prefetchDisabled(ctx) && !inDateSweep(ctx) && !inRoundTripLeg(ctx) &&
+		!searchctx.InSavingsPass(ctx) && ctx.Value(notPrimaryKey{}) == nil
+}
+
+// claimGooglePage spends the action's grant; true only for the first claim
+// of an eligible caller.
+func claimGooglePage(ctx context.Context) bool {
+	g, ok := ctx.Value(googleGrantKey{}).(*googleGrant)
+	return ok && googleEligible(ctx) && g.spent.CompareAndSwap(false, true)
+}
+
+// errGoogleNotAsked is a page the action's one-page allowance did not send.
+var errGoogleNotAsked = errors.New("not asked: one Google page per search")
+
+// noGrantNote is the Google status of a search whose user action carries no
+// grant: a kind of search not yet given its one page (MIK-11488 RT.7).
+const noGrantNote = "not asked: this kind of search does not ask Google yet"
+
+// googleSkipNote is the Google status text of a search that did not ask:
+// empty when another note already says why (a date sweep's range note).
+func googleSkipNote(ctx context.Context, err error) string {
+	switch {
+	case inRoundTripLeg(ctx):
+		return roundTripLegNote
+	case pageAllowanceSpent(err), ctx.Value(notPrimaryKey{}) != nil:
+		return errGoogleNotAsked.Error()
+	case ctx.Value(googleGrantKey{}) == nil && !inDateSweep(ctx) && !prefetchDisabled(ctx):
+		return noGrantNote
+	}
+	return ""
+}
+
+// pageAllowanceSpent reports err as that allowance, not a Google failure.
+func pageAllowanceSpent(err error) bool { return errors.Is(err, errGoogleNotAsked) }

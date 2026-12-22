@@ -79,6 +79,7 @@ func dispatchFlightSearch(ctx context.Context, args map[string]any, origin, dest
 	// SearchMultiAirport (the same path the CLI uses), mirroring its routing.
 	origins := flights.ParseAirports(origin)
 	dests := flights.ParseAirports(dest)
+	ctx = flights.WithGoogleGrant(ctx) // a tool call is one user action: one Google page (MIK-11488 RT.7)
 	if len(origins) == 0 || len(dests) == 0 {
 		return nil, fmt.Errorf("origin and destination are required")
 	}

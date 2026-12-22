@@ -226,7 +226,7 @@ func searchFlightsWithClient(ctx context.Context, client *batchexec.Client, orig
 	result, err := doFlightSearchSingleflight(ctx, key, func(sharedCtx context.Context) (*models.FlightSearchResult, error) {
 		// Labelled before the result is shared, so every caller gets the links
 		// already labelled and nothing writes to a shared result later.
-		return labelFlightLinks(searchFlightsCore(sharedCtx, client, origin, destination, date, opts))
+		return labelFlightLinks(flightsCore(sharedCtx, client, origin, destination, date, opts))
 	})
 
 	// Speculative prefetch: warm the cache for the likely next query (return leg
@@ -309,15 +309,6 @@ func inRoundTripLeg(ctx context.Context) bool {
 
 // roundTripLegNote is the Google status of a round trip's leg search.
 const roundTripLegNote = "not asked: one Google page per search, and this round trip's page is its native round-trip page (see that status)"
-
-// googleSkipped reports a search that must not ask Google Flights: a prefetch
-// warm, one day of a date sweep, or a round trip's one-way leg. The results
-// page is not cached and costs one request per search, so a warm or a 31-day
-// sweep would spend the page budget that a user's own searches need, and a
-// round trip already spent its one page on the native round-trip page.
-func googleSkipped(ctx context.Context) bool {
-	return prefetchDisabled(ctx) || inDateSweep(ctx) || inRoundTripLeg(ctx)
-}
 
 // flightPrefetchTarget is one likely-next one-way search to warm.
 type flightPrefetchTarget struct {
@@ -433,6 +424,10 @@ func doFlightSearchSingleflight(ctx context.Context, key string, fn func(context
 	}
 }
 
+// flightsCore is the shared search's worker; the memo and in-flight sharing
+// tests count its runs, since a savings pass no longer asks Google (RT.7).
+var flightsCore = searchFlightsCore
+
 // searchFlightsCore performs the actual flight search without singleflight wrapping.
 func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	// Google Flights gets the per-provider deadline too when one is set; without
@@ -443,14 +438,17 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		googleCtx, cancel = context.WithTimeout(ctx, d)
 		defer cancel()
 	}
-	// A prefetch warm or a date-sweep day never asks Google (googleSkipped).
-	// Neither result is served as a user's own search: the singleflight key
-	// carries both markers (callerFlagsKey).
-	warm := googleSkipped(ctx)
+	// Only a search that may spend its action's one Google page asks Google
+	// (googleEligible). A prefetch warm, a date-sweep day, a round-trip leg or
+	// the savings pass does not; the singleflight key carries that
+	// (callerFlagsKey), so such a result is never served to the primary.
+	warm := !googleEligible(ctx)
 	var googleResult *models.FlightSearchResult
 	var googleErr error
 	if !warm {
-		googleResult, googleErr = searchGoogleFlightsWithClient(googleCtx, client, origin, destination, date, opts)
+		googleResult, googleErr = SearchGooglePage(googleCtx, client, origin, destination, date, opts)
+		// The action's one page went to another search: not asked, not failed.
+		warm = pageAllowanceSpent(googleErr)
 	}
 	googleSucceeded := googleErr == nil && !warm
 	currency := flightSearchCurrency(googleResult)
@@ -464,9 +462,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	switch {
 	case warm:
 		googleStatus.Status = models.StatusSkipped
-		if inRoundTripLeg(ctx) {
-			googleStatus.Error = roundTripLegNote
-		}
+		googleStatus.Error = googleSkipNote(ctx, googleErr)
 	case googleSucceeded:
 		googleStatus.Status = okOrNoHit(len(googleFlights))
 		googleStatus.Results = len(googleFlights)
@@ -768,12 +764,4 @@ func googleUpstreamStatusError(status int) error {
 		return fmt.Errorf("google flights temporarily unavailable (HTTP 503): %w", models.ErrRateLimited)
 	}
 	return nil
-}
-
-// searchGoogleFlightsWithClient runs a one-way Google Flights search. Since
-// about 2026-08 the GetShoppingResults RPC answers only requests carrying a
-// header that Google's own page script makes, so the search reads the public
-// results page instead (MIK-11488). Round trips are composed from two of these.
-func searchGoogleFlightsWithClient(ctx context.Context, client *batchexec.Client, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
-	return SearchGooglePage(ctx, client, origin, destination, date, opts)
 }

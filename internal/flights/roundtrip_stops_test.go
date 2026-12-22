@@ -109,7 +109,7 @@ func TestNonstopFilterDropsAOneStopReturn(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { _, _ = rw.Write(page) }))
 	t.Cleanup(srv.Close)
 	opts := SearchOptions{ReturnDate: "2027-04-15", MaxStops: models.NonStop, afklmNewProvider: noAFKLM}
-	res, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(srv.URL), "AMS", "BCN", "2027-04-08", opts)
+	res, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), batchexec.NewTestClient(srv.URL), "AMS", "BCN", "2027-04-08", opts)
 	if err != nil {
 		t.Fatal(err)
 	}

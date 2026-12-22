@@ -301,7 +301,7 @@ func googleSegmentPricer(currency string) segmentPricer {
 			Currency:   currency,
 			SortBy:     models.SortCheapest,
 		}
-		res, err := searchGoogleFlightsWithClient(ctx, DefaultClient(), origin, dest, date, segOpts)
+		res, err := SearchGooglePage(ctx, DefaultClient(), origin, dest, date, segOpts)
 		if err != nil {
 			return nil, err
 		}

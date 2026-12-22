@@ -32,7 +32,7 @@ func sweepDays(t *testing.T) (marked, days *atomic.Int32) {
 		days.Add(1)
 		// Marked, and on the shared client, the only one Kiwi and Skiplagged
 		// answer through.
-		if googleSkipped(ctx) && c == batchexec.SharedClient() {
+		if inDateSweep(ctx) && !googleEligible(ctx) && c == batchexec.SharedClient() {
 			marked.Add(1)
 		}
 		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{
@@ -116,7 +116,7 @@ func TestSweepDayAndRealSearchDoNotShare(t *testing.T) {
 		defer wg.Done()
 		_, _ = SearchFlightsWithClient(sweep, c, "BER", "BCN", "2026-08-18", opts)
 	}()
-	res, _ := SearchFlightsWithClient(context.Background(), c, "BER", "BCN", "2026-08-18", opts)
+	res, _ := SearchFlightsWithClient(WithGoogleGrant(context.Background()), c, "BER", "BCN", "2026-08-18", opts)
 	wg.Wait()
 	if len(res.Flights) == 0 || g.pages.Load() != 1 {
 		t.Fatalf("real search beside a sweep day: %d rows, %d page requests; want rows and 1", len(res.Flights), g.pages.Load())

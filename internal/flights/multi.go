@@ -72,12 +72,18 @@ func searchMultiAirport(ctx context.Context, origins, destinations []string, dat
 			attempted++
 			out := &pairOutcome{origin: orig, dest: dest}
 			outcomes = append(outcomes, out)
+			// The action's one Google page goes to the first pair actually
+			// searched, in input order; the others never race for it (RT.7).
+			pairCtx := ctx
+			if attempted > 1 {
+				pairCtx = withNotPrimary(ctx)
+			}
 			wg.Add(1)
 			go func(out *pairOutcome) {
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				out.result, out.err = SearchFlightsWithClient(ctx, client, out.origin, out.dest, date, subOpts)
+				out.result, out.err = SearchFlightsWithClient(pairCtx, client, out.origin, out.dest, date, subOpts)
 			}(out)
 		}
 	}

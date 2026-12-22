@@ -198,15 +198,17 @@ Examples:
 			}
 
 			var result *models.FlightSearchResult
+			// This command is one user action: its one Google page (MIK-11488 RT.7).
+			action := flights.WithGoogleGrant(cmd.Context())
 			if len(providerList) > 0 {
 				if len(origins) != 1 || len(destinations) != 1 {
 					return fmt.Errorf("--provider supports exactly one origin and one destination")
 				}
-				result, err = flights.SearchProviders(cmd.Context(), providerList, origins[0], destinations[0], date, opts)
+				result, err = flights.SearchProviders(action, providerList, origins[0], destinations[0], date, opts)
 			} else if len(origins) > 1 || len(destinations) > 1 {
-				result, err = flights.SearchMultiAirport(cmd.Context(), origins, destinations, date, opts)
+				result, err = flights.SearchMultiAirport(action, origins, destinations, date, opts)
 			} else {
-				result, err = flights.SearchFlights(cmd.Context(), origins[0], destinations[0], date, opts)
+				result, err = flights.SearchFlights(action, origins[0], destinations[0], date, opts)
 			}
 			if err != nil {
 				return reportFlightFailure(os.Stdout, format, soloFailureResult(result, provider, err), err)

@@ -4,6 +4,7 @@ package flights
 // the action's primary query, checked where the page request is sent.
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -14,6 +15,14 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/searchctx"
 )
+
+// searchGoogleFlightsWithClient is, for the older page tests, one Google page
+// search as its own user action: each call gets a fresh grant, as a separate
+// CLI command or tool call would.
+func searchGoogleFlightsWithClient(base context.Context, cl *batchexec.Client, from, to, day string, o SearchOptions) (*models.FlightSearchResult, error) {
+	own := context.WithValue(base, googleGrantKey{}, &googleGrant{})
+	return SearchGooglePage(own, cl, from, to, day, o)
+}
 
 func googleRows(res *models.FlightSearchResult) int {
 	if res == nil {
@@ -26,9 +35,17 @@ func googleRows(res *models.FlightSearchResult) int {
 // context (a detector on context.Background, say) gets no Google.
 func TestNoGrantSendsNothing(t *testing.T) {
 	client, pages := pageCounter(t, oneWayPage(t))
-	_, _ = SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{NoHacks: true})
+	res, _ := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{NoHacks: true})
 	if got := pages.Load(); got != 0 {
 		t.Fatalf("a search with no grant sent %d Google pages, want 0", got)
+	}
+	// Not silently: the Google status that every output prints says so.
+	said := false
+	for _, st := range res.ProviderStatuses {
+		said = said || (st.ID == "google_flights" && st.Error == noGrantNote)
+	}
+	if !said {
+		t.Fatalf("no Google status says %q: %+v", noGrantNote, res.ProviderStatuses)
 	}
 }
 
@@ -110,5 +127,30 @@ func TestARefusalRedirectIsNotFollowed(t *testing.T) {
 	_, _ = SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{NoHacks: true})
 	if got := followed.Load(); got != 0 {
 		t.Fatalf("the redirect target received %d requests, want 0", got)
+	}
+}
+
+// Multi-airport: the one page goes to the first pair the fan-out actually
+// searches, in input order (BCN-BCN is discarded, so HEL-BCN); the other pair
+// is not eligible and its Google status says why.
+func TestMultiAirportGivesThePageToTheFirstSearchedPair(t *testing.T) {
+	var mu sync.Mutex
+	eligible := map[string]bool{}
+	note := ""
+	record := func(ctx context.Context, origin, _, _ string, _ SearchOptions) (*models.FlightSearchResult, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		eligible[origin] = googleEligible(ctx)
+		if origin == "TLL" {
+			note = googleSkipNote(ctx, nil)
+		}
+		return &models.FlightSearchResult{Success: true}, nil
+	}
+	_, _ = SearchMultiAirport(WithGoogleGrant(t.Context()), []string{"BCN", "HEL", "TLL"}, []string{"BCN"}, "2027-03-01", SearchOptions{SearchOverride: record})
+	if !eligible["HEL"] || eligible["TLL"] || len(eligible) != 2 {
+		t.Fatalf("eligible per origin %v, want only HEL", eligible)
+	}
+	if note != errGoogleNotAsked.Error() {
+		t.Fatalf("the other pair's Google note is %q, want %q", note, errGoogleNotAsked)
 	}
 }

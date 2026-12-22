@@ -84,18 +84,25 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 // transient rate-limit, not a structural round-trip rejection; routing every
 // round-trip to composition-only discarded these real fares.
 func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin, destination, date, returnDate string, opts SearchOptions, target string) ([]models.FlightResult, []models.ProviderStatus) {
-	if googleSkipped(ctx) {
+	if !googleEligible(ctx) {
 		return nil, []models.ProviderStatus{{
 			ID:     "native_roundtrip:google_flights",
 			Name:   "Google Flights (native round-trip)",
 			Status: models.StatusSkipped,
+			Error:  googleSkipNote(ctx, nil),
 		}}
 	}
 	rtOpts := opts
 	rtOpts.ReturnDate = returnDate // request the native round-trip fare in one call
 	rtOpts.FirstResult = false     // keep the full list so the cheapest can win
 
-	result, err := searchGoogleFlightsWithClient(ctx, client, origin, destination, date, rtOpts)
+	result, err := SearchGooglePage(ctx, client, origin, destination, date, rtOpts)
+	if pageAllowanceSpent(err) {
+		// This action's one page already went to another search.
+		st := models.ProviderStatus{ID: "native_roundtrip:google_flights", Name: "Google Flights (native round-trip)"}
+		st.Status, st.Error = models.StatusSkipped, err.Error()
+		return nil, []models.ProviderStatus{st}
+	}
 	if err != nil {
 		return nil, []models.ProviderStatus{{
 			ID:     "native_roundtrip:google_flights",

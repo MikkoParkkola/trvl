@@ -414,7 +414,7 @@ func TestSearchRoundTrip_DefaultMerge_IncludesAFKLMWhenCredential(t *testing.T) 
 	defer ts.Close()
 	bx := batchexec.NewTestClient(ts.URL)
 
-	res, err := SearchFlightsWithClient(context.Background(), bx, "AMS", "PRG", "2026-05-15", SearchOptions{
+	res, err := SearchFlightsWithClient(WithGoogleGrant(context.Background()), bx, "AMS", "PRG", "2026-05-15", SearchOptions{
 		ReturnDate:       "2026-05-22",
 		afklmTestFlights: []models.FlightResult{sample},
 		// stub NewProvider too (seam takes precedence inside search func)
@@ -440,7 +440,7 @@ func TestSearchRoundTrip_DefaultMerge_SilentSkipNoCredential(t *testing.T) {
 	defer ts.Close()
 	bx := batchexec.NewTestClient(ts.URL)
 
-	res, err := SearchFlightsWithClient(context.Background(), bx, "HEL", "NRT", "2026-06-15", SearchOptions{
+	res, err := SearchFlightsWithClient(WithGoogleGrant(context.Background()), bx, "HEL", "NRT", "2026-06-15", SearchOptions{
 		ReturnDate:       "2026-06-22",
 		afklmNewProvider: func() (*afklm.AFKLMProvider, error) { return nil, afklm.ErrNoCredential },
 	})

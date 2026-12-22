@@ -68,11 +68,11 @@ func TestRoundTripAsksGoogleOnceAfterAStatusNineRefusal(t *testing.T) {
 	opts := SearchOptions{ReturnDate: "2027-04-11", Adults: 2, ProviderTimeout: 3 * time.Second, afklmNewProvider: noAFKLM}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	_, _ = SearchFlightsWithClient(ctx, client, "MEL", "LST", "2027-04-08", opts)
+	_, _ = SearchFlightsWithClient(WithGoogleGrant(ctx), client, "MEL", "LST", "2027-04-08", opts)
 	if got := g.shopping.Load(); got != 1 {
 		t.Fatalf("Google Flights requests in one refused round trip = %d, want 1", got)
 	}
-	_, _ = SearchFlightsWithClient(ctx, client, "MEL", "LST", "2027-04-09", opts)
+	_, _ = SearchFlightsWithClient(WithGoogleGrant(ctx), client, "MEL", "LST", "2027-04-09", opts)
 	if got := g.shopping.Load(); got != 1 {
 		t.Fatalf("Google Flights requests after a second search = %d, want still 1", got)
 	}
