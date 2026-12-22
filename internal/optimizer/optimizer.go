@@ -390,7 +390,8 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 	budget := int64(input.MaxAPICalls)
 	var used atomic.Int64
 
-	// Flex-date hint first, with at most half of the time left.
+	// Flex-date hint first, with at most half of the time left, so the
+	// baseline and the other candidates still have time to run.
 	hintCtx, cancelHint := halfTimeLeft(ctx)
 	note := resolveFlexDatesViaCalendar(hintCtx, candidates, input, &used, budget)
 	cancelHint()
@@ -474,14 +475,15 @@ func halfTimeLeft(ctx context.Context) (context.Context, context.CancelFunc) {
 var searchCalendar = flights.SearchCalendar
 
 // resolveFlexDatesViaCalendar prices the flex window with one date-range
-// search (one budget unit per day, skipped when that would leave no unit for
-// the baseline) and returns a note when the range failed or was partial.
+// search. That search runs one flight search per day (Kiwi and Skiplagged), so
+// it costs one budget unit per day; when that would leave no unit for the
+// baseline it is skipped and the flex days are searched one by one. A failed
+// or partial range comes back as a note, so it is reported, not dropped.
 func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, input OptimizeInput, used *atomic.Int64, budget int64) string {
 	if input.FlexDays <= 0 {
 		return ""
 	}
 
-	// Collect date-flex candidates.
 	flexCandidates := make(map[string]*candidate) // departDate -> candidate
 	for _, c := range candidates {
 		if len(c.hackTypes) == 1 && c.hackTypes[0] == "date_flex" {
@@ -535,7 +537,6 @@ func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, i
 		return strings.TrimSpace("flex-date prices failed: " + calResult.Error + " " + calResult.Partial + " " + calResult.Note)
 	}
 
-	// Map calendar prices to flex candidates.
 	for _, dp := range calResult.Dates {
 		if c, ok := flexCandidates[dp.Date]; ok && dp.Price > 0 {
 			c.searched = true
@@ -564,7 +565,6 @@ func priceCandidate(c *candidate, input OptimizeInput) {
 		return
 	}
 
-	// Find cheapest flight.
 	bestFlight := c.flights[0]
 	for _, f := range c.flights[1:] {
 		if f.Price > 0 && (bestFlight.Price <= 0 || f.Price < bestFlight.Price) {
@@ -665,7 +665,6 @@ func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResul
 		return priced[i].allInCost < priced[j].allInCost
 	})
 
-	// Build result.
 	n := input.MaxResults
 	if n > len(priced) {
 		n = len(priced)
