@@ -44,6 +44,88 @@ func roundTripOfPairs(t *testing.T, limit int) *models.FlightSearchResult {
 	return result
 }
 
+// A pair over the limit never takes a place in the capped result: when the
+// result is sorted by duration, the fastest pairs are the dear ones, and the
+// one affordable pair must still be there.
+func TestMIK11533_ComposedPairsAreBudgetedBeforeTheCap(t *testing.T) {
+	leg := func(from, to, day string, price float64, minutes int) models.FlightResult {
+		f := legFare(from, to, day)
+		f.Price, f.Duration = price, minutes
+		return f
+	}
+	var out, in []models.FlightResult
+	for i := range 4 { // four fast, dear options each way
+		out = append(out, leg("AMS", "BCN", "2027-04-08", 300, 100+10*i))
+		in = append(in, leg("BCN", "AMS", "2027-04-15", 300, 100+10*i))
+	}
+	out = append(out, leg("AMS", "BCN", "2027-04-08", 100, 500)) // one slow, cheap option each way
+	in = append(in, leg("BCN", "AMS", "2027-04-15", 100, 500))
+
+	composed, _, _ := composePlausibleRoundTrips(out, in, SearchOptions{ReturnDate: "2027-04-15", SortBy: models.SortDuration, MaxPrice: 250}, "AMS", "BCN")
+
+	if len(composed) != 1 || composed[0].Price != 200 {
+		t.Errorf("composed = %d pairs (first %.0f), want the one 200 EUR pair: the dearer, faster ones are over 250", len(composed), firstPrice(composed))
+	}
+}
+
+func firstPrice(rows []models.FlightResult) float64 {
+	if len(rows) == 0 {
+		return 0
+	}
+	return rows[0].Price
+}
+
+// The legs are searched without the round trip's limit: it is the total's, and
+// a leg above it would otherwise leave nothing to explain an empty result with.
+func TestMIK11533_LegsAreSearchedWithoutTheRoundTripLimit(t *testing.T) {
+	savedLeg, savedNative := searchLeg, searchSkiplaggedNativeRT
+	t.Cleanup(func() { searchLeg, searchSkiplaggedNativeRT = savedLeg, savedNative })
+	var limits []int
+	searchLeg = func(_ context.Context, _ *batchexec.Client, from, to, day string, o SearchOptions) (*models.FlightSearchResult, error) {
+		limits = append(limits, o.MaxPrice)
+		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{legFare(from, to, day)}}, nil
+	}
+	searchSkiplaggedNativeRT = func(context.Context, *batchexec.Client, string, string, string, string, SearchOptions, string) ([]models.FlightResult, []models.ProviderStatus) {
+		return nil, nil
+	}
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	if _, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(srv.URL), "AMS", "BCN", "2027-04-08",
+		SearchOptions{ReturnDate: "2027-04-15", MaxPrice: 500, afklmNewProvider: noAFKLM}); err != nil {
+		t.Fatal(err)
+	}
+	if len(limits) != 2 || limits[0] != 0 || limits[1] != 0 {
+		t.Errorf("leg limits = %v, want both 0", limits)
+	}
+}
+
+// Currency codes that differ only in letter case are the same currency: two
+// legs that passed intake are paired.
+func TestMIK11533_LegsInTheSameCurrencyAreNotSplitByLetterCase(t *testing.T) {
+	out := legFare("AMS", "BCN", "2027-04-08")
+	back := legFare("BCN", "AMS", "2027-04-15")
+	back.Currency = "eur"
+	if pairs := composeAllRoundTrips([]models.FlightResult{out}, []models.FlightResult{back}, SearchOptions{}); len(pairs) != 1 {
+		t.Errorf("pairs = %d, want the one EUR/eur pair", len(pairs))
+	}
+}
+
+// A round trip counts the native fares its bounded unranked list holds back.
+func TestMIK11533_RoundTripCountsTheUnrankedFaresItHoldsBack(t *testing.T) {
+	stubRate(t, 0) // no rate for anything
+	usdStandIn(t, 7, 40)
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	result, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(srv.URL), "AMS", "BCN", "2027-04-08",
+		SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.UnrankedFares) != 5 || result.UnrankedOmitted != 2 {
+		t.Errorf("unranked shown = %d, omitted = %d, want 5 and 2", len(result.UnrankedFares), result.UnrankedOmitted)
+	}
+}
+
 // The price limit of a round trip is its total: a composed pair of two legs
 // that are each within it, but whose sum is not, is not returned.
 func TestMIK11533_RoundTripBudgetHoldsForComposedPairs(t *testing.T) {

@@ -2,21 +2,31 @@ package flights
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
 
+// joinNotes puts a second reason after an existing note.
+func joinNotes(existing, more string) string {
+	if existing == "" {
+		return more
+	}
+	return existing + "; " + more
+}
+
 // budgetInFaresCurrency is the saved flight budget in the currency of the fares
 // it is compared with. The budget is in the user's display currency (EUR when
 // none is saved); fares in another currency (an explicit currency was asked
 // for) are compared with it only after it is converted. 0 (no limit) when it
 // has no rate into the fares' currency: no number of another currency filters.
-func budgetInFaresCurrency(flights []models.FlightResult, prefs *preferences.Preferences) float64 {
+// The second value is the reason the budget was not applied, "" when it was.
+func budgetInFaresCurrency(flights []models.FlightResult, prefs *preferences.Preferences) (float64, string) {
 	budget := prefs.BudgetFlightMax
 	if budget <= 0 {
-		return budget
+		return budget, ""
 	}
 	display := strings.ToUpper(strings.TrimSpace(prefs.DisplayCurrency))
 	if display == "" {
@@ -24,16 +34,16 @@ func budgetInFaresCurrency(flights []models.FlightResult, prefs *preferences.Pre
 	}
 	i := models.CheapestPriced(flights)
 	if i < 0 || strings.EqualFold(flights[i].Currency, display) {
-		return budget
+		return budget, ""
 	}
 	if flights[i].Currency == "" {
-		return budget // the currency is unknown: nothing to convert to
+		return budget, "" // the currency is unknown: nothing to convert to
 	}
 	converted, got := flightCurrencyConverter(context.Background(), budget, display, flights[i].Currency)
 	if !strings.EqualFold(got, flights[i].Currency) || converted <= 0 {
-		return 0
+		return 0, fmt.Sprintf("saved flight budget not applied: no exchange rate from %s to %s", display, strings.ToUpper(flights[i].Currency))
 	}
-	return converted
+	return converted, ""
 }
 
 // ApplySharedFlightPolicy applies the preference-derived post-search filter
@@ -63,7 +73,11 @@ func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferenc
 		return
 	}
 	if !skipBudgetPref {
-		result.Flights = FilterFlightsByBudget(result.Flights, budgetInFaresCurrency(result.Flights, prefs))
+		budget, unapplied := budgetInFaresCurrency(result.Flights, prefs)
+		result.Flights = FilterFlightsByBudget(result.Flights, budget)
+		if unapplied != "" {
+			result.CurrencyNote = joinNotes(result.CurrencyNote, unapplied)
+		}
 	}
 	// #473: split the time-of-day window into a SOFT window plus a hard-floor
 	// tolerance. Flights just outside the window are KEPT (near-misses) rather

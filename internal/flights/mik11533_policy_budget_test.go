@@ -44,4 +44,29 @@ func TestMIK11533_SavedBudgetIsConvertedToTheFaresCurrency(t *testing.T) {
 	if len(noRate.Flights) != 2 {
 		t.Errorf("GBP fares with no rate = %+v, want both kept: 100 EUR cannot judge them", noRate.Flights)
 	}
+	if noRate.CurrencyNote != "saved flight budget not applied: no exchange rate from EUR to GBP" {
+		t.Errorf("note = %q, want the unapplied budget named", noRate.CurrencyNote)
+	}
+	if usd.CurrencyNote != "" || eur.CurrencyNote != "" {
+		t.Errorf("a budget that was applied has a note: %q %q", usd.CurrencyNote, eur.CurrencyNote)
+	}
+}
+
+// A named-provider search counts one itinerary offered by two sources once in
+// its budget note.
+func TestMIK11533_NamedProviderBudgetNoteCountsDistinctFares(t *testing.T) {
+	saved, savedConv := soloSearch, flightCurrencyConverter
+	t.Cleanup(func() { soloSearch, flightCurrencyConverter = saved, savedConv })
+	flightCurrencyConverter = func(_ context.Context, amount float64, from, _ string) (float64, string) { return amount, from }
+	soloSearch = func(_ context.Context, provider, _, _, _ string, _ SearchOptions) (*models.FlightSearchResult, error) {
+		f := nonstopAMSBCN(provider, 120, "07:00", "09:20")
+		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{f}}, nil
+	}
+	answer, err := SearchProviders(t.Context(), []string{"easyjet", "vueling"}, "AMS", "BCN", "2027-04-08", SearchOptions{Currency: "EUR", MaxPrice: 105})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if answer.BudgetNote != "1 fare above the 105 EUR limit; the cheapest is 120 EUR" {
+		t.Errorf("note = %q, want the one itinerary counted once", answer.BudgetNote)
+	}
 }

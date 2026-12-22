@@ -189,7 +189,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 		answer.UnrankedFares = append(answer.UnrankedFares, shown...)
 		answer.UnrankedOmitted += omitted
 		answer.ImplausibleDropped = sumDrops(answer.ImplausibleDropped, implRanked)
-		answer.BudgetNote = budgetNote(opts, intake.cur, ranked, answer.Count)
+		answer.BudgetNote = budgetNote(opts, intake.cur, models.ResolveFlightSources(slices.Clone(ranked)), answer.Count)
 		answer.CurrencyNote = intake.currencyNote()
 		return labelFlightLinks(&answer, nil)
 	}
@@ -222,7 +222,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 	result.ImplausibleDropped = sumDrops(implRanked, implApart)
 	result.Flights = withinBudget(ranked, opts)
 	result.UnrankedFares, result.UnrankedOmitted = intake.shownApart(opts)
-	result.BudgetNote = budgetNote(opts, intake.cur, ranked, len(result.Flights))
+	result.BudgetNote = budgetNote(opts, intake.cur, models.ResolveFlightSources(slices.Clone(ranked)), len(result.Flights))
 	result.CurrencyNote = intake.currencyNote()
 	sortFlightResults(result.Flights, opts.SortBy)
 	result.Count = len(result.Flights)
