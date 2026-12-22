@@ -21,9 +21,8 @@ const (
 	noteUnranked        = "fares with no currency, or none convertible to the ranking currency, are listed apart in unranked_fares: not converted, not compared"
 )
 
-// The round trip's ranking currency is RankingCurrency over the fares
-// Google's native round-trip page answered with: the caller's currency, else
-// the one those fares share, else EUR.
+// The round trip's ranking currency is RankingCurrency(opts), as for every
+// search; the native fares are converted into it.
 
 // rowLedger maps each row id the round trip received to its source, so the
 // rows shown can be counted per source, each row once.

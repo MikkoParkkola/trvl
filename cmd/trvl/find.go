@@ -295,7 +295,7 @@ func bundleAmount(currency string, amount float64, euroSign bool) string {
 	case euroSign && strings.EqualFold(currency, "EUR"):
 		return fmt.Sprintf("€%.0f", amount)
 	}
-	return fmt.Sprintf("%s %.0f", strings.ToUpper(currency), amount)
+	return formatPrice(amount, strings.ToUpper(currency))
 }
 
 // baselineDirectPrice returns the cheapest priced fare in the given currency

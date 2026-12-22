@@ -75,7 +75,7 @@ providers:
         - "--visit"
         - "{cities}"
         - "--dates"
-        - "{depart_date}"
+        - "{depart_date},{return_date}"
         - "--format"
         - "json"
 

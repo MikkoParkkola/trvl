@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -17,6 +18,7 @@ import (
 type MultiCityOptions struct {
 	DepartDate string // YYYY-MM-DD: the date of every leg but the one home
 	ReturnDate string // YYYY-MM-DD: the date of the leg back home (DepartDate when empty)
+	Currency   string // every leg is searched and priced in it (empty: display currency preference, else EUR)
 }
 
 // Segment represents a flight between two cities, priced for Date.
@@ -79,6 +81,20 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 	if opts.DepartDate == "" {
 		return nil, fmt.Errorf("depart_date is required")
 	}
+	depart, err := time.Parse("2006-01-02", opts.DepartDate)
+	if err != nil {
+		return nil, fmt.Errorf("depart_date %q is not a YYYY-MM-DD date", opts.DepartDate)
+	}
+	if opts.ReturnDate != "" {
+		back, err := time.Parse("2006-01-02", opts.ReturnDate)
+		if err != nil {
+			return nil, fmt.Errorf("return_date %q is not a YYYY-MM-DD date", opts.ReturnDate)
+		}
+		// Every leg but the one home flies on depart_date, so home cannot be earlier.
+		if back.Before(depart) {
+			return nil, fmt.Errorf("return_date %s is before depart_date %s", opts.ReturnDate, opts.DepartDate)
+		}
+	}
 	for _, c := range cities {
 		if strings.EqualFold(c, homeAirport) {
 			return nil, fmt.Errorf("%s is the home airport: leave it out of the cities to visit", strings.ToUpper(homeAirport))
@@ -88,7 +104,7 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 	client := newCompoundSearchClient()
 	// One ranking currency for every leg, resolved once: a fare in any other
 	// currency is no price for its leg, so the legs of a route always add up.
-	cur := flights.RankingCurrency(flights.SearchOptions{})
+	cur := flights.RankingCurrency(flights.SearchOptions{RankingCurrency: opts.Currency})
 
 	// Fetch prices concurrently with bounded parallelism.
 	var mu sync.Mutex

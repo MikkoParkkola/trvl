@@ -90,9 +90,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// discount, which is the superior answer to a round-trip query. It is the
 	// round trip's only Google request: the leg searches below skip Google,
 	// since a second page seconds later meets Google's bot check (MIK-11488).
-	// The round trip's ranking currency comes from the caller, else from the
-	// fares Google's page answered with (see RankingCurrency); the native
-	// search resolves it from its own rows when it is not told.
+	// The round trip ranks in RankingCurrency(opts), as every search does.
 	googleRT, googleStatuses := searchGoogleNativeRoundTrip(ctx, client, origin, destination, date, returnDate, opts, "")
 	statuses = append(statuses, googleStatuses...)
 	// The legs are priced in the round trip's ranking currency unless the
@@ -328,7 +326,7 @@ func composeAllRoundTrips(outbound, inbound []models.FlightResult, opts SearchOp
 	for _, o := range out {
 		for _, i := range in {
 			// Only pair like-priced legs. Both directions are normalised to the
-			// session currency upstream, so a mismatch means one leg could not be
+			// ranking currency upstream, so a mismatch means one leg could not be
 			// converted; summing across currencies would fabricate a total. (A leg
 			// with no currency never gets here: topPricedFlights drops it.)
 			if !strings.EqualFold(o.Currency, i.Currency) ||
