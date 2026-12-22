@@ -104,10 +104,38 @@ func TestGoogleRowsWithCurrencyNeverInventsOne(t *testing.T) {
 		t.Errorf("market EUR: first row = %+v, want 100 EUR", got[0])
 	}
 
+	// A mixed page gives an undetected row no currency: it is shown apart.
+	mixed := []models.FlightResult{{Price: 100}, {Price: 90, Currency: "USD"}, {Price: 80, Currency: "GBP"}}
+	in = newFareIntake(context.Background(), "EUR")
+	got = in.take(googleRowsWithCurrency(mixed, ""))
+	if len(got) != 1 || got[0].Price != 108 || len(in.unranked) != 2 || in.unranked[0].Price != 100 || in.unranked[0].Currency != "" {
+		t.Errorf("mixed page: ranked = %+v, unranked = %+v, want the USD fare converted, the blank 100 apart (and the GBP fare, which has no stub rate)", got, in.unranked)
+	}
+
 	// Nothing names the currency: a priced row is shown apart, not ranked.
 	in = newFareIntake(context.Background(), "EUR")
 	if got := in.take(googleRowsWithCurrency([]models.FlightResult{{Price: 100}}, "")); len(got) != 0 || len(in.unranked) != 1 || in.unranked[0].Currency != "" {
 		t.Errorf("undetected currency: ranked = %+v, unranked = %+v, want the row apart and unchanged", got, in.unranked)
+	}
+}
+
+// The budget note counts only the fares that pass every other filter, and
+// shows cents when the rounded price would read as no more than the limit.
+func TestBudgetNoteCountsOnlyEligibleFaresAndShowsCents(t *testing.T) {
+	fare := func(price float64, airline string) models.FlightResult {
+		return models.FlightResult{Price: price, Currency: "EUR", Legs: []models.FlightLeg{{AirlineCode: airline}}}
+	}
+	ranked := []models.FlightResult{fare(120, "FR"), fare(110, "U2"), fare(130, "U2")}
+	got := budgetNote(SearchOptions{MaxPrice: 105, Airlines: []string{"U2"}}, "EUR", ranked, 0)
+	if got != "2 fares above the 105 EUR limit; the cheapest is 110 EUR" {
+		t.Errorf("note = %q, want only the two U2 fares counted, cheapest 110", got)
+	}
+	cents := budgetNote(SearchOptions{MaxPrice: 105}, "EUR", []models.FlightResult{fare(105.4, "U2")}, 0)
+	if cents != "1 fare above the 105 EUR limit; the cheapest is 105.40 EUR" {
+		t.Errorf("note = %q, want cents so it is not read as the limit itself", cents)
+	}
+	if note := budgetNote(SearchOptions{MaxPrice: 105}, "EUR", ranked, 1); note != "" {
+		t.Errorf("a fare was shown, note = %q, want none", note)
 	}
 }
 

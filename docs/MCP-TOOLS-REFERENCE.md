@@ -69,7 +69,7 @@ Dates in the compact examples are illustrative; use future dates for live provid
 | Carry-on bags | `carry_on_bags` | Require N carry-on bags included — server-side price recalculation |
 | Checked bags | `checked_bags` | **Hidden Google feature** — require N checked bags included, server-side. Google's own UI only exposes carry-on; trvl also wires the checked-bag slot in the same filter array. |
 | Require checked bag | `require_checked_bag` | Client-side post-filter: drops any flight without ≥1 free checked bag in the parsed response |
-| Max price | `max_price` | Integer, whole units of the ranking currency (`currency`; when not given, the currency every fare already shares, else EUR); each fare is converted first, and a fare that cannot be converted is listed apart |
+| Max price | `max_price` | Integer, whole units of the ranking currency (`currency`; when not given, your display currency, EUR by default); each fare is converted first, and a fare that cannot be converted is listed apart |
 | Max duration | `max_duration` | Minutes — server-side |
 | Exclude basic economy | `exclude_basic` | Drops BE fares — server-side |
 | Sort | `sort_by` | `cheapest`, `duration`, `departure`, `arrival` |

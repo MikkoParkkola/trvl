@@ -3,9 +3,11 @@ package flights
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
 
 // MIK-11533: one ranking currency for a search. Every fare a provider returns
@@ -15,24 +17,37 @@ import (
 // shown apart, in UnrankedFares.
 
 // defaultRankingCurrency is the ranking currency when nothing names one and the
-// fares do not share one. It is never taken from a single row.
+// user has no display currency.
 const defaultRankingCurrency = "EUR"
+
+// displayCurrency is the user's display currency preference ("" when it cannot
+// be read); a variable so tests stay off the user's home.
+var displayCurrency = func() string {
+	prefs, err := preferences.Load()
+	if err != nil || prefs == nil {
+		return ""
+	}
+	return prefs.DisplayCurrency
+}
 
 // resolveRankingCurrency is the one currency a search ranks, budgets and shows
 // in, for the one-way search, the provider list and the round trip alike:
-//  1. the caller's own: RankingCurrency (the CLI's --currency), else Currency
-//     (the market currency, which the MCP tool sets from its currency argument);
-//  2. else, when every priced fare in pools already names one and the same
-//     currency, that currency, so a search that was single-currency before is
-//     returned as it was, with no conversion and no exchange rate needed;
-//  3. else EUR.
+// the caller's own (RankingCurrency, the CLI's --currency, else Currency, the
+// market currency, which the MCP tool sets from its currency argument), else
+// the user's display currency preference (EUR by default), else EUR. The same
+// rule serves every search of one command, so two legs of a trip rank in one
+// currency without coordinating. The result is upper case.
 //
-// A fare with no price or no currency takes no part in step 2. The result is
-// upper case.
-func resolveRankingCurrency(opts SearchOptions, pools ...[]models.FlightResult) string {
-	for _, c := range []string{opts.RankingCurrency, opts.Currency} {
+// One guard keeps an exchange-rate failure from emptying a result: when every
+// priced fare already shares one currency and no rate from it to the chosen
+// currency exists, the fares are ranked unconverted in their own currency and
+// the second return value says so.
+func resolveRankingCurrency(ctx context.Context, opts SearchOptions, pools ...[]models.FlightResult) (cur, note string) {
+	cur = defaultRankingCurrency
+	for _, c := range []string{opts.RankingCurrency, opts.Currency, displayCurrency()} {
 		if c = strings.ToUpper(strings.TrimSpace(c)); c != "" {
-			return c
+			cur = c
+			break
 		}
 	}
 	shared := ""
@@ -43,31 +58,35 @@ func resolveRankingCurrency(opts SearchOptions, pools ...[]models.FlightResult) 
 				continue
 			}
 			if shared != "" && shared != c {
-				return defaultRankingCurrency
+				return cur, ""
 			}
 			shared = c
 		}
 	}
-	if shared != "" {
-		return shared
+	if shared == "" || shared == cur {
+		return cur, ""
 	}
-	return defaultRankingCurrency
+	if amount, got := flightCurrencyConverter(ctx, 1, shared, cur); strings.EqualFold(got, cur) && amount > 0 {
+		return cur, ""
+	}
+	return shared, fmt.Sprintf("no exchange rate from %s to %s: fares are ranked in %s, unconverted", shared, cur, shared)
 }
 
 // convertFare returns f in cur, with the amount and currency the source quoted
 // kept in OriginalPrice and OriginalCurrency, and whether f is now comparable.
 // A fare with no price is left as it is and counts as comparable: it is shown
-// as unpriced, never ranked. A priced fare with no currency, or with no rate to
-// cur, is returned unchanged and not comparable.
+// as unpriced, never ranked. A fare already in cur (any letter case) is left
+// byte for byte. A priced fare with no currency, or with no rate to cur, is
+// returned unchanged and not comparable.
 func convertFare(ctx context.Context, f models.FlightResult, cur string, conv currencyConverter) (models.FlightResult, bool) {
-	if f.Price <= 0 || f.Currency == cur {
+	if f.Price <= 0 || strings.EqualFold(f.Currency, cur) {
 		return f, true
 	}
 	if f.Currency == "" || conv == nil {
 		return f, false
 	}
 	amount, got := conv(ctx, f.Price, f.Currency, cur)
-	if got != cur || amount <= 0 {
+	if !strings.EqualFold(got, cur) || amount <= 0 {
 		return f, false
 	}
 	if f.ComparablePrice > 0 {
@@ -102,8 +121,16 @@ func ingestFares(ctx context.Context, rows []models.FlightResult, cur string, co
 type fareIntake struct {
 	ctx      context.Context
 	cur      string
+	note     string // why the ranking currency is not the chosen one, "" normally
 	conv     currencyConverter
 	unranked []models.FlightResult
+}
+
+// newResolvedIntake is an intake in the currency resolveRankingCurrency picks
+// for opts and the fares in pools.
+func newResolvedIntake(ctx context.Context, opts SearchOptions, pools ...[]models.FlightResult) *fareIntake {
+	cur, note := resolveRankingCurrency(ctx, opts, pools...)
+	return &fareIntake{ctx: ctx, cur: cur, note: note, conv: flightCurrencyConverter}
 }
 
 func newFareIntake(ctx context.Context, cur string) *fareIntake {
@@ -118,33 +145,45 @@ func (in *fareIntake) take(rows []models.FlightResult) []models.FlightResult {
 }
 
 // googleRowsWithCurrency gives a priced Google row whose currency the page left
-// undetected the currency the page was asked in (market, when the caller named
-// one), else the one its other rows name. When neither says, the row keeps no
-// currency and is shown apart: inventing one would rank a number that may not
-// be in it.
+// undetected a currency only from the market the page was asked in (market,
+// when the caller named one) or, when the page's priced rows that do name one
+// all name the same, from them. A mixed page, or one that names none, leaves
+// the row without a currency, shown apart: inventing one would rank a number
+// that may not be in it.
 func googleRowsWithCurrency(rows []models.FlightResult, market string) []models.FlightResult {
-	cur := market
-	for _, f := range rows {
-		if cur == "" {
-			cur = f.Currency
+	cur := strings.ToUpper(strings.TrimSpace(market))
+	if cur == "" {
+		for _, f := range rows {
+			c := strings.ToUpper(strings.TrimSpace(f.Currency))
+			if f.Price <= 0 || c == "" {
+				continue
+			}
+			if cur != "" && cur != c {
+				return rows
+			}
+			cur = c
 		}
 	}
 	return assumeCurrency(rows, cur)
 }
 
 // budgetNote explains an empty result that only the price limit caused: some
-// ranked fare exists above opts.MaxPrice, none is within it, and nothing was
-// shown (shown is the number of fares the search kept). "" otherwise.
+// ranked fare that passes every other filter exists above opts.MaxPrice, none is
+// within it, and nothing was shown (shown is the number of fares the search
+// kept). "" otherwise.
 func budgetNote(opts SearchOptions, cur string, ranked []models.FlightResult, shown int) string {
 	if opts.MaxPrice <= 0 || shown > 0 {
 		return ""
 	}
-	cheapest := models.CheapestPriced(ranked)
-	if cheapest < 0 || len(withinBudget(ranked, opts)) > 0 {
+	noBudget := opts
+	noBudget.MaxPrice = 0
+	eligible := filterFlightResults(ranked, noBudget)
+	cheapest := models.CheapestPriced(eligible)
+	if cheapest < 0 || len(withinBudget(eligible, opts)) > 0 {
 		return ""
 	}
 	over := 0
-	for _, f := range ranked {
+	for _, f := range eligible {
 		if f.Price > 0 {
 			over++
 		}
@@ -153,7 +192,12 @@ func budgetNote(opts SearchOptions, cur string, ranked []models.FlightResult, sh
 	if over == 1 {
 		plural = ""
 	}
-	return fmt.Sprintf("%d fare%s above the %d %s limit; the cheapest is %.0f %s", over, plural, opts.MaxPrice, cur, ranked[cheapest].Price, cur)
+	price := fmt.Sprintf("%.0f", eligible[cheapest].Price)
+	if math.Round(eligible[cheapest].Price) <= float64(opts.MaxPrice) {
+		// Rounded, it would read as no more than the limit it exceeds.
+		price = fmt.Sprintf("%.2f", eligible[cheapest].Price)
+	}
+	return fmt.Sprintf("%d fare%s above the %d %s limit; the cheapest is %s %s", over, plural, opts.MaxPrice, cur, price, cur)
 }
 
 // shownApart is what a result lists as UnrankedFares: the fares gathered so

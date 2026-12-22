@@ -335,9 +335,9 @@ Examples:
 	cmd.Flags().StringVar(&sortBy, "sort", "", "Sort by: cheapest, duration, departure, arrival")
 	cmd.Flags().StringSliceVar(&airlines, "airline", nil, "Filter by airline IATA code (repeatable)")
 	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers")
-	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the ranking currency (--currency; when not given, the currency every fare already shares, else EUR); 0 = no limit. Overrides the saved profile budget cap when set.")
+	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default); 0 = no limit. Overrides the saved profile budget cap when set.")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")
-	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every fare is converted to, compared and budgeted in (e.g. EUR, USD). Empty = the currency every fare already shares, else EUR")
+	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every fare is converted to, compared and budgeted in (e.g. EUR, USD). Empty = your display currency (EUR by default)")
 	cmd.Flags().BoolVar(&compareCabins, "compare-cabins", false, "Compare prices across all cabin classes (economy, premium, business, first)")
 	cmd.Flags().BoolVar(&explain, "explain", false, "Show per-factor profile match breakdown for each result")
 	cmd.Flags().BoolVar(&award, "award", false, "Search Flying Blue award availability instead of cash fares")
@@ -413,6 +413,9 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 		if result.BudgetNote != "" {
 			fmt.Println(result.BudgetNote + ".")
 		}
+		if result.CurrencyNote != "" {
+			fmt.Println(result.CurrencyNote + ".")
+		}
 		// An empty answer under filters a source could not apply is not a
 		// "no flights" for the search asked (MIK-11488).
 		if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {
@@ -433,6 +436,10 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 	// cheapest line below are not read as the whole market (MIK-8088).
 	partialNote := models.PartialCoverageNote(result.ProviderStatuses)
 	printPartialNote(partialNote)
+	if result.CurrencyNote != "" {
+		fmt.Println(result.CurrencyNote + ".")
+		fmt.Println()
+	}
 	// Stated limits (MIK-11488): filters a source could not apply, and the
 	// native Google round-trip fare the results page cannot give.
 	if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {

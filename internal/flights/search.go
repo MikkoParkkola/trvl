@@ -59,7 +59,8 @@ type SearchOptions struct {
 
 	// RankingCurrency is the currency every fare is converted to, compared in,
 	// held to MaxPrice in and shown in. It never reaches Google's market
-	// parameter. Empty means Currency, else EUR (see rankingCurrency).
+	// parameter. Empty means Currency, else the user's display currency
+	// preference, else EUR (see resolveRankingCurrency).
 	RankingCurrency string
 
 	// Server-side filters passed to Google Flights batchexecute.
@@ -563,13 +564,13 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	norwegianSucceeded := norwegianOut.succeeded
 
 	// Every provider's fares enter the result through one conversion into the
-	// ranking currency (the caller's, else the one every fare already shares,
-	// else EUR), so the merge, the budget and the sort compare like with like.
-	// A fare that cannot be converted is kept apart in UnrankedFares, never
-	// ranked.
+	// ranking currency (the caller's, else the user's display currency; see
+	// resolveRankingCurrency), so the merge, the budget and the sort compare like
+	// with like. A fare that cannot be converted is kept apart in UnrankedFares,
+	// never ranked.
 	googleFlights = googleRowsWithCurrency(googleFlights, opts.Currency)
-	intake := newFareIntake(ctx, resolveRankingCurrency(opts, googleFlights, kiwiFlights, skiplaggedFlights,
-		ryanairFlights, wizzairFlights, transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights))
+	intake := newResolvedIntake(ctx, opts, googleFlights, kiwiFlights, skiplaggedFlights,
+		ryanairFlights, wizzairFlights, transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights)
 	googleFlights = intake.take(googleFlights)
 	kiwiFlights = intake.take(kiwiFlights)
 	skiplaggedFlights = intake.take(skiplaggedFlights)
@@ -618,6 +619,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		result.ImplausibleDropped = implausible
 		result.UnrankedFares = intake.shownApart(opts)
 		result.BudgetNote = budgetNote(opts, intake.cur, rankedPool, len(mergedFlights))
+		result.CurrencyNote = intake.note
 		// Auto-compose the savings engine: surface the single best cheaper
 		// synthesized option (hidden-city, positioning, split, …) alongside the
 		// naive flights, unless opted out or this is a nested detector search.

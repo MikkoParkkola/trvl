@@ -10,7 +10,17 @@ import (
 
 // --- Summary builders ---
 
+// flightSummary is the summary text, with the currency note when the fares are
+// ranked in their own currency because no exchange rate existed.
 func flightSummary(result *models.FlightSearchResult, origin, dest string) string {
+	summary := flightSummaryCore(result, origin, dest)
+	if result.CurrencyNote != "" {
+		summary += " " + result.CurrencyNote + "."
+	}
+	return summary
+}
+
+func flightSummaryCore(result *models.FlightSearchResult, origin, dest string) string {
 	if !result.Success || result.Count == 0 {
 		if result.Error != "" {
 			return fmt.Sprintf("Flight search from %s to %s failed: %s", origin, dest, result.Error) + rowsLeftOutText(result)

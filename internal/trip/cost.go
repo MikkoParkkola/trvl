@@ -186,14 +186,22 @@ func assembleTripCost(ctx context.Context, result *TripCostResult, requestedCurr
 		result.Flights.OutboundStops = cheapest.Stops
 	}
 
-	// Extract cheapest return flight.
+	// Extract cheapest return flight. A return fare in another currency than the
+	// outbound's is not added to it: the sum would be two currencies at one
+	// face value, and the result says so below.
+	var returnMismatch string
 	if retErr == nil && retResult != nil && retResult.Success && len(retResult.Flights) > 0 {
 		cheapest := cheapestFlight(retResult.Flights)
-		result.Flights.Return = cheapest.Price
-		if result.Flights.Currency == "" {
-			result.Flights.Currency = cheapest.Currency
+		if result.Flights.Outbound > 0 && result.Flights.Currency != "" && cheapest.Currency != "" &&
+			!strings.EqualFold(result.Flights.Currency, cheapest.Currency) {
+			returnMismatch = fmt.Sprintf("return flights: priced in %s, outbound in %s, so the return is not added", cheapest.Currency, result.Flights.Currency)
+		} else {
+			result.Flights.Return = cheapest.Price
+			if result.Flights.Currency == "" {
+				result.Flights.Currency = cheapest.Currency
+			}
+			result.Flights.ReturnStops = cheapest.Stops
 		}
-		result.Flights.ReturnStops = cheapest.Stops
 	}
 
 	// Extract cheapest hotel.
@@ -220,6 +228,9 @@ func assembleTripCost(ctx context.Context, result *TripCostResult, requestedCurr
 	}
 	if noComparableFare(retErr, retResult) {
 		errors = append(errors, "return flights: no fare could be compared (no currency or exchange rate)")
+	}
+	if returnMismatch != "" {
+		errors = append(errors, returnMismatch)
 	}
 	if hotelErr != nil {
 		errors = append(errors, fmt.Sprintf("hotels: %v", hotelErr))

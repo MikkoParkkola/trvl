@@ -86,7 +86,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	statuses = append(statuses, googleStatuses...)
 	// The legs are priced in the round trip's ranking currency unless the
 	// caller named one (MIK-11488 RT.2).
-	cur := resolveRankingCurrency(opts, googleRT)
+	cur, _ := resolveRankingCurrency(ctx, opts, googleRT)
 	if legOpts.Currency == "" {
 		legOpts.Currency = cur
 	}
@@ -180,6 +180,13 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	causes.markDrops(nativeRT, origin, destination, returnDate)
 	causes.markDrops(nativeUnranked, origin, destination, returnDate)
 	nativeRT, implNative := dropImplausible(nativeRT, origin, destination, returnDate)
+	// The price limit is the round trip's total: it is held to every complete
+	// candidate, the composed pairs' sums and every source's native fare, in the
+	// ranking currency, before the cap. (The legs were searched one-way, so the
+	// limit only bounded each leg.)
+	budgetPool := slices.Concat(composed, nativeRT)
+	composed = withinBudget(composed, opts)
+	nativeRT = withinBudget(nativeRT, opts)
 	// A fare left unranked is checked the same way before it is shown apart.
 	nativeUnranked, implUnranked := dropImplausible(nativeUnranked, origin, destination, returnDate)
 	unranked := unrankedSection(nativeUnranked)
@@ -264,6 +271,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	}
 	result.ImplausibleDropped = implausible
 	result.UnrankedFares = unranked
+	result.BudgetNote = budgetNote(opts, cur, budgetPool, len(composed))
 	// Round-trip-level savings pass (split / throwaway / hidden-city become
 	// applicable once ReturnDate is known). Uses the original ctx so it is not
 	// suppressed by the leg-level disable above.

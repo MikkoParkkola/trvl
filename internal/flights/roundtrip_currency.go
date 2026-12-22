@@ -41,7 +41,7 @@ func roundTripIngest(ctx context.Context, ledger rowLedger, rows []models.Flight
 		ledger[id] = src
 		f, _ = convertFare(ctx, f, cur, flightCurrencyConverter)
 		f.SourceRows = []string{id}
-		if f.Currency == cur {
+		if strings.EqualFold(f.Currency, cur) {
 			ranked = append(ranked, f)
 		} else {
 			unranked = append(unranked, f)

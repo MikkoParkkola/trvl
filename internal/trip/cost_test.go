@@ -409,6 +409,23 @@ func TestAssembleTripCost_LegWithOnlyUnrankedFaresIsReported(t *testing.T) {
 	}
 }
 
+// A return fare in another currency than the outbound's is not added to it at
+// face value; the result says so.
+func TestAssembleTripCost_ReturnInAnotherCurrencyIsNotAdded(t *testing.T) {
+	result := &TripCostResult{Currency: "EUR", Nights: 2}
+	outResult := &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{Price: 100, Currency: "USD"}}}
+	retResult := &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{Price: 120, Currency: "EUR"}}}
+
+	assembleTripCost(context.Background(), result, "USD", outResult, nil, retResult, nil, nil, fmt.Errorf("hotel error"), 2, 1)
+
+	if result.Flights.Return != 0 {
+		t.Errorf("return = %v, want it left out: it is in EUR, the outbound in USD", result.Flights.Return)
+	}
+	if !strings.Contains(result.Error, "return flights: priced in EUR, outbound in USD") {
+		t.Errorf("error = %q, want the currency mismatch named", result.Error)
+	}
+}
+
 func TestAssembleTripCost_SuccessKeepsMultiplePartialFailures(t *testing.T) {
 	result := &TripCostResult{Currency: "EUR", Nights: 1}
 	outResult := &models.FlightSearchResult{

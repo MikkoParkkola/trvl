@@ -95,6 +95,20 @@ func TestMIK11533_SummaryNamesTheFaresAboveTheLimit(t *testing.T) {
 	}
 }
 
+// The summary carries the currency note.
+func TestMIK11533_SummaryCarriesTheCurrencyNote(t *testing.T) {
+	result := &models.FlightSearchResult{
+		Success:      true,
+		Count:        1,
+		TripType:     "one_way",
+		Flights:      []models.FlightResult{{Price: 90, Currency: "USD", Stops: 1}},
+		CurrencyNote: "no exchange rate from USD to EUR: fares are ranked in USD, unconverted",
+	}
+	if got := flightSummary(result, "HEL", "AMS"); !strings.Contains(got, "fares are ranked in USD, unconverted") {
+		t.Errorf("summary = %q, want the currency note", got)
+	}
+}
+
 // The structured reply carries the fares shown apart.
 func TestMIK11533_ReplyCarriesTheUnrankedFares(t *testing.T) {
 	field, ok := reflect.TypeOf(enrichedFlightSearchResult{}).FieldByName("UnrankedFares")

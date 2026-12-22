@@ -139,6 +139,27 @@ func TestMIK11533_EmptyResultNamesTheFaresAboveTheLimit(t *testing.T) {
 	}
 }
 
+// When no exchange rate existed and the fares are ranked in their own
+// currency, the table says so.
+func TestMIK11533_TableSaysWhenFaresAreRankedUnconverted(t *testing.T) {
+	models.UseColor = false
+	result := &models.FlightSearchResult{
+		Success:      true,
+		Count:        1,
+		TripType:     "one_way",
+		Flights:      []models.FlightResult{{Price: 90, Currency: "USD"}},
+		CurrencyNote: "no exchange rate from USD to EUR: fares are ranked in USD, unconverted",
+	}
+	out := captureStdout(t, func() {
+		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false); err != nil {
+			t.Errorf("printFlightsTable returned error: %v", err)
+		}
+	})
+	if !strings.Contains(out, "no exchange rate from USD to EUR: fares are ranked in USD, unconverted") {
+		t.Errorf("output does not carry the currency note:\n%s", out)
+	}
+}
+
 // A converted fare shows the amount it was, in the price cell.
 func TestMIK11533_ConvertedFareShowsItsOriginalAmount(t *testing.T) {
 	models.UseColor = false

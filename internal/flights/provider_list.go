@@ -182,7 +182,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 	for i, out := range outcomes {
 		pools[i] = out.flights
 	}
-	intake := newFareIntake(ctx, resolveRankingCurrency(opts, pools...))
+	intake := newResolvedIntake(ctx, opts, pools...)
 	if len(outcomes) == 1 && outcomes[0].result != nil {
 		answer := *outcomes[0].result
 		ranked := intake.take(answer.Flights)
@@ -190,6 +190,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 		answer.Count = len(answer.Flights)
 		answer.UnrankedFares = append(answer.UnrankedFares, intake.shownApart(opts)...)
 		answer.BudgetNote = budgetNote(opts, intake.cur, ranked, answer.Count)
+		answer.CurrencyNote = intake.note
 		return labelFlightLinks(&answer, nil)
 	}
 
@@ -219,6 +220,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 	result.Flights = withinBudget(ranked, opts)
 	result.UnrankedFares = intake.shownApart(opts)
 	result.BudgetNote = budgetNote(opts, intake.cur, ranked, len(result.Flights))
+	result.CurrencyNote = intake.note
 	sortFlightResults(result.Flights, opts.SortBy)
 	result.Count = len(result.Flights)
 	result.Completeness = models.ComputeCompleteness(result.ProviderStatuses)

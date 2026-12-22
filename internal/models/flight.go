@@ -176,6 +176,9 @@ type FlightSearchResult struct {
 	// above it and which is the cheapest, so a too-low limit is not read as a
 	// route with no service.
 	BudgetNote string `json:"budget_note,omitempty"`
+	// CurrencyNote says, when no exchange rate existed, that the fares are
+	// ranked in their own currency instead of the chosen one.
+	CurrencyNote string `json:"currency_note,omitempty"`
 	// HackSaving, when non-nil, is the single best money-saving option the
 	// travel-hacks savings engine auto-composed from this naive search (e.g. a
 	// hidden-city or positioning fare cheaper than the naive cheapest flight).

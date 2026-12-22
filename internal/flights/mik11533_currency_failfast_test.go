@@ -136,17 +136,18 @@ func TestMIK11533_FareWithNoRateIsShownApart(t *testing.T) {
 	}
 }
 
-// A reply whose only fare has no rate keeps that fare apart and still reports
-// the search as answered.
+// A reply whose fares all lack a rate (in two currencies, so none is the one to
+// rank in) keeps them apart and still reports the search as answered.
 func TestMIK11533_AnUnrankedOnlyReplyKeepsItsFare(t *testing.T) {
 	answer := failFastResult(t, map[string]models.FlightResult{
 		"vueling": {Price: 90, Currency: "XYZ"},
+		"easyjet": {Price: 70, Currency: "ABC"},
 	}, SearchOptions{Currency: "EUR"})
 	if len(answer.Flights) != 0 {
 		t.Errorf("ranked flights = %+v, want none", answer.Flights)
 	}
-	if len(answer.UnrankedFares) != 1 {
-		t.Errorf("unranked fares = %+v, want the one XYZ fare", answer.UnrankedFares)
+	if len(answer.UnrankedFares) != 2 {
+		t.Errorf("unranked fares = %+v, want the XYZ and the ABC fare", answer.UnrankedFares)
 	}
 	if !answer.Success {
 		t.Errorf("the search answered; Success = false")

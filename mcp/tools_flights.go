@@ -42,14 +42,14 @@ func searchFlightsTool() ToolDef {
 				"alliances":           {Type: "string", Description: "Filter by airline alliance (comma-separated): STAR_ALLIANCE, ONEWORLD, SKYTEAM (default: no filter)"},
 				"depart_after":        {Type: "string", Description: "Earliest departure time HH:MM, e.g. 06:00 (default: no filter)"},
 				"depart_before":       {Type: "string", Description: "Latest departure time HH:MM, e.g. 22:00 (default: no filter)"},
-				"max_price":           {Type: "integer", Description: "Maximum price in whole units of the ranking currency (the `currency` argument; when not given, the currency every fare already shares, else EUR); 0 = no limit. Each fare is converted to that currency first, and a fare that cannot be converted is listed apart, not filtered."},
+				"max_price":           {Type: "integer", Description: "Maximum price in whole units of the ranking currency (the `currency` argument; when not given, your display currency, EUR by default); 0 = no limit. Each fare is converted to that currency first, and a fare that cannot be converted is listed apart, not filtered."},
 				"max_duration":        {Type: "integer", Description: "Maximum total flight duration in minutes (0 = no limit). Server-side filter."},
 				"exclude_basic":       {Type: "boolean", Description: "Exclude basic economy fares (default: false). Server-side filter."},
 				"less_emissions":      {Type: "boolean", Description: "Only show flights with lower CO2 emissions (default: false)"},
 				"carry_on_bags":       {Type: "integer", Description: "Require N carry-on bags included in price (0 = no filter, 1 = require carry-on). Server-side price recalculation."},
 				"checked_bags":        {Type: "integer", Description: "Checked bags pricing hint (0 = default, 1+ = recalculate prices including N checked bags). Changes price display, does not remove flights. Use require_checked_bag for actual filtering."},
 				"require_checked_bag": {Type: "boolean", Description: "Only show flights with ≥1 free checked bag included (default: false). Client-side post-filter on response data."},
-				"currency":            {Type: "string", Description: "Currency every fare is converted to, compared and budgeted in (ISO 4217, e.g. USD, EUR, JPY); it is also sent to Google as the market. Empty = the currency every fare already shares, else EUR."},
+				"currency":            {Type: "string", Description: "Currency every fare is converted to, compared and budgeted in (ISO 4217, e.g. USD, EUR, JPY); it is also sent to Google as the market. Empty = your display currency (EUR by default)."},
 				// Mental-model filter args — parity with plan_flight_bundle/hunt_interactive
 				// so agents using the lower-level search_flights still get Mikko's filter stack.
 				"min_layover_minutes": {Type: "integer", Description: "Only keep flights with a layover of at least N minutes (0 = no duration constraint). Post-fetch filter."},
@@ -132,7 +132,10 @@ type enrichedFlightSearchResult struct {
 	// ranking currency: shown apart, never ranked or counted.
 	UnrankedFares []models.FlightResult `json:"unranked_fares,omitempty"`
 	// BudgetNote says, when the price limit alone left no fare, what is above it.
-	BudgetNote     string                  `json:"budget_note,omitempty"`
+	BudgetNote string `json:"budget_note,omitempty"`
+	// CurrencyNote says, when no exchange rate existed, that the fares are
+	// ranked in their own currency instead of the chosen one.
+	CurrencyNote   string                  `json:"currency_note,omitempty"`
 	Error          string                  `json:"error,omitempty"`
 	Suggestions    []Suggestion            `json:"suggestions,omitempty"`
 	Hacks          []hacks.Hack            `json:"hacks,omitempty"`
@@ -478,6 +481,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		Flights:          enrichedFlights,
 		UnrankedFares:    result.UnrankedFares,
 		BudgetNote:       result.BudgetNote,
+		CurrencyNote:     result.CurrencyNote,
 		Error:            result.Error,
 		Suggestions:      suggestions,
 		Hacks:            flightHacks,
