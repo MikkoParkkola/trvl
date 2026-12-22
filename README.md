@@ -107,7 +107,7 @@ claude mcp add trvl --transport stdio -- trvl mcp
 
 </details>
 
-**Building from source in mainland China?** Reaching Go's default module host can be slow or blocked from there. A module proxy run for users in China may help, set for a single command: `GOPROXY=https://goproxy.cn,direct go install github.com/MikkoParkkola/trvl/cmd/trvl@latest`. Whoever runs that proxy becomes a party you trust for the download, and Go still checks each module against its checksum database. We have not tried this from mainland China.
+**Building from source in mainland China?** Reaching Go's default module host can be slow or blocked from there. A module proxy run for users in China may help, set for a single command: `GOPROXY=https://goproxy.cn,direct go install github.com/MikkoParkkola/trvl/cmd/trvl@latest`. Whoever runs that proxy becomes a party you trust for the download, and with Go's default settings each module is also checked against Go's checksum database (unless your settings turn that off or exempt a module). The `,direct` part falls back to the source only when the proxy answers 404 or 410, not on a timeout. We have not tried this from mainland China.
 
 ## Try it
 
