@@ -22,11 +22,14 @@ func userOriginFirst(origins []string, originArg string, prefs *preferences.Pref
 	} else {
 		own = flights.ParseAirports(originArg)
 	}
+	// Codes compare case-insensitively: a home airport from preferences can
+	// reach the expanded list in the case it was saved in.
 	out := make([]string, 0, len(origins))
 	for _, o := range own {
-		o = strings.ToUpper(strings.TrimSpace(o))
-		if slices.Contains(origins, o) && !slices.Contains(out, o) {
-			out = append(out, o)
+		for _, e := range origins {
+			if strings.EqualFold(strings.TrimSpace(o), e) && !slices.Contains(out, e) {
+				out = append(out, e)
+			}
 		}
 	}
 	for _, o := range origins {

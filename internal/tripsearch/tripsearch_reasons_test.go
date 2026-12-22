@@ -150,6 +150,42 @@ func TestTripSearchGivesThePageToTheUserRoute(t *testing.T) {
 	}
 }
 
+// The hidden-city probe asks Google nothing even while the action's page is
+// unspent: here the user's own search leaves Google alone, so only the
+// probe's mark can keep its searches out.
+func TestHiddenCityProbeAsksNoPageWhileThePageIsUnspent(t *testing.T) {
+	var mu sync.Mutex
+	first, asked := true, 0
+	probe := func(ctx context.Context, origins, dests []string, day string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
+		mu.Lock()
+		isFirst := first
+		first = false
+		mu.Unlock()
+		if !isFirst && askedGoogle(ctx, origins[0], dests[0], day, o) {
+			mu.Lock()
+			asked++
+			mu.Unlock()
+		}
+		fare := models.FlightResult{Price: 500, Currency: "EUR", Legs: []models.FlightLeg{{Airline: "AY"}}}
+		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{fare}}, nil
+	}
+	req := Request{Origin: "HEL", Destination: "NRT", Date: "2026-06-15", HiddenCity: true, PreferencesOverride: mkPrefs()}
+	_, _ = Search(t.Context(), req, probe, nil)
+	if asked != 0 {
+		t.Fatalf("%d hidden-city searches asked Google; want none", asked)
+	}
+}
+
+// A home airport saved in lower case is still the user's own and goes first.
+func TestUserOriginFirstIgnoresCase(t *testing.T) {
+	prefs := mkPrefs()
+	prefs.HomeAirports = []string{"ams"}
+	got := userOriginFirst([]string{"EIN", "ams"}, "home", prefs)
+	if got[0] != "ams" {
+		t.Fatalf("origins %v: want the home airport first", got)
+	}
+}
+
 // Each Search call is its own action: a second search after the user's
 // answer (the MCP relax flow) gets its own page, not "not asked".
 func TestEachTripSearchIsItsOwnAction(t *testing.T) {

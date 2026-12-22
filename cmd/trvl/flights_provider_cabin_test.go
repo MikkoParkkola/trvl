@@ -184,14 +184,15 @@ func TestFindSweepAsksGoogleNoPage(t *testing.T) {
 }
 
 // A `trvl hacks` run is one user action: its baseline search asks Google its
-// page, and the detectors' many searches do not.
+// page, and the detectors' many searches do not, even while the page is
+// still unspent (they are asked first here).
 func TestHacksGivesThePageToTheBaseline(t *testing.T) {
 	base, detectors := hacksContexts(t.Context())
-	if !googleLetOut(base, "HEL", "PRG", "2026-04-13", flights.SearchOptions{}) {
-		t.Error("the baseline search did not ask Google")
-	}
 	if googleLetOut(detectors, "HEL", "PRG", "2026-04-13", flights.SearchOptions{}) {
 		t.Error("a detector search asked Google")
+	}
+	if !googleLetOut(base, "HEL", "PRG", "2026-04-13", flights.SearchOptions{}) {
+		t.Error("the baseline search did not ask Google")
 	}
 }
 

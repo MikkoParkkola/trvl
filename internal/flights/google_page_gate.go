@@ -42,14 +42,15 @@ var (
 // between separate actions' pages would sit.
 func fetchGooglePage(ctx context.Context, client *batchexec.Client, url string, stealth bool) (batchexec.FlightsPage, error) {
 	key := fmt.Sprintf("%p|%v|%s", client, stealth, url)
-	// A caller already cancelled neither starts nor joins a page: the request
-	// runs detached and would go out for nobody (MIK-11488 RT.7).
-	if err := ctx.Err(); err != nil {
-		return batchexec.FlightsPage{}, err
-	}
 	pagesMu.Lock()
 	call, inFlight := pagesInFlight[key]
 	switch {
+	case ctx.Err() != nil:
+		// Already cancelled, checked under the lock so a caller cancelled
+		// while waiting for it neither starts nor joins a page: the request
+		// runs detached and would go out for nobody (MIK-11488 RT.7).
+		pagesMu.Unlock()
+		return batchexec.FlightsPage{}, ctx.Err()
 	case inFlight && (grantOf(ctx) == call.grant || claimGooglePage(ctx)):
 		pageJoined() // under the lock: no sibling can claim in between
 	case !inFlight && claimGooglePage(ctx):
