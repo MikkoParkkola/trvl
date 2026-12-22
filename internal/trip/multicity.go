@@ -64,6 +64,9 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 	}
 
 	client := newCompoundSearchClient()
+	// One user action: home to the first city named asks Google its page,
+	// every other leg is priced by the other providers (MIK-11488 RT.7).
+	action := flights.WithGoogleGrant(ctx)
 
 	// Build unique lookup pairs.
 	allCodes := append([]string{homeAirport}, cities...)
@@ -99,7 +102,11 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			pc := cheapestPrice(ctx, client, from, to, opts.DepartDate)
+			legCtx := flights.WithoutGooglePage(action)
+			if from == homeAirport && to == cities[0] {
+				legCtx = action
+			}
+			pc := cheapestPrice(legCtx, client, from, to, opts.DepartDate)
 
 			mu.Lock()
 			priceCache[from+"->"+to] = pc.price

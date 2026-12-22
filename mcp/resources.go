@@ -489,7 +489,8 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 	defer cancel()
 
 	opts := flights.SearchOptions{}
-	result, err := watchQuickSearch(ctx, origin, dest, date, opts)
+	// Reading the URI is one user action: one Google page (MIK-11488 RT.7).
+	result, err := watchQuickSearch(flights.WithGoogleGrant(ctx), origin, dest, date, opts)
 	if err != nil {
 		return nil, fmt.Errorf("watch search failed: %w", err)
 	}

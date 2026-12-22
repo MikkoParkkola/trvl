@@ -1,20 +1,33 @@
 package trip
 
-import "context"
+import (
+	"context"
+
+	"github.com/MikkoParkkola/trvl/internal/flights"
+)
 
 // Which flight search of a composite trip command may ask Google Flights for
-// the action's one results page (MIK-11488 RT.7).
+// the action's one results page (MIK-11488 RT.7). Each command is one user
+// action; the search the user named gets the page, the others are priced by
+// the other providers.
 
 // planFlightContexts gives a trip plan's outbound, return and native
-// round-trip searches their contexts.
+// round-trip searches their contexts. A round trip's page goes to its native
+// round-trip search; a one-way plan's to its outbound.
 func planFlightContexts(ctx context.Context, roundTrip bool) (out, ret, rt context.Context) {
-	return ctx, ctx, ctx
+	action := flights.WithGoogleGrant(ctx)
+	other := flights.WithoutGooglePage(action)
+	if roundTrip {
+		return other, other, action
+	}
+	return action, other, other
 }
 
 // costFlightContexts gives a trip cost's outbound and return searches their
-// contexts.
+// contexts: the outbound gets the page.
 func costFlightContexts(ctx context.Context) (out, ret context.Context) {
-	return ctx, ctx
+	action := flights.WithGoogleGrant(ctx)
+	return action, flights.WithoutGooglePage(action)
 }
 
 // cheapestPrice prices one multi-city leg; tests replace it.

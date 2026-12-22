@@ -389,6 +389,7 @@ var candidateSearch = flights.SearchFlightsWithClient
 func searchCandidates(ctx context.Context, candidates []*candidate, client *batchexec.Client, input OptimizeInput) {
 	budget := int64(input.MaxAPICalls)
 	var used atomic.Int64
+	action := flights.WithGoogleGrant(ctx)
 
 	// Pre-resolve date-flex candidates via CalendarGraph (1 API call).
 	resolveFlexDatesViaCalendar(ctx, candidates, input, &used, budget)
@@ -445,7 +446,13 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 				opts.ReturnDate = c.returnDate
 			}
 
-			result, err := candidateSearch(ctx, client, c.origin, c.dest, c.departDate, opts)
+			// One user action: the baseline (the direct booking asked about)
+			// gets the Google page, alternatives do not (MIK-11488 RT.7).
+			searchCtx := action
+			if len(c.hackTypes) > 0 {
+				searchCtx = flights.WithoutGooglePage(action)
+			}
+			result, err := candidateSearch(searchCtx, client, c.origin, c.dest, c.departDate, opts)
 			if err != nil || result == nil || !result.Success || len(result.Flights) == 0 {
 				return
 			}
