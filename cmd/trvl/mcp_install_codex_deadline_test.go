@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -53,35 +54,67 @@ func TestCodexTight_FailedAndHangingAddLeaveTheLiveConfigAlone(t *testing.T) {
 	}
 }
 
-// 6. One shared deadline: the list call spends part of the budget, add is seen to
-// start, and the install returns within the shared budget (plus tolerance), well
-// before two separate budgets would allow.
+// waitForFile waits for path to exist and returns when it was seen. The bound
+// only keeps a broken run from hanging; it is not a timing assertion.
+func waitForFile(t *testing.T, path string) time.Time {
+	t.Helper()
+	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
+		if _, err := os.Stat(path); err == nil {
+			return time.Now()
+		}
+	}
+	t.Fatalf("%s never appeared", path)
+	return time.Time{}
+}
+
+// 6. One shared deadline. The listing is held by the test, not by a sleep in the
+// fake: the test sees the listing in progress, keeps it going for a stretch it
+// chooses, then releases it, and add starts. The deadline is observed from the
+// moment add is seen to start: with one shared budget the install fails when what
+// is left of it runs out, so that is well under a full budget; with two separate
+// budgets add would get all of it. A slower machine only makes the remainder
+// smaller, so the check cannot fail by being slow; add that cannot start in time
+// is reported as such.
 func TestCodexTight_ListAndAddShareOneDeadline(t *testing.T) {
+	const budget = 6 * time.Second
+	const listing = 2 * time.Second // how long the test keeps the listing going
 	calls := installFakeCodex(t)
+	gate := t.TempDir()
 	t.Setenv("FAKE_CODEX_MODE", "add-hang")
-	t.Setenv("FAKE_CODEX_LIST_DELAY_MS", "1500")
+	t.Setenv("FAKE_CODEX_LIST_GATE", gate)
 	orig := codexDeadline
-	codexDeadline = 3 * time.Second
+	codexDeadline = budget
 	t.Cleanup(func() { codexDeadline = orig })
 	_, cfg := codexLive(t, codexFixtureCfg)
-	start := time.Now()
-	err := runInstall("codex", false, false)
-	elapsed := time.Since(start)
+
+	result := make(chan error, 1)
+	go func() { result <- runInstall("codex", false, false) }()
+
+	listed := waitForFile(t, filepath.Join(gate, "listing"))
+	time.Sleep(time.Until(listed.Add(listing)))
+	if err := os.WriteFile(filepath.Join(gate, "release"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var addStarted time.Time
+	for end := time.Now().Add(30 * time.Second); addStarted.IsZero() && time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
+		for _, c := range codexCalls(t, calls) {
+			if strings.HasPrefix(c[1], "mcp add") {
+				addStarted = time.Now()
+			}
+		}
+	}
+	err := <-result
+	failed := time.Now()
 	if err == nil || !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("want a timeout, got %v", err)
 	}
-	sawAdd := false
-	for _, c := range codexCalls(t, calls) {
-		if strings.HasPrefix(c[1], "mcp add") {
-			sawAdd = true
-		}
+	if addStarted.IsZero() {
+		t.Fatal("add never started: the listing used the whole budget")
 	}
-	if !sawAdd {
-		t.Error("add never started: the listing used the whole budget")
-	}
-	// Separate budgets would take about 1.5s + 3s; a shared one stops near 3s.
-	if elapsed < 1500*time.Millisecond || elapsed > 4*time.Second {
-		t.Errorf("elapsed %v is not within the one shared budget", elapsed)
+	// Shared: add has at most budget-listing left. Separate: all of budget.
+	if left := failed.Sub(addStarted); left > budget-listing/2 {
+		t.Errorf("add ran %v after it started; one shared budget of %v with a %v listing leaves at most %v", left, budget, listing, budget-listing)
 	}
 	if mustRead(t, cfg) != codexFixtureCfg {
 		t.Error("the live config changed")

@@ -90,6 +90,20 @@ func fakeCodexMain() int {
 		if fakeHas("list-hang") {
 			time.Sleep(15 * time.Second)
 		}
+		if dir := os.Getenv("FAKE_CODEX_LIST_GATE"); dir != "" {
+			// Hold the listing until the test releases it: the test sees the file
+			// "listing" appear, decides how long the listing takes, then creates
+			// "release". Only the first listing is held.
+			if _, err := os.Stat(filepath.Join(dir, "listing")); err != nil {
+				_ = os.WriteFile(filepath.Join(dir, "listing"), nil, 0o600)
+				for i := 0; i < 3000; i++ { // a bound, so a lost test cannot leave this process behind
+					if _, rErr := os.Stat(filepath.Join(dir, "release")); rErr == nil {
+						break
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+		}
 		if ms := os.Getenv("FAKE_CODEX_LIST_DELAY_MS"); ms != "" {
 			var d int
 			if _, sErr := fmt.Sscan(ms, &d); sErr != nil {
