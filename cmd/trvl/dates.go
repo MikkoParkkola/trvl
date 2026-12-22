@@ -38,16 +38,14 @@ ORIGIN and DESTINATION are IATA airport codes (e.g. HEL, NRT, JFK). ORIGIN is
 optional: omit it and trvl resolves it from your saved home airport or, failing
 that, your current location (geo-IP, best-effort; disable with --no-geo).
 
-By default, uses Google's CalendarGraph API for fast single-request results.
-Falls back to per-date search automatically if CalendarGraph fails.
-Use --legacy to force the per-date search approach.
+Each date in the range is priced separately by Kiwi and Skiplagged. Google
+Flights is left out of this view because it would need one request per date.
 
 Examples:
   trvl dates NRT --from 2026-06-01 --to 2026-06-30
   trvl dates HEL NRT --from 2026-06-01 --to 2026-06-30
   trvl dates HEL NRT --from 2026-06-01 --to 2026-06-30 --round-trip --duration 7
-  trvl dates HEL NRT --from 2026-06-01 --to 2026-06-07 --format json
-  trvl dates HEL NRT --from 2026-06-01 --to 2026-06-30 --legacy`,
+  trvl dates HEL NRT --from 2026-06-01 --to 2026-06-07 --format json`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var originArg, destination string
@@ -82,10 +80,13 @@ Examples:
 					duration:  d,
 					roundTrip: roundTrip,
 					adults:    adults,
-					legacy:    legacy,
+					currency:  targetCurrency,
 				})
 				if err != nil {
 					return err
+				}
+				if len(durations) > 1 {
+					labelStayPartial(result, d)
 				}
 				mergeDateResults(merged, result)
 			}
@@ -106,7 +107,10 @@ Examples:
 	cmd.Flags().BoolVar(&roundTrip, "round-trip", false, "Search round-trip prices")
 	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")
-	cmd.Flags().BoolVar(&legacy, "legacy", false, "Use legacy per-date search (slower, more requests)")
+	// --legacy chose the per-date search, which is now the only date search;
+	// it stays accepted so existing scripts keep working.
+	cmd.Flags().BoolVar(&legacy, "legacy", false, "Same as the default")
+	_ = cmd.Flags().MarkHidden("legacy")
 	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Convert prices to this currency (e.g. EUR, USD). Empty = show API default")
 	cmd.Flags().BoolVar(&noGeo, "no-geo", false, "Disable geo-IP origin detection (also via TRVL_NO_GEO=1)")
 
@@ -122,7 +126,7 @@ type dateSearchParams struct {
 	duration  int
 	roundTrip bool
 	adults    int
-	legacy    bool
+	currency  string
 }
 
 // durationRange resolves the requested stay-length range into the explicit list
@@ -156,25 +160,24 @@ func durationRange(duration, minDuration, maxDuration int) ([]int, error) {
 	return out, nil
 }
 
-// runDateSearch runs one date search for a single stay length via the default
-// CalendarGraph path or the legacy per-date path.
+// runDateSearch runs one per-date search for a single stay length.
 func runDateSearch(ctx context.Context, origin, destination string, p dateSearchParams) (*models.DateSearchResult, error) {
-	if p.legacy {
-		return flights.SearchDates(ctx, origin, destination, flights.DateSearchOptions{
-			FromDate:  p.fromDate,
-			ToDate:    p.toDate,
-			Duration:  p.duration,
-			RoundTrip: p.roundTrip,
-			Adults:    p.adults,
-		})
-	}
 	return flights.SearchCalendar(ctx, origin, destination, flights.CalendarOptions{
 		FromDate:   p.fromDate,
 		ToDate:     p.toDate,
 		TripLength: p.duration,
 		RoundTrip:  p.roundTrip,
 		Adults:     p.adults,
+		Currency:   p.currency,
 	})
+}
+
+// labelStayPartial names the stay length a partial statement belongs to, so a
+// flexible-stay search tells which length's days were not fully searched.
+func labelStayPartial(r *models.DateSearchResult, nights int) {
+	if r != nil && r.Partial != "" {
+		r.Partial = fmt.Sprintf("%d nights: %s", nights, r.Partial)
+	}
 }
 
 // mergeDateResults appends one search's dated prices into the accumulator.
@@ -184,6 +187,10 @@ func runDateSearch(ctx context.Context, origin, destination string, p dateSearch
 func mergeDateResults(into, from *models.DateSearchResult) {
 	if from != nil && into.Note == "" {
 		into.Note = from.Note
+	}
+	// Each stay length searched its own days; keep every gap it reports.
+	if from != nil && from.Partial != "" && !strings.Contains(into.Partial, from.Partial) {
+		into.Partial = strings.TrimSpace(into.Partial + " " + from.Partial)
 	}
 	if from != nil && !from.Success && into.Error == "" {
 		into.Error = from.Error
@@ -214,9 +221,7 @@ func finalizeMergedDates(r *models.DateSearchResult) {
 		deduped = append(deduped, d)
 	}
 	r.Dates = deduped
-	sort.SliceStable(r.Dates, func(i, j int) bool {
-		return r.Dates[i].Price < r.Dates[j].Price
-	})
+	sortDatesByCurrency(r.Dates, "")
 	r.Count = len(r.Dates)
 	// No prices and a sub-search that failed: a failed range, not an empty
 	// one, so it never reads as "no prices" (MIK-11488 row 1.6). Prices from
@@ -226,6 +231,34 @@ func finalizeMergedDates(r *models.DateSearchResult) {
 		return
 	}
 	r.Error = ""
+}
+
+// sortDatesByCurrency orders a range's prices without comparing amounts in
+// different currencies: the preferred currency (else the most common one)
+// first, by price, then each other currency in order of first appearance.
+func sortDatesByCurrency(dates []models.DatePriceResult, preferred string) {
+	rank := map[string]int{}
+	count := map[string]int{}
+	for _, d := range dates {
+		if _, ok := rank[d.Currency]; !ok {
+			rank[d.Currency] = len(rank)
+		}
+		count[d.Currency]++
+	}
+	if preferred == "" {
+		for c, n := range count {
+			if preferred == "" || n > count[preferred] || (n == count[preferred] && rank[c] < rank[preferred]) {
+				preferred = c
+			}
+		}
+	}
+	rank[preferred] = -1
+	sort.SliceStable(dates, func(i, j int) bool {
+		if ri, rj := rank[dates[i].Currency], rank[dates[j].Currency]; ri != rj {
+			return ri < rj
+		}
+		return dates[i].Price < dates[j].Price
+	})
 }
 
 // tripTypeLabel maps the round-trip flag to the result's trip_type string.
@@ -242,6 +275,11 @@ func printDatesTable(ctx context.Context, targetCurrency string, result *models.
 	// Said once, whatever follows: a source the range did not ask.
 	if result.Note != "" {
 		fmt.Println(result.Note)
+		fmt.Println()
+	}
+	// The days not fully searched, so a missing day never reads as no fare.
+	if result.Partial != "" {
+		fmt.Println(result.Partial)
 		fmt.Println()
 	}
 	if !result.Success {
@@ -263,6 +301,9 @@ func printDatesTable(ctx context.Context, targetCurrency string, result *models.
 				result.Dates[i].Currency = cur
 			}
 		}
+		// Re-ordered after converting: a converted price sorts with its new
+		// currency, one that could not be converted after it.
+		sortDatesByCurrency(result.Dates, targetCurrency)
 	}
 
 	fmt.Printf("Cheapest prices: %s (%s, %d dates)\n\n", result.DateRange, result.TripType, result.Count)

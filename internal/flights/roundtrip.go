@@ -214,6 +214,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	statuses = append(statuses, noteDroppedPairs(
 		roundTripComposerStatus(len(outFlights), len(inFlights), len(composed), truncated, upstreamAnswered),
 		len(composed)+len(unranked), totalDrops(stageDrops)))
+	noteUnconvertible(&statuses[len(statuses)-1], composed, unranked, cur)
 	noteRoundTripRows(&statuses[len(statuses)-1], ledger, causes, composed, unranked)
 
 	// Fares shown apart are an answer: only with neither ranked nor unranked

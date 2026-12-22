@@ -55,6 +55,9 @@ HELPERS=(
   # reachable, and only entrypoint discipline keeps it unused. This makes that
   # discipline enforced instead of assumed.
   "NewRegistryAt:internal/providers/registry.go"
+  # The offline test guard swaps the process resolver for one that refuses
+  # every lookup; called from production it would cut trvl off the network.
+  "GuardMain:internal/testoffline/guard.go"
 )
 
 fail=0

@@ -42,6 +42,11 @@ var (
 // between separate actions' pages would sit.
 func fetchGooglePage(ctx context.Context, client *batchexec.Client, url string, stealth bool) (batchexec.FlightsPage, error) {
 	key := fmt.Sprintf("%p|%v|%s", client, stealth, url)
+	// A caller already cancelled neither starts nor joins a page: the request
+	// runs detached and would go out for nobody (MIK-11488 RT.7).
+	if err := ctx.Err(); err != nil {
+		return batchexec.FlightsPage{}, err
+	}
 	pagesMu.Lock()
 	call, inFlight := pagesInFlight[key]
 	switch {

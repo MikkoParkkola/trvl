@@ -27,6 +27,7 @@ type DateSearchOptions struct {
 	Duration  int    // Trip duration in days (for round-trip); 0 = one-way
 	RoundTrip bool   // Search round-trip prices
 	Adults    int    // Number of adults (default: 1)
+	Currency  string // Currency a round trip ranks and reports in; "" lets the search choose
 }
 
 // defaults fills in zero-value fields.
@@ -100,7 +101,10 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 		idx int // original index for stable ordering
 		// fail is set when the day priced nothing and did not finish.
 		fail *dayFail
+		day  sweepDay
 	}
+
+	stops := stopsOf(ctx)
 
 	results := make([]dateResult, len(searchDates))
 	sem := make(chan struct{}, maxConcurrentDateSearches)
@@ -119,20 +123,29 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 			// not finish, so a cancelled scan is not an empty range.
 			if err := ctx.Err(); err != nil {
 				results[idx].fail = dayFailure(date.Format("2006-01-02"), nil, err)
+				results[idx].day = sweepDay{date: date.Format("2006-01-02"), err: err}
 				return
 			}
 
 			dateStr := date.Format("2006-01-02")
 
 			searchOpts := SearchOptions{
-				Adults: opts.Adults,
+				Adults:   opts.Adults,
+				Currency: opts.Currency,
 			}
 			if opts.RoundTrip && opts.Duration > 0 {
 				returnDate := date.AddDate(0, 0, opts.Duration)
 				searchOpts.ReturnDate = returnDate.Format("2006-01-02")
 			}
 
-			result, err := searchDateFlights(ctx, client, origin, destination, dateStr, searchOpts)
+			dayCtx := withSweepDay(ctx, dateStr)
+			result, err := searchDateFlights(dayCtx, client, origin, destination, dateStr, searchOpts)
+			results[idx].day = sweepDay{date: dateStr, res: result, err: err}
+			if result != nil {
+				for _, st := range result.ProviderStatuses {
+					stops.note(dayCtx, st)
+				}
+			}
 			if err != nil {
 				results[idx].fail = dayFailure(dateStr, result, err)
 				return
@@ -166,21 +179,30 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 				dp.ReturnDate = searchOpts.ReturnDate
 			}
 
-			results[idx] = dateResult{dp: dp, ok: true, idx: idx}
+			results[idx] = dateResult{dp: dp, ok: true, idx: idx, day: results[idx].day}
+			results[idx].day.priced = true
 		}(i, d)
 	}
 
 	wg.Wait()
 
-	// Collect successful results in date order.
+	// Collect successful results in date order. With no day priced, any day
+	// not fully searched makes the range a failed search, so a price watch
+	// never records "nothing found" from part of the market.
 	var dates []models.DatePriceResult
 	var fails []*dayFail
+	days := make([]sweepDay, 0, len(results))
 	for _, r := range results {
 		if r.ok {
 			dates = append(dates, r.dp)
 		}
 		fails = append(fails, r.fail)
+		if r.day.date == "" {
+			r.day.date = searchDates[len(days)].Format("2006-01-02")
+		}
+		days = append(days, r.day)
 	}
+	partial := sweepPartial(days, stops)
 
 	tripType := "one_way"
 	if opts.RoundTrip {
@@ -197,6 +219,7 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 			DateRange: dateRange,
 			Error:     "no date priced; " + f.date + ": " + f.msg,
 			Note:      dateSweepNote,
+			Partial:   partial,
 		}, nil
 	}
 
@@ -212,6 +235,7 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 		DateRange: dateRange,
 		Dates:     dates,
 		Note:      dateSweepNote,
+		Partial:   partial,
 	}, nil
 }
 

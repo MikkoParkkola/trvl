@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -24,7 +23,6 @@ import (
 	trvlnab "github.com/MikkoParkkola/trvl/internal/nab"
 	"github.com/MikkoParkkola/trvl/internal/safeexec"
 	"golang.org/x/sync/singleflight"
-	"os/exec"
 )
 
 // nabCookieTimeout bounds a cookie export. Generous compared with a credential
@@ -39,11 +37,7 @@ const nabCookieBudget = 6 * time.Second
 var (
 	browserAuthNow   = time.Now
 	lookupNabPath    = trvlnab.LookupPath
-	browserAuthStart = func(name string, args ...string) error {
-		// #nosec G204 -- production callers select fixed browser launcher names;
-		// the variable signature exists solely as a test seam and never uses a shell.
-		return exec.Command(name, args...).Start()
-	}
+	browserAuthStart = StartLauncher
 )
 
 // BrowserCookies extracts cookies for a domain from the user's default browser.
@@ -473,17 +467,9 @@ func OpenBrowserForAuth(url string) error {
 		domain = domain[:idx]
 	}
 
-	var cmd string
-	var args []string
-	switch runtime.GOOS {
-	case "darwin":
-		cmd, args = "open", []string{url}
-	case "linux":
-		cmd, args = "xdg-open", []string{url}
-	case "windows":
-		cmd, args = "cmd", []string{"/c", "start", url}
-	default:
-		return fmt.Errorf("unsupported OS: %s", runtime.GOOS)
+	cmd, args, err := OpenURLArgv(browserAuthGOOS, url)
+	if err != nil {
+		return err
 	}
 
 	browserAuthOpened.mu.Lock()

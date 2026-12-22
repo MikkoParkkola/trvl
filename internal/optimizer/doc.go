@@ -20,7 +20,8 @@
 //
 //  2. SEARCH: Execute candidate searches with an API call budget.
 //     Prioritize zero-cost checks first (static hacks), then cheapest API
-//     calls (CalendarGraph for date ranges), then targeted searches.
+//     calls (one date-range search for the flex window, one unit per day),
+//     then targeted searches.
 //     Use shared HTTP clients and respect rate limits.
 //
 //  3. PRICE: Apply all-in cost adjustments to raw search results:

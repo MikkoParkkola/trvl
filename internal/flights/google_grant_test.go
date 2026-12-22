@@ -320,6 +320,22 @@ func TestASavingsPassSearchSaysGoogleWasNotAsked(t *testing.T) {
 	}
 }
 
+// A search whose caller has already given up sends no page and keeps its
+// grant: the request would run detached, for nobody.
+func TestACancelledSearchSendsNoPage(t *testing.T) {
+	client, pages := pageCounter(t, oneWayPage(t))
+	action := WithGoogleGrant(t.Context())
+	gone, cancel := context.WithCancel(action)
+	cancel()
+	_, _ = SearchGooglePage(gone, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	if n := pages.Load(); n != 0 {
+		t.Fatalf("a cancelled search sent %d Google pages, want 0", n)
+	}
+	if !claimGooglePage(action) {
+		t.Fatal("the cancelled search spent the action's grant")
+	}
+}
+
 // A context with no grant can never claim, so no page in flight is ever
 // recorded with a nil grant that a no-grant caller would then match.
 func TestNoGrantNeverClaims(t *testing.T) {
