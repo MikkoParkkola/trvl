@@ -134,6 +134,32 @@ func TestARefusalSpendsThePage(t *testing.T) {
 	}
 }
 
+// Book-direct re-pricing priced every segment on Google, which a search can
+// no longer ask (MIK-11488 RT.7). Switched on, it says up front it did not
+// run: skipped, no retry hint, completeness untouched.
+func TestCrossShopSaysUpFrontItDidNotRun(t *testing.T) {
+	t.Setenv("TRVL_CROSSSHOP_ENRICH", "1")
+	stub, sent := pageCounter(t, oneWayPage(t))
+	noSavings := SearchOptions{NoHacks: true}
+	action := WithGoogleGrant(t.Context())
+	out, err := SearchFlightsWithClient(action, stub, "HEL", "NRT", "2026-06-15", noSavings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var xshop *models.ProviderStatus
+	for i, st := range out.ProviderStatuses {
+		if st.ID == crossShopProviderID {
+			xshop = &out.ProviderStatuses[i]
+		}
+	}
+	if xshop == nil || xshop.Status != models.StatusSkipped || xshop.Error != crossShopNotRunNote || xshop.FixHint != "" {
+		t.Fatalf("cross-shop status %+v; want skipped with %q and no hint", xshop, crossShopNotRunNote)
+	}
+	if n := sent.Load(); n != 1 {
+		t.Fatalf("Google pages sent: %d, want 1", n)
+	}
+}
+
 // A search whose savings pass ran says Google was not asked for the
 // alternatives, in the "Not covered by this search" lines, without changing
 // the completeness count. With the pass off, no such line.
