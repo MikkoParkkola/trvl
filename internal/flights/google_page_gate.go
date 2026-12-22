@@ -18,9 +18,10 @@ const pageFetchTimeout = 45 * time.Second
 // pageInFlight is one results-page request being sent; callers asking the
 // same page meanwhile wait for it instead of sending it again.
 type pageInFlight struct {
-	done chan struct{}
-	page batchexec.FlightsPage
-	err  error
+	done  chan struct{}
+	page  batchexec.FlightsPage
+	err   error
+	grant *googleGrant // the grant of the action that started the request
 }
 
 var (
@@ -33,21 +34,21 @@ var (
 
 // fetchGooglePage is the only way to Google's results page. An identical page
 // already in flight (same client, URL and transport mode) is shared, so it is
-// one request; an eligible caller that joins one spends its own grant too, so
-// nothing else in its action asks later. Otherwise the page is sent only when
-// the caller may spend its action's grant (claimGooglePage); a context without
-// a grant sends nothing. This is where a minimum interval between separate
-// actions' pages would sit.
+// one request. Joining follows the rule for sending: a search of the action
+// that started the request may join; a search of another action joins only
+// when it could have sent the page itself, and spends its own grant to do so
+// (claimGooglePage). Every other caller is not asked, in flight or not; a
+// context without a grant sends nothing. This is where a minimum interval
+// between separate actions' pages would sit.
 func fetchGooglePage(ctx context.Context, client *batchexec.Client, url string, stealth bool) (batchexec.FlightsPage, error) {
 	key := fmt.Sprintf("%p|%v|%s", client, stealth, url)
 	pagesMu.Lock()
-	call, joined := pagesInFlight[key]
+	call, inFlight := pagesInFlight[key]
 	switch {
-	case joined:
-		spendGrant(ctx) // under the lock: no sibling can claim in between
-		pageJoined()
-	case claimGooglePage(ctx):
-		call = &pageInFlight{done: make(chan struct{})}
+	case inFlight && (grantOf(ctx) == call.grant || claimGooglePage(ctx)):
+		pageJoined() // under the lock: no sibling can claim in between
+	case !inFlight && claimGooglePage(ctx):
+		call = &pageInFlight{done: make(chan struct{}), grant: grantOf(ctx)}
 		pagesInFlight[key] = call
 		go sendPage(ctx, client, key, url, stealth, call)
 	default:
@@ -75,10 +76,12 @@ func sendPage(ctx context.Context, client *batchexec.Client, key, url string, st
 		if recover() != nil {
 			call.page, call.err = batchexec.FlightsPage{}, errPagePanic
 		}
+		// Delete and release under one lock: no caller can find the entry
+		// gone yet its waiters still waiting.
 		pagesMu.Lock()
 		delete(pagesInFlight, key)
-		pagesMu.Unlock()
 		close(call.done)
+		pagesMu.Unlock()
 	}()
 	shared, cancel := searchctx.DetachedWithin(ctx, pageFetchTimeout)
 	defer cancel()

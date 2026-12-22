@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -21,7 +22,7 @@ import (
 // search as its own user action: each call gets a fresh grant, as a separate
 // CLI command or tool call would.
 func searchGoogleFlightsWithClient(base context.Context, cl *batchexec.Client, from, to, day string, o SearchOptions) (*models.FlightSearchResult, error) {
-	own := context.WithValue(base, googleGrantKey{}, &googleGrant{})
+	own := context.WithValue(base, googleGrantKey{}, newGoogleGrant())
 	return SearchGooglePage(own, cl, from, to, day, o)
 }
 
@@ -249,5 +250,81 @@ func TestThePageStarterKeepsItsOwnDeadline(t *testing.T) {
 	_, err := SearchGooglePage(short, batchexec.NewTestClient(slow.URL), "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if took := time.Since(began); err == nil || took > 2*time.Second {
 		t.Fatalf("returned after %v with %v; want its own deadline's error within about 100 ms", took, err)
+	}
+}
+
+// Joining a page in flight is the same rule as sending one: a search that
+// may not ask Google (no grant, not primary, its grant spent, inside a
+// savings pass of another action) gets "not asked" at once, and never the
+// page another action started. Signalled, not timed: a join calls pageJoined.
+func TestAnIneligibleSearchDoesNotJoinAPageInFlight(t *testing.T) {
+	arrived, release := make(chan struct{}), make(chan struct{})
+	var first sync.Once
+	held := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/travel/flights" {
+			first.Do(func() { close(arrived) })
+			<-release
+		}
+	}))
+	t.Cleanup(held.Close)
+	joins := make(chan struct{}, 8)
+	before := pageJoined
+	pageJoined = func() { joins <- struct{}{} }
+	client := batchexec.NewTestClient(held.URL)
+	starterDone := make(chan struct{})
+	go func() {
+		defer close(starterDone)
+		_, _ = SearchGooglePage(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	}()
+	// The body ends with the starter released and returned, so the hook is
+	// restored with no search left that could read it.
+	defer func() { close(release); <-starterDone; pageJoined = before }()
+	select {
+	case <-arrived:
+	case <-starterDone:
+		t.Fatal("the starting search returned without sending its page")
+	}
+	spent := WithGoogleGrant(t.Context())
+	claimGooglePage(spent)
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+	}{
+		{"no grant", t.Context()},
+		{"non-primary", withNotPrimary(WithGoogleGrant(t.Context()))},
+		{"spent grant", spent},
+		{"another action's savings pass", searchctx.StartSavingsPass(WithGoogleGrant(t.Context()))},
+	} {
+		answer := make(chan error, 1)
+		go func() {
+			_, err := SearchGooglePage(tc.ctx, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+			answer <- err
+		}()
+		select {
+		case err := <-answer:
+			if !pageAllowanceSpent(err) {
+				t.Errorf("%s: got %v, want %v", tc.name, err, errGoogleNotAsked)
+			}
+		case <-joins:
+			t.Errorf("%s: joined another action's page in flight", tc.name)
+		}
+	}
+}
+
+// A granted search inside a savings pass that skipped Google says why in
+// its Google status, like every other skip.
+func TestASavingsPassSearchSaysGoogleWasNotAsked(t *testing.T) {
+	pass := searchctx.StartSavingsPass(WithGoogleGrant(t.Context()))
+	if got := googleSkipNote(pass, nil); got != errGoogleNotAsked.Error() {
+		t.Fatalf("savings-pass Google note %q, want %q", got, errGoogleNotAsked)
+	}
+}
+
+// Two actions never share an id, also after the first grant is gone: the
+// id is a counter, not an address the runtime may hand out again.
+func TestGrantIDsAreNeverReused(t *testing.T) {
+	a, b := grantID(WithGoogleGrant(t.Context())), grantID(WithGoogleGrant(t.Context()))
+	if a == "" || a == b || strings.HasPrefix(a, "0x") {
+		t.Fatalf("grant ids %q and %q; want two distinct counter values", a, b)
 	}
 }

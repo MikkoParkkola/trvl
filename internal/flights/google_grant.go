@@ -3,7 +3,7 @@ package flights
 import (
 	"context"
 	"errors"
-	"fmt"
+	"strconv"
 	"sync/atomic"
 
 	"github.com/MikkoParkkola/trvl/internal/searchctx"
@@ -15,8 +15,21 @@ import (
 // action (a CLI command, an MCP tool call, a composite entry) creates one
 // grant, and only that action's primary query may spend it, once.
 
-// googleGrant is shared by every search of one user action.
-type googleGrant struct{ spent atomic.Bool }
+// googleGrant is shared by every search of one user action. id is unique in
+// the process for its whole life, unlike an address the runtime may reuse.
+type googleGrant struct {
+	spent atomic.Bool
+	id    uint64
+}
+
+var grantSeq atomic.Uint64
+
+func newGoogleGrant() *googleGrant { return &googleGrant{id: grantSeq.Add(1)} }
+
+func grantOf(ctx context.Context) *googleGrant {
+	g, _ := ctx.Value(googleGrantKey{}).(*googleGrant)
+	return g
+}
 
 type googleGrantKey struct{}
 
@@ -26,7 +39,7 @@ func WithGoogleGrant(ctx context.Context) context.Context {
 	if _, ok := ctx.Value(googleGrantKey{}).(*googleGrant); ok {
 		return ctx
 	}
-	return context.WithValue(ctx, googleGrantKey{}, &googleGrant{})
+	return context.WithValue(ctx, googleGrantKey{}, newGoogleGrant())
 }
 
 type notPrimaryKey struct{}
@@ -55,20 +68,12 @@ func claimGooglePage(ctx context.Context) bool {
 	return ok && googleEligible(ctx) && g.spent.CompareAndSwap(false, true)
 }
 
-// spendGrant marks an eligible caller's grant used without sending: it
-// joined a page already in flight, and its action asks Google no more.
-func spendGrant(ctx context.Context) {
-	if g, ok := ctx.Value(googleGrantKey{}).(*googleGrant); ok && googleEligible(ctx) {
-		g.spent.Store(true)
-	}
-}
-
 // grantID names the action whose grant a context carries ("" for none), so
 // two actions never share one search worker: a worker that ran with a spent
 // grant must not serve another action's fresh primary. Immutable per context.
 func grantID(ctx context.Context) string {
-	if g, ok := ctx.Value(googleGrantKey{}).(*googleGrant); ok {
-		return fmt.Sprintf("%p", g)
+	if g := grantOf(ctx); g != nil {
+		return strconv.FormatUint(g.id, 10)
 	}
 	return ""
 }
@@ -86,7 +91,7 @@ func googleSkipNote(ctx context.Context, err error) string {
 	switch {
 	case inRoundTripLeg(ctx):
 		return roundTripLegNote
-	case pageAllowanceSpent(err), ctx.Value(notPrimaryKey{}) != nil:
+	case pageAllowanceSpent(err), ctx.Value(notPrimaryKey{}) != nil, searchctx.InSavingsPass(ctx):
 		return errGoogleNotAsked.Error()
 	case ctx.Value(googleGrantKey{}) == nil && !inDateSweep(ctx) && !prefetchDisabled(ctx):
 		return noGrantNote
