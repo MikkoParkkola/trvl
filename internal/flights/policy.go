@@ -19,29 +19,37 @@ func joinNotes(existing, more string) string {
 
 // budgetInFaresCurrency is the saved flight budget in the currency of the fares
 // it is compared with. The budget is in the user's display currency (EUR when
-// none is saved); fares in another currency (an explicit currency was asked
-// for) are compared with it only after it is converted. 0 (no limit) when it
-// has no rate into the fares' currency: no number of another currency filters.
-// The second value is the reason the budget was not applied, "" when it was.
+// none is saved). A search ranks every fare in one currency, so the fares'
+// currency is that one; the budget is converted to it. Fares that name no
+// currency, or more than one, have nothing to convert to: the budget is not
+// applied (0, no limit), never as a bare number. 0 as well when there is no
+// rate into the fares' currency. The second value is the reason the budget was
+// not applied, "" when it was.
 func budgetInFaresCurrency(flights []models.FlightResult, prefs *preferences.Preferences) (float64, string) {
 	budget := prefs.BudgetFlightMax
-	if budget <= 0 {
+	if budget <= 0 || len(flights) == 0 {
 		return budget, ""
 	}
 	display := strings.ToUpper(strings.TrimSpace(prefs.DisplayCurrency))
 	if display == "" {
 		display = defaultRankingCurrency
 	}
-	i := models.CheapestPriced(flights)
-	if i < 0 || strings.EqualFold(flights[i].Currency, display) {
+	cur := strings.ToUpper(strings.TrimSpace(flights[0].Currency))
+	for _, f := range flights {
+		if strings.ToUpper(strings.TrimSpace(f.Currency)) != cur {
+			cur = ""
+			break
+		}
+	}
+	if cur == "" {
+		return 0, "saved flight budget not applied: the fares do not share one known currency"
+	}
+	if cur == display {
 		return budget, ""
 	}
-	if flights[i].Currency == "" {
-		return budget, "" // the currency is unknown: nothing to convert to
-	}
-	converted, got := flightCurrencyConverter(context.Background(), budget, display, flights[i].Currency)
-	if !strings.EqualFold(got, flights[i].Currency) || converted <= 0 {
-		return 0, fmt.Sprintf("saved flight budget not applied: no exchange rate from %s to %s", display, strings.ToUpper(flights[i].Currency))
+	converted, got := flightCurrencyConverter(context.Background(), budget, display, cur)
+	if !strings.EqualFold(got, cur) || converted <= 0 {
+		return 0, fmt.Sprintf("saved flight budget not applied: no exchange rate from %s to %s", display, cur)
 	}
 	return converted, ""
 }

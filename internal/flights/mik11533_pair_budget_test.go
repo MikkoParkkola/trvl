@@ -110,6 +110,27 @@ func TestMIK11533_LegsInTheSameCurrencyAreNotSplitByLetterCase(t *testing.T) {
 	}
 }
 
+// Two legs that name no currency are not like-priced; and when the search names
+// a ranking currency, legs in another one are not paired for it either.
+func TestMIK11533_LegsWithoutTheRankingCurrencyAreNotPaired(t *testing.T) {
+	blank := func(day string) models.FlightResult {
+		f := legFare("AMS", "BCN", day)
+		f.Currency = ""
+		return f
+	}
+	if pairs := composeAllRoundTrips([]models.FlightResult{blank("2027-04-08")}, []models.FlightResult{blank("2027-04-15")}, SearchOptions{}); len(pairs) != 0 {
+		t.Errorf("pairs of two blank-currency legs = %d, want none", len(pairs))
+	}
+	out, back := legFare("AMS", "BCN", "2027-04-08"), legFare("BCN", "AMS", "2027-04-15")
+	out.Currency, back.Currency = "USD", "USD"
+	if pairs := composeAllRoundTrips([]models.FlightResult{out}, []models.FlightResult{back}, SearchOptions{Currency: "EUR"}); len(pairs) != 0 {
+		t.Errorf("USD pairs under an EUR ranking currency = %d, want none", len(pairs))
+	}
+	if pairs := composeAllRoundTrips([]models.FlightResult{out}, []models.FlightResult{back}, SearchOptions{Currency: "usd"}); len(pairs) != 1 {
+		t.Errorf("USD pairs under a USD ranking currency = %d, want 1", len(pairs))
+	}
+}
+
 // A round trip counts the native fares its bounded unranked list holds back.
 func TestMIK11533_RoundTripCountsTheUnrankedFaresItHoldsBack(t *testing.T) {
 	stubRate(t, 0) // no rate for anything

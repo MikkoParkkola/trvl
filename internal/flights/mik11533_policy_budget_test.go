@@ -2,6 +2,7 @@ package flights
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -49,6 +50,31 @@ func TestMIK11533_SavedBudgetIsConvertedToTheFaresCurrency(t *testing.T) {
 	}
 	if usd.CurrencyNote != "" || eur.CurrencyNote != "" {
 		t.Errorf("a budget that was applied has a note: %q %q", usd.CurrencyNote, eur.CurrencyNote)
+	}
+}
+
+// A fare that names no currency, or fares in two currencies, give the saved
+// budget nothing to be converted to: it is not applied as a bare number, and
+// the result says so.
+func TestMIK11533_SavedBudgetIsNotAppliedToFaresWithoutOneCurrency(t *testing.T) {
+	saved := flightCurrencyConverter
+	t.Cleanup(func() { flightCurrencyConverter = saved })
+	flightCurrencyConverter = func(_ context.Context, amount float64, from, _ string) (float64, string) { return amount, from }
+	prefs := &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}
+	cases := map[string][]models.FlightResult{
+		"no currency": {{Price: 150}, {Price: 250}},
+		"mixed":       {{Price: 150, Currency: "EUR"}, {Price: 250, Currency: "USD"}},
+		"one blank":   {{Price: 150, Currency: "EUR"}, {Price: 250}},
+	}
+	for name, flights := range cases {
+		r := &models.FlightSearchResult{Success: true, Count: len(flights), Flights: flights}
+		ApplySharedFlightPolicy(r, prefs, false)
+		if len(r.Flights) != 2 {
+			t.Errorf("%s: fares = %+v, want both kept", name, r.Flights)
+		}
+		if !strings.Contains(r.CurrencyNote, "saved flight budget not applied") {
+			t.Errorf("%s: note = %q, want the unapplied budget named", name, r.CurrencyNote)
+		}
 	}
 }
 

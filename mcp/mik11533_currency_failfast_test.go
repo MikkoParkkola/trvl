@@ -117,8 +117,12 @@ func TestMIK11533_SummaryCountsTheFaresTheListHoldsBack(t *testing.T) {
 		UnrankedFares:   []models.FlightResult{{Price: 90, Currency: "XYZ"}},
 		UnrankedOmitted: 3,
 	}
-	if got := flightSummary(result, "HEL", "AMS"); !strings.Contains(got, "3 more are not listed") {
+	got := flightSummary(result, "HEL", "AMS")
+	if !strings.Contains(got, "3 more are not listed") {
 		t.Errorf("summary = %q, want the 3 held-back fares counted", got)
+	}
+	if strings.Contains(got, "1 fares") || !strings.Contains(got, "1 fare with no currency") || !strings.Contains(got, " is listed apart") {
+		t.Errorf("summary = %q, want the singular for the one fare shown", got)
 	}
 }
 

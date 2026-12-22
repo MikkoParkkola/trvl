@@ -318,13 +318,21 @@ func composeAllRoundTrips(outbound, inbound []models.FlightResult, opts SearchOp
 		return nil
 	}
 
+	// A search that names its ranking currency pairs only legs in it.
+	named := strings.TrimSpace(opts.RankingCurrency)
+	if named == "" {
+		named = strings.TrimSpace(opts.Currency)
+	}
+
 	all := make([]models.FlightResult, 0, len(out)*len(in))
 	for _, o := range out {
 		for _, i := range in {
 			// Only pair like-priced legs. Both directions are normalised to the
 			// session currency upstream, so a mismatch means one leg could not be
-			// converted; summing across currencies would fabricate a total.
-			if !strings.EqualFold(o.Currency, i.Currency) {
+			// converted; summing across currencies would fabricate a total. A leg
+			// with no currency matches nothing, not even another such leg.
+			if o.Currency == "" || !strings.EqualFold(o.Currency, i.Currency) ||
+				(named != "" && !strings.EqualFold(o.Currency, named)) {
 				continue
 			}
 			all = append(all, composeItinerary(o, i))

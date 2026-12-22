@@ -39,6 +39,25 @@ func TestMIK11533_BaggageBreakdownIsInTheFareCurrency(t *testing.T) {
 	}
 }
 
+// A converted amount in the breakdown is written to the currency's minor units,
+// the figure the all-in cost actually adds: cents where a currency has them, no
+// decimals where it has none.
+func TestMIK11533_BaggageBreakdownKeepsTheMinorUnits(t *testing.T) {
+	saved := flightCurrencyConverter
+	t.Cleanup(func() { flightCurrencyConverter = saved })
+	rates := map[string]float64{"USD": 1.1, "JPY": 161}
+	flightCurrencyConverter = func(_ context.Context, amount float64, _, to string) (float64, string) {
+		return amount * rates[to], to
+	}
+	allIn, breakdown, ok := AllInCostIn(t.Context(), 100, "USD", "FR", false, true, nil)
+	if !ok || breakdown != "+USD 16.5 carry-on" || allIn < 116.49 || allIn > 116.51 {
+		t.Errorf("USD: all-in = %.2f, breakdown = %q, ok = %v, want 116.50 and \"+USD 16.5 carry-on\"", allIn, breakdown, ok)
+	}
+	if _, breakdown, _ := AllInCostIn(t.Context(), 10000, "JPY", "FR", false, true, nil); breakdown != "+JPY 2415 carry-on" {
+		t.Errorf("JPY: breakdown = %q, want \"+JPY 2415 carry-on\"", breakdown)
+	}
+}
+
 // The default search's note: a limit under the page's one fare says so, and a
 // limit that another filter also fails says nothing.
 func TestMIK11533_DefaultSearchBudgetNote(t *testing.T) {

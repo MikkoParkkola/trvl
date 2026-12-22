@@ -67,3 +67,26 @@ func TestMIK11533_UnrankedOmittedIsCounted(t *testing.T) {
 		t.Errorf("unranked shown = %d, omitted = %d, want 5 shown (the limit per currency) and 2 omitted", len(answer.UnrankedFares), answer.UnrankedOmitted)
 	}
 }
+
+// A search of one named provider counts the implausible fares it left out of the
+// list shown apart, as a search of several does.
+func TestMIK11533_SingleProviderCountsImplausibleFaresShownApart(t *testing.T) {
+	saved, savedConv := soloSearch, flightCurrencyConverter
+	t.Cleanup(func() { soloSearch, flightCurrencyConverter = saved, savedConv })
+	flightCurrencyConverter = func(_ context.Context, amount float64, from, _ string) (float64, string) {
+		return amount, from // no rate for anything
+	}
+	soloSearch = func(_ context.Context, provider, _, _, _ string, _ SearchOptions) (*models.FlightSearchResult, error) {
+		wrongWay := nonstopAMSBCN(provider, 80, "07:00", "09:20")
+		wrongWay.Currency = "XYZ" // no rate to EUR, so it is listed apart
+		wrongWay.Legs[0].DepartureAirport, wrongWay.Legs[0].ArrivalAirport = wrongWay.Legs[0].ArrivalAirport, wrongWay.Legs[0].DepartureAirport
+		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{wrongWay}}, nil
+	}
+	answer, err := SearchProviders(t.Context(), []string{"easyjet"}, "AMS", "BCN", "2027-04-02", SearchOptions{Currency: "EUR"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(answer.UnrankedFares) != 0 || totalDrops(answer.ImplausibleDropped) != 1 {
+		t.Errorf("unranked = %d, implausible dropped = %v, want the wrong-way fare counted, not listed", len(answer.UnrankedFares), answer.ImplausibleDropped)
+	}
+}

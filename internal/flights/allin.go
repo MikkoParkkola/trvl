@@ -2,9 +2,10 @@ package flights
 
 import (
 	"context"
-	"fmt"
+	"math"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/baggage"
 )
@@ -25,7 +26,7 @@ var euroAmount = regexp.MustCompile(`€(\d+(?:\.\d+)?)`)
 func AllInCostIn(ctx context.Context, price float64, currency, airlineCode string, needChecked, needCarryOn bool, ff []baggage.FFStatus) (allIn float64, breakdown string, ok bool) {
 	allIn, breakdown = baggage.AllInCost(price, airlineCode, needChecked, needCarryOn, ff)
 	adjustment := allIn - price
-	if adjustment == 0 || currency == carryOnFeeCurrency {
+	if adjustment == 0 || strings.EqualFold(currency, carryOnFeeCurrency) {
 		return allIn, breakdown, true
 	}
 	if currency == "" {
@@ -55,6 +56,18 @@ func breakdownIn(ctx context.Context, breakdown, currency string) string {
 		if got != currency || converted <= 0 {
 			return match
 		}
-		return fmt.Sprintf("%s %.0f", currency, converted)
+		return currency + " " + minorUnits(converted, currency)
 	})
+}
+
+// noDecimalCurrencies are the currencies whose smallest unit is the whole unit.
+var noDecimalCurrencies = map[string]bool{"JPY": true, "KRW": true, "VND": true, "CLP": true, "ISK": true, "UGX": true}
+
+// minorUnits writes an amount to its currency's smallest unit: whole units where
+// the currency has no decimals, else cents, with no trailing zeros.
+func minorUnits(amount float64, currency string) string {
+	if noDecimalCurrencies[strings.ToUpper(currency)] {
+		return strconv.FormatFloat(math.Round(amount), 'f', 0, 64)
+	}
+	return strconv.FormatFloat(math.Round(amount*100)/100, 'f', -1, 64)
 }
