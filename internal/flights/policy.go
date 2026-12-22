@@ -1,11 +1,40 @@
 package flights
 
 import (
+	"context"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
+
+// budgetInFaresCurrency is the saved flight budget in the currency of the fares
+// it is compared with. The budget is in the user's display currency (EUR when
+// none is saved); fares in another currency (an explicit currency was asked
+// for) are compared with it only after it is converted. 0 (no limit) when it
+// has no rate into the fares' currency: no number of another currency filters.
+func budgetInFaresCurrency(flights []models.FlightResult, prefs *preferences.Preferences) float64 {
+	budget := prefs.BudgetFlightMax
+	if budget <= 0 {
+		return budget
+	}
+	display := strings.ToUpper(strings.TrimSpace(prefs.DisplayCurrency))
+	if display == "" {
+		display = defaultRankingCurrency
+	}
+	i := models.CheapestPriced(flights)
+	if i < 0 || strings.EqualFold(flights[i].Currency, display) {
+		return budget
+	}
+	if flights[i].Currency == "" {
+		return budget // the currency is unknown: nothing to convert to
+	}
+	converted, got := flightCurrencyConverter(context.Background(), budget, display, flights[i].Currency)
+	if !strings.EqualFold(got, flights[i].Currency) || converted <= 0 {
+		return 0
+	}
+	return converted
+}
 
 // ApplySharedFlightPolicy applies the preference-derived post-search filter
 // chain that BOTH the CLI (cmd/trvl) and the MCP surface (mcp/tools_flights)
@@ -34,7 +63,7 @@ func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferenc
 		return
 	}
 	if !skipBudgetPref {
-		result.Flights = FilterFlightsByBudget(result.Flights, prefs.BudgetFlightMax)
+		result.Flights = FilterFlightsByBudget(result.Flights, budgetInFaresCurrency(result.Flights, prefs))
 	}
 	// #473: split the time-of-day window into a SOFT window plus a hard-floor
 	// tolerance. Flights just outside the window are KEPT (near-misses) rather
