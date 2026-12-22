@@ -21,8 +21,10 @@ func fakeOsascript(t *testing.T) (callFile func(n int) string) {
 	script := "#!/bin/sh\n" +
 		"n=1\n" +
 		"while [ -e '" + dir + "/call'$n ]; do n=$((n+1)); done\n" +
-		": > '" + dir + "/call'$n\n" +
-		"for a in \"$@\"; do printf '%s\\0' \"$a\" >> '" + dir + "/call'$n; done\n" +
+		"f='" + dir + "/call'$n\n" +
+		": > \"$f.part\"\n" +
+		"for a in \"$@\"; do printf '%s\\0' \"$a\" >> \"$f.part\"; done\n" +
+		"mv \"$f.part\" \"$f\"\n" +
 		"printf '%s' '" + page + "'\n"
 	if err := os.WriteFile(filepath.Join(dir, "osascript"), []byte(script), 0o755); err != nil {
 		t.Fatalf("write fake osascript: %v", err)
@@ -79,16 +81,30 @@ func TestBrowserReadPageWith_PassesTheURLAsAnArgument(t *testing.T) {
 			if _, err := browserReadPageWith(context.Background(), c.browser, url, 1); err != nil {
 				t.Fatalf("browserReadPageWith: %v", err)
 			}
+			second := recordedCall(t, callFile(2))
+			if want := []string{"-e", readScripts[c.browser]}; !reflect.DeepEqual(second, want) {
+				t.Fatalf("second call:\n got %q\nwant %q", second, want)
+			}
+			if _, err := os.Stat(callFile(3)); err == nil {
+				t.Fatal("osascript was started a third time")
+			}
 			if got := recordedCall(t, callFile(1)); !reflect.DeepEqual(got, c.want) {
 				t.Fatalf("first call:\n got %q\nwant %q", got, c.want)
 			}
-			for i, a := range recordedCall(t, callFile(2)) {
+			for i, a := range recordedCall(t, callFile(1))[:len(c.want)-1] {
 				if strings.Contains(a, "read-argv.test") {
 					t.Fatalf("the read call carries the address in argument %d: %q", i, a)
 				}
 			}
 		})
 	}
+}
+
+// readScripts are the scripts of the second call, which reads the page text and
+// takes no address.
+var readScripts = map[string]string{
+	"Google Chrome": "tell application \"Google Chrome\"\n\texecute front window's active tab javascript \"document.body.innerText\"\nend tell",
+	"Safari":        "tell application \"Safari\"\n\tdo JavaScript \"document.body.innerText\" in front document\nend tell",
 }
 
 // The deny-list that stripped quotes and backslashes is gone: the address

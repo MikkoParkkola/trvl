@@ -9,16 +9,21 @@ import (
 // MIK-11546: a URL reaches the browser launcher as one argument. These tests
 // pin the exact command for each system with literal expected values.
 
-// urlsWithSyntax holds characters that mean something to a command shell.
-var urlsWithSyntax = []struct{ name, url string }{
-	{"plain", "https://example.com/path?q=1"},
-	{"ampersand and pipe", "https://example.com/?a=1&b=2|c"},
-	{"caret and percent variable", "https://example.com/?x=^y&z=%PATH%"},
-	{"double and single quotes", `https://example.com/?q="a"&r='b'`},
-	{"semicolon and backtick", "https://example.com/?a=1;b=`c`"},
-	{"command substitution", "https://example.com/$(calc)"},
-	{"spaces and parentheses", "https://example.com/a b (c)"},
-	{"redirection", "https://example.com/?a=1>out<in"},
+// urlsWithSyntax holds characters that mean something to a command shell. want
+// is the serialised address the launcher receives: parsed and written out
+// again, with a space written %20 and a double quote %22 wherever they sit
+// (the query included), so the argument holds neither.
+var urlsWithSyntax = []struct{ name, url, want string }{
+	{"plain", "https://example.com/path?q=1", "https://example.com/path?q=1"},
+	{"ampersand and pipe", "https://example.com/?a=1&b=2|c", "https://example.com/?a=1&b=2|c"},
+	{"caret and percent variable", "https://example.com/?x=^y&z=%PATH%", "https://example.com/?x=^y&z=%PATH%"},
+	{"double and single quotes", `https://example.com/?q="a"&r='b'`, "https://example.com/?q=%22a%22&r='b'"},
+	{"semicolon and backtick", "https://example.com/?a=1;b=`c`", "https://example.com/?a=1;b=`c`"},
+	{"command substitution", "https://example.com/$(calc)", "https://example.com/$(calc)"},
+	{"spaces and parentheses", "https://example.com/a b (c)", "https://example.com/a%20b%20%28c%29"},
+	{"space in the query", "https://example.com/?a b", "https://example.com/?a%20b"},
+	{"quote in the path", `https://example.com/"q"`, "https://example.com/%22q%22"},
+	{"redirection", "https://example.com/?a=1>out<in", "https://example.com/?a=1>out<in"},
 }
 
 func TestOpenURLArgv_OneArgumentPerSystem(t *testing.T) {
@@ -40,31 +45,11 @@ func TestOpenURLArgv_OneArgumentPerSystem(t *testing.T) {
 				if name != c.name {
 					t.Fatalf("name = %q, want %q", name, c.name)
 				}
-				want := append(append([]string{}, c.prefix...), u.url)
+				want := append(append([]string{}, c.prefix...), u.want)
 				if !reflect.DeepEqual(args, want) {
 					t.Fatalf("args = %q, want %q", args, want)
 				}
 			})
-		}
-	}
-}
-
-// No system goes through a shell or a command interpreter.
-func TestOpenURLArgv_NeverUsesAShell(t *testing.T) {
-	for _, goos := range []string{"darwin", "linux", "windows"} {
-		name, args, err := OpenURLArgv(goos, "https://example.com/?a=1&b=2")
-		if err != nil {
-			t.Fatalf("%s: %v", goos, err)
-		}
-		for _, banned := range []string{"cmd", "cmd.exe", "sh", "bash", "powershell", "start", "/c", "-c"} {
-			if strings.EqualFold(name, banned) {
-				t.Errorf("%s: the executable is %q", goos, name)
-			}
-			for _, a := range args {
-				if strings.EqualFold(a, banned) {
-					t.Errorf("%s: an argument is %q", goos, a)
-				}
-			}
 		}
 	}
 }
@@ -80,12 +65,19 @@ func TestOpenURLArgv_RefusesOtherAddresses(t *testing.T) {
 		{"no scheme", "//example.com", "example.com"},
 		{"no host", "https://", ""},
 		{"other scheme", "ftp://example.com/secret", "secret"},
+		{"single dash", "-x", ""},
+		{"long option", "--help", "help"},
+		{"bare host", "example.com", "example.com"},
+		{"leading space", " https://example.com", ""},
+		{"tab inside the scheme", "java\tscript:x", ""},
+		{"newline after the scheme", "https://example.com/\nx", ""},
+		{"invalid escape in the path", "https://example.com/%PATH%", "PATH"},
 	}
 	for _, goos := range []string{"darwin", "linux", "windows"} {
 		for _, c := range cases {
 			t.Run(goos+"/"+c.name, func(t *testing.T) {
 				name, args, err := OpenURLArgv(goos, c.url)
-				if err == nil || name != "" || args != nil {
+				if err == nil || name != "" || len(args) != 0 {
 					t.Fatalf("got %q %q %v, want an error and nothing built", name, args, err)
 				}
 				if c.mustNotAppear != "" && strings.Contains(err.Error(), c.mustNotAppear) {
@@ -96,21 +88,27 @@ func TestOpenURLArgv_RefusesOtherAddresses(t *testing.T) {
 	}
 }
 
+// The scheme is accepted in any case and the address is passed on in its
+// serialised form, which writes the scheme in lower case.
 func TestOpenURLArgv_AcceptsHTTPAndHTTPSInAnyCase(t *testing.T) {
-	for _, u := range []string{"https://example.com", "HTTP://example.com", "Https://example.com/a?b=c"} {
-		_, args, err := OpenURLArgv("linux", u)
+	for _, c := range []struct{ in, want string }{
+		{"https://example.com", "https://example.com"},
+		{"HTTP://example.com", "http://example.com"},
+		{"HtTpS://example.com/a?b=c", "https://example.com/a?b=c"},
+	} {
+		_, args, err := OpenURLArgv("linux", c.in)
 		if err != nil {
-			t.Fatalf("%q: %v", u, err)
+			t.Fatalf("%q: %v", c.in, err)
 		}
-		if len(args) != 1 || args[0] != u {
-			t.Fatalf("%q: args = %q, want the address unchanged", u, args)
+		if !reflect.DeepEqual(args, []string{c.want}) {
+			t.Fatalf("%q: args = %q, want %q", c.in, args, []string{c.want})
 		}
 	}
 }
 
 func TestOpenURLArgv_UnknownSystemIsAnError(t *testing.T) {
 	for _, goos := range []string{"plan9", "freebsd", ""} {
-		if name, args, err := OpenURLArgv(goos, "https://example.com"); err == nil || name != "" || args != nil {
+		if name, args, err := OpenURLArgv(goos, "https://example.com"); err == nil || name != "" || len(args) != 0 {
 			t.Errorf("%q: got %q %q %v, want an error and nothing built", goos, name, args, err)
 		}
 	}
