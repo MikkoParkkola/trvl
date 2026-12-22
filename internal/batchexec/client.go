@@ -390,6 +390,10 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 10*1024*1024)) // 10MB limit
 		_ = resp.Body.Close()
 		elapsed := time.Since(start)
+		if readErr != nil && len(body) > 0 {
+			// The bytes read before the break can still tell a refusal.
+			saveResponse(req.URL.String(), body, true)
+		}
 
 		// A Google 429, or a Flights 403, is a refusal even when its body
 		// cannot be read; the body is only needed for the wait hint, so stop
@@ -422,7 +426,7 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 		}
 
 		slog.Debug("response", "status", resp.StatusCode, "body_len", len(body), "duration_ms", elapsed.Milliseconds())
-		saveResponse(req.URL.String(), body)
+		saveResponse(req.URL.String(), body, false)
 
 		lastStatus = resp.StatusCode
 		lastBody = body

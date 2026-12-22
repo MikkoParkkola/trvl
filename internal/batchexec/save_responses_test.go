@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -24,6 +25,9 @@ func fetchOnce(t *testing.T, page string) {
 // TRVL_SAVE_RESPONSES set: the response body lands in that directory as one
 // owner-only file named like the -v log's url hash; nothing else is written.
 func TestSaveResponsesWritesTheBody(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the switch saves nothing on Windows; see TestSaveResponsesOffOnWindows")
+	}
 	dir := t.TempDir()
 	t.Setenv(saveResponsesEnv, dir)
 	fetchOnce(t, "<html>page bytes</html>")
@@ -56,5 +60,43 @@ func TestSaveResponsesOffOrMissingDirWritesNothing(t *testing.T) {
 	fetchOnce(t, "<html>x</html>")
 	if _, err := os.Stat(missing); !os.IsNotExist(err) {
 		t.Fatalf("the save directory was created: %v", err)
+	}
+}
+
+// On Windows a 0600 mode is not owner-only, so the switch saves nothing.
+func TestSaveResponsesOffOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows only")
+	}
+	dir := t.TempDir()
+	t.Setenv(saveResponsesEnv, dir)
+	fetchOnce(t, "<html>x</html>")
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("%d files saved on Windows", len(entries))
+	}
+}
+
+// A name already taken gets a numbered suffix instead of being overwritten,
+// and bytes cut short are marked partial.
+func TestSaveResponsesNeverOverwritesAndMarksPartial(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the switch saves nothing on Windows")
+	}
+	dir := t.TempDir()
+	for _, b := range []string{"first", "second"} {
+		if err := writeInside(dir, "same", ".body", []byte(b)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, _ := os.ReadFile(filepath.Join(dir, "same.body"))
+	second, _ := os.ReadFile(filepath.Join(dir, "same-1.body"))
+	if string(first) != "first" || string(second) != "second" {
+		t.Fatalf("got %q and %q, want first and second", first, second)
+	}
+	t.Setenv(saveResponsesEnv, dir)
+	saveResponse("https://www.google.com/travel/flights?tfs=x", []byte("cut"), true)
+	parts, _ := filepath.Glob(filepath.Join(dir, "*.partial.body"))
+	if len(parts) != 1 {
+		t.Fatalf("partial files %v, want one", parts)
 	}
 }
