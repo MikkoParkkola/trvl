@@ -279,7 +279,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	}
 	result.ImplausibleDropped = implausible
 	result.UnrankedFares = unranked
-	result.BudgetNote = budgetNote(opts, cur, budgetPool, len(composed))
+	result.BudgetNote = budgetNote(opts, cur, plausibleDistinct(budgetPool, origin, destination, returnDate), len(composed))
 	// Round-trip-level savings pass (split / throwaway / hidden-city become
 	// applicable once ReturnDate is known). Uses the original ctx so it is not
 	// suppressed by the leg-level disable above.

@@ -1,0 +1,81 @@
+package flights
+
+import (
+	"context"
+	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
+
+// leg is a one-leg AMS-BCN itinerary departing and arriving at the given times.
+func nonstopAMSBCN(provider string, price float64, dep, arr string) models.FlightResult {
+	return models.FlightResult{
+		Price: price, Currency: "EUR", Provider: provider, Duration: 140,
+		Legs: []models.FlightLeg{{
+			DepartureAirport: models.AirportInfo{Code: "AMS"}, ArrivalAirport: models.AirportInfo{Code: "BCN"},
+			DepartureTime: "2027-04-08T" + dep, ArrivalTime: "2027-04-08T" + arr, AirlineCode: "KL", FlightNumber: "1",
+		}},
+	}
+}
+
+// The breakdown next to a converted all-in cost names its amounts in the fare's
+// currency, not in euro.
+func TestMIK11533_BaggageBreakdownIsInTheFareCurrency(t *testing.T) {
+	saved := flightCurrencyConverter
+	t.Cleanup(func() { flightCurrencyConverter = saved })
+	flightCurrencyConverter = func(_ context.Context, amount float64, from, to string) (float64, string) {
+		if from == "EUR" && to == "USD" {
+			return amount * 2, to // 1 EUR = 2 USD
+		}
+		return amount, from
+	}
+	allIn, breakdown, ok := AllInCostIn(t.Context(), 100, "USD", "FR", false, true, nil)
+	if !ok || allIn != 130 || breakdown != "+USD 30 carry-on" {
+		t.Errorf("all-in = %.0f, breakdown = %q, ok = %v, want 130 and \"+USD 30 carry-on\"", allIn, breakdown, ok)
+	}
+	if _, breakdown, _ := AllInCostIn(t.Context(), 100, "EUR", "FR", false, true, nil); breakdown != "+€15 carry-on" {
+		t.Errorf("a fare in EUR: breakdown = %q, want the euro text unchanged", breakdown)
+	}
+}
+
+// The default search's note: a limit under the page's one fare says so, and a
+// limit that another filter also fails says nothing.
+func TestMIK11533_DefaultSearchBudgetNote(t *testing.T) {
+	ts := flightsTestServer(t, 200, makeFlightResponseBody(t)) // one HEL-NRT fare, 350 EUR, Finnair
+	defer ts.Close()
+	client := batchexec.NewTestClient(ts.URL)
+
+	result, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.BudgetNote != "1 fare above the 100 EUR limit; the cheapest is 350 EUR" {
+		t.Errorf("note = %q, want the 350 EUR fare named", result.BudgetNote)
+	}
+	other, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 100, Airlines: []string{"LH"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other.BudgetNote != "" {
+		t.Errorf("note = %q, want none: the airline filter would drop the fare at any price", other.BudgetNote)
+	}
+}
+
+// The budget note counts the fares the search would have shown: one flying the
+// wrong way is not one, and the same itinerary from two sources is one fare.
+func TestMIK11533_BudgetNoteCountsPlausibleDistinctFares(t *testing.T) {
+	wrongWay := nonstopAMSBCN("kiwi", 90, "07:00", "09:20")
+	wrongWay.Legs[0].DepartureAirport, wrongWay.Legs[0].ArrivalAirport = wrongWay.Legs[0].ArrivalAirport, wrongWay.Legs[0].DepartureAirport
+	rows := []models.FlightResult{
+		wrongWay, // BCN to AMS on an AMS to BCN search
+		nonstopAMSBCN("kiwi", 120, "07:00", "09:20"),   // the same itinerary ...
+		nonstopAMSBCN("google", 125, "07:00", "09:20"), // ... from a second source
+		nonstopAMSBCN("kiwi", 130, "12:00", "14:20"),
+	}
+	eligible := plausibleDistinct(rows, "AMS", "BCN", "")
+	got := budgetNote(SearchOptions{MaxPrice: 105}, "EUR", eligible, 0)
+	if got != "2 fares above the 105 EUR limit; the cheapest is 120 EUR" {
+		t.Errorf("note = %q, want 2 fares (the duplicate counted once, the implausible one not at all), cheapest 120", got)
+	}
+}

@@ -184,6 +184,15 @@ func budgetNote(opts SearchOptions, cur string, ranked []models.FlightResult, sh
 	return fmt.Sprintf("%d fare%s above the %d %s limit; the cheapest is %s %s", over, plural, opts.MaxPrice, cur, price, cur)
 }
 
+// plausibleDistinct is the fares the search would show, ignoring price: those
+// that pass its plausibility rules, with one itinerary offered by several
+// sources counted once. A budget note counts these, so it never promises a
+// fare the search would drop.
+func plausibleDistinct(rows []models.FlightResult, origin, destination, returnDate string) []models.FlightResult {
+	kept, _ := dropImplausible(append([]models.FlightResult(nil), rows...), origin, destination, returnDate)
+	return models.ResolveFlightSources(kept)
+}
+
 // shownApart is what a result lists as UnrankedFares: the fares gathered so
 // far, held to the search's non-price filters like the ranked rows (a fare with
 // no rate has no price to compare with the budget), then bounded as the round

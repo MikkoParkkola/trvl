@@ -2,14 +2,21 @@ package flights
 
 import (
 	"context"
+	"fmt"
+	"regexp"
+	"strconv"
 
 	"github.com/MikkoParkkola/trvl/internal/baggage"
 )
 
+// euroAmount matches an amount the baggage package writes in euro: "€15".
+var euroAmount = regexp.MustCompile(`€(\d+(?:\.\d+)?)`)
+
 // AllInCostIn is baggage.AllInCost for a fare in any currency. The baggage
 // package states its fees in euro, so a fare in another currency gets the
 // adjustment (a fee added, or a benefit taken off) converted at the search's
-// rate into the fare's currency before it is applied; adding euro to dollars
+// rate into the fare's currency before it is applied, and the euro amounts in
+// the breakdown are written in the fare's currency too; adding euro to dollars
 // would rank the fare by a number that is not a price. ok is false when the
 // adjustment is not zero and cannot be put in the fare's currency (no rate, or
 // the fare names no currency): the all-in cost is then unknown, and a caller
@@ -32,5 +39,22 @@ func AllInCostIn(ctx context.Context, price float64, currency, airlineCode strin
 	if got != currency || converted <= 0 {
 		return 0, breakdown, false
 	}
-	return price + sign*converted, breakdown, true
+	return price + sign*converted, breakdownIn(ctx, breakdown, currency), true
+}
+
+// breakdownIn writes the euro amounts of a baggage breakdown in currency
+// ("+€15 carry-on" becomes "+USD 30 carry-on"). An amount with no rate is left
+// in euro.
+func breakdownIn(ctx context.Context, breakdown, currency string) string {
+	return euroAmount.ReplaceAllStringFunc(breakdown, func(match string) string {
+		amount, err := strconv.ParseFloat(match[len("€"):], 64)
+		if err != nil {
+			return match
+		}
+		converted, got := flightCurrencyConverter(ctx, amount, carryOnFeeCurrency, currency)
+		if got != currency || converted <= 0 {
+			return match
+		}
+		return fmt.Sprintf("%s %.0f", currency, converted)
+	})
 }
