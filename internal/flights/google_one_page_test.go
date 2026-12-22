@@ -60,7 +60,7 @@ func oneWayPage(t *testing.T) []byte {
 func TestOneWayWithSavingsPassSendsOnePage(t *testing.T) {
 	client, pages := pageCounter(t, oneWayPage(t))
 	nestedSearches(t, client, [2]string{"TKU", "NRT"}, [2]string{"HEL", "HND"}, [2]string{"TMP", "NRT"})
-	if _, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil {
+	if _, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := pages.Load(); got != 1 {
@@ -73,7 +73,7 @@ func TestOneWayWithSavingsPassSendsOnePage(t *testing.T) {
 func TestOneURLOneRequest(t *testing.T) {
 	client, pages := pageCounter(t, oneWayPage(t))
 	nestedSearches(t, client, [2]string{"HEL", "NRT"}, [2]string{"HEL", "NRT"})
-	if _, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil {
+	if _, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := pages.Load(); got != 1 {
@@ -95,7 +95,7 @@ func TestRoundTripSendsOnePageCounted(t *testing.T) {
 	t.Cleanup(count.Close)
 	client := batchexec.NewTestClient(count.URL)
 	nestedSearches(t, client, [2]string{"HEL", "NRT"}, [2]string{"TKU", "NRT"})
-	if _, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{ReturnDate: "2026-06-22"}); err != nil {
+	if _, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{ReturnDate: "2026-06-22"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := pages.Load(); got != 1 {
@@ -106,7 +106,7 @@ func TestRoundTripSendsOnePageCounted(t *testing.T) {
 // A date sweep's days ask Google nothing.
 func TestDateSweepSendsNoPage(t *testing.T) {
 	client, pages := pageCounter(t, oneWayPage(t))
-	sweep := withDateSweep(t.Context())
+	sweep := withDateSweep(WithGoogleGrant(t.Context()))
 	for _, day := range []string{"2026-06-15", "2026-06-16", "2026-06-17"} {
 		_, _ = SearchFlightsWithClient(sweep, client, "HEL", "NRT", day, SearchOptions{NoHacks: true})
 	}
@@ -127,7 +127,7 @@ func TestARefusalSpendsThePage(t *testing.T) {
 	t.Cleanup(refuse.Close)
 	client := batchexec.NewTestClient(refuse.URL)
 	nestedSearches(t, client, [2]string{"HEL", "NRT"}, [2]string{"TKU", "NRT"})
-	_, _ = SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	_, _ = SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if got := pages.Load(); got != 1 {
 		t.Fatalf("a refused search sent %d Google pages, want 1", got)
 	}
