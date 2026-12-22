@@ -22,6 +22,7 @@ type CalendarOptions struct {
 	TripLength int    // Trip length in days for round-trip (0 = one-way)
 	RoundTrip  bool   // Whether to search round-trip
 	Adults     int    // Number of adults (default: 1)
+	Currency   string // Currency a round trip ranks and reports in; "" lets the search choose
 }
 
 // defaults fills in zero-value fields.
@@ -184,6 +185,7 @@ func searchCalendarFallback(ctx context.Context, origin, dest string, opts Calen
 		Duration:  opts.TripLength,
 		RoundTrip: opts.RoundTrip,
 		Adults:    opts.Adults,
+		Currency:  opts.Currency,
 	}
 	return SearchDates(ctx, origin, dest, legacyOpts)
 }

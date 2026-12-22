@@ -27,6 +27,7 @@ type DateSearchOptions struct {
 	Duration  int    // Trip duration in days (for round-trip); 0 = one-way
 	RoundTrip bool   // Search round-trip prices
 	Adults    int    // Number of adults (default: 1)
+	Currency  string // Currency a round trip ranks and reports in; "" lets the search choose
 }
 
 // defaults fills in zero-value fields.
@@ -129,7 +130,8 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 			dateStr := date.Format("2006-01-02")
 
 			searchOpts := SearchOptions{
-				Adults: opts.Adults,
+				Adults:   opts.Adults,
+				Currency: opts.Currency,
 			}
 			if opts.RoundTrip && opts.Duration > 0 {
 				returnDate := date.AddDate(0, 0, opts.Duration)

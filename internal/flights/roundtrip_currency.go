@@ -64,6 +64,17 @@ func roundTripIngest(ctx context.Context, ledger rowLedger, rows []models.Flight
 	return ranked, unranked
 }
 
+// noteUnconvertible names why a round trip ranked nothing when fares were
+// found and none could be converted to the ranking currency: "no priced
+// pairing" would blame the dates, and "try different dates" would not help.
+func noteUnconvertible(st *models.ProviderStatus, ranked, unranked []models.FlightResult, cur string) {
+	if len(ranked) > 0 || len(unranked) == 0 || st.Status != models.StatusCheckedNoHit {
+		return
+	}
+	st.Error = fmt.Sprintf("fares found but not convertible to %s: no exchange rate", cur)
+	st.FixHint = ""
+}
+
 // noteRoundTripRows finishes the composer status: a line when fares are
 // shown apart, and the per-source count of rows the result leaves out
 // (shown = the table, a pair's legs, the unranked section). A table that

@@ -17,6 +17,9 @@ type dayFail struct {
 // failures are not read as noise. Transience is judged from the failure
 // text, as livecheck later judges the range error, so the two agree.
 func dayFailure(date string, res *models.FlightSearchResult, err error) *dayFail {
+	if f := unconvertedDay(date, res); f != nil {
+		return f
+	}
 	if err == nil && res != nil && res.Success && models.ComputeCompleteness(res.ProviderStatuses).MayClaimExhaustive() {
 		return nil
 	}
@@ -60,6 +63,21 @@ func dayFailure(date string, res *models.FlightSearchResult, err error) *dayFail
 
 func newDayFail(date, msg string) *dayFail {
 	return &dayFail{date: date, msg: msg, transient: models.TransientReason(models.ClassifyProviderReason(msg))}
+}
+
+// unconvertedDay is the failure of a day that found fares and could rank none
+// (no exchange rate): the round-trip composer's own reason, not a pairing
+// problem and not an empty day. It is nil for every other day.
+func unconvertedDay(date string, res *models.FlightSearchResult) *dayFail {
+	if res == nil || len(res.Flights) > 0 || len(res.UnrankedFares) == 0 {
+		return nil
+	}
+	for _, st := range res.ProviderStatuses {
+		if st.ID == "roundtrip_composer" && st.Error != "" {
+			return &dayFail{date: date, msg: st.Error}
+		}
+	}
+	return nil
 }
 
 // dayStatusAsked reports whether a provider was asked at all; skipped,

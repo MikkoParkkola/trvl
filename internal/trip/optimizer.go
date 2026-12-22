@@ -111,6 +111,7 @@ func OptimizeTripDates(ctx context.Context, input OptimizeTripDatesInput) (*Opti
 		TripLength: input.TripLength,
 		RoundTrip:  true,
 		Adults:     1, // per-person pricing
+		Currency:   input.Currency,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("calendar search: %w", err)

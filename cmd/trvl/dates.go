@@ -80,6 +80,7 @@ Examples:
 					duration:  d,
 					roundTrip: roundTrip,
 					adults:    adults,
+					currency:  targetCurrency,
 				})
 				if err != nil {
 					return err
@@ -125,6 +126,7 @@ type dateSearchParams struct {
 	duration  int
 	roundTrip bool
 	adults    int
+	currency  string
 }
 
 // durationRange resolves the requested stay-length range into the explicit list
@@ -166,6 +168,7 @@ func runDateSearch(ctx context.Context, origin, destination string, p dateSearch
 		TripLength: p.duration,
 		RoundTrip:  p.roundTrip,
 		Adults:     p.adults,
+		Currency:   p.currency,
 	})
 }
 

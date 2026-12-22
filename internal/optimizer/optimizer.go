@@ -392,7 +392,8 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 
 	// Flex-date hint first, with at most half of the time left, so the
 	// baseline and the other candidates still have time to run.
-	hintCtx, cancelHint := halfTimeLeft(ctx)
+	sweep := flights.WithDateSweep(ctx)
+	hintCtx, cancelHint := halfTimeLeft(sweep)
 	note := resolveFlexDatesViaCalendar(hintCtx, candidates, input, &used, budget)
 	cancelHint()
 
@@ -445,7 +446,7 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 				opts.ReturnDate = c.returnDate
 			}
 
-			result, err := flights.SearchFlightsWithClient(ctx, client, c.origin, c.dest, c.departDate, opts)
+			result, err := flights.SearchFlightsWithClient(searchCtx(c, ctx, sweep), client, c.origin, c.dest, c.departDate, opts)
 			if err != nil || result == nil || !result.Success || len(result.Flights) == 0 {
 				return
 			}
@@ -459,7 +460,7 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 	}
 
 	wg.Wait()
-	return note
+	return withUnpriced(note, candidates)
 }
 
 // halfTimeLeft caps a step at half the caller's remaining deadline, if any.
@@ -527,6 +528,7 @@ func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, i
 		TripLength: tripLength,
 		RoundTrip:  roundTrip,
 		Adults:     input.Guests,
+		Currency:   input.Currency,
 	})
 	switch {
 	case err != nil:
