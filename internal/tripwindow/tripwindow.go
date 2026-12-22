@@ -370,6 +370,14 @@ func cheapestHotel(ctx context.Context, dest, checkIn, checkOut string, nights i
 	return cheapest.Price * float64(nights), cheapest.Name, cheapest.Currency
 }
 
+// windowSearch is the flight search of one window; tests replace it.
+var windowSearch = flights.SearchFlights
+
+// GoogleNote is what a trip-window answer says about Google Flights: its
+// searches price many date pairs, and Google answers one page per search
+// (MIK-11488 RT.7).
+const GoogleNote = "Google Flights was not asked: this search prices many date pairs, and Google answers one results page per search. The other providers priced every window."
+
 // cheapestFlightWithBudget returns the cheapest round-trip price and currency
 // for the given origin→destination on the given dates. Returns (0, "") on any
 // error. When maxPrice > 0, results exceeding it are ignored.
@@ -384,7 +392,7 @@ func cheapestFlightWithBudget(ctx context.Context, origin, dest, depDate, retDat
 		ReturnDate: retDate,
 	}
 
-	result, err := flights.SearchFlights(ctx, origin, dest, depDate, opts)
+	result, err := windowSearch(flights.WithoutGooglePage(ctx), origin, dest, depDate, opts)
 	if err != nil || result == nil || !result.Success || len(result.Flights) == 0 {
 		return 0, ""
 	}

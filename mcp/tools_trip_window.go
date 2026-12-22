@@ -175,12 +175,14 @@ func handleFindTripWindow(ctx context.Context, args map[string]any, elicit Elici
 		Count       int                    `json:"count"`
 		Origin      string                 `json:"origin,omitempty"`
 		Destination string                 `json:"destination"`
+		Note        string                 `json:"note"`
 	}
 	resp := response{
 		Candidates:  candidates,
 		Count:       len(candidates),
 		Origin:      origin,
 		Destination: destination,
+		Note:        tripwindow.GoogleNote,
 	}
 
 	summary := buildTripWindowSummary(candidates, origin, destination, len(busy))
@@ -200,7 +202,7 @@ func buildTripWindowSummary(candidates []tripwindow.Candidate, origin, destinati
 			msg += fmt.Sprintf(" after excluding %d busy interval(s)", busyCount)
 		}
 		msg += "."
-		return msg
+		return msg + "\n\n" + tripwindow.GoogleNote
 	}
 
 	fromStr := ""
@@ -223,7 +225,7 @@ func buildTripWindowSummary(candidates []tripwindow.Candidate, origin, destinati
 		}
 		summary += line + "\n"
 	}
-	return summary
+	return summary + "\n" + tripwindow.GoogleNote
 }
 
 // parseIntervalArg extracts a []tripwindow.Interval from an args map key.
