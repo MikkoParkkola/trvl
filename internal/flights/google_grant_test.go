@@ -272,9 +272,10 @@ func TestAnIneligibleSearchDoesNotJoinAPageInFlight(t *testing.T) {
 	pageJoined = func() { joins <- struct{}{} }
 	client := batchexec.NewTestClient(held.URL)
 	starterDone := make(chan struct{})
+	starter := WithGoogleGrant(t.Context())
 	go func() {
 		defer close(starterDone)
-		_, _ = SearchGooglePage(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+		_, _ = SearchGooglePage(starter, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	}()
 	// The body ends with the starter released and returned, so the hook is
 	// restored with no search left that could read it.
@@ -294,6 +295,10 @@ func TestAnIneligibleSearchDoesNotJoinAPageInFlight(t *testing.T) {
 		{"non-primary", withNotPrimary(WithGoogleGrant(t.Context()))},
 		{"spent grant", spent},
 		{"another action's savings pass", searchctx.StartSavingsPass(WithGoogleGrant(t.Context()))},
+		// The starting action's own marked searches are not asked either:
+		// sharing its grant does not make them eligible.
+		{"the same action's savings pass", searchctx.StartSavingsPass(starter)},
+		{"the same action's non-primary search", withNotPrimary(starter)},
 	} {
 		answer := make(chan error, 1)
 		go func() {
