@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 )
 
 // Desktop notifications carry text that comes from watch fields (a hotel name,
@@ -27,42 +28,49 @@ const (
 	notifyOSARead = `set {t, m} to {item 2 of argv, item 3 of argv}`
 	notifyOSAShow = `display notification m with title t`
 
-	// notifyTextCap is the longest notification text, in runes.
+	// notifyTextCap is the longest notification text, in UTF-16 units.
 	notifyTextCap = 255
 	// notifyPieceCap is the longest outside piece (hotel, route, keywords)
-	// that goes into a message, in runes. It keeps the price inside the cap.
+	// that goes into a message, in UTF-16 units. It keeps the price inside the
+	// cap.
 	notifyPieceCap = 60
 )
 
-// sanitizeNotifyText turns every control character and the bidirectional
-// controls into a space, replaces invalid UTF-8 with U+FFFD, and cuts the text
-// to notifyTextCap runes.
-func sanitizeNotifyText(s string) string {
-	var b strings.Builder
-	n := 0
-	for _, r := range s {
-		if n == notifyTextCap {
-			break
+// cutUnits cuts s to at most max UTF-16 code units, which is how Windows counts
+// a balloon (a character outside the Basic Multilingual Plane is two), always at
+// a character boundary. One rule on all three systems.
+func cutUnits(s string, max int) string {
+	units := 0
+	for i, r := range s {
+		units += utf16.RuneLen(r)
+		if units > max {
+			return s[:i]
 		}
-		if unicode.IsControl(r) || isBidiControl(r) {
-			r = ' '
-		}
-		b.WriteRune(r)
-		n++
 	}
-	return b.String()
+	return s
+}
+
+// sanitizeNotifyText turns every control character and the direction-override
+// and isolate characters (U+202A to U+202E, U+2066 to U+2069) into a space,
+// replaces invalid UTF-8 with U+FFFD, and cuts the text to notifyTextCap
+// UTF-16 units.
+func sanitizeNotifyText(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || isBidiControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+	return cutUnits(s, notifyTextCap)
 }
 
 func isBidiControl(r rune) bool {
 	return (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
 }
 
-// clipNotifyPiece cuts one outside piece to notifyPieceCap runes.
+// clipNotifyPiece cuts one outside piece to notifyPieceCap UTF-16 units.
 func clipNotifyPiece(s string) string {
-	if r := []rune(s); len(r) > notifyPieceCap {
-		return string(r[:notifyPieceCap])
-	}
-	return s
+	return cutUnits(strings.ToValidUTF8(s, string(rune(0xfffd))), notifyPieceCap)
 }
 
 // roomAlertMessage composes the desktop text of a room alert. The hotel and the
@@ -101,7 +109,9 @@ func notifyCommand(goos, title, message string) (name string, args, env []string
 			"notify", title, message,
 		}, nil
 	case "linux":
-		return "notify-send", []string{"--", linuxBody.Replace(title), linuxBody.Replace(message)}, nil
+		// The title is plain text on every desktop (the summary has no markup),
+		// so only the body is rewritten.
+		return "notify-send", []string{"--", title, linuxBody.Replace(message)}, nil
 	case "windows":
 		return "powershell",
 			[]string{"-NoProfile", "-NonInteractive", "-Command", notifyPSRead + notifyPSShow},

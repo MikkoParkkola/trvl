@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf16"
 )
 
 // MIK-11546: the exact command built for each platform. Scripts and sanitised
@@ -227,6 +228,36 @@ func TestNotifyCommand_LinuxLookalikes(t *testing.T) {
 		if want := []string{"--", "trvl: x", c.want}; !reflect.DeepEqual(args, want) {
 			t.Errorf("for %q: args = %q, want %q", c.in, args, want)
 		}
+	}
+}
+
+// Windows counts a balloon in UTF-16 units: a character outside the Basic
+// Multilingual Plane is two. A hotel and keywords made of such characters must
+// still leave the whole message within 255 units and the price at its end.
+func TestRoomAlertMessage_CountsUTF16UnitsAndKeepsThePrice(t *testing.T) {
+	hotel := strings.Repeat(cp(0x1f3e8), 60)
+	keywords := strings.Repeat(cp(0x1f511), 60)
+	msg := roomAlertMessage(hotel, 1, keywords, 1234, "EUR")
+	if units := len(utf16.Encode([]rune(msg))); units > 255 {
+		t.Fatalf("message is %d UTF-16 units, want at most 255: %q", units, msg)
+	}
+	if !strings.HasSuffix(msg, "] from 1234 EUR") {
+		t.Fatalf("the price is missing from the end: %q", msg)
+	}
+	want := strings.Repeat(cp(0x1f3e8), 30) + ": 1 matching room(s) found [" + strings.Repeat(cp(0x1f511), 30) + "] from 1234 EUR"
+	if msg != want {
+		t.Fatalf("message = %q, want %q", msg, want)
+	}
+}
+
+// A title is plain text on every desktop (the notification summary has no
+// markup), so it is only sanitised; the same text as a body is rewritten.
+func TestNotifyCommand_LinuxTitleStaysPlainWhileTheBodyIsRewritten(t *testing.T) {
+	const text = "A & B <c>"
+	_, args, _ := notifyCommand("linux", text, text)
+	want := []string{"--", text, "A + B " + lsq + "c" + rsq}
+	if !reflect.DeepEqual(args, want) {
+		t.Fatalf("args = %q, want %q", args, want)
 	}
 }
 

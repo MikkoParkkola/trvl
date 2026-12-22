@@ -61,6 +61,8 @@ func TestSanitizeNotifyText_CapIs255Runes(t *testing.T) {
 		{"256 is cut to 255", strings.Repeat("a", 256), strings.Repeat("a", 255)},
 		{"300 is cut to 255", strings.Repeat("a", 300), strings.Repeat("a", 255)},
 		{"three-byte runes are counted as runes", strings.Repeat(cjk, 300), strings.Repeat(cjk, 255)},
+		{"supplementary runes count as two units", strings.Repeat(cp(0x1f3e8), 300), strings.Repeat(cp(0x1f3e8), 127)},
+		{"a supplementary rune is never split", strings.Repeat("a", 254) + cp(0x1f3e8), strings.Repeat("a", 254)},
 		{"controls become spaces before the cut", strings.Repeat("\n", 300), strings.Repeat(" ", 255)},
 	}
 	for _, c := range cases {
@@ -81,6 +83,8 @@ func TestClipNotifyPiece_CapIs60Runes(t *testing.T) {
 		{"61 is cut to 60", strings.Repeat("a", 61), strings.Repeat("a", 60)},
 		{"300 is cut to 60", strings.Repeat("a", 300), strings.Repeat("a", 60)},
 		{"two-byte runes are counted as runes", strings.Repeat(ring, 300), strings.Repeat(ring, 60)},
+		{"supplementary runes count as two units", strings.Repeat(cp(0x1f3e8), 300), strings.Repeat(cp(0x1f3e8), 30)},
+		{"a supplementary rune is never split", strings.Repeat("a", 59) + cp(0x1f3e8), strings.Repeat("a", 59)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

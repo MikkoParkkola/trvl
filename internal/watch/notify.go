@@ -294,6 +294,7 @@ func desktopNotifyDispatch(goos, title, message string) {
 // notifyPSShow is the PowerShell text that shows the balloon from the two
 // values notifyPSRead read. It only assigns $t and $m, once each; nothing
 // evaluates them.
+// It stays in this file, where the lines were; moving it would be a copy.
 const notifyPSShow = (`[reflection.assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null; ` +
 	`$n = New-Object System.Windows.Forms.NotifyIcon; ` +
 	`$n.Icon = [System.Drawing.SystemIcons]::Information; ` +
