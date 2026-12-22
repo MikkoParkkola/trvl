@@ -1,8 +1,8 @@
 package main
 
 import (
+	"context"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -54,69 +54,48 @@ func TestCodexTight_FailedAndHangingAddLeaveTheLiveConfigAlone(t *testing.T) {
 	}
 }
 
-// waitForFile waits for path to exist and returns when it was seen. The bound
-// only keeps a broken run from hanging; it is not a timing assertion.
-func waitForFile(t *testing.T, path string) time.Time {
-	t.Helper()
-	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
-		if _, err := os.Stat(path); err == nil {
-			return time.Now()
-		}
-	}
-	t.Fatalf("%s never appeared", path)
-	return time.Time{}
-}
-
-// 6. One shared deadline. The listing is held by the test, not by a sleep in the
-// fake: the test sees the listing in progress, keeps it going for a stretch it
-// chooses, then releases it, and add starts. The deadline is observed from the
-// moment add is seen to start: with one shared budget the install fails when what
-// is left of it runs out, so that is well under a full budget; with two separate
-// budgets add would get all of it. A slower machine only makes the remainder
-// smaller, so the check cannot fail by being slow; add that cannot start in time
-// is reported as such.
+// 6. One shared deadline: every Codex command of one install is run under the
+// same context, so each carries the same deadline instant. The runner is wrapped
+// to record the deadline of each command it is given; the install runs end to end
+// against the fake. A command given a budget of its own would carry a different
+// instant, so this fails for it without measuring any time.
 func TestCodexTight_ListAndAddShareOneDeadline(t *testing.T) {
-	const budget = 6 * time.Second
-	const listing = 2 * time.Second // how long the test keeps the listing going
-	calls := installFakeCodex(t)
-	gate := t.TempDir()
-	t.Setenv("FAKE_CODEX_MODE", "add-hang")
-	t.Setenv("FAKE_CODEX_LIST_GATE", gate)
-	orig := codexDeadline
-	codexDeadline = budget
-	t.Cleanup(func() { codexDeadline = orig })
-	_, cfg := codexLive(t, codexFixtureCfg)
-
-	result := make(chan error, 1)
-	go func() { result <- runInstall("codex", false, false) }()
-
-	listed := waitForFile(t, filepath.Join(gate, "listing"))
-	time.Sleep(time.Until(listed.Add(listing)))
-	if err := os.WriteFile(filepath.Join(gate, "release"), nil, 0o600); err != nil {
-		t.Fatal(err)
+	type seen struct {
+		argv     string
+		deadline time.Time
+		set      bool
 	}
-
-	var addStarted time.Time
-	for end := time.Now().Add(30 * time.Second); addStarted.IsZero() && time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
-		for _, c := range codexCalls(t, calls) {
-			if strings.HasPrefix(c[1], "mcp add") {
-				addStarted = time.Now()
-			}
+	var got []seen
+	installFakeCodex(t)
+	prev := codexRunner
+	t.Cleanup(func() { codexRunner = prev })
+	codexRunner = func(ctx context.Context, codexPath, home string, args ...string) ([]byte, error) {
+		d, ok := ctx.Deadline()
+		got = append(got, seen{strings.Join(args, " "), d, ok})
+		return prev(ctx, codexPath, home, args...)
+	}
+	codexLive(t, codexFixtureCfg)
+	if err := runInstall("codex", false, false); err != nil {
+		t.Fatalf("the install failed: %v", err)
+	}
+	var lists, adds int
+	for _, s := range got {
+		switch {
+		case strings.HasPrefix(s.argv, "mcp list"):
+			lists++
+		case strings.HasPrefix(s.argv, "mcp add"):
+			adds++
+		}
+		if !s.set {
+			t.Errorf("%q ran with no deadline", s.argv)
 		}
 	}
-	err := <-result
-	failed := time.Now()
-	if err == nil || !strings.Contains(err.Error(), "timed out") {
-		t.Fatalf("want a timeout, got %v", err)
+	if lists < 2 || adds != 1 {
+		t.Fatalf("the install ran %d listings and %d adds (%v), want the listings around one add", lists, adds, got)
 	}
-	if addStarted.IsZero() {
-		t.Fatal("add never started: the listing used the whole budget")
-	}
-	// Shared: add has at most budget-listing left. Separate: all of budget.
-	if left := failed.Sub(addStarted); left > budget-listing/2 {
-		t.Errorf("add ran %v after it started; one shared budget of %v with a %v listing leaves at most %v", left, budget, listing, budget-listing)
-	}
-	if mustRead(t, cfg) != codexFixtureCfg {
-		t.Error("the live config changed")
+	for _, s := range got[1:] {
+		if !s.deadline.Equal(got[0].deadline) {
+			t.Errorf("%q has deadline %v, but %q has %v: the commands do not share one deadline", s.argv, s.deadline, got[0].argv, got[0].deadline)
+		}
 	}
 }
