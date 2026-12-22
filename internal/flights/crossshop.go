@@ -21,6 +21,7 @@ package flights
 import (
 	"context"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -120,8 +121,8 @@ func priceSegment(ctx context.Context, price segmentPricer, seg flightSegment, c
 		if c.Price <= 0 {
 			continue
 		}
-		if currency != "" && c.Currency != "" && c.Currency != currency {
-			continue // cross-currency sum would be a fabricated total
+		if currency != "" && !strings.EqualFold(c.Currency, currency) {
+			continue // a cross-currency sum, or a fare of unknown currency, would be a fabricated total
 		}
 		if seg.HasTime && !departsWithinWindow(c, seg.DepartAt, window) {
 			continue // different flight than the routed segment
@@ -308,6 +309,8 @@ func googleSegmentPricer(currency string) segmentPricer {
 		if res == nil {
 			return nil, nil
 		}
-		return res.Flights, nil
+		// The page was asked in `currency`; a fare whose currency it left
+		// undetected takes the market, as in the main search.
+		return googleRowsWithCurrency(res.Flights, currency), nil
 	}
 }
