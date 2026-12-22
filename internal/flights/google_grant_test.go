@@ -320,6 +320,14 @@ func TestASavingsPassSearchSaysGoogleWasNotAsked(t *testing.T) {
 	}
 }
 
+// A context with no grant can never claim, so no page in flight is ever
+// recorded with a nil grant that a no-grant caller would then match.
+func TestNoGrantNeverClaims(t *testing.T) {
+	if claimGooglePage(t.Context()) || claimGooglePage(withNotPrimary(t.Context())) {
+		t.Fatal("a context without a grant claimed a Google page")
+	}
+}
+
 // Two actions never share an id, also after the first grant is gone: the
 // id is a counter, not an address the runtime may hand out again.
 func TestGrantIDsAreNeverReused(t *testing.T) {
