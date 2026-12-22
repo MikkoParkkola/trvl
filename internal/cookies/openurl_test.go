@@ -69,6 +69,45 @@ func TestOpenURLArgv_NeverUsesAShell(t *testing.T) {
 	}
 }
 
+// Only an http or https address with a host is opened. The error names the
+// scheme problem and nothing else from the address.
+func TestOpenURLArgv_RefusesOtherAddresses(t *testing.T) {
+	cases := []struct{ name, url, mustNotAppear string }{
+		{"leading dash", "-a Safari https://example.com", "Safari"},
+		{"file scheme", "file:///etc/passwd", "passwd"},
+		{"script scheme", "javascript:alert(1)", "alert"},
+		{"empty", "", ""},
+		{"no scheme", "//example.com", "example.com"},
+		{"no host", "https://", ""},
+		{"other scheme", "ftp://example.com/secret", "secret"},
+	}
+	for _, goos := range []string{"darwin", "linux", "windows"} {
+		for _, c := range cases {
+			t.Run(goos+"/"+c.name, func(t *testing.T) {
+				name, args, err := OpenURLArgv(goos, c.url)
+				if err == nil || name != "" || args != nil {
+					t.Fatalf("got %q %q %v, want an error and nothing built", name, args, err)
+				}
+				if c.mustNotAppear != "" && strings.Contains(err.Error(), c.mustNotAppear) {
+					t.Fatalf("the error repeats part of the address: %v", err)
+				}
+			})
+		}
+	}
+}
+
+func TestOpenURLArgv_AcceptsHTTPAndHTTPSInAnyCase(t *testing.T) {
+	for _, u := range []string{"https://example.com", "HTTP://example.com", "Https://example.com/a?b=c"} {
+		_, args, err := OpenURLArgv("linux", u)
+		if err != nil {
+			t.Fatalf("%q: %v", u, err)
+		}
+		if len(args) != 1 || args[0] != u {
+			t.Fatalf("%q: args = %q, want the address unchanged", u, args)
+		}
+	}
+}
+
 func TestOpenURLArgv_UnknownSystemIsAnError(t *testing.T) {
 	for _, goos := range []string{"plan9", "freebsd", ""} {
 		if name, args, err := OpenURLArgv(goos, "https://example.com"); err == nil || name != "" || args != nil {
