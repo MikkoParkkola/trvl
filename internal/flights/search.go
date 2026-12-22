@@ -609,7 +609,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	}
 
 	errs := []error{}
-	if googleErr != nil {
+	if googleErr != nil && !warm { // a page not sent is not a Google failure
 		errs = append(errs, googleErr)
 	}
 	if kiwiErr != nil {

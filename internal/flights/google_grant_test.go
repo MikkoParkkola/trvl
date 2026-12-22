@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -119,14 +120,55 @@ func TestARefusalRedirectIsNotFollowed(t *testing.T) {
 	var followed atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { followed.Add(1) }))
 	t.Cleanup(target.Close)
+	var asked atomic.Int32
 	refuse := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
 		http.Redirect(rw, r, target.URL+"/sorry/index", http.StatusFound)
 	}))
 	t.Cleanup(refuse.Close)
 	client := batchexec.NewTestClient(refuse.URL)
 	_, _ = SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{NoHacks: true})
-	if got := followed.Load(); got != 0 {
-		t.Fatalf("the redirect target received %d requests, want 0", got)
+	if asked.Load() != 1 || followed.Load() != 0 {
+		t.Fatalf("refusing server asked %d times, redirect target %d; want 1 and 0", asked.Load(), followed.Load())
+	}
+}
+
+// Two separate actions asking the same page at the same moment send it once:
+// the second waits for the first's request instead of sending its own.
+func TestTwoActionsShareOnePageInFlight(t *testing.T) {
+	var pages atomic.Int32
+	release := make(chan struct{})
+	page := oneWayPage(t)
+	slow := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/travel/flights" && pages.Add(1) == 1 {
+			<-release
+		}
+		_, _ = rw.Write(page)
+	}))
+	t.Cleanup(slow.Close)
+	client := batchexec.NewTestClient(slow.URL)
+	var wg sync.WaitGroup
+	actions := []context.Context{WithGoogleGrant(t.Context()), WithGoogleGrant(t.Context())}
+	for _, action := range actions {
+		wg.Go(func() {
+			_, _ = SearchGooglePage(action, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+		})
+	}
+	time.Sleep(200 * time.Millisecond) // both callers are at the page by now
+	close(release)
+	wg.Wait()
+	if got := pages.Load(); got != 1 {
+		t.Fatalf("two actions asking one page at once sent %d requests, want 1", got)
+	}
+	// The action that joined spent its grant too: nothing later in it, a
+	// cross-shop segment say, may send a page of its own.
+	for i, action := range actions {
+		if claimGooglePage(action) {
+			t.Fatalf("action %d still had an unspent grant after its page was answered", i)
+		}
+	}
+	if claimGooglePage(withNotPrimary(WithGoogleGrant(t.Context()))) {
+		t.Fatal("a non-primary search (cross-shop's segments) claimed a fresh grant")
 	}
 }
 

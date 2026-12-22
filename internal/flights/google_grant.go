@@ -3,6 +3,7 @@ package flights
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 
 	"github.com/MikkoParkkola/trvl/internal/searchctx"
@@ -52,6 +53,24 @@ func googleEligible(ctx context.Context) bool {
 func claimGooglePage(ctx context.Context) bool {
 	g, ok := ctx.Value(googleGrantKey{}).(*googleGrant)
 	return ok && googleEligible(ctx) && g.spent.CompareAndSwap(false, true)
+}
+
+// spendGrant marks an eligible caller's grant used without sending: it
+// joined a page already in flight, and its action asks Google no more.
+func spendGrant(ctx context.Context) {
+	if g, ok := ctx.Value(googleGrantKey{}).(*googleGrant); ok && googleEligible(ctx) {
+		g.spent.Store(true)
+	}
+}
+
+// grantID names the action whose grant a context carries ("" for none), so
+// two actions never share one search worker: a worker that ran with a spent
+// grant must not serve another action's fresh primary. Immutable per context.
+func grantID(ctx context.Context) string {
+	if g, ok := ctx.Value(googleGrantKey{}).(*googleGrant); ok {
+		return fmt.Sprintf("%p", g)
+	}
+	return ""
 }
 
 // errGoogleNotAsked is a page the action's one-page allowance did not send.
