@@ -9,6 +9,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -130,5 +131,29 @@ func TestARefusalSpendsThePage(t *testing.T) {
 	_, _ = SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if got := pages.Load(); got != 1 {
 		t.Fatalf("a refused search sent %d Google pages, want 1", got)
+	}
+}
+
+// A search whose savings pass ran says Google was not asked for the
+// alternatives, in the "Not covered by this search" lines, without changing
+// the completeness count. With the pass off, no such line.
+func TestSavingsPassSaysGoogleWasNotAskedForAlternatives(t *testing.T) {
+	client, _ := pageCounter(t, oneWayPage(t))
+	nestedSearches(t, client, [2]string{"TKU", "NRT"})
+	res, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Alternatives: " + alternativesNotAskedNote
+	if lines := models.ProviderNoteLines(res.ProviderStatuses); !strings.Contains(lines, want) {
+		t.Fatalf("note lines %q do not contain %q", lines, want)
+	}
+	before := res.Completeness
+	if got := models.ComputeCompleteness(res.ProviderStatuses); got.Queried != before.Queried || got.State != before.State {
+		t.Fatalf("the disclosure changed completeness: %+v, want %+v", got, before)
+	}
+	off, _ := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-16", SearchOptions{NoHacks: true})
+	if lines := models.ProviderNoteLines(off.ProviderStatuses); strings.Contains(lines, "Alternatives") {
+		t.Fatalf("no savings pass, yet the note lines say %q", lines)
 	}
 }

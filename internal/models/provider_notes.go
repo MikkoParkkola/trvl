@@ -17,13 +17,24 @@ const FixHintFilterAppliedLocally = "FILTER_APPLIED_LOCALLY"
 // the FixHint says how many were left out and by which rule.
 const FixHintRowsLeftOut = "ROWS_LEFT_OUT"
 
+// FixHintGoogleNotAsked marks a search that did not ask Google Flights
+// because its user action's one Google page was not its to spend: the
+// FixHint says why (MIK-11488 RT.7).
+const FixHintGoogleNotAsked = "GOOGLE_NOT_ASKED"
+
+// noteCodes are the FixHint codes printed as stated limitations.
+var noteCodes = map[string]bool{
+	FixHintFilterUnsupported: true, FixHintFilterAppliedLocally: true,
+	FixHintRowsLeftOut: true, FixHintGoogleNotAsked: true,
+}
+
 // ProviderNoteLines lists the providers that answered but could not honour
 // part of the search: a stated limitation, printed whatever the provider's
 // status, never left only in JSON. "" when there is none.
 func ProviderNoteLines(statuses []ProviderStatus) string {
 	var lines []string
 	for _, st := range statuses {
-		if st.FixHintCode != FixHintFilterUnsupported && st.FixHintCode != FixHintFilterAppliedLocally && st.FixHintCode != FixHintRowsLeftOut {
+		if !noteCodes[st.FixHintCode] {
 			continue
 		}
 		name := st.Name
