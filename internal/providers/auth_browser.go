@@ -233,7 +233,10 @@ func providerCookieSite(cfg *ProviderConfig) string {
 	if err != nil {
 		return ""
 	}
-	host := strings.ToLower(u.Hostname())
+	// Not lower-cased here: Site folds case itself, before it encodes the name,
+	// and keeps any non-ASCII letter whose lower case would be ASCII (the
+	// Kelvin sign), so a lookalike cannot pass for the ASCII site.
+	host := u.Hostname()
 	if host == "" {
 		return ""
 	}
@@ -272,7 +275,7 @@ func cookieTargetPermitted(cfg *ProviderConfig, targetURL string) bool {
 	if err != nil {
 		return false
 	}
-	endpointHost := strings.ToLower(endpoint.Hostname())
+	endpointHost := asciiLower(endpoint.Hostname())
 	if !isLiteralOrLocalHost(endpointHost) {
 		return cookies.IsHTTPSOnSite(targetURL, site)
 	}
@@ -292,7 +295,19 @@ func cookieTargetPermitted(cfg *ProviderConfig, targetURL string) bool {
 	// Exact match, not a suffix. "127.0.0.1" has no registrable site to be a
 	// subdomain of, and a suffix rule over a bare literal is how host smuggling
 	// gets back in.
-	return strings.ToLower(target.Hostname()) == endpointHost
+	return asciiLower(target.Hostname()) == endpointHost
+}
+
+// asciiLower folds A-Z only. strings.ToLower would also turn the Kelvin sign
+// into a k, so two different host spellings would compare equal.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + ('a' - 'A')
+		}
+	}
+	return string(b)
 }
 
 // isLiteralOrLocalHost reports whether host is an IP literal or a loopback name

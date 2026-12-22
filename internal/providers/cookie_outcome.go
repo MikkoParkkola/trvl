@@ -352,7 +352,7 @@ func browserCookiesForURLWithOutcomeContext(parentCtx context.Context, targetURL
 
 	host := u.Hostname()
 	cookienotice.Announce(host) // MIK-9169: once per site, after the decline check above
-	cookies, err := readCookies(ctx, kooky.Valid, kooky.DomainHasSuffix(registrableSuffix(host)))
+	cookies, err := readCookies(ctx, kooky.Valid, cookieStoreFilter(host))
 	if err != nil && len(cookies) == 0 {
 		// A store was found and could not be read. Distinct from "this machine
 		// has no cookies for the site", and the distinction is the whole point:
