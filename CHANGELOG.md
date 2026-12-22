@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `trvl flights --compare-cabins`: economy.
   - `trvl find` and the MCP find tools: the user's own route, with the user's own airport searched before the nearby ones. A hidden-city probe asks no page; a `trvl find` date sweep asks none on any day.
   - The MCP `trvl://watch/ORIGIN-DEST-DATE` resource: its route.
-  - `trvl trip`: the round-trip fare search, or the outbound of a one-way plan.
+  - `trvl trip`: the round-trip fare search, or the outbound of a one-way plan. The plan's flight coverage includes the round-trip search, so it reports Google's answer, not the "not asked" of the legs.
   - `trvl trip-cost`: the outbound.
   - `trvl multi-city`: home to the first city named.
   - `trvl optimize`: the direct booking.

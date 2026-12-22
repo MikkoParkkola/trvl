@@ -373,7 +373,7 @@ func PlanTrip(ctx context.Context, input PlanInput) (*PlanResult, error) {
 	// Surface flight coverage as the union of both legs (worst status per
 	// provider wins), so a provider degraded on either the outbound or return
 	// search flags the flight prices as potentially incomplete.
-	result.FlightProviders = mergeFlightProviders(outResult, retResult)
+	result.FlightProviders = planFlightProviders(outResult, retResult, rtResult)
 	result.FlightCoverage = models.ComputeCompleteness(result.FlightProviders)
 
 	// Find breakfast spots within walking distance.

@@ -137,6 +137,22 @@ func TestMergeFlightProviders_WorstStatusWins(t *testing.T) {
 	}
 }
 
+// A round-trip plan's Google page goes to its round-trip search, so the
+// outbound and return say Google was not asked. The plan's flight coverage
+// must still say Google was asked when the round-trip fares carry its rows
+// (MIK-11488 RT.7).
+func TestPlanCoverageSaysGoogleWasAskedForTheRoundTrip(t *testing.T) {
+	notAsked := models.ProviderStatus{ID: "google_flights", Name: "Google Flights", Status: models.StatusSkipped, Error: "not asked: one Google page per search"}
+	out := &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{notAsked, {ID: "kiwi", Status: models.StatusCheckedHit}}}
+	ret := &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{notAsked}}
+	rt := &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{{ID: "google_flights", Name: "Google Flights", Status: models.StatusCheckedHit, Results: 4}}}
+	for _, s := range planFlightProviders(out, ret, rt) {
+		if s.ID == "google_flights" && s.Status != models.StatusCheckedHit {
+			t.Fatalf("plan coverage says Google %q (%s); want the round-trip search's answer", s.Status, s.Error)
+		}
+	}
+}
+
 // TestMergeFlightProviders_NilLegs proves a missing leg (search errored, nil
 // result) never panics and simply contributes nothing to the union.
 func TestMergeFlightProviders_NilLegs(t *testing.T) {
