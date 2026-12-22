@@ -104,7 +104,7 @@ func notifyCommand(goos, title, message string) (name string, args, env []string
 		return "notify-send", []string{"--", linuxBody.Replace(title), linuxBody.Replace(message)}, nil
 	case "windows":
 		return "powershell",
-			[]string{"-NoProfile", "-NonInteractive", "-Command", notifyPSRead + notifyPSShowHalf()},
+			[]string{"-NoProfile", "-NonInteractive", "-Command", notifyPSRead + notifyPSShow},
 			[]string{notifyEnvTitle + "=" + title, notifyEnvMessage + "=" + message}
 	}
 	return "", nil, nil

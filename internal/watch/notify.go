@@ -291,16 +291,14 @@ func desktopNotifyDispatch(goos, title, message string) {
 	}
 }
 
-// notifyPSShowHalf is the PowerShell text that shows the balloon from the two
+// notifyPSShow is the PowerShell text that shows the balloon from the two
 // values notifyPSRead read. It only assigns $t and $m, once each; nothing
 // evaluates them.
-func notifyPSShowHalf() string {
-	return (`[reflection.assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null; ` +
-		`$n = New-Object System.Windows.Forms.NotifyIcon; ` +
-		`$n.Icon = [System.Drawing.SystemIcons]::Information; ` +
-		`$n.BalloonTipTitle = $t; $n.BalloonTipText = $m; ` +
-		`$n.Visible = $true; $n.ShowBalloonTip(5000)`)
-}
+const notifyPSShow = (`[reflection.assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null; ` +
+	`$n = New-Object System.Windows.Forms.NotifyIcon; ` +
+	`$n.Icon = [System.Drawing.SystemIcons]::Information; ` +
+	`$n.BalloonTipTitle = $t; $n.BalloonTipText = $m; ` +
+	`$n.Visible = $true; $n.ShowBalloonTip(5000)`)
 
 // notifyTimeout bounds a desktop-notification helper. Generous for a call that
 // should return immediately, short enough that a wedged one cannot pause the
