@@ -4,33 +4,52 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os/exec"
 	"runtime"
 	"strings"
 )
 
-// OpenURLArgv returns the command that opens an address in the user's browser on
-// goos: the executable and its arguments, with the address as exactly one
-// argument and no shell in between. It is the one place that builds that
-// command; every caller that opens a browser uses it.
+// OpenURLTarget returns the address in the form the browser launchers receive
+// it, or an error. It serves the three callers that open an address in a
+// browser (OpenBrowserForAuth, providers' opener and trvl's open flag), through
+// OpenURLArgv, and the macOS preference attempt in providers, which needs the
+// address by itself.
 //
-// Only an http or https address with a host is opened, so a value that starts
-// with a dash, a file or script address, or a bare host never reaches the
-// launcher. The address is passed in its serialised form, with a space written
-// %20 and a double quote %22 anywhere in it, the query included, so the
-// argument holds neither (Go then never has to quote it on Windows, and
-// rundll32 reads the rest of its command line as given). An address that does
-// not parse is refused. The errors name no part of the address.
-func OpenURLArgv(goos, address string) (name string, args []string, err error) {
-	u, perr := url.Parse(address)
-	if perr != nil {
-		return "", nil, errors.New("not a web address that can be opened")
+// Only an http or https address with a host name is accepted, so a value that
+// starts with a dash, a file or script address, or a bare host never reaches a
+// launcher. The address is parsed and written out again, with a space written
+// %20 and a double quote %22 in the query (the fragment and path are escaped by
+// the writer). A last check refuses the result if it still holds a space, a
+// double quote or a control character anywhere, host included, so the argument
+// never needs quoting (on Windows Go would otherwise quote it, and rundll32
+// reads the rest of its command line as given). The errors name no part of the
+// address: a challenge address can carry a token.
+func OpenURLTarget(address string) (string, error) {
+	u, err := url.Parse(address)
+	if err != nil {
+		return "", errors.New("not a web address that can be opened")
 	}
-	if scheme := strings.ToLower(u.Scheme); (scheme != "http" && scheme != "https") || u.Host == "" {
-		return "", nil, errors.New("only http and https addresses with a host are opened")
+	if scheme := strings.ToLower(u.Scheme); (scheme != "http" && scheme != "https") || u.Hostname() == "" {
+		return "", errors.New("only http and https addresses with a host are opened")
 	}
 	u.RawQuery = strings.NewReplacer(" ", "%20", `"`, "%22").Replace(u.RawQuery)
 	target := u.String()
+	for _, r := range target {
+		if r == ' ' || r == '"' || r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return "", errors.New("the address holds a character that cannot be passed to a launcher")
+		}
+	}
+	return target, nil
+}
 
+// OpenURLArgv returns the command that opens an address in the user's browser on
+// goos: the executable and its arguments, with the cleaned address (see
+// OpenURLTarget) as exactly one argument and no shell in between.
+func OpenURLArgv(goos, address string) (name string, args []string, err error) {
+	target, err := OpenURLTarget(address)
+	if err != nil {
+		return "", nil, err
+	}
 	switch goos {
 	case "darwin":
 		return "open", []string{target}, nil
@@ -40,6 +59,13 @@ func OpenURLArgv(goos, address string) (name string, args []string, err error) {
 		return "rundll32", []string{"url.dll,FileProtocolHandler", target}, nil
 	}
 	return "", nil, fmt.Errorf("unsupported OS %q: no browser launcher", goos)
+}
+
+// StartLauncher starts a browser launcher without waiting for it. The callers
+// get name and args from OpenURLArgv: a fixed launcher and one address argument.
+func StartLauncher(name string, args ...string) error {
+	// #nosec G204 -- fixed launcher and one address argument, never a shell.
+	return exec.Command(name, args...).Start()
 }
 
 // browserAuthGOOS is the system OpenBrowserForAuth builds its command for; a

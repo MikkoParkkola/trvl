@@ -111,11 +111,15 @@ func defaultOpenURL(goos, browserPreference, targetURL string) error {
 	if err != nil {
 		return fmt.Errorf("openURLInBrowser: %w", err)
 	}
+	target, err := cookies.OpenURLTarget(targetURL)
+	if err != nil {
+		return fmt.Errorf("openURLInBrowser: %w", err)
+	}
 	if goos == "darwin" && browserPreference != "" {
-		// The serialised address is the last argument OpenURLArgv built.
+		// The cleaned address, as the opener passes it.
 		// #nosec G204 -- fixed executable; the preference and the address are
 		// separate arguments, never interpreted by a shell.
-		if err := startAndReapWithin(exec.Command("open", "-a", browserPreference, args[len(args)-1]), launcherFailureWindow); err == nil {
+		if err := startAndReapWithin(exec.Command("open", "-a", browserPreference, target), launcherFailureWindow); err == nil {
 			return nil
 		}
 	}
@@ -152,7 +156,9 @@ func openURLInBrowser(targetURL, browserPreference string) error {
 	// changing the same file.
 	parsed, err := url.Parse(targetURL)
 	if err != nil {
-		return err
+		// url.Parse repeats the address in its error, and a challenge address
+		// can carry a token.
+		return fmt.Errorf("openURLInBrowser: not a valid web address")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

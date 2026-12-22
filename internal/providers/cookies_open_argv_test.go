@@ -2,6 +2,7 @@ package providers
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -32,6 +33,33 @@ func TestDefaultOpenURL_LaunchesTheBuiltCommand(t *testing.T) {
 			}
 			if want := [][]string{c.want}; !reflect.DeepEqual(calls, want) {
 				t.Fatalf("launched %q, want %q", calls, want)
+			}
+		})
+	}
+}
+
+// An error about a refused address repeats nothing of it: a challenge address can
+// carry a token in its query.
+func TestOpenURLInBrowser_ErrorsDoNotRepeatTheAddress(t *testing.T) {
+	const marker = "SECRETMARKER4711"
+	cases := []struct{ name, url string }{
+		{"malformed escape", "https://example.com/%zz?token=" + marker},
+		{"invalid control character", "https://example.com/?token=" + marker + "\x01"},
+		{"not a web address", "file:///" + marker},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			calls := 0
+			withOpener(t, func(goos, pref, target string) error { calls++; return nil })
+			err := openURLInBrowser(c.url, "")
+			if err == nil {
+				t.Fatal("want an error")
+			}
+			if strings.Contains(err.Error(), marker) {
+				t.Fatalf("the error repeats part of the address: %v", err)
+			}
+			if calls != 0 {
+				t.Fatalf("the opener was called %d times", calls)
 			}
 		})
 	}

@@ -23,7 +23,6 @@ import (
 	trvlnab "github.com/MikkoParkkola/trvl/internal/nab"
 	"github.com/MikkoParkkola/trvl/internal/safeexec"
 	"golang.org/x/sync/singleflight"
-	"os/exec"
 )
 
 // nabCookieTimeout bounds a cookie export. Generous compared with a credential
@@ -38,11 +37,7 @@ const nabCookieBudget = 6 * time.Second
 var (
 	browserAuthNow   = time.Now
 	lookupNabPath    = trvlnab.LookupPath
-	browserAuthStart = func(name string, args ...string) error {
-		// #nosec G204 -- production callers select fixed browser launcher names;
-		// the variable signature exists solely as a test seam and never uses a shell.
-		return exec.Command(name, args...).Start()
-	}
+	browserAuthStart = StartLauncher
 )
 
 // BrowserCookies extracts cookies for a domain from the user's default browser.

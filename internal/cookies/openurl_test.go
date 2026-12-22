@@ -23,6 +23,7 @@ var urlsWithSyntax = []struct{ name, url, want string }{
 	{"spaces and parentheses", "https://example.com/a b (c)", "https://example.com/a%20b%20%28c%29"},
 	{"space in the query", "https://example.com/?a b", "https://example.com/?a%20b"},
 	{"quote in the path", `https://example.com/"q"`, "https://example.com/%22q%22"},
+	{"space and quote in the fragment", `https://example.com/#a b"c`, "https://example.com/#a%20b%22c"},
 	{"redirection", "https://example.com/?a=1>out<in", "https://example.com/?a=1>out<in"},
 }
 
@@ -72,6 +73,9 @@ func TestOpenURLArgv_RefusesOtherAddresses(t *testing.T) {
 		{"tab inside the scheme", "java\tscript:x", ""},
 		{"newline after the scheme", "https://example.com/\nx", ""},
 		{"invalid escape in the path", "https://example.com/%PATH%", "PATH"},
+		{"quote in the host", `https://exa"mple.com/`, "mple"},
+		{"port without a host", "https://:443/path", "443"},
+		{"port only, no path", "https://:80", ""},
 	}
 	for _, goos := range []string{"darwin", "linux", "windows"} {
 		for _, c := range cases {
@@ -103,6 +107,31 @@ func TestOpenURLArgv_AcceptsHTTPAndHTTPSInAnyCase(t *testing.T) {
 		if !reflect.DeepEqual(args, []string{c.want}) {
 			t.Fatalf("%q: args = %q, want %q", c.in, args, []string{c.want})
 		}
+	}
+}
+
+// OpenURLTarget is the cleaned address OpenURLArgv passes on; a caller that
+// needs the address by itself (the macOS preference attempt) gets the same one.
+func TestOpenURLTarget_IsTheSerialisedAddress(t *testing.T) {
+	for _, u := range urlsWithSyntax {
+		got, err := OpenURLTarget(u.url)
+		if err != nil {
+			t.Fatalf("%s: %v", u.name, err)
+		}
+		if got != u.want {
+			t.Errorf("%s: target = %q, want %q", u.name, got, u.want)
+		}
+	}
+	if got, err := OpenURLTarget("file:///etc/passwd"); err == nil || got != "" {
+		t.Errorf("a file address gave %q, %v; want an error and nothing", got, err)
+	}
+}
+
+// StartLauncher starts a program without waiting for it. A program that does not
+// exist is an error.
+func TestStartLauncher_ReportsAMissingProgram(t *testing.T) {
+	if err := StartLauncher("trvl-no-such-launcher-for-this-test"); err == nil {
+		t.Fatal("want an error")
 	}
 }
 
