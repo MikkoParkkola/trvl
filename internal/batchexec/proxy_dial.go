@@ -40,6 +40,13 @@ func dialRaw(ctx context.Context, network, addr string) (net.Conn, error) {
 
 // dialRawVia is dialRaw with the proxy decision handed in.
 func dialRawVia(ctx context.Context, network, addr string, proxyURL *neturl.URL) (net.Conn, error) {
+	hop := addr
+	if proxyURL != nil {
+		hop = proxyURL.Host
+	}
+	if err := offlineHop(hop); err != nil {
+		return nil, err
+	}
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	if proxyURL == nil {
 		return dialer.DialContext(ctx, network, addr)

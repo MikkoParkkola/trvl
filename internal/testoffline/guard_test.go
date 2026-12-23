@@ -24,3 +24,29 @@ func TestGuardRefusesOutsideHostsAndNamesTheTest(t *testing.T) {
 	}
 	hits, tests = 0, map[string]bool{} // this refusal was the point
 }
+
+// runFunc is a test main whose Run is a function.
+type runFunc func() int
+
+func (f runFunc) Run() int { return f() }
+
+// With a live opt-in set, GuardMain leaves the resolver alone, so the opted-in
+// live tests can reach their providers; without one it installs the guard.
+func TestGuardMainStandsAsideForLiveOptIn(t *testing.T) {
+	saved := net.DefaultResolver
+	t.Cleanup(func() { net.DefaultResolver = saved })
+	for _, c := range []struct {
+		probes  string
+		guarded bool
+	}{{"1", false}, {"", true}} {
+		t.Setenv("TRVL_TEST_LIVE_PROBES", c.probes)
+		t.Setenv("TRVL_TEST_LIVE_INTEGRATIONS", "")
+		plain := &net.Resolver{}
+		net.DefaultResolver = plain
+		var during *net.Resolver
+		GuardMain(runFunc(func() int { during = net.DefaultResolver; return 0 }))
+		if (during != plain) != c.guarded {
+			t.Errorf("probes=%q: guard installed = %v, want %v", c.probes, during != plain, c.guarded)
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/providers"
+	"github.com/MikkoParkkola/trvl/internal/testoffline"
 )
 
 // TestMain opts this package's tests back in to local destinations.
@@ -31,5 +32,5 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv(providers.AllowLocalEnv, "1"); err != nil {
 		panic("destinations test setup: " + err.Error())
 	}
-	os.Exit(m.Run())
+	os.Exit(testoffline.GuardMain(m))
 }

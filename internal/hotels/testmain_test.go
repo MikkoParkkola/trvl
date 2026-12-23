@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/testoffline"
 )
 
 // TestMain runs before all tests in the hotels package. It disables live
@@ -30,5 +31,5 @@ func TestMain(m *testing.M) {
 	SearchBooking = func(_ context.Context, _ string, _ HotelSearchOptions) ([]models.HotelResult, error) {
 		return nil, nil
 	}
-	os.Exit(m.Run())
+	os.Exit(testoffline.GuardMain(m))
 }
