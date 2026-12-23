@@ -37,6 +37,7 @@ func TestFold(t *testing.T) {
 		{"Ærøskøbing", "aeroskobing"},
 		{"Straße", "strasse"},
 		{"Đakovo", "dakovo"},
+		{"Tǿkyo", "tokyo"}, // precomposed ø with acute (review 141259Z)
 	} {
 		if got := Fold(c.in); got != c.want {
 			t.Errorf("Fold(%q) = %q, want %q", c.in, got, c.want)
@@ -54,6 +55,7 @@ func TestFoldKeepsLetterMarks(t *testing.T) {
 	}{
 		{"Αθήνα", "Αθηνα", true},
 		{"Ηράκλειο", "ΗΡΑΚΛΕΙΟ", true},
+		{"ΠΕΙΡΑΙΑΣ", "Πειραιάς", true}, // final sigma (review 141259Z)
 		{"Йошкар-Ола", "Иошкар-Ола", false},
 		{"ёлка", "елка", false},
 		{"が", "か", false},

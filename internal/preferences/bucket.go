@@ -48,10 +48,12 @@ func MatchesBucket(city, airport string, bucket []string) bool {
 // not и), so it stays. Letters that carry no separable mark are spelled out.
 // The result is a comparison key, not display text.
 func Fold(s string) string {
-	s = letterFold.Replace(strings.ToLower(strings.TrimSpace(s)))
+	// Decompose first, so a precomposed "ǿ" becomes "ø" plus a mark and the
+	// replacer below still sees the "ø".
+	s = letterFold.Replace(norm.NFD.String(strings.ToLower(strings.TrimSpace(s))))
 	var b strings.Builder
 	dropMarks := false
-	for _, r := range norm.NFD.String(s) {
+	for _, r := range s {
 		if !unicode.Is(unicode.Mn, r) {
 			dropMarks = unicode.In(r, unicode.Latin, unicode.Greek)
 		} else if dropMarks {
@@ -63,8 +65,9 @@ func Fold(s string) string {
 }
 
 // letterFold spells out the Latin letters NFD cannot split into a base letter
-// and an accent mark.
-var letterFold = strings.NewReplacer("ø", "o", "æ", "ae", "ł", "l", "đ", "d", "ß", "ss")
+// and an accent mark, and makes Greek final sigma the ordinary one (ToLower
+// leaves "Σ" as "σ" but "ς" as it is).
+var letterFold = strings.NewReplacer("ø", "o", "æ", "ae", "ł", "l", "đ", "d", "ß", "ss", "ς", "σ")
 
 // bucketRegionCities maps a dream-region name onto arrival cities and airport
 // codes. The profile stores "Iceland", not "Reykjavik".
