@@ -1,0 +1,53 @@
+package destinations
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/credits"
+)
+
+func TestNearbyCreditsNameOnlyTheSourcesUsed(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		osm, geoapify bool
+		want          string
+	}{
+		{false, false, ""},
+		{true, false, credits.Lines(credits.OpenStreetMap)},
+		{true, true, credits.Lines(credits.OpenStreetMap)},
+		{false, true, credits.Lines(credits.OpenStreetMap)},
+	}
+	for _, c := range cases {
+		if got := nearbyCredits(c.osm, c.geoapify); got != c.want {
+			t.Errorf("osm=%v geoapify=%v: %q, want %q", c.osm, c.geoapify, got, c.want)
+		}
+	}
+}
+
+func TestWikivoyageGuideCarriesItsCredit(t *testing.T) {
+	t.Parallel()
+	g := parseWikivoyageExtract("Oslo", "Intro line\n== See ==\nA museum")
+	if g.Attribution != credits.Line(credits.Wikivoyage) || g.Attribution == "" {
+		t.Fatalf("Attribution = %q", g.Attribution)
+	}
+}
+
+func TestConvertCurrencyMarksTheRateCreditOnlyWhenARateWasUsed(t *testing.T) {
+	currencyCache.Lock()
+	currencyCache.rates = map[string]float64{"EUR": 1, "USD": 1.1}
+	currencyCache.fetched = time.Now()
+	currencyCache.Unlock()
+
+	ctx, c := credits.WithCollector(context.Background())
+	if _, cur := ConvertCurrency(ctx, 10, "EUR", "EUR"); cur != "EUR" || c.Line() != "" {
+		t.Fatalf("same currency uses no rate: %q %q", cur, c.Line())
+	}
+	if got, cur := ConvertCurrency(ctx, 10, "EUR", "USD"); cur != "USD" || got != 11 {
+		t.Fatalf("conversion: %v %q", got, cur)
+	}
+	if c.Line() != credits.Line(credits.ExchangeRates) {
+		t.Fatalf("credit = %q", c.Line())
+	}
+}

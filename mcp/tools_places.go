@@ -212,6 +212,9 @@ func travelGuideSummary(guide *models.WikivoyageGuide) string {
 	}
 
 	parts = append(parts, fmt.Sprintf("Full guide: %s", guide.URL))
+	if guide.Attribution != "" {
+		parts = append(parts, guide.Attribution)
+	}
 
 	return strings.Join(parts, ". ") + "."
 }

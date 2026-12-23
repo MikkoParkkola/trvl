@@ -64,6 +64,8 @@ type WikivoyageGuide struct {
 	Summary  string            `json:"summary"`
 	Sections map[string]string `json:"sections"` // "See" -> "...", "Eat" -> "..."
 	URL      string            `json:"url"`
+	// Attribution is the credit line Wikivoyage's licence asks for.
+	Attribution string `json:"attribution,omitempty"`
 }
 
 // NearbyPOI represents a point of interest near a location.

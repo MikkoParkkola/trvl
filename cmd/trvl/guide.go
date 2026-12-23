@@ -90,6 +90,9 @@ func formatGuideCard(guide *models.WikivoyageGuide) error {
 		fmt.Println()
 	}
 
+	if guide.Attribution != "" {
+		fmt.Println("  " + guide.Attribution)
+	}
 	return nil
 }
 
