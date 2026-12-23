@@ -31,10 +31,11 @@ func protoField(msg []byte, num uint64) ([]byte, bool) {
 			at += used
 		case 2: // length-delimited value
 			size, used := binary.Uvarint(msg[at:])
-			if used <= 0 || size > uint64(len(msg)-at-used) {
+			if used <= 0 || size > varint(len(msg)-at-used) {
 				return nil, false
 			}
-			start, end := at+used, at+used+int(size)
+			start := at + used
+			end := start + int(size) // #nosec G115 -- size is at most len(msg) here, checked above.
 			if key>>3 == num {
 				if seen {
 					return nil, false
