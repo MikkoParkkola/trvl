@@ -146,9 +146,9 @@ trvl searches 22 ground transport providers in parallel, covering most of Europe
 | **Trainline** | REST | Aggregated: SNCF, DB, Eurostar, Trenitalia, … | Varies | None by default; optional browser/curl fallback |
 | **European Sleeper** | REST (booking site JSON API) | Night trains Brussels ↔ Amsterdam ↔ Berlin ↔ Prague, Paris ↔ Berlin, Brussels ↔ Milan | EUR 59.99+ (seat, live per departure) | None |
 | **Snälltåget** | Booking app API (`apiv2.snalltaget.se`) | Stockholm ↔ Malmö ↔ Copenhagen ↔ Hamburg ↔ Berlin, Stockholm ↔ Åre night train; live per-departure fares in SEK | SEK 499+ | Anonymous guest token (auto) |
-| **FlixBus** | REST | Pan-European buses (40+ countries) | EUR 5+ | None |
+| **FlixBus** | REST | Buses in 40+ countries, also the US, Brazil and Australia (measured 2026-12-22) | EUR 5+ | None |
 | **RegioJet** | REST | CZ/SK/AT/HU/DE/PL buses + trains | EUR 5+ | None |
-| **Transitous** | MOTIS2 REST | Pan-European transit (schedule-based fallback) | — | None |
+| **Transitous** | MOTIS2 REST | Open [transit timetables](https://transitous.org/sources/), no fares: any city pair its data reaches (schedule-based fallback) | — | None |
 | **Swiss transport** | transport.opendata.ch REST | Swiss timetables (SBB, BLS, RhB, MGB, PostBus); fares come from ÖBB rows for the same train | — | None |
 | **Tallink** | Booking SPA API | Baltic Sea ferries (Helsinki, Tallinn, Stockholm, Riga) — future dates | EUR 16+ | Session cookie (auto) |
 | **Viking Line** | Reference schedule | Baltic Sea ferries (Helsinki, Tallinn, Stockholm, Turku) | EUR 22+ | None |
@@ -180,7 +180,7 @@ Google's travel frontend uses an internal gRPC-over-HTTP protocol called **batch
 13. **Trains (VR)** — Finnish Railways via Digitransit GraphQL API (`api.digitransit.fi`); fixed fares from Matka.fi
 14. **Trains (SNCF)** — not queried since December 2026: SNCF Connect retired the calendar and search endpoints trvl used, and its remaining search sits behind DataDome bot protection, which refuses automated clients. A French pair reports SNCF as `disabled` with reason `blocked`; Trainline, DB and Transitous still cover French trains
 15. **Trains (Trainline)** — Trainline aggregated rail API across major European operators; optional browser/curl fallback for protected sessions
-16. **Transit (Transitous)** — `routing.spicebus.org` MOTIS2 API for pan-European transit routing
+16. **Transit (Transitous)** — `api.transitous.org` MOTIS2 API for transit routing wherever its open data reaches
 17. **Trains (Renfe)** — Spanish AVE high-speed and regional rail via the REST price calendar; one estimated day-minimum fare per date, without train times
 18. **Rate limiting** — per-provider token buckets (10 req/s FlixBus/RegioJet; 1 req/2s DB; 1 req/6s Transitous; 1 req/20s Eurostar) with exponential backoff on 429/5xx
 
