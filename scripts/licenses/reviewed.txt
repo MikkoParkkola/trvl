@@ -1,6 +1,8 @@
 # Reviewed licence decisions for go run ./scripts/licenses (MIK-11555).
-# One line per module version: module version SPDX [text=PATH] note.
+# One line per module version: module version SPDX [file=REL] [text=PATH] note.
+# Without file= an entry covers a module that has no licence file (then text= is
+# required); with file= it covers only that one licence file.
 # A new version needs a new review. text=GOROOT/LICENSE means the Go toolchain's licence.
 
 github.com/bogdanfinn/fhttp v0.7.3 BSD-3-Clause text=GOROOT/LICENSE A fork of Go's net/http with no LICENSE file; 81 of its 82 non-test source files carry the Go Authors BSD licence header, the 82nd (socks_bundle.go) is generated from golang.org/x/net; Go's licence is reproduced below as the text those headers name.
-github.com/grafana/sobek v0.0.0-20261005111419-f56574604191 HPND-Lucent The licence of ftoa/ is David Gay's permissive number-conversion notice (Lucent Technologies), reproduced below as shipped.
+github.com/grafana/sobek v0.0.0-20261005111419-f56574604191 HPND-Lucent file=ftoa/LICENSE_LUCENE The licence of ftoa/ is David Gay's permissive number-conversion notice (Lucent Technologies), reproduced below as shipped.

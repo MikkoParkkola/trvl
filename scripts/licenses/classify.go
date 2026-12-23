@@ -30,21 +30,25 @@ type fingerprint struct {
 // The phrases that identify each permitted licence. A text counts as that
 // licence only when every phrase is present.
 var fingerprints = []fingerprint{
-	{"Apache-2.0", []string{"apache license", "version 2.0, january 2004", "terms and conditions for use, reproduction, and distribution"}},
+	{"Apache-2.0", []string{"apache license", "version 2.0, january 2004", "terms and conditions for use, reproduction, and distribution", "limitation of liability"}},
 	{"BSD-3-Clause", []string{
 		"redistribution and use in source and binary forms",
 		"redistributions in binary form must reproduce",
 		"neither the name of",
+		"this software is provided",
 	}},
 	{"BSD-2-Clause", []string{
 		"redistribution and use in source and binary forms",
 		"redistributions in binary form must reproduce",
+		"this software is provided",
 	}},
 	{"MIT", []string{
 		"permission is hereby granted, free of charge, to any person obtaining a copy",
 		"the above copyright notice and this permission notice shall be included",
+		"the software is provided",
+		"without warranty of any kind",
 	}},
-	{"ISC", []string{"permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted"}},
+	{"ISC", []string{"permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted", "the software is provided"}},
 }
 
 // classify names the permitted licences a text holds, joined by "/", or says

@@ -69,6 +69,7 @@ archives:
       - LICENSE
       - THIRD-PARTY-LICENSES
       - README.md
+      - CHANGELOG.md
 
 checksum:
   name_template: "checksums.txt"

@@ -13,7 +13,7 @@ const mitText = `MIT License
 Copyright (c) 2025 Someone
 Permission is hereby granted, free of charge, to any person obtaining a copy ...
 The above copyright notice and this permission notice shall be included ...
-THE SOFTWARE IS PROVIDED "AS IS" ...`
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND ...`
 
 const bsd3Text = `Copyright (c) 2023, Someone
 Redistribution and use in source and binary forms ... are permitted ...
@@ -30,11 +30,13 @@ const bsd4Text = bsd3Text + `
 All advertising materials mentioning features or use of this software ...`
 
 const iscText = `Permission to use, copy, modify, and/or distribute this software for any
-purpose with or without fee is hereby granted ...`
+purpose with or without fee is hereby granted ...
+THE SOFTWARE IS PROVIDED "AS IS" ...`
 
 const apacheText = `Apache License
 Version 2.0, January 2004
-TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION`
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+8. Limitation of Liability.`
 
 const gplText = `GNU GENERAL PUBLIC LICENSE
 Version 3, 29 June 2007`

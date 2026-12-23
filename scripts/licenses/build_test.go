@@ -126,6 +126,53 @@ func TestRenderRefusesAnUnrecognisedLicenceFile(t *testing.T) {
 	}
 }
 
+func TestAReviewedEntryWithFileCoversOnlyThatFile(t *testing.T) {
+	t.Parallel()
+	m := fixtureModule(t, t.TempDir(), "github.com/s/s", "v1.0.0", map[string]string{
+		"LICENSE":           mitText,
+		"ftoa/LICENSE_ODD":  "Do whatever you want.",
+		"other/LICENSE_ODD": "Also whatever.",
+	}, "ftoa", "other")
+	rev := map[string]reviewed{"github.com/s/s v1.0.0": {SPDX: "HPND", File: "ftoa/LICENSE_ODD", Note: "seen"}}
+	_, problems := render([]*module{m}, rev, "", "")
+	if len(problems) != 1 || !strings.Contains(problems[0], "other/LICENSE_ODD") {
+		t.Fatalf("only the unreviewed file may be a problem: %v", problems)
+	}
+}
+
+func TestAReviewedEntryForAMissingLicenceNeedsAText(t *testing.T) {
+	t.Parallel()
+	m := fixtureModule(t, t.TempDir(), "github.com/n/n", "v0.1.0", map[string]string{"main.go": "package n"})
+	rev := map[string]reviewed{"github.com/n/n v0.1.0": {SPDX: "MIT", Note: "no text given"}}
+	if _, problems := render([]*module{m}, rev, "", ""); len(problems) == 0 {
+		t.Fatal("an entry without text= must not clear a missing licence")
+	}
+}
+
+func TestRenderReadsLicenceFilesOfIntermediateDirectories(t *testing.T) {
+	t.Parallel()
+	m := fixtureModule(t, t.TempDir(), "github.com/i/i", "v1.0.0", map[string]string{
+		"LICENSE":          mitText,
+		"mid/LICENSE":      apacheText,
+		"mid/leaf/main.go": "package leaf",
+	}, "mid/leaf")
+	out, problems := render([]*module{m}, nil, "", "")
+	if len(problems) != 0 || !strings.Contains(string(out), "mid/LICENSE") {
+		t.Fatalf("problems %v, output lacks mid/LICENSE", problems)
+	}
+}
+
+func TestParseReviewedReadsFileAndText(t *testing.T) {
+	t.Parallel()
+	rev, err := parseReviewed("m v1 X file=a/B text=GOROOT/LICENSE the note")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rev["m v1"]; got.File != "a/B" || got.Text != "GOROOT/LICENSE" || got.Note != "the note" {
+		t.Fatalf("entry: %+v", got)
+	}
+}
+
 func TestRenderIsSortedAndAddsTheStandaloneTexts(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

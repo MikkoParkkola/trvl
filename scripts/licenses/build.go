@@ -22,9 +22,14 @@ func (m *module) key() string { return m.Path + " " + m.Version }
 // reviewed is a human-reviewed licence decision for one module version.
 type reviewed struct {
 	SPDX string
-	Text string // "GOROOT/LICENSE" or a path; empty when the module's own files are used
+	File string // the one licence file the review covers; empty = the module has no licence file
+	Text string // "GOROOT/LICENSE" or a path to ship for a module without a licence file
 	Note string
 }
+
+// issue is one reason a module's licence is not accepted; file is the licence
+// file it concerns, empty when the module has none.
+type issue struct{ file, msg string }
 
 // parseGoList reads the lines of listFormat: dir, module path, version, module
 // dir, main. Standard-library packages and the main module are skipped.
@@ -79,8 +84,12 @@ func parseReviewed(text string) (map[string]reviewed, error) {
 		}
 		r := reviewed{SPDX: f[2]}
 		rest := f[3:]
-		if len(rest) > 0 && strings.HasPrefix(rest[0], "text=") {
-			r.Text = strings.TrimPrefix(rest[0], "text=")
+		for len(rest) > 0 && (strings.HasPrefix(rest[0], "text=") || strings.HasPrefix(rest[0], "file=")) {
+			if v, ok := strings.CutPrefix(rest[0], "text="); ok {
+				r.Text = v
+			} else {
+				r.File = strings.TrimPrefix(rest[0], "file=")
+			}
 			rest = rest[1:]
 		}
 		r.Note = strings.Join(rest, " ")
@@ -97,13 +106,22 @@ type found struct {
 }
 
 // moduleFiles collects the licence and notice files of a module: its root and
-// every compiled package directory below it.
-func moduleFiles(m *module) []found {
-	dirs := unionDirs([]string{m.Dir}, m.PkgDirs)
+// every compiled package directory below it, with each directory between them
+// (a LICENSE in an intermediate directory governs the packages under it). A
+// directory or file that cannot be read is an error, never a silent skip.
+func moduleFiles(m *module) ([]found, []string) {
+	dirs := map[string]bool{m.Dir: true}
+	for _, d := range m.PkgDirs {
+		for cur := d; strings.HasPrefix(cur, m.Dir) && !dirs[cur]; cur = filepath.Dir(cur) {
+			dirs[cur] = true
+		}
+	}
 	var files []found
-	for _, d := range dirs {
+	var errs []string
+	for d := range dirs {
 		entries, err := os.ReadDir(d)
 		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s %s: %v", m.Path, m.Version, err))
 			continue
 		}
 		for _, e := range entries {
@@ -112,6 +130,7 @@ func moduleFiles(m *module) []found {
 			}
 			data, err := os.ReadFile(filepath.Join(d, e.Name()))
 			if err != nil {
+				errs = append(errs, fmt.Sprintf("%s %s: %v", m.Path, m.Version, err))
 				continue
 			}
 			rel, err := filepath.Rel(m.Dir, filepath.Join(d, e.Name()))
@@ -122,7 +141,7 @@ func moduleFiles(m *module) []found {
 		}
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].rel < files[j].rel })
-	return files
+	return files, errs
 }
 
 const header = `THIRD-PARTY LICENSES
@@ -142,9 +161,10 @@ func render(mods []*module, rev map[string]reviewed, goroot, fliPath string) ([]
 	var problems []string
 	buf.WriteString(header)
 	for _, m := range mods {
-		files := moduleFiles(m)
+		files, ferrs := moduleFiles(m)
+		problems = append(problems, ferrs...)
 		review, hasReview := rev[m.key()]
-		var trouble []string
+		var trouble []issue
 		hasLicence := false
 		for i := range files {
 			if noticeName.MatchString(filepath.Base(files[i].rel)) {
@@ -154,17 +174,24 @@ func render(mods []*module, rev map[string]reviewed, goroot, fliPath string) ([]
 			spdx, problem := classify(files[i].text)
 			files[i].spdx = spdx
 			if problem != "" {
-				trouble = append(trouble, fmt.Sprintf("%s %s: %s: %s", m.Path, m.Version, files[i].rel, problem))
+				trouble = append(trouble, issue{file: files[i].rel, msg: fmt.Sprintf("%s %s: %s: %s", m.Path, m.Version, files[i].rel, problem)})
 			}
 		}
 		if !hasLicence {
-			trouble = append(trouble, fmt.Sprintf("%s %s: no licence file", m.Path, m.Version))
+			trouble = append(trouble, issue{msg: fmt.Sprintf("%s %s: no licence file", m.Path, m.Version)})
 		}
 		fmt.Fprintf(&buf, "\n==== %s %s ====\n", m.Path, m.Version)
-		if len(trouble) > 0 && !hasReview {
-			problems = append(problems, trouble...)
+		// A reviewed entry clears only what it names: one file, or (without
+		// file=) the case of a module with no licence file at all.
+		cleared := 0
+		for _, is := range trouble {
+			if hasReview && review.File == is.file {
+				cleared++
+			} else {
+				problems = append(problems, is.msg)
+			}
 		}
-		if len(trouble) > 0 && hasReview {
+		if cleared > 0 {
 			if hasLicence {
 				fmt.Fprintf(&buf, "Reviewed (%s): %s\n", review.SPDX, review.Note)
 			} else {
@@ -178,14 +205,16 @@ func render(mods []*module, rev map[string]reviewed, goroot, fliPath string) ([]
 			}
 			fmt.Fprintf(&buf, "\n--- %s (%s) ---\n%s\n", f.rel, label, strings.TrimRight(f.text, "\n"))
 		}
-		if !hasLicence && hasReview && review.Text != "" {
+		if !hasLicence && hasReview && review.File == "" {
 			path := review.Text
-			if strings.HasPrefix(path, "GOROOT/") {
+			if path == "" {
+				problems = append(problems, fmt.Sprintf("%s %s: the reviewed entry for a module without a licence file needs text=PATH", m.Path, m.Version))
+			} else if strings.HasPrefix(path, "GOROOT/") {
 				path = filepath.Join(goroot, strings.TrimPrefix(path, "GOROOT/"))
 			}
-			if data, err := os.ReadFile(path); err == nil {
+			if data, err := os.ReadFile(path); err == nil && path != "" {
 				fmt.Fprintf(&buf, "\n--- %s (%s, reviewed) ---\n%s\n", review.Text, review.SPDX, strings.TrimRight(string(data), "\n"))
-			} else {
+			} else if review.Text != "" {
 				problems = append(problems, fmt.Sprintf("%s %s: reviewed text %s unreadable: %v", m.Path, m.Version, review.Text, err))
 			}
 		}
