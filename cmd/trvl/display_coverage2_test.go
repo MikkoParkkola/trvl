@@ -523,7 +523,7 @@ func TestPrintMultiCityTable_Success(t *testing.T) {
 	}
 
 	out := captureStdout(t, func() {
-		err := printMultiCityTable(context.Background(), "", result)
+		err := printMultiCityTable(result)
 		if err != nil {
 			t.Errorf("printMultiCityTable returned error: %v", err)
 		}
@@ -566,7 +566,7 @@ func TestPrintMultiCityTable_NoSavings(t *testing.T) {
 	}
 
 	out := captureStdout(t, func() {
-		_ = printMultiCityTable(context.Background(), "", result)
+		_ = printMultiCityTable(result)
 	})
 
 	// No savings row when Savings == 0.
@@ -585,7 +585,7 @@ func TestPrintMultiCityTable_Failed(t *testing.T) {
 
 	// Error goes to stderr; just verify no panic.
 	captureStdout(t, func() {
-		_ = printMultiCityTable(context.Background(), "", result)
+		_ = printMultiCityTable(result)
 	})
 }
 

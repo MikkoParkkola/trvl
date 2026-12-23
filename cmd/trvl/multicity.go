@@ -75,6 +75,7 @@ Examples:
 			opts := trip.MultiCityOptions{
 				DepartDate: departDate,
 				ReturnDate: returnDate,
+				Currency:   targetCurrency,
 			}
 
 			result, err := trip.OptimizeMultiCity(ctx, home, cities, opts)
@@ -102,14 +103,14 @@ Examples:
 				return models.FormatJSON(os.Stdout, result)
 			}
 
-			return printMultiCityTable(cmd.Context(), targetCurrency, result)
+			return printMultiCityTable(result)
 		},
 	}
 
 	cmd.Flags().StringSliceVar(&visit, "visit", nil, "Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)")
-	cmd.Flags().StringVar(&dates, "dates", "", "Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD)")
+	cmd.Flags().StringVar(&dates, "dates", "", "Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD): every leg on start, the flight home on end")
 	cmd.Flags().StringVar(&formatOut, "format", "table", "Output format: table, json")
-	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Convert prices to this currency (e.g. EUR, USD). Empty = show API default")
+	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every leg is searched and priced in (e.g. EUR, USD); default: display currency preference, else EUR")
 
 	_ = cmd.MarkFlagRequired("visit")
 	_ = cmd.MarkFlagRequired("dates")
@@ -119,36 +120,10 @@ Examples:
 	return cmd
 }
 
-func printMultiCityTable(ctx context.Context, targetCurrency string, result *trip.MultiCityResult) error {
+func printMultiCityTable(result *trip.MultiCityResult) error {
 	if !result.Success {
 		_, _ = fmt.Fprintf(os.Stderr, "Multi-city optimization failed: %s\n", result.Error)
 		return nil
-	}
-
-	// Convert segment prices if --currency specified.
-	if targetCurrency != "" {
-		for i := range result.Segments {
-			s := &result.Segments[i]
-			if s.Currency != targetCurrency && s.Price > 0 {
-				s.Currency = convertRoundedDisplayAmounts(
-					ctx,
-					s.Currency,
-					targetCurrency,
-					0,
-					&s.Price,
-				)
-			}
-		}
-		if result.Currency != targetCurrency {
-			result.Currency = convertRoundedDisplayAmounts(
-				ctx,
-				result.Currency,
-				targetCurrency,
-				0,
-				&result.TotalCost,
-				&result.Savings,
-			)
-		}
 	}
 
 	fmt.Printf("Multi-city from %s: optimal order found (%d permutations checked)\n\n",
@@ -160,7 +135,7 @@ func printMultiCityTable(ctx context.Context, targetCurrency string, result *tri
 	fmt.Printf("Route: %s\n\n", strings.Join(route, " -> "))
 
 	// Print segments.
-	headers := []string{"From", "To", "Price"}
+	headers := []string{"From", "To", "Date", "Price"}
 	var rows [][]string
 	for _, s := range result.Segments {
 		fromName := models.LookupAirportName(s.From)
@@ -168,14 +143,15 @@ func printMultiCityTable(ctx context.Context, targetCurrency string, result *tri
 		rows = append(rows, []string{
 			fmt.Sprintf("%s (%s)", fromName, s.From),
 			fmt.Sprintf("%s (%s)", toName, s.To),
+			s.Date,
 			formatPrice(s.Price, s.Currency),
 		})
 	}
 
-	rows = append(rows, []string{"", "", ""})
-	rows = append(rows, []string{"Total", "", fmt.Sprintf("%s %.0f", result.Currency, result.TotalCost)})
+	rows = append(rows, []string{"", "", "", ""})
+	rows = append(rows, []string{"Total", "", "", fmt.Sprintf("%s %.0f", result.Currency, result.TotalCost)})
 	if result.Savings > 0 {
-		rows = append(rows, []string{"Savings vs worst order", "", fmt.Sprintf("%s %.0f", result.Currency, result.Savings)})
+		rows = append(rows, []string{"Savings vs worst order", "", "", fmt.Sprintf("%s %.0f", result.Currency, result.Savings)})
 	}
 
 	models.FormatTable(os.Stdout, headers, rows)

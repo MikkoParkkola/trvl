@@ -110,7 +110,7 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 		native = tagGoogleNativeRoundTrip(result.Flights, origin, destination, date, returnDate, opts.Currency)
 	}
 	if target == "" {
-		target = resolveRankingCurrency(opts)
+		target = RankingCurrency(opts)
 	}
 	native, converted := nativeFares(ctx, native, target)
 	// The results page carries no price, duration, airline, alliance or time
@@ -376,7 +376,7 @@ func searchAFKLMNativeRoundTrip(ctx context.Context, origin, destination, date, 
 	// test seam: synthetic results (used by unit tests for deterministic AFKLM merge coverage)
 	if len(opts.afklmTestFlights) > 0 {
 		native := append([]models.FlightResult(nil), opts.afklmTestFlights...)
-		target := resolveRankingCurrency(opts)
+		target := RankingCurrency(opts)
 		native, _ = nativeFares(ctx, native, target)
 		return native, []models.ProviderStatus{{
 			ID: "native_roundtrip:afklm", Name: "AFKLM (native round-trip)", Status: models.StatusOK, Results: len(native),
@@ -463,7 +463,7 @@ func searchAFKLMNativeRoundTrip(ctx context.Context, origin, destination, date, 
 	}
 
 	native := append([]models.FlightResult(nil), res.Flights...)
-	target := resolveRankingCurrency(opts)
+	target := RankingCurrency(opts)
 	native, _ = nativeFares(ctx, native, target)
 
 	st := models.ProviderStatus{

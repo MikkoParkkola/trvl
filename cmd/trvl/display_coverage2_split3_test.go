@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"time"
@@ -350,7 +349,7 @@ func TestPrintMultiCityTable_WithCurrencyConversion(t *testing.T) {
 
 	// With empty targetCurrency, should not convert.
 	out := captureStdout(t, func() {
-		_ = printMultiCityTable(context.Background(), "", result)
+		_ = printMultiCityTable(result)
 	})
 
 	if !strings.Contains(out, "EUR 230") {

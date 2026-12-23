@@ -400,13 +400,12 @@ func maybeShowFlightHackTips(ctx context.Context, origins, dests []string, depar
 	origin := origins[0]
 	dest := dests[0]
 
-	// Determine cheapest price and currency for NaivePrice.
-	cheapest := result.Flights[0]
-	for _, f := range result.Flights[1:] {
-		if f.Price > 0 && f.Price < cheapest.Price {
-			cheapest = f
-		}
+	// The cheapest priced fare sets NaivePrice; with none there is no tip.
+	i := models.CheapestPriced(result.Flights)
+	if i < 0 {
+		return
 	}
+	cheapest := result.Flights[i]
 
 	currency := cheapest.Currency
 	if currency == "" {

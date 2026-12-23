@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/calendarbusy"
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"github.com/MikkoParkkola/trvl/internal/tripsearch"
@@ -192,15 +193,14 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 		return nil
 	}
 
-	baseline := baselineDirectPrice(result.Flights)
 	fmt.Printf("trvl find: top %d bundles\n\n", len(result.Flights))
 	for i, f := range result.Flights {
 		hacks := tripsearch.Annotations(f, result.Origins)
 		savings := ""
-		if baseline > 0 && f.Price < baseline && hacks != "" {
-			savings = fmt.Sprintf("  [saves €%.0f vs direct]", baseline-f.Price)
+		if baseline := baselineDirectPrice(result.Flights, f.Currency); baseline > 0 && f.Price < baseline && hacks != "" {
+			savings = fmt.Sprintf("  [saves %s vs direct]", bundleAmount(f.Currency, baseline-f.Price, true))
 		}
-		fmt.Printf("%d. €%.0f  %s  %s%s\n", i+1, f.Price, tripsearch.RouteSummary(f), hacks, savings)
+		fmt.Printf("%d. %s  %s  %s%s\n", i+1, bundleAmount(f.Currency, f.Price, true), tripsearch.RouteSummary(f), hacks, savings)
 	}
 
 	if calendarInsert && len(result.Flights) > 0 {
@@ -285,14 +285,27 @@ func nextSaturdayISO(from time.Time) string {
 	return target.Format("2006-01-02")
 }
 
-// baselineDirectPrice returns the cheapest fare across bundles whose first
-// leg is NOT a rail-fly origin (ZWE/ZYR). Returns 0 when no direct
-// bundles exist — callers suppress the savings callout in that case.
-func baselineDirectPrice(fls []models.FlightResult) float64 {
+// bundleAmount writes a bundle's price in the currency it is in: "USD 108", or
+// "€108" for euro when euroSign is set (the one-date table's long-standing
+// form); the bare number when the fare names no currency.
+func bundleAmount(currency string, amount float64, euroSign bool) string {
+	switch {
+	case currency == "":
+		return fmt.Sprintf("%.0f", amount)
+	case euroSign && strings.EqualFold(currency, "EUR"):
+		return fmt.Sprintf("€%.0f", amount)
+	}
+	return formatPrice(amount, strings.ToUpper(currency))
+}
+
+// baselineDirectPrice returns the cheapest priced fare in the given currency
+// among bundles whose first leg is not a rail-fly origin (ZWE/ZYR); 0 when none
+// (or no currency), and callers then show no saving.
+func baselineDirectPrice(fls []models.FlightResult, currency string) float64 {
 	railFly := map[string]bool{"ZWE": true, "ZYR": true}
 	best := 0.0
 	for _, f := range fls {
-		if len(f.Legs) == 0 {
+		if len(f.Legs) == 0 || f.Price <= 0 || currency == "" || !strings.EqualFold(f.Currency, currency) {
 			continue
 		}
 		if railFly[f.Legs[0].DepartureAirport.Code] {
@@ -368,6 +381,18 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		merged.TripType = res.TripType
 		merged.PreFilterCount += res.PreFilterCount
 	}
+	// Rank in one currency, the one every date's search ranks in: a bundle in
+	// any other has no rate to it, so it is kept apart, never ranked.
+	cur := flights.RankingCurrency(flights.SearchOptions{})
+	var ranked, apart []models.FlightResult
+	for _, f := range merged.Flights {
+		if strings.EqualFold(f.Currency, cur) {
+			ranked = append(ranked, f)
+		} else {
+			apart = append(apart, f)
+		}
+	}
+	merged.Flights = ranked
 	sort.SliceStable(merged.Flights, func(i, j int) bool {
 		return merged.Flights[i].Price < merged.Flights[j].Price
 	})
@@ -382,7 +407,15 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 			Success: true, TripType: merged.TripType,
 			Flights: merged.Flights, Count: merged.Count,
 			ProviderStatuses: merged.ProviderStatuses, Completeness: merged.Completeness,
+			UnrankedFares: apart,
 		})
+	}
+	if n := len(apart); n > 0 {
+		word := "bundles"
+		if n == 1 {
+			word = "bundle"
+		}
+		fmt.Printf("%d %s in another currency left out of the ranking (no rate to %s)\n\n", n, word, cur)
 	}
 	if note := merged.PartialNote(); note != "" {
 		printPartialNote(fmt.Sprintf("counts are provider checks across %d dates. %s", len(dates), note))
@@ -391,7 +424,6 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		fmt.Println("Swept 0 profile-compliant bundles across all dates.")
 		return nil
 	}
-	baseline := baselineDirectPrice(merged.Flights)
 	fmt.Printf("trvl find --within %dd: top %d bundles across %d dates\n\n",
 		withinDays, merged.Count, len(dates))
 	for i, f := range merged.Flights {
@@ -401,11 +433,11 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 			dep = f.Legs[0].DepartureTime
 		}
 		savings := ""
-		if baseline > 0 && f.Price < baseline && hacks != "" {
-			savings = fmt.Sprintf("  [saves EUR %.0f vs direct]", baseline-f.Price)
+		if baseline := baselineDirectPrice(merged.Flights, f.Currency); baseline > 0 && f.Price < baseline && hacks != "" {
+			savings = fmt.Sprintf("  [saves %s vs direct]", bundleAmount(f.Currency, baseline-f.Price, false))
 		}
-		fmt.Printf("%d. EUR %.0f  %s  %s  %s%s\n",
-			i+1, f.Price, dep, tripsearch.RouteSummary(f), hacks, savings)
+		fmt.Printf("%d. %s  %s  %s  %s%s\n",
+			i+1, bundleAmount(f.Currency, f.Price, false), dep, tripsearch.RouteSummary(f), hacks, savings)
 	}
 	return nil
 }

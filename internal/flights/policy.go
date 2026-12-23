@@ -40,7 +40,7 @@ func sharedFareCurrency(flights []models.FlightResult) string {
 // is not applied (0, no limit), never as a bare number. 0 as well when there is
 // no rate into cur. The second value is the reason the budget was not applied,
 // "" when it was.
-func budgetInFaresCurrency(cur string, prefs *preferences.Preferences) (float64, string) {
+func budgetInFaresCurrency(ctx context.Context, cur string, prefs *preferences.Preferences) (float64, string) {
 	budget := prefs.BudgetFlightMax
 	if budget <= 0 {
 		return budget, ""
@@ -55,7 +55,7 @@ func budgetInFaresCurrency(cur string, prefs *preferences.Preferences) (float64,
 	if cur == display {
 		return budget, ""
 	}
-	converted, got := flightCurrencyConverter(context.Background(), budget, display, cur)
+	converted, got := flightCurrencyConverter(ctx, budget, display, cur)
 	if !strings.EqualFold(got, cur) || converted <= 0 {
 		return 0, fmt.Sprintf("saved flight budget not applied: no exchange rate from %s to %s", display, cur)
 	}
@@ -78,7 +78,10 @@ func budgetInFaresCurrency(cur string, prefs *preferences.Preferences) (float64,
 // preference-derived budget filter is skipped to avoid double-constraining the
 // result; the time-of-day and bag adjustments still apply. This matches the
 // CLI's long-standing behavior and brings the MCP surface into line with it.
-func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferences.Preferences, skipBudgetPref bool) {
+//
+// ctx is the search's context: the saved budget's currency conversion shares its
+// cancellation and deadline.
+func ApplySharedFlightPolicy(ctx context.Context, result *models.FlightSearchResult, prefs *preferences.Preferences, skipBudgetPref bool) {
 	// Every surface runs this step, so every flight link is labelled here,
 	// whatever the preferences say (MIK-11197).
 	if result != nil {
@@ -95,7 +98,7 @@ func ApplySharedFlightPolicy(result *models.FlightSearchResult, prefs *preferenc
 	cur, limit, emptiedBy := sharedFareCurrency(result.Flights), 0.0, ""
 	if !skipBudgetPref && len(result.Flights) > 0 {
 		before := result.Flights
-		budget, unapplied := budgetInFaresCurrency(cur, prefs)
+		budget, unapplied := budgetInFaresCurrency(ctx, cur, prefs)
 		result.Flights = FilterFlightsByBudget(result.Flights, budget)
 		limit = budget
 		if unapplied != "" {

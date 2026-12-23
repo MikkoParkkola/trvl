@@ -29,19 +29,19 @@ func TestMIK11533_SavedBudgetIsConvertedToTheFaresCurrency(t *testing.T) {
 	}
 
 	usd := fares("USD") // the 100 EUR budget is 200 USD
-	ApplySharedFlightPolicy(usd, prefs, false)
+	ApplySharedFlightPolicy(t.Context(), usd, prefs, false)
 	if len(usd.Flights) != 1 || usd.Flights[0].Price != 150 {
 		t.Errorf("USD fares under a 100 EUR budget = %+v, want only the 150 USD one", usd.Flights)
 	}
 
 	eur := fares("EUR")
-	ApplySharedFlightPolicy(eur, prefs, false)
+	ApplySharedFlightPolicy(t.Context(), eur, prefs, false)
 	if len(eur.Flights) != 0 {
 		t.Errorf("EUR fares under a 100 EUR budget = %+v, want none", eur.Flights)
 	}
 
 	noRate := fares("GBP") // no rate from EUR to GBP
-	ApplySharedFlightPolicy(noRate, prefs, false)
+	ApplySharedFlightPolicy(t.Context(), noRate, prefs, false)
 	if len(noRate.Flights) != 2 {
 		t.Errorf("GBP fares with no rate = %+v, want both kept: 100 EUR cannot judge them", noRate.Flights)
 	}
@@ -68,7 +68,7 @@ func TestMIK11533_SavedBudgetIsNotAppliedToFaresWithoutOneCurrency(t *testing.T)
 	}
 	for name, flights := range cases {
 		r := &models.FlightSearchResult{Success: true, Count: len(flights), Flights: flights}
-		ApplySharedFlightPolicy(r, prefs, false)
+		ApplySharedFlightPolicy(t.Context(), r, prefs, false)
 		if len(r.Flights) != 2 {
 			t.Errorf("%s: fares = %+v, want both kept", name, r.Flights)
 		}
@@ -94,5 +94,25 @@ func TestMIK11533_NamedProviderBudgetNoteCountsDistinctFares(t *testing.T) {
 	}
 	if answer.BudgetNote != "1 fare above the 105 EUR limit; the cheapest is 120 EUR" {
 		t.Errorf("note = %q, want the one itinerary counted once", answer.BudgetNote)
+	}
+}
+
+type budgetCtxKey struct{}
+
+// The saved budget is converted with the caller's context, so it shares the
+// search's cancellation and deadline, not a context of its own.
+func TestMIK11533_SavedBudgetIsConvertedWithTheCallersContext(t *testing.T) {
+	saved := flightCurrencyConverter
+	t.Cleanup(func() { flightCurrencyConverter = saved })
+	var got any
+	flightCurrencyConverter = func(ctx context.Context, amount float64, _, to string) (float64, string) {
+		got = ctx.Value(budgetCtxKey{})
+		return amount * 2, to
+	}
+	r := &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{{Price: 150, Currency: "USD"}}}
+	ctx := context.WithValue(t.Context(), budgetCtxKey{}, "the search")
+	ApplySharedFlightPolicy(ctx, r, &preferences.Preferences{BudgetFlightMax: 100, DisplayCurrency: "EUR"}, false)
+	if got != "the search" {
+		t.Errorf("converter context value = %v, want the caller's context", got)
 	}
 }

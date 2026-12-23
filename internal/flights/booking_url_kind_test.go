@@ -106,7 +106,7 @@ func TestApplySharedFlightPolicy_LabelsBookingLinks(t *testing.T) {
 		{Provider: "skiplagged", Price: 40, Currency: "EUR", BookingURL: "https://skiplagged.com/x"},
 		{Provider: "kiwi", Price: 50, Currency: "EUR"},
 	}}
-	ApplySharedFlightPolicy(res, nil, false)
+	ApplySharedFlightPolicy(t.Context(), res, nil, false)
 	want := []models.BookingURLKind{models.BookingURLSearch, models.BookingURLUnknown, ""}
 	for i, f := range res.Flights {
 		if f.BookingURLKind != want[i] {

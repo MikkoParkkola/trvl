@@ -225,7 +225,7 @@ Examples:
 			// (the server-side cap) and the shared policy skips the profile
 			// BudgetFlightMax fallback so a stored preference never overrides an
 			// explicit flag.
-			flights.ApplySharedFlightPolicy(result, prefs, cmd.Flags().Changed("max-price"))
+			flights.ApplySharedFlightPolicy(cmd.Context(), result, prefs, cmd.Flags().Changed("max-price"))
 
 			// MIK-6229/6234: log the search and compute price-position + all
 			// call-free savings via the shared pricefeed (single source shared

@@ -9,6 +9,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/logredact"
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/trips"
 )
 
@@ -183,9 +184,14 @@ func (s *Server) refreshWatchStore() {
 	}
 }
 
-// watchCacheKey keys the watch price cache: the route and date, per owner.
-func watchCacheKey(owner, origin, dest, date string) string {
-	return fmt.Sprintf("%s|%s-%s-%s", owner, origin, dest, date)
+// watchSearch is the search behind a legacy watch link; tests swap in a fake.
+var watchSearch = flights.SearchFlights
+
+// watchCacheKey keys the watch price cache: the route and date, per owner, and
+// the currency of the price, so a check that answers in another currency is a
+// first check there, not a move of the number.
+func watchCacheKey(owner, origin, dest, date, currency string) string {
+	return fmt.Sprintf("%s|%s-%s-%s|%s", owner, origin, dest, date, strings.ToUpper(currency))
 }
 
 // readResource returns the content for a resource URI, including dynamic resources.
@@ -485,12 +491,10 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 	defer cancel()
 
 	opts := flights.SearchOptions{}
-	result, err := flights.SearchFlights(ctx, origin, dest, date, opts)
+	result, err := watchSearch(ctx, origin, dest, date, opts)
 	if err != nil {
 		return nil, fmt.Errorf("watch search failed: %w", err)
 	}
-
-	cacheKey := watchCacheKey(owner, origin, dest, date)
 
 	if !result.Success || result.Count == 0 {
 		return &ResourcesReadResult{
@@ -502,13 +506,26 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 		}, nil
 	}
 
-	// Find cheapest.
-	cheapest := result.Flights[0]
-	for _, f := range result.Flights[1:] {
-		if f.Price > 0 && f.Price < cheapest.Price {
-			cheapest = f
+	// Find the cheapest priced fare that names its currency; a zero, or an
+	// amount in no known currency, is no price and is never kept.
+	var known []models.FlightResult
+	for _, f := range result.Flights {
+		if f.Currency != "" {
+			known = append(known, f)
 		}
 	}
+	i := models.CheapestPriced(known)
+	if i < 0 {
+		return &ResourcesReadResult{
+			Contents: []ResourceContent{{
+				URI:      uri,
+				MimeType: "text/plain",
+				Text:     fmt.Sprintf("No priced fare for %s -> %s on %s.", origin, dest, date),
+			}},
+		}, nil
+	}
+	cheapest := known[i]
+	cacheKey := watchCacheKey(owner, origin, dest, date, cheapest.Currency)
 
 	// Check delta from cached price.
 	var text string

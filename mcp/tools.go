@@ -564,9 +564,10 @@ func (s *Server) recordSearchFromArgsFor(owner string, args map[string]any, stru
 		}
 		s.recordSearchFor(owner, "flight", query, bestPrice, currency)
 
-		// Cache the price for watch resources.
-		if bestPrice > 0 {
-			s.priceCache.set(watchCacheKey(owner, origin, dest, date), bestPrice)
+		// Cache the price for watch resources: a watch link checks the
+		// one-way fare, so a round-trip total never seeds it.
+		if bestPrice > 0 && retDate == "" {
+			s.priceCache.set(watchCacheKey(owner, origin, dest, date, currency), bestPrice)
 		}
 
 	case location != "":
@@ -586,7 +587,8 @@ func (s *Server) recordSearchFromArgsFor(owner string, args map[string]any, stru
 	}
 }
 
-// extractBestFlightPrice extracts the cheapest flight price from a structured result.
+// extractBestFlightPrice extracts the cheapest flight price from a structured
+// result, with that row's currency; a row with no currency is no price.
 func extractBestFlightPrice(m map[string]interface{}) (float64, string) {
 	flightsRaw, ok := m["flights"]
 	if !ok {
@@ -604,11 +606,9 @@ func extractBestFlightPrice(m map[string]interface{}) (float64, string) {
 			continue
 		}
 		price, _ := fm["price"].(float64)
-		if price > 0 && (best == 0 || price < best) {
-			best = price
-			if c, ok := fm["currency"].(string); ok {
-				currency = c
-			}
+		c, _ := fm["currency"].(string)
+		if price > 0 && c != "" && (best == 0 || price < best) {
+			best, currency = price, c
 		}
 	}
 	return best, currency

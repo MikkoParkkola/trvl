@@ -15,7 +15,7 @@ import (
 func TestApplySharedFlightPolicy_SuccessFalseAndStatuses(t *testing.T) {
 	// !Success: early return, no mutation
 	r := &models.FlightSearchResult{Success: false, Flights: []models.FlightResult{{Price: 999}}, Count: 1}
-	ApplySharedFlightPolicy(r, &preferences.Preferences{BudgetFlightMax: 10}, false)
+	ApplySharedFlightPolicy(t.Context(), r, &preferences.Preferences{BudgetFlightMax: 10}, false)
 	if len(r.Flights) != 1 || r.Count != 1 {
 		t.Error("!Success must not filter")
 	}
@@ -35,7 +35,7 @@ func TestApplySharedFlightPolicy_SuccessFalseAndStatuses(t *testing.T) {
 		Count: 106,
 	}
 	prefs := &preferences.Preferences{BudgetFlightMax: 200, FlightTimeEarliest: "09:30", FlightTimeLatest: "22:00"}
-	ApplySharedFlightPolicy(r, prefs, false)
+	ApplySharedFlightPolicy(t.Context(), r, prefs, false)
 
 	// filtered down by budget + time
 	if r.Count != len(r.Flights) {
@@ -69,7 +69,7 @@ func TestApplySharedFlightPolicy_PartialProviderCounts(t *testing.T) {
 		},
 		Count: 2,
 	}
-	ApplySharedFlightPolicy(r, &preferences.Preferences{BudgetFlightMax: 100}, false)
+	ApplySharedFlightPolicy(t.Context(), r, &preferences.Preferences{BudgetFlightMax: 100}, false)
 	if len(r.ProviderStatuses) != 2 || r.ProviderStatuses[1].Results != 0 {
 		t.Error("partial raw status must survive")
 	}
