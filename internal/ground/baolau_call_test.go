@@ -64,10 +64,10 @@ func useBaolauFake(t *testing.T, f *baolauFake) {
 		f.bodies = append(f.bodies, body)
 		f.mu.Unlock()
 		time.Sleep(f.delay)
+		if f.retry != "" {
+			w.Header().Set("Retry-After", f.retry)
+		}
 		if f.status != 0 {
-			if f.retry != "" {
-				w.Header().Set("Retry-After", f.retry)
-			}
 			w.WriteHeader(f.status)
 			return
 		}

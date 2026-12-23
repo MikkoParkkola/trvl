@@ -184,14 +184,16 @@ func baolauCall(ctx context.Context, args map[string]any) (*baolauAnswer, error)
 		msg = rpc.Error.Message
 	} else if rpc.Result.IsError {
 		msg = "tool error"
-		if len(rpc.Result.Content) > 0 {
-			msg = rpc.Result.Content[0].Text
+		for _, c := range rpc.Result.Content {
+			msg += " " + c.Text
 		}
 	}
 	if rpc.Error != nil || rpc.Result.IsError {
+		// Judge the whole text, then shorten it for display.
+		refused := baolauRefusalText(msg)
 		msg = baolauText(msg)
-		if baolauRefusalText(msg) {
-			baolauStartPause(baolauNow(), "")
+		if refused {
+			baolauStartPause(baolauNow(), resp.Header.Get("Retry-After"))
 			return nil, fmt.Errorf("baolau: refused: %s: %w", msg, models.ErrRateLimited)
 		}
 		return nil, fmt.Errorf("baolau: %s", msg)
@@ -203,5 +205,44 @@ func baolauCall(ctx context.Context, args map[string]any) (*baolauAnswer, error)
 	if err := json.Unmarshal(rpc.Result.StructuredContent, &a); err != nil {
 		return nil, fmt.Errorf("baolau: decode departures: %w", err)
 	}
+	// "departures": [] is a real empty day; a missing list is a changed answer.
+	if a.Departures == nil {
+		return nil, errors.New("baolau: answer without a departures list")
+	}
+	baolauClean(&a, baolauNow())
 	return &a, nil
+}
+
+var baolauModes = map[string]bool{"train": true, "bus": true, "ferry": true, "plane": true}
+
+// baolauClean checks the provider's answer where it enters trvl: a currency
+// must be three capital letters, an overlong link is dropped, every label is
+// stripped of control characters and bounded, a check time in the future is
+// dropped (so that fare reads as schedule-only), and a departure is dropped
+// when its times do not parse or a leg mode is outside train, bus, ferry and
+// plane (an unknown mode could be a flight under another name).
+func baolauClean(a *baolauAnswer, now time.Time) {
+	if len(a.Currency) != 3 || strings.IndexFunc(a.Currency, func(r rune) bool { return r < 'A' || r > 'Z' }) >= 0 {
+		a.Currency = ""
+	}
+	if len(a.PageURL) > 512 {
+		a.PageURL = ""
+	}
+	kept := a.Departures[:0]
+	for _, d := range a.Departures {
+		ok := baolauNaiveTime(d.Departs) != "" && baolauNaiveTime(d.Arrives) != ""
+		if t, err := time.Parse(time.RFC3339, d.PricesCheckedAt); err != nil || t.After(now) {
+			d.PricesCheckedAt = ""
+		}
+		for i := range d.Legs {
+			l := &d.Legs[i]
+			l.Mode = strings.ToLower(strings.TrimSpace(l.Mode))
+			ok = ok && baolauModes[l.Mode]
+			l.Operator, l.From, l.To = baolauText(l.Operator), baolauText(l.From), baolauText(l.To)
+		}
+		if ok {
+			kept = append(kept, d)
+		}
+	}
+	a.Departures = kept
 }

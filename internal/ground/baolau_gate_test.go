@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/cache"
 	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -112,6 +113,10 @@ func TestBaolauLaunchNeedsTheNameAndNotAPrefetch(t *testing.T) {
 func TestSearchByNameBaolauOutOfRegionSendsNothingAndInRegionCreditsTheSource(t *testing.T) {
 	f := &baolauFake{}
 	useBaolauFake(t, f)
+	// A cache of its own, so a repeated run never answers from the last one.
+	origCache := groundCache
+	groundCache = cache.New()
+	t.Cleanup(func() { groundCache = origCache })
 	opts := SearchOptions{Providers: []string{"baolau"}, Currency: "USD", NoHacks: true}
 	res, err := SearchByName(context.Background(), "Prague", "Paris", baolauTestDate, opts)
 	if err != nil || f.count() != 0 {

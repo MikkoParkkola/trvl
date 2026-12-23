@@ -24,3 +24,20 @@ func TestPrepareGroundRows_EstimateShowsItsCheckDate(t *testing.T) {
 		t.Errorf("estimate without a check time = %q, want the plain marker", cell)
 	}
 }
+
+// TestPrintGroundTable_EmptyDayShowsTheProviderLink pins that a provider row
+// with nothing on file still prints its hint (Baolau's page link).
+func TestPrintGroundTable_EmptyDayShowsTheProviderLink(t *testing.T) {
+	result := &models.GroundSearchResult{ProviderStatuses: []models.ProviderStatus{{
+		ID: "baolau", Name: "baolau", Status: models.StatusCheckedNoHit,
+		FixHint: "Baolau has no departures on file for this date; its page shows what is on sale: https://www.baolau.com/en/s/a/b",
+	}}}
+	out := captureStdout(t, func() {
+		if err := printGroundTable(context.Background(), "", result); err != nil {
+			t.Fatalf("printGroundTable: %v", err)
+		}
+	})
+	if !strings.Contains(out, "baolau: Baolau has no departures on file") || !strings.Contains(out, "https://www.baolau.com/en/s/a/b") {
+		t.Errorf("empty-day output lacks the link:\n%s", out)
+	}
+}

@@ -49,8 +49,9 @@ var baolauPlaceLookup = func(ctx context.Context, name string) (baolauPlace, err
 	if err != nil {
 		return baolauPlace{}, err
 	}
-	// City level only: never the road, house number or suburb of the hit.
-	for _, k := range []string{"city", "town", "municipality", "village", "county"} {
+	// Town level only: never the road, house number, suburb, or a county that
+	// could name a different place.
+	for _, k := range []string{"city", "town", "municipality", "village"} {
 		if c := strings.TrimSpace(p.Address[k]); c != "" {
 			return baolauPlace{Country: p.CountryCode, City: c}, nil
 		}
