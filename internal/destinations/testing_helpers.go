@@ -10,7 +10,7 @@ package destinations
 
 // Mutable URL variables (package-level constants replaced with vars for testability).
 var (
-	nominatimAPIURL      = nominatimURL
+	nominatimAPIURL      = "" // empty: the shared setting in internal/nominatim
 	openMeteoAPIURL      = openMeteoURL
 	restCountriesAPIURL  = restCountriesURL
 	nagerDateAPIURL      = nagerDateURL

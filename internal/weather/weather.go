@@ -15,6 +15,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/nominatim"
 )
 
 // Forecast holds a single day's weather forecast for a city.
@@ -75,7 +76,10 @@ func geocodeCity(ctx context.Context, city string) (geoCoord, error) {
 		"format": {"json"},
 		"limit":  {"1"},
 	}
-	apiURL := "https://nominatim.openstreetmap.org/search?" + params.Encode()
+	apiURL := nominatim.SearchURL() + "?" + params.Encode()
+	if err := nominatim.Wait(ctx, apiURL); err != nil {
+		return geoCoord{}, err
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {

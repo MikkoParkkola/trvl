@@ -13,9 +13,11 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+
+	"github.com/MikkoParkkola/trvl/internal/nominatim"
 )
 
-const nominatimURL = "https://nominatim.openstreetmap.org/search"
+// The Nominatim address and its request limit live in internal/nominatim.
 
 // GeoResult holds the geocoding result with country code for downstream APIs.
 type GeoResult struct {
@@ -62,13 +64,20 @@ func Geocode(ctx context.Context, query string) (GeoResult, error) {
 }
 
 func nominatimLookup(ctx context.Context, query string) (GeoResult, error) {
-	u, _ := url.Parse(nominatimAPIURL)
+	endpoint := nominatimAPIURL // tests point this elsewhere; empty means the shared setting
+	if endpoint == "" {
+		endpoint = nominatim.SearchURL()
+	}
+	u, _ := url.Parse(endpoint)
 	q := u.Query()
 	q.Set("q", query)
 	q.Set("format", "json")
 	q.Set("limit", "1")
 	q.Set("addressdetails", "1")
 	u.RawQuery = q.Encode()
+	if err := nominatim.Wait(ctx, u.String()); err != nil {
+		return GeoResult{}, err
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {

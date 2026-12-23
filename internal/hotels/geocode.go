@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/nominatim"
 	"github.com/MikkoParkkola/trvl/internal/providers"
 )
 
-// nominatimURL is the OpenStreetMap Nominatim geocoding API endpoint.
-const nominatimURL = "https://nominatim.openstreetmap.org/search"
+// The Nominatim address and its request limit live in internal/nominatim.
 
 // nominatimResult represents a single result from the Nominatim API.
 type nominatimResult struct {
@@ -76,12 +76,15 @@ func ResolveLocation(ctx context.Context, query string) (lat, lon float64, err e
 // Tested indirectly via destinations/info_test.go with URL override and
 // hotels/search_extra_test.go with cache-based mock.
 func nominatimLookup(ctx context.Context, query string) (geoEntry, error) {
-	u, _ := url.Parse(nominatimURL)
+	u, _ := url.Parse(nominatim.SearchURL())
 	q := u.Query()
 	q.Set("q", query)
 	q.Set("format", "json")
 	q.Set("limit", "1")
 	u.RawQuery = q.Encode()
+	if err := nominatim.Wait(ctx, u.String()); err != nil {
+		return geoEntry{}, err
+	}
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)

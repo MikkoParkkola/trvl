@@ -192,3 +192,5 @@ The same settings, one by one: trvl makes two background network calls beyond yo
 - `TRVL_DISABLE_UPDATE_CHECK` (any value except empty, `0` or `false`) stops the update-available check. It is also skipped in recognised CI environments.
 
 `TRVL_PROVIDER_TIMEOUT` (for example `8s`) sets the per-provider time budget when no `--provider-timeout` is given.
+
+`TRVL_NOMINATIM_URL` replaces the place-name lookup server (OpenStreetMap's public Nominatim) with the full search address of another one, for example `http://localhost:8080/search`. An empty or unusable value is ignored. trvl keeps to one request per second across the whole program on the public server only; a server you name sets its own rules.
