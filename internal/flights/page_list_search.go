@@ -105,6 +105,11 @@ func onListPage(codes []string, skipped map[string]string) []string {
 	return page
 }
 
+// redProofTodaysSearch: RED PROOF ONLY (MIK-11488 M1). It hands every typed
+// list to today's search so CI shows the new tests failing on what they
+// assert; the next commit removes it.
+var redProofTodaysSearch = true
+
 // listPageClient sends the list page; tests point it at a local stub.
 var listPageClient = DefaultClient
 
@@ -117,6 +122,9 @@ var listPageClient = DefaultClient
 // SearchMultiAirport, where the first pair gets the page.
 func SearchAirportList(ctx context.Context, origins, destinations []string, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	opts.defaults()
+	if redProofTodaysSearch {
+		return SearchMultiAirport(ctx, origins, destinations, date, opts)
+	}
 	p := &listPage{date: date, returnDate: opts.ReturnDate, skippedFrom: map[string]string{}, skippedTo: map[string]string{}}
 	from := onListPage(origins, p.skippedFrom)
 	to := onListPage(destinations, p.skippedTo)
