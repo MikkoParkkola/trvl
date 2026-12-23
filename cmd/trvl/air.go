@@ -49,6 +49,8 @@ Examples:
 			if res.Time != "" {
 				fmt.Printf("  As of        : %s\n", res.Time)
 			}
+			fmt.Println()
+			fmt.Println("  " + res.Attribution)
 			return nil
 		},
 	}
@@ -92,7 +94,7 @@ Examples:
 			fmt.Printf("  Dusk (civil) : %s\n", res.CivilTwilightEnd)
 			fmt.Printf("  Day length   : %dh %02dm\n", res.DayLength/3600, (res.DayLength%3600)/60)
 			fmt.Println()
-			fmt.Println("  " + weather.SunAttribution)
+			fmt.Println("  " + res.Attribution)
 			return nil
 		},
 	}

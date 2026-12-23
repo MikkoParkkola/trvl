@@ -47,7 +47,8 @@ func classifyEnrichment(info *models.DestinationInfo, events []models.Event, eve
 		EventStatus:   enrichNotConfigured,
 	}
 
-	if info != nil {
+	// A placeholder (Note set) means the feeds were not reached: same as no info, never "none".
+	if info != nil && info.Note == "" {
 		if len(info.Weather.Forecast) > 0 {
 			e.Weather = info.Weather
 			e.WeatherStatus = enrichOK

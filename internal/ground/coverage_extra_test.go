@@ -343,15 +343,6 @@ func TestSearchTransitous_MockEmptyItineraries(t *testing.T) {
 // ============================================================
 
 func TestGeocodeCity_MockHappyPath(t *testing.T) {
-	origClient := httpClient
-	t.Cleanup(func() {
-		httpClient = origClient
-		// Clean up cache entry.
-		geoCityCache.Lock()
-		delete(geoCityCache.entries, "testcity123")
-		geoCityCache.Unlock()
-	})
-
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode([]map[string]string{
@@ -359,11 +350,7 @@ func TestGeocodeCity_MockHappyPath(t *testing.T) {
 		})
 	}))
 	defer srv.Close()
-
-	httpClient = &http.Client{
-		Transport: &redirectTransport{target: srv.URL},
-		Timeout:   5 * time.Second,
-	}
+	useNominatim(t, srv.URL)
 
 	coord, err := geocodeCity(context.Background(), "testcity123")
 	if err != nil {
@@ -387,24 +374,12 @@ func TestGeocodeCity_MockHappyPath(t *testing.T) {
 }
 
 func TestGeocodeCity_MockNoResults(t *testing.T) {
-	origClient := httpClient
-	t.Cleanup(func() {
-		httpClient = origClient
-		geoCityCache.Lock()
-		delete(geoCityCache.entries, "nosuchtestcity999")
-		geoCityCache.Unlock()
-	})
-
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte("[]"))
 	}))
 	defer srv.Close()
-
-	httpClient = &http.Client{
-		Transport: &redirectTransport{target: srv.URL},
-		Timeout:   5 * time.Second,
-	}
+	useNominatim(t, srv.URL)
 
 	_, err := geocodeCity(context.Background(), "nosuchtestcity999")
 	if err == nil {
@@ -413,23 +388,11 @@ func TestGeocodeCity_MockNoResults(t *testing.T) {
 }
 
 func TestGeocodeCity_MockHTTP500(t *testing.T) {
-	origClient := httpClient
-	t.Cleanup(func() {
-		httpClient = origClient
-		geoCityCache.Lock()
-		delete(geoCityCache.entries, "errortestcity777")
-		geoCityCache.Unlock()
-	})
-
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer srv.Close()
-
-	httpClient = &http.Client{
-		Transport: &redirectTransport{target: srv.URL},
-		Timeout:   5 * time.Second,
-	}
+	useNominatim(t, srv.URL)
 
 	_, err := geocodeCity(context.Background(), "errortestcity777")
 	if err == nil {
@@ -714,18 +677,11 @@ func TestOebbShopSetHeaders_WithoutToken(t *testing.T) {
 // ============================================================
 
 func TestSearchTransitousByName_MockGeocodeSuccess(t *testing.T) {
-	origClient := httpClient
 	origTransClient := transitousClient
 	origLimiter := transitousLimiter
 	t.Cleanup(func() {
-		httpClient = origClient
 		transitousClient = origTransClient
 		transitousLimiter = origLimiter
-		// Clean up test cities from geocode cache.
-		geoCityCache.Lock()
-		delete(geoCityCache.entries, "mock_city_from_xyz")
-		delete(geoCityCache.entries, "mock_city_to_xyz")
-		geoCityCache.Unlock()
 	})
 	transitousLimiter = rate.NewLimiter(rate.Limit(1000), 1)
 
@@ -737,11 +693,7 @@ func TestSearchTransitousByName_MockGeocodeSuccess(t *testing.T) {
 		})
 	}))
 	defer geoSrv.Close()
-
-	httpClient = &http.Client{
-		Transport: &redirectTransport{target: geoSrv.URL},
-		Timeout:   5 * time.Second,
-	}
+	useNominatim(t, geoSrv.URL)
 
 	// Mock transitous endpoint.
 	transSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

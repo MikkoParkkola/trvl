@@ -51,7 +51,6 @@ func TestGetAirQuality_EndToEnd(t *testing.T) {
 	defer srv.Close()
 	restore := replaceHTTPClient(&http.Client{Transport: &hostRewriter{base: http.DefaultTransport, target: srv.URL}})
 	defer restore()
-	clearGeoCache()
 
 	res, err := GetAirQuality(context.Background(), "TestVille")
 	if err != nil {

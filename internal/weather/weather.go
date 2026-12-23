@@ -10,10 +10,11 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/nominatim"
 )
 
 // Forecast holds a single day's weather forecast for a city.
@@ -28,90 +29,37 @@ type Forecast struct {
 
 // WeatherResult is the output of a weather forecast lookup.
 type WeatherResult struct {
-	Success   bool       `json:"success"`
-	City      string     `json:"city"`
-	Forecasts []Forecast `json:"forecasts"`
-	Error     string     `json:"error,omitempty"`
+	Success     bool       `json:"success"`
+	City        string     `json:"city"`
+	Forecasts   []Forecast `json:"forecasts"`
+	Attribution string     `json:"attribution,omitempty"`
+	Error       string     `json:"error,omitempty"`
+}
+
+// weatherResult is a successful forecast answer with the credit Open-Meteo asks for.
+func weatherResult(city string, raw openMeteoResponse) *WeatherResult {
+	return &WeatherResult{
+		Success:     true,
+		City:        city,
+		Forecasts:   parseForecasts(city, raw),
+		Attribution: credits.Line(credits.OpenMeteo),
+	}
 }
 
 var httpClient = &http.Client{Timeout: 10 * time.Second}
-
-// geocache caches Nominatim results to avoid repeated lookups.
-var geocache = struct {
-	sync.RWMutex
-	entries map[string]geoCoord
-}{entries: make(map[string]geoCoord)}
 
 type geoCoord struct {
 	lat float64
 	lon float64
 }
 
-// geocodeCity resolves a city name to lat/lon via Nominatim (same approach as ground package).
+// geocodeCity resolves a city name to lat/lon through the shared place lookup.
 func geocodeCity(ctx context.Context, city string) (geoCoord, error) {
-	key := strings.ToLower(strings.TrimSpace(city))
-
-	geocache.RLock()
-	if entry, ok := geocache.entries[key]; ok {
-		geocache.RUnlock()
-		return entry, nil
-	}
-	geocache.RUnlock()
-
-	params := url.Values{
-		"q":      {city},
-		"format": {"json"},
-		"limit":  {"1"},
-	}
-	apiURL := "https://nominatim.openstreetmap.org/search?" + params.Encode()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	p, err := nominatim.Lookup(ctx, city)
 	if err != nil {
 		return geoCoord{}, err
 	}
-	req.Header.Set("User-Agent", "trvl/1.0 (travel agent; github.com/MikkoParkkola/trvl)")
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return geoCoord{}, fmt.Errorf("nominatim: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return geoCoord{}, fmt.Errorf("nominatim: HTTP %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8192))
-	if err != nil {
-		return geoCoord{}, fmt.Errorf("nominatim read: %w", err)
-	}
-
-	var results []struct {
-		Lat string `json:"lat"`
-		Lon string `json:"lon"`
-	}
-	if err := json.Unmarshal(body, &results); err != nil {
-		return geoCoord{}, fmt.Errorf("nominatim decode: %w", err)
-	}
-	if len(results) == 0 {
-		return geoCoord{}, fmt.Errorf("no geocoding results for %q", city)
-	}
-
-	lat, err := strconv.ParseFloat(results[0].Lat, 64)
-	if err != nil {
-		return geoCoord{}, fmt.Errorf("parse lat: %w", err)
-	}
-	lon, err := strconv.ParseFloat(results[0].Lon, 64)
-	if err != nil {
-		return geoCoord{}, fmt.Errorf("parse lon: %w", err)
-	}
-
-	coord := geoCoord{lat: lat, lon: lon}
-	geocache.Lock()
-	geocache.entries[key] = coord
-	geocache.Unlock()
-
-	return coord, nil
+	return geoCoord{lat: p.Lat, lon: p.Lon}, nil
 }
 
 // openMeteoResponse is the raw API response from Open-Meteo.
@@ -181,13 +129,7 @@ func GetForecast(ctx context.Context, city string, fromDate, toDate string) (*We
 		return nil, fmt.Errorf("decode response: %w", err)
 	}
 
-	forecasts := parseForecasts(city, raw)
-
-	return &WeatherResult{
-		Success:   true,
-		City:      city,
-		Forecasts: forecasts,
-	}, nil
+	return weatherResult(city, raw), nil
 }
 
 // parseForecasts converts the raw Open-Meteo response into Forecast slices.

@@ -32,6 +32,10 @@ type Profile struct {
 // Lookup returns the curated profile for an IATA airport code (case-insensitive)
 // and whether it was found. A missing profile is not an error: callers degrade
 // to conservative defaults and labelled-estimate steps.
+// Guidance is the one-line notice that goes with any answer built from this
+// knowledge base: it is our own text and can lag behind the airport.
+const Guidance = "Airport guidance is trvl's own and may be out of date; check the airport."
+
 func Lookup(code string) (Profile, bool) {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	if code == "" {

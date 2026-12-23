@@ -3,8 +3,6 @@ package hotels
 import (
 	"context"
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"sort"
 	"strings"
 	"testing"
@@ -613,16 +611,7 @@ func TestParseOneProvider_SkipsURLs(t *testing.T) {
 // --- Geocode mock ---
 
 func TestResolveLocation_MockServer(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`[{"lat":"60.1695","lon":"24.9354","display_name":"Helsinki"}]`))
-	}))
-	defer ts.Close()
-
-	// Test cache hit (primed above in another test, but let's prime fresh).
-	geoCache.Lock()
-	geoCache.entries["MockCity"] = geoEntry{lat: 51.5, lon: -0.12}
-	geoCache.Unlock()
+	seedGeoAt(t, "MockCity", 51.5, -0.12)
 
 	lat, lon, err := ResolveLocation(context.Background(), "MockCity")
 	if err != nil {
@@ -631,11 +620,6 @@ func TestResolveLocation_MockServer(t *testing.T) {
 	if lat != 51.5 || lon != -0.12 {
 		t.Errorf("got (%v, %v), want (51.5, -0.12)", lat, lon)
 	}
-
-	// Clean up.
-	geoCache.Lock()
-	delete(geoCache.entries, "MockCity")
-	geoCache.Unlock()
 }
 
 // --- SearchHotels validation ---

@@ -2,7 +2,9 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -34,13 +36,18 @@ func TestEnrichDestination_ContextGatedOnEmptyLocation(t *testing.T) {
 	}
 }
 
-func TestEnrichDestination_SilentDegradeOnError(t *testing.T) {
+func TestEnrichDestination_PlaceholderWithNoteOnError(t *testing.T) {
 	withStubEnricher(t, func(context.Context, string, models.DateRange) (*models.DestinationInfo, error) {
 		return nil, errors.New("geocode unavailable")
 	})
 
-	if got := enrichDestination(context.Background(), "Paris", models.DateRange{}); got != nil {
-		t.Errorf("expected nil on provider error (silent degrade), got %+v", got)
+	got := enrichDestination(context.Background(), "Paris", models.DateRange{})
+	if got == nil || got.Note == "" || got.Location != "Paris" {
+		t.Fatalf("expected a placeholder with a Note on provider error, got %+v", got)
+	}
+	raw, _ := json.Marshal(got)
+	if !strings.Contains(string(raw), `"note":"Destination info unavailable right now."`) {
+		t.Errorf("the structured reply must carry the note: %s", raw)
 	}
 }
 

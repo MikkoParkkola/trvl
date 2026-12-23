@@ -6,28 +6,33 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/nominatim"
 )
 
-// replaceHTTPClient swaps the package-level httpClient with a custom one
-// and returns a restore function.
+// replaceHTTPClient swaps the package-level httpClient with a custom one and returns a restore
+// function. These mocks serve both Open-Meteo and Nominatim from one test server, so when the client
+// rewrites hosts to a server it also points the shared Nominatim setting at that server's /search.
 func replaceHTTPClient(client *http.Client) func() {
 	old := httpClient
 	httpClient = client
-	return func() { httpClient = old }
-}
-
-// clearGeoCache empties the geocache so tests don't interfere with each other.
-func clearGeoCache() {
-	geocache.Lock()
-	geocache.entries = make(map[string]geoCoord)
-	geocache.Unlock()
+	prevURL, prevLocal := os.Getenv(nominatim.EnvURL), os.Getenv("TRVL_ALLOW_LOCAL_PROVIDERS")
+	if rw, ok := client.Transport.(*hostRewriter); ok {
+		_ = os.Setenv(nominatim.EnvURL, rw.target+"/search")
+		_ = os.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", "1")
+	}
+	return func() {
+		httpClient = old
+		_ = os.Setenv(nominatim.EnvURL, prevURL)
+		_ = os.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", prevLocal)
+	}
 }
 
 // ------------------------------------------------------------------ geocodeCity
 
 func TestGeocodeCity_Success(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]struct {
 			Lat string `json:"lat"`
@@ -55,7 +60,6 @@ func TestGeocodeCity_Success(t *testing.T) {
 }
 
 func TestGeocodeCity_Cache(t *testing.T) {
-	clearGeoCache()
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -86,7 +90,6 @@ func TestGeocodeCity_Cache(t *testing.T) {
 }
 
 func TestGeocodeCity_CacheKeyIsLowercaseTrimmed(t *testing.T) {
-	clearGeoCache()
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -117,7 +120,6 @@ func TestGeocodeCity_CacheKeyIsLowercaseTrimmed(t *testing.T) {
 }
 
 func TestGeocodeCity_EmptyResults(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("[]"))
 	}))
@@ -135,7 +137,6 @@ func TestGeocodeCity_EmptyResults(t *testing.T) {
 }
 
 func TestGeocodeCity_HTTPError(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
@@ -153,7 +154,6 @@ func TestGeocodeCity_HTTPError(t *testing.T) {
 }
 
 func TestGeocodeCity_InvalidJSON(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("not json"))
 	}))
@@ -171,7 +171,6 @@ func TestGeocodeCity_InvalidJSON(t *testing.T) {
 }
 
 func TestGeocodeCity_InvalidLatitude(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]struct {
 			Lat string `json:"lat"`
@@ -194,7 +193,6 @@ func TestGeocodeCity_InvalidLatitude(t *testing.T) {
 }
 
 func TestGeocodeCity_InvalidLongitude(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]struct {
 			Lat string `json:"lat"`
@@ -257,7 +255,6 @@ func dualMux(geocodeHandler, weatherHandler http.HandlerFunc) http.Handler {
 }
 
 func TestGetForecast_Success(t *testing.T) {
-	clearGeoCache()
 
 	srv := httptest.NewServer(dualMux(
 		buildNominatimHandler("50.0755", "14.4378"),
@@ -298,7 +295,6 @@ func TestGetForecast_Success(t *testing.T) {
 }
 
 func TestGetForecast_GeocodeFailure(t *testing.T) {
-	clearGeoCache()
 
 	// Nominatim returns empty results.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -325,7 +321,6 @@ func TestGetForecast_GeocodeFailure(t *testing.T) {
 }
 
 func TestGetForecast_OpenMeteoHTTPError(t *testing.T) {
-	clearGeoCache()
 
 	callCount := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -354,7 +349,6 @@ func TestGetForecast_OpenMeteoHTTPError(t *testing.T) {
 }
 
 func TestGetForecast_OpenMeteoInvalidJSON(t *testing.T) {
-	clearGeoCache()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/search" {
@@ -378,7 +372,6 @@ func TestGetForecast_OpenMeteoInvalidJSON(t *testing.T) {
 }
 
 func TestGetForecast_EmptyForecasts(t *testing.T) {
-	clearGeoCache()
 
 	srv := httptest.NewServer(dualMux(
 		buildNominatimHandler("41.9028", "12.4964"),
@@ -404,7 +397,6 @@ func TestGetForecast_EmptyForecasts(t *testing.T) {
 }
 
 func TestGetForecast_MissingDatesInForecast(t *testing.T) {
-	clearGeoCache()
 
 	// Three time entries but one is empty — should be skipped.
 	srv := httptest.NewServer(dualMux(

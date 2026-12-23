@@ -31,14 +31,7 @@ func stubCZKToEUR(t *testing.T) {
 // 100 km outlier ceiling.
 func seedGeo(t *testing.T, query string) {
 	t.Helper()
-	geoCache.Lock()
-	geoCache.entries[query] = geoEntry{lat: 60.1699, lon: 24.9384}
-	geoCache.Unlock()
-	t.Cleanup(func() {
-		geoCache.Lock()
-		delete(geoCache.entries, query)
-		geoCache.Unlock()
-	})
+	seedGeoAt(t, query, 60.1699, 24.9384)
 }
 
 func freshRateManager(t *testing.T) {

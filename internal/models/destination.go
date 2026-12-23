@@ -9,6 +9,9 @@ type DestinationInfo struct {
 	Safety   SafetyInfo   `json:"safety"`
 	Currency CurrencyInfo `json:"currency"`
 	Timezone string       `json:"timezone"`
+	// Note, when set, says the destination feeds are absent for this answer: the other fields are
+	// empty, not "nothing to report", and must not be shown as data.
+	Note string `json:"note,omitempty"`
 }
 
 // CountryInfo holds basic facts about a country.
@@ -56,6 +59,8 @@ type CurrencyInfo struct {
 	LocalCurrency string  `json:"local_currency"`
 	ExchangeRate  float64 `json:"exchange_rate"` // vs EUR
 	BaseCurrency  string  `json:"base_currency"` // EUR
+	// Attribution is the credit line for the rate source; empty when no rate is shown.
+	Attribution string `json:"attribution,omitempty"`
 }
 
 // WikivoyageGuide holds a structured travel guide from Wikivoyage.
@@ -64,6 +69,8 @@ type WikivoyageGuide struct {
 	Summary  string            `json:"summary"`
 	Sections map[string]string `json:"sections"` // "See" -> "...", "Eat" -> "..."
 	URL      string            `json:"url"`
+	// Attribution is the credit line Wikivoyage's licence asks for.
+	Attribution string `json:"attribution,omitempty"`
 }
 
 // NearbyPOI represents a point of interest near a location.

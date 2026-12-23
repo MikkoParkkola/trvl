@@ -123,6 +123,9 @@ func formatNearbyCard(result *destinations.NearbyResult) error {
 		fmt.Println()
 	}
 
+	if result.Attribution != "" {
+		fmt.Println("  " + result.Attribution)
+	}
 	return nil
 }
 

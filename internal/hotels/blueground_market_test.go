@@ -71,6 +71,24 @@ func TestBluegroundMarketSlugs(t *testing.T) {
 	}
 }
 
+// TestBluegroundTokenSpellsOutLetters pins the tokens Blueground builds from
+// letters that carry no separable accent, and from a precomposed ø with an
+// acute. It guards the move to the shared preferences.Fold (MIK-11555): the
+// tokens are the same with the old local fold and the shared one.
+func TestBluegroundTokenSpellsOutLetters(t *testing.T) {
+	for in, want := range map[string]string{
+		"Łódź":    "lodz",
+		"Tromsø":  "tromso",
+		"Straße":  "strasse",
+		"Tǿkyo":   "tokyo",
+		" ZÜRICH": "zurich",
+	} {
+		if got := bluegroundToken(in); got != want {
+			t.Errorf("bluegroundToken(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 // Every market slug is a plain lowercase page name, so a typo in the table
 // cannot slip in punctuation or spaces.
 func TestBluegroundMarketTableWellFormed(t *testing.T) {

@@ -109,5 +109,7 @@ func printWeatherTable(result *weather.WeatherResult, fromDate, toDate string) e
 	}
 
 	models.FormatTable(os.Stdout, headers, rows)
+	fmt.Println()
+	fmt.Println("  " + result.Attribution)
 	return nil
 }

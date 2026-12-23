@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,26 +16,15 @@ import (
 // coordinate query with placeholder place names (START/END), so the by-name
 // search labels routes with the cities the caller asked for.
 func TestSearchTransitousByName_UsesRequestedCityNames(t *testing.T) {
-	geoCityCache.Lock()
-	origHel, hadHel := geoCityCache.entries["helsinki"]
-	origTre, hadTre := geoCityCache.entries["tampere"]
-	geoCityCache.entries["helsinki"] = geoCoord{lat: 60.17, lon: 24.94}
-	geoCityCache.entries["tampere"] = geoCoord{lat: 61.50, lon: 23.77}
-	geoCityCache.Unlock()
-	t.Cleanup(func() {
-		geoCityCache.Lock()
-		defer geoCityCache.Unlock()
-		if hadHel {
-			geoCityCache.entries["helsinki"] = origHel
-		} else {
-			delete(geoCityCache.entries, "helsinki")
+	geo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.EqualFold(r.URL.Query().Get("q"), "tampere") {
+			_, _ = w.Write([]byte(`[{"lat":"61.50","lon":"23.77"}]`))
+			return
 		}
-		if hadTre {
-			geoCityCache.entries["tampere"] = origTre
-		} else {
-			delete(geoCityCache.entries, "tampere")
-		}
-	})
+		_, _ = w.Write([]byte(`[{"lat":"60.17","lon":"24.94"}]`))
+	}))
+	defer geo.Close()
+	useNominatim(t, geo.URL)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

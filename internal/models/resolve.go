@@ -15,26 +15,32 @@ import (
 )
 
 // ResolveSources collapses items sharing an identity key into one canonical
-// item that accumulates sources via fold. The first occurrence of a key is
-// canonical and is folded with itself to seed its source list. Items with an
-// empty key are passed through unchanged (cannot be deduplicated).
-func ResolveSources[T any](items []T, keyFn func(T) string, fold func(dst *T, src T)) []T {
+// item built by resolve from every item of the group, in input order. The
+// group takes the place of its first item. Items with an empty key are passed
+// through unchanged (cannot be deduplicated).
+func ResolveSources[T any](items []T, keyFn func(T) string, resolve func(group []T) T) []T {
 	out := make([]T, 0, len(items))
 	idx := make(map[string]int, len(items))
+	var members [][]T
 	for _, it := range items {
 		k := keyFn(it)
 		if k == "" {
 			out = append(out, it)
+			members = append(members, nil)
 			continue
 		}
 		if p, ok := idx[k]; ok {
-			fold(&out[p], it)
+			members[p] = append(members[p], it)
 			continue
 		}
-		seed := it
-		fold(&seed, it)
 		idx[k] = len(out)
-		out = append(out, seed)
+		out = append(out, it)
+		members = append(members, []T{it})
+	}
+	for i, m := range members {
+		if m != nil {
+			out[i] = resolve(m)
+		}
 	}
 	return out
 }
@@ -149,10 +155,11 @@ func dominantCurrency(sources []PriceSource) string {
 // fills Savings (dearest - cheapest) and the cheapest provider name. To avoid a
 // false "cheapest" across currencies, comparison is restricted to sources that
 // share the (now deterministically chosen) currency; differently-currency
-// sources are kept in Sources but excluded from the min/savings math.
-func recomputeSourceEconomics(sources []PriceSource) (cheapest float64, currency, cheapestProvider, bookingURL string, savings float64) {
+// sources are kept in Sources but excluded from the min/savings math. picked is
+// the index of the chosen source, -1 when no source has a price.
+func recomputeSourceEconomics(sources []PriceSource) (cheapest float64, currency, cheapestProvider, bookingURL string, savings float64, picked int) {
 	if len(sources) == 0 {
-		return 0, "", "", "", 0
+		return 0, "", "", "", 0, -1
 	}
 	cmpCur := dominantCurrency(sources)
 	// Use case-insensitive compare for the group (per spec); return values
@@ -173,32 +180,48 @@ func recomputeSourceEconomics(sources []PriceSource) (cheapest float64, currency
 		}
 	}
 	if minIdx == -1 {
-		return 0, sources[0].Currency, "", sources[0].BookingURL, 0
+		return 0, sources[0].Currency, "", sources[0].BookingURL, 0, -1
 	}
 	m := sources[minIdx]
-	return m.Price, m.Currency, m.Provider, m.BookingURL, maxPrice - m.Price
+	return m.Price, m.Currency, m.Provider, m.BookingURL, maxPrice - m.Price, minIdx
 }
 
-func foldFlightSource(dst *FlightResult, src FlightResult) {
+// resolveFlightGroup builds one itinerary from every source's copy of it. The
+// first copy keeps its place; the headline price, currency, provider and link
+// come from the picked source, and so do the fare terms (fare type,
+// self-connect, warnings, bags, comparable price, confidence), taken from that
+// source's own row: one provider can send the same flights at two prices, and
+// a consumer must never read another fare's terms beside the headline price.
+func resolveFlightGroup(m []FlightResult) FlightResult {
 	now := time.Now()
-	dst.Sources = append(dst.Sources, PriceSource{
-		Provider:    src.Provider,
-		Price:       src.Price,
-		Currency:    src.Currency,
-		BookingURL:  src.BookingURL,
-		RetrievedAt: now,
-		Freshness:   ClassifyFreshness(src.Provider, now, now),
-	})
-	price, cur, prov, url, savings := recomputeSourceEconomics(dst.Sources)
+	dst := m[0]
+	base := len(dst.Sources) // sources the first copy already carried
+	dst.Sources = append([]PriceSource(nil), dst.Sources...)
+	for _, src := range m {
+		dst.Sources = append(dst.Sources, PriceSource{
+			Provider:    src.Provider,
+			Price:       src.Price,
+			Currency:    src.Currency,
+			BookingURL:  src.BookingURL,
+			RetrievedAt: now,
+			Freshness:   ClassifyFreshness(src.Provider, now, now),
+		})
+	}
+	// Only a source backed by an input row can be the headline, so the terms
+	// copied below always belong to it; sources the first copy already carried
+	// stay listed in Sources but are not picked. A row carries Sources only from
+	// an earlier resolve, whose Price is already the cheapest of them.
+	price, cur, prov, url, savings, picked := recomputeSourceEconomics(dst.Sources[base:])
+	if picked >= 0 {
+		picked += base
+	}
 	if price > 0 {
 		dst.Price = price
 		dst.Currency = cur
 		dst.Provider = prov
 		dst.BookingURL = url
-		// Fare-risk attributes must travel with the cheapest headline price so a
-		// consumer never ranks the cheapest provider while reading another
-		// provider's baggage / self-connect / fare terms (Frankenfare fix).
-		if prov == src.Provider {
+		if picked >= base {
+			src := m[picked-base]
 			dst.SelfConnect = src.SelfConnect
 			dst.FareType = src.FareType
 			dst.Warnings = src.Warnings
@@ -211,12 +234,13 @@ func foldFlightSource(dst *FlightResult, src FlightResult) {
 	}
 	dst.CheapestSource = prov
 	dst.Savings = savings
+	return dst
 }
 
 // ResolveFlightSources collapses duplicate itineraries across providers into one
 // FlightResult each, carrying every provider as a PriceSource, cheapest headline.
 func ResolveFlightSources(flights []FlightResult) []FlightResult {
-	return ResolveSources(flights, FlightIdentityKey, foldFlightSource)
+	return ResolveSources(flights, FlightIdentityKey, resolveFlightGroup)
 }
 
 // ResolveGroundSources collapses the same ground connection returned by

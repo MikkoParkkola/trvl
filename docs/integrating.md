@@ -192,3 +192,11 @@ The same settings, one by one: trvl makes two background network calls beyond yo
 - `TRVL_DISABLE_UPDATE_CHECK` (any value except empty, `0` or `false`) stops the update-available check. It is also skipped in recognised CI environments.
 
 `TRVL_PROVIDER_TIMEOUT` (for example `8s`) sets the per-provider time budget when no `--provider-timeout` is given.
+
+`TRVL_NOMINATIM_URL` replaces the place-name lookup server (OpenStreetMap's public Nominatim) with the full search address of another one, for example `http://localhost:8080/search`. An empty or unusable value is ignored, and trvl prints one warning line on stderr that names the variable when the value is set but unusable. A server on your own machine also needs `TRVL_ALLOW_LOCAL_PROVIDERS=1`, because every place lookup refuses loopback addresses otherwise. Place lookups follow trvl's proxy rules: a proxy on a private address needs `TRVL_ALLOW_PRIVATE_PROXY=1`, and a proxy with a user name is not supported. trvl keeps to one request per second across the whole program on the public server only; a server you name sets its own rules.
+
+When a search carries a `destination` object (weather, safety, holidays, currency) and that object has a non-empty `note`, the destination feeds were not reached for this answer. Its `location` stays; every other field in it is empty or zero, not "nothing to report" (the example below is shortened: the object still carries those zero-valued fields): show the note, not the fields.
+
+```json HotelSearchResult
+{"success": true, "destination": {"location": "Oslo", "note": "Destination info unavailable right now."}}
+```

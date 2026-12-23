@@ -75,6 +75,9 @@ func BuildSchedule(in ScheduleInput) models.ScheduleTimeline {
 		fmt.Sprintf("%d-min ground transfer + %d-min variance (%s)", in.GroundMinutes, variance, modeWord(in.GroundMode)),
 		fmt.Sprintf("%d-min safety margin", safetyMarginMin),
 	}
+	if bufferGrounded {
+		assumptions = append(assumptions, airportkb.Guidance)
+	}
 	if in.OriginWalkMin > 0 {
 		assumptions = append(assumptions, fmt.Sprintf("%d-min walk to first stop", in.OriginWalkMin))
 	}

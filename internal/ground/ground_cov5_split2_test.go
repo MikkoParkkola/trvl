@@ -13,16 +13,9 @@ import (
 )
 
 func TestGeocodeCity_EmptyResults(t *testing.T) {
-	origClient := httpClient
-	httpClient = &http.Client{
-		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-			rec := httptest.NewRecorder()
-			rec.WriteHeader(http.StatusOK)
-			_, _ = fmt.Fprint(rec, `[]`) // empty results
-			return rec.Result(), nil
-		}),
-	}
-	defer func() { httpClient = origClient }()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, `[]`) }))
+	defer srv.Close()
+	useNominatim(t, srv.URL)
 
 	_, err := geocodeCity(context.Background(), "CityEmptyResultsXYZ777")
 	if err == nil || !strings.Contains(err.Error(), "no geocoding results") {
@@ -31,17 +24,11 @@ func TestGeocodeCity_EmptyResults(t *testing.T) {
 }
 
 func TestGeocodeCity_InvalidLatLon(t *testing.T) {
-	origClient := httpClient
-	httpClient = &http.Client{
-		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-			rec := httptest.NewRecorder()
-			rec.WriteHeader(http.StatusOK)
-			// Invalid lat/lon values that can't be parsed as floats
-			_, _ = fmt.Fprint(rec, `[{"lat":"not-a-number","lon":"also-not-a-number"}]`)
-			return rec.Result(), nil
-		}),
-	}
-	defer func() { httpClient = origClient }()
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `[{"lat":"not-a-number","lon":"also-not-a-number"}]`)
+	}))
+	defer bad.Close()
+	useNominatim(t, bad.URL)
 
 	_, err := geocodeCity(context.Background(), "CityInvalidLatLon888XYZ")
 	if err == nil {

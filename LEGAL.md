@@ -122,7 +122,7 @@ trvl includes two tiers of data providers, clearly separated by how they are mai
 
 ### Built-in providers (maintained by trvl)
 
-These providers are part of trvl's source code and are active by default. trvl's maintainers are responsible for keeping them working and for any legal implications of their use.
+These providers are part of trvl's source code and are active by default, apart from the optional places APIs that need the user's own key. trvl's maintainers are responsible for keeping them working and for any legal implications of their use.
 
 | Provider | Method | Notes |
 |----------|--------|-------|
@@ -134,16 +134,26 @@ These providers are part of trvl's source code and are active by default. trvl's
 | Eurostar | Public GraphQL API | No API key required |
 | Deutsche Bahn | Vendo API (widely used by OSS projects) | No API key required |
 | SNCF | Public API + SNCF Open Data | No API key required |
-| Transitous | Open-source MOTIS 2 transit router | Designed for programmatic access |
+| Transitous | Open-source MOTIS 2 transit router | Public timetable API, no key, no fares |
 | DigiTransit | Finnish Transport Agency open API | CC-BY licensed |
 | European Sleeper | Booking site's public JSON API (europeansleeperprod-api.azurewebsites.net, used by booking.europeansleeper.eu) | Night trains Brussels↔Amsterdam↔Berlin↔Prague, Paris↔Berlin, Brussels↔Milan |
 | Snälltåget | Booking-app API (apiv2.snalltaget.se) with the site's anonymous guest token | Trains Stockholm↔Malmö↔Copenhagen↔Hamburg↔Berlin and the Stockholm↔Åre night train |
 | Ferry operators | Various APIs (DFDS, Viking Line, Tallink, Stena, Eckerö, FerryHopper) | No API key required |
 | (Booking.com was moved to optional providers in v0.4.0) | — | — |
 | Distribusion | Partner API | Requires `DISTRIBUSION_API_KEY` |
-| Open-Meteo | Weather API | Free, CC-BY 4.0 |
+| Open-Meteo | Weather API | CC-BY 4.0 data; the free API is for non-commercial use only ([terms](https://open-meteo.com/en/terms), read 2026-12-23) |
 | Wikivoyage | MediaWiki API | CC-BY-SA 3.0 |
 | OpenStreetMap | Overpass API | ODbL licensed |
+| Nominatim (OpenStreetMap) | `nominatim.openstreetmap.org` geocoding of city names | OSM data under the ODbL; usage policy ([read 2026-12-23](https://operations.osmfoundation.org/policies/nominatim/)): at most 1 request per second for the whole application (not per user), an identifying User-Agent, attribution as suits the medium, and the application must be able to switch to another service without a software update |
+| sunrise-sunset.org | Sun-times API (`trvl sun`) | Free for reasonable volumes; attribution required ([terms](https://sunrise-sunset.org/api), read 2026-12-23): `trvl sun` prints "Sun times: sunrise-sunset.org" |
+| CityBikes | `api.citybik.es` (`trvl bikes`) | Free; its terms ask for a clear statement of the source with a link to the project; `trvl bikes` prints a credit line and its JSON carries an `attribution` field. It states its data is not open data |
+| Exchange Rate API | Open-access `v4/latest` endpoint, used for price conversion | Free; attribution required: its open-access documentation asks for the link text "Rates By Exchange Rate API" on pages that use the rates; caching allowed, redistribution not ([documentation](https://www.exchangerate-api.com/docs/free) and [terms](https://www.exchangerate-api.com/terms), read 2026-12-23) |
+| Frankfurter | `api.frankfurter.app` (its legacy endpoint), used for price conversion | Free, commercial use allowed ([FAQ](https://frankfurter.dev/), read 2026-12-23); that endpoint serves European Central Bank reference rates, whose reuse terms apply to them |
+| Nager.Date | Public holidays API | Its terms: private or non-profit use is free, commercial use requires sponsorship ([terms](https://nagerholidays.com/legal/termsofservice), read 2026-12-23) |
+| Geoapify, OpenTripMap | Optional places APIs, used only with the user's own key | Geoapify: OpenStreetMap attribution always, Geoapify attribution on its free plan ([terms](https://www.geoapify.com/terms-and-conditions/), read 2026-12-23). OpenTripMap: its free plan is for non-commercial use ([pricing](https://dev.opentripmap.org/price), read 2026-12-23); its other terms not read |
+| Ferryhopper port list | `internal/ground/ferryhopper_ports.txt`, regenerated from Ferryhopper's public MCP `get_ports` tool | Port names only, one call; Ferryhopper's guidance recommends caching ports for up to 24 hours, and permission to redistribute the list in this repository is not verified |
+| Trainline station ids | [trainline-eu/stations](https://github.com/trainline-eu/stations) `stations.csv`, source of the ids in `internal/ground/trainline.go` | ODbL 1.0 ([LICENCE.txt](https://github.com/trainline-eu/stations/blob/master/LICENCE.txt)) |
+| OurAirports | Airport rows in `internal/models/data/airport_coords.csv` ([data](https://ourairports.com/data/)) | Public domain |
 | Uber / Bolt (ride-hail) | Deep-links only (no API call, no scraping) | trvl constructs a booking deep-link with pickup/dropoff; the user opens the app, where the real price/availability is shown. No data is fetched, no ToS engaged. |
 | Ticketmaster, Foursquare, etc. | Official APIs with keys | Optional, free tier available |
 | Deal feeds | RSS (Secret Flying, Fly4Free, Holiday Pirates, The Points Guy) | Public RSS syndication |

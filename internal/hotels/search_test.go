@@ -229,10 +229,7 @@ func TestFilterByStars(t *testing.T) {
 
 // TestGeocodeCache verifies that the geocode cache works.
 func TestGeocodeCache(t *testing.T) {
-	// Manually prime the cache.
-	geoCache.Lock()
-	geoCache.entries["TestCity"] = geoEntry{lat: 60.17, lon: 24.94}
-	geoCache.Unlock()
+	seedGeoAt(t, "TestCity", 60.17, 24.94)
 
 	lat, lon, err := ResolveLocation(context.Background(), "TestCity")
 	if err != nil {
@@ -241,11 +238,6 @@ func TestGeocodeCache(t *testing.T) {
 	if lat != 60.17 || lon != 24.94 {
 		t.Errorf("got (%v, %v), want (60.17, 24.94)", lat, lon)
 	}
-
-	// Clean up.
-	geoCache.Lock()
-	delete(geoCache.entries, "TestCity")
-	geoCache.Unlock()
 }
 
 // TestNominatimLookup tests the Nominatim API integration with a mock server.

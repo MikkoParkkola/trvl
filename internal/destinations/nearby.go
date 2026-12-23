@@ -5,6 +5,7 @@ import (
 	"os"
 	"sync"
 
+	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -13,6 +14,22 @@ type NearbyResult struct {
 	POIs        []models.NearbyPOI  `json:"pois"`
 	RatedPlaces []models.RatedPlace `json:"rated_places,omitempty"`
 	Attractions []models.Attraction `json:"attractions,omitempty"`
+	// Attribution names the data source whose terms ask for a credit line.
+	Attribution string `json:"attribution,omitempty"`
+}
+
+// nearbyCredits returns the credit line for the POI sources that answered.
+// Geoapify results are OpenStreetMap data, so either source brings OSM's line.
+// Geoapify's terms make its credit mandatory but give no wording, so the line
+// is plain words of our own, joined after OSM's.
+func nearbyCredits(osm, geoapify bool) string {
+	switch {
+	case geoapify:
+		return credits.Lines(credits.OpenStreetMap, credits.Geoapify)
+	case osm:
+		return credits.Lines(credits.OpenStreetMap)
+	}
+	return ""
 }
 
 // GetNearbyPlaces aggregates POI data from OSM, Foursquare, Geoapify, and OpenTripMap.
@@ -25,6 +42,7 @@ func GetNearbyPlaces(ctx context.Context, lat, lon float64, radiusMeters int, ca
 	result := &NearbyResult{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
+	var usedOSM, usedGeoapify bool
 
 	// Always: OSM Overpass for basic POIs.
 	wg.Add(1)
@@ -35,7 +53,9 @@ func GetNearbyPlaces(ctx context.Context, lat, lon float64, radiusMeters int, ca
 			return
 		}
 		mu.Lock()
-		result.POIs = pois
+		// Geoapify may have answered first: keep its POIs, OSM ones first.
+		result.POIs = deduplicatePOIs(pois, result.POIs)
+		usedOSM = len(pois) > 0
 		mu.Unlock()
 	}()
 
@@ -77,6 +97,7 @@ func GetNearbyPlaces(ctx context.Context, lat, lon float64, radiusMeters int, ca
 		mu.Lock()
 		// Merge Geoapify POIs that aren't duplicates of OSM results.
 		result.POIs = deduplicatePOIs(result.POIs, pois)
+		usedGeoapify = len(pois) > 0
 		mu.Unlock()
 	}()
 
@@ -97,6 +118,7 @@ func GetNearbyPlaces(ctx context.Context, lat, lon float64, radiusMeters int, ca
 
 	wg.Wait()
 
+	result.Attribution = nearbyCredits(usedOSM, usedGeoapify)
 	return result, nil
 }
 
