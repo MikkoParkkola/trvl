@@ -17,7 +17,7 @@ func searchFlightsCommand(ctx context.Context, providerList, origins, destinatio
 	case len(providerList) > 0:
 		return flights.SearchProviders(action, providerList, origins[0], destinations[0], date, opts)
 	case len(origins) > 1 || len(destinations) > 1:
-		return flights.SearchMultiAirport(action, origins, destinations, date, opts)
+		return flights.SearchAirportList(action, origins, destinations, date, opts)
 	default:
 		return flights.SearchFlights(action, origins[0], destinations[0], date, opts)
 	}

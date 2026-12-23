@@ -90,7 +90,7 @@ func dispatchFlightSearch(ctx context.Context, args map[string]any, origin, dest
 		return flights.SearchProviders(ctx, providerList, origins[0], dests[0], date, opts)
 	}
 	if multiAirportRoute(origins, dests) {
-		return flights.SearchMultiAirport(ctx, origins, dests, date, opts)
+		return flights.SearchAirportList(ctx, origins, dests, date, opts)
 	}
 	return flights.SearchFlights(ctx, origins[0], dests[0], date, opts)
 }
