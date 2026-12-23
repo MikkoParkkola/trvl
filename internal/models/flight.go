@@ -172,6 +172,9 @@ type FlightSearchResult struct {
 	// ranking currency (no exchange rate, or no currency). They are shown
 	// apart and never ranked, paired or summed with other fares.
 	UnrankedFares []FlightResult `json:"unranked_fares,omitempty"`
+	// UnrankedOmitted counts the fares shown apart that the bounded list leaves
+	// out (5 per currency, 10 in all).
+	UnrankedOmitted int `json:"unranked_omitted,omitempty"`
 	// BudgetNote says, when the price limit alone left no fare, that fares exist
 	// above it and which is the cheapest, so a too-low limit is not read as a
 	// route with no service.

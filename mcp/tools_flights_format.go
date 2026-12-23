@@ -29,6 +29,9 @@ func flightSummaryCore(result *models.FlightSearchResult, origin, dest string) s
 		// so first, and add the coverage note when providers are missing.
 		if len(result.UnrankedFares) > 0 {
 			text := fmt.Sprintf("No comparable fares from %s to %s.", origin, dest) + unrankedText(result)
+			if result.BudgetNote != "" {
+				text += " No ranked fare is within the price limit: " + result.BudgetNote + "."
+			}
 			if !result.Completeness.MayClaimExhaustive() {
 				text += " " + result.Completeness.IncompleteNote()
 			}
@@ -38,8 +41,12 @@ func flightSummaryCore(result *models.FlightSearchResult, origin, dest string) s
 		// when every relevant provider was actually reached. If some timed
 		// out or failed, absence is not established — say so instead of lying.
 		if !result.Completeness.MayClaimExhaustive() {
-			return fmt.Sprintf("No flights returned from %s to %s yet. %s",
-				origin, dest, result.Completeness.IncompleteNote()) + rowsLeftOutText(result)
+			text := fmt.Sprintf("No flights returned from %s to %s yet. %s",
+				origin, dest, result.Completeness.IncompleteNote())
+			if result.BudgetNote != "" {
+				text += " Of the fares found, none is within the price limit: " + result.BudgetNote + "."
+			}
+			return text + rowsLeftOutText(result)
 		}
 		if result.BudgetNote != "" {
 			return fmt.Sprintf("No flights within the price limit from %s to %s: %s.", origin, dest, result.BudgetNote) + rowsLeftOutText(result)
@@ -108,10 +115,14 @@ func unrankedText(result *models.FlightSearchResult) string {
 	if n == 0 {
 		return ""
 	}
-	if n == 1 {
-		return " 1 fare with no currency or no exchange rate to the ranking currency is listed apart in unranked_fares, not compared."
+	more := ""
+	if result.UnrankedOmitted > 0 {
+		more = fmt.Sprintf(" (%d more are not listed)", result.UnrankedOmitted)
 	}
-	return fmt.Sprintf(" %d fares with no currency or no exchange rate to the ranking currency are listed apart in unranked_fares, not compared.", n)
+	if n == 1 {
+		return " 1 fare with no currency or no exchange rate to the ranking currency is listed apart in unranked_fares" + more + ", not compared."
+	}
+	return fmt.Sprintf(" %d fares with no currency or no exchange rate to the ranking currency are listed apart in unranked_fares%s, not compared.", n, more)
 }
 
 func flightProviderSummaryLabel(provider string) string {

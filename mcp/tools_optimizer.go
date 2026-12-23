@@ -314,16 +314,18 @@ func multiCityOutputSchema() interface{} {
 				"properties": map[string]interface{}{
 					"from":     schemaString(),
 					"to":       schemaString(),
+					"date":     schemaString(),
 					"price":    schemaNum(),
 					"currency": schemaString(),
 				},
-				"required": []string{"from", "to", "price", "currency"},
+				"required": []string{"from", "to", "date", "price", "currency"},
 			}),
 			"total_cost":           schemaNum(),
 			"currency":             schemaString(),
 			"worst_cost":           schemaNum(),
 			"savings":              schemaNum(),
 			"permutations_checked": schemaInt(),
+			"unpriced_legs":        schemaStringArray(),
 			"error":                schemaString(),
 		},
 		"required": []string{"success"},
@@ -340,8 +342,8 @@ func optimizeMultiCityTool() ToolDef {
 			Properties: map[string]Property{
 				"home_airport": {Type: "string", Description: "Home airport IATA code (e.g., HEL, JFK)"},
 				"cities":       {Type: "string", Description: "Comma-separated list of city IATA codes to visit (e.g., BCN,ROM,PAR)"},
-				"depart_date":  {Type: "string", Description: "Departure date (YYYY-MM-DD)"},
-				"return_date":  {Type: "string", Description: "Return date (YYYY-MM-DD, optional)"},
+				"depart_date":  {Type: "string", Description: "Date of every leg except the flight home (YYYY-MM-DD)"},
+				"return_date":  {Type: "string", Description: "Date of the flight home (YYYY-MM-DD, optional; depart_date when omitted)"},
 			},
 			Required: []string{"home_airport", "cities", "depart_date"},
 		},
@@ -420,6 +422,16 @@ func multiCitySummary(result *trip.MultiCityResult) string {
 	summary := fmt.Sprintf("Optimal route: %s. Total: %s %.0f.", routeStr, result.Currency, result.TotalCost)
 	if result.Savings > 0 {
 		summary += fmt.Sprintf(" Saves %s %.0f vs worst order.", result.Currency, result.Savings)
+	}
+	if len(result.UnpricedLegs) > 0 {
+		summary += " This is the best among priced routes; no price for: " + strings.Join(result.UnpricedLegs, ", ") + "."
+	}
+	legs := make([]string, len(result.Segments))
+	for i, s := range result.Segments {
+		legs[i] = fmt.Sprintf("%s->%s on %s (%s %.0f)", s.From, s.To, s.Date, s.Currency, s.Price)
+	}
+	if len(legs) > 0 {
+		summary += " Legs: " + strings.Join(legs, ", ") + "."
 	}
 
 	return summary

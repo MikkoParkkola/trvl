@@ -12,7 +12,6 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
-	"github.com/MikkoParkkola/trvl/internal/trip"
 	"github.com/MikkoParkkola/trvl/internal/trips"
 	"github.com/MikkoParkkola/trvl/internal/weather"
 )
@@ -120,28 +119,6 @@ func TestRunCabinComparison_MultiAirport_TableFormat_V27(t *testing.T) {
 	cancel()
 
 	err := runCabinComparison(ctx, []string{"HEL", "TMP"}, []string{"BCN"}, "2026-08-01", flights.SearchOptions{}, "table")
-	_ = err
-}
-
-func TestPrintMultiCityTable_CurrencyConversion_CancelledCtx_V27(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	result := &trip.MultiCityResult{
-		Success:      true,
-		HomeAirport:  "HEL",
-		OptimalOrder: []string{"BCN", "ROM"},
-		Segments: []trip.Segment{
-			{From: "HEL", To: "BCN", Price: 150, Currency: "USD"},
-			{From: "BCN", To: "ROM", Price: 80, Currency: "USD"},
-		},
-		TotalCost:    230,
-		Currency:     "USD",
-		Savings:      50,
-		Permutations: 2,
-	}
-
-	err := printMultiCityTable(ctx, "EUR", result)
 	_ = err
 }
 

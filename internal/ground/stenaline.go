@@ -222,8 +222,8 @@ func stenalineFormatDateTime(date, timeStr string, dayOffset int) string {
 }
 
 // SearchStenaLine returns Stena Line ferry sailings for the requested route and date.
-// It attempts to fetch live prices via browser page read, then falls back to
-// hardcoded reference prices from published timetables.
+// It reads the sailings from the published reference timetables, with reference
+// prices in euros (an estimate); nothing is fetched live.
 func SearchStenaLine(ctx context.Context, from, to, date, currency string) ([]models.GroundRoute, error) {
 	fromPort, ok := LookupStenaLinePort(from)
 	if !ok {

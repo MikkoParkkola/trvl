@@ -221,7 +221,7 @@ Examples:
 			// (the server-side cap) and the shared policy skips the profile
 			// BudgetFlightMax fallback so a stored preference never overrides an
 			// explicit flag.
-			flights.ApplySharedFlightPolicy(result, prefs, cmd.Flags().Changed("max-price"))
+			flights.ApplySharedFlightPolicy(cmd.Context(), result, prefs, cmd.Flags().Changed("max-price"))
 
 			// MIK-6229/6234: log the search and compute price-position + all
 			// call-free savings via the shared pricefeed (single source shared
@@ -421,7 +421,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 		if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {
 			fmt.Println(notes)
 		}
-		printUnrankedFares(result.UnrankedFares)
+		printUnrankedFares(result.UnrankedFares, result.UnrankedOmitted)
 		return nil
 	}
 
@@ -602,7 +602,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 
 	// Fares that could not be put in the ranking currency: shown apart, never
 	// in the table, never the cheapest line.
-	printUnrankedFares(result.UnrankedFares)
+	printUnrankedFares(result.UnrankedFares, result.UnrankedOmitted)
 
 	// Deal-feed matches (cached, non-blocking), kept apart from the results.
 	printDealFeed(matchedDeals)

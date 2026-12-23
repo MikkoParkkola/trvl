@@ -3,6 +3,8 @@ package watch
 import (
 	"os"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/testoffline"
 )
 
 // TestMain redirects HOME at a temp directory for the whole package.
@@ -20,5 +22,5 @@ func TestMain(m *testing.M) {
 	defer func() { _ = os.RemoveAll(dir) }()
 	_ = os.Setenv("HOME", dir)
 	_ = os.Setenv("USERPROFILE", dir) // windows
-	os.Exit(m.Run())
+	os.Exit(testoffline.GuardMain(m))
 }

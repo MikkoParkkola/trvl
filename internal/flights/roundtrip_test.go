@@ -282,7 +282,7 @@ func TestResolveRankingCurrency_Priority(t *testing.T) {
 	}
 	for _, c := range cases {
 		displayCurrency = func() string { return c.display }
-		if got := resolveRankingCurrency(c.opts); got != c.want {
+		if got := RankingCurrency(c.opts); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}

@@ -236,7 +236,7 @@ func TestPrintMultiCityTable_FailureBranchV23(t *testing.T) {
 		Success: false,
 		Error:   "no routes found",
 	}
-	err := printMultiCityTable(context.Background(), "", result)
+	err := printMultiCityTable(result)
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestPrintMultiCityTable_WithSavingsV23(t *testing.T) {
 			{From: "ROM", To: "HEL", Price: 250, Currency: "EUR"},
 		},
 	}
-	err := printMultiCityTable(context.Background(), "", result)
+	err := printMultiCityTable(result)
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
@@ -277,7 +277,7 @@ func TestPrintMultiCityTable_NoSavingsV23(t *testing.T) {
 			{From: "BCN", To: "HEL", Price: 200, Currency: "EUR"},
 		},
 	}
-	err := printMultiCityTable(context.Background(), "", result)
+	err := printMultiCityTable(result)
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}

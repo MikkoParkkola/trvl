@@ -6,14 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MikkoParkkola/trvl/internal/cookies"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
-
-func init() {
-	// Disable browser page reading in tests to avoid opening Chrome.
-	cookies.SkipBrowserRead = true
-}
 
 func TestLookupVikingLinePort(t *testing.T) {
 	tests := []struct {
