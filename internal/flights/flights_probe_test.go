@@ -20,7 +20,7 @@ func TestFlightsProbe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	result, err := SearchFlights(ctx, "HEL", "BCN", date, SearchOptions{})
+	result, err := SearchFlights(WithGoogleGrant(ctx), "HEL", "BCN", date, SearchOptions{})
 	// Google throttles no-key batchexecute calls from datacenter IPs (HTTP 429,
 	// retried with backoff until the context deadline). That is transient noise,
 	// not a regression: skip rather than red the nightly. A real format/shape

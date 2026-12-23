@@ -48,6 +48,7 @@ func TestCheckResponseClassifiesThrottling(t *testing.T) {
 	}{
 		{name: "429 nil error", status: 429, skip: true, marksThrottle: true},
 		{name: "200 quota body", status: 200, body: quota, skip: true, marksThrottle: true},
+		{name: "200 automation refusal (code 9)", status: 200, body: []byte(`)]}'` + "\n" + `[["wrb.fr",null,null,null,null,[9]]]`), skip: true, marksThrottle: true},
 		{name: "transient error", err: errors.New("google: cooling down"), skip: true, marksThrottle: true},
 		{name: "real error", err: errors.New("unexpected flight data format"), fail: true},
 		{name: "plain 200", status: 200, body: []byte(`)]}'` + "\n[]")},

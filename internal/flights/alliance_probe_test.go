@@ -46,7 +46,7 @@ func TestAllianceProbe(t *testing.T) {
 	{
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		res, err := SearchFlightsWithClient(ctx, client, "HEL", "LHR", searchDate, baseOpts)
+		res, err := SearchFlightsWithClient(WithGoogleGrant(ctx), client, "HEL", "LHR", searchDate, baseOpts)
 		if err != nil {
 			testutil.SkipIfTransient(t, err)
 			t.Fatalf("baseline search failed: %v", err)

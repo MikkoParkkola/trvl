@@ -23,7 +23,7 @@ func TestUnitedCanaryProbe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	res, err := SearchFlights(ctx, "EWR", "SFO", day, SearchOptions{})
+	res, err := SearchFlights(WithGoogleGrant(ctx), "EWR", "SFO", day, SearchOptions{})
 	testutil.SkipIfTransient(t, err)
 	if err != nil {
 		t.Fatalf("EWR->SFO search failed: %v", err)
