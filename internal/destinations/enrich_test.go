@@ -17,12 +17,16 @@ func TestEnrichBestEffort_BlankLocationReturnsNil(t *testing.T) {
 	}
 }
 
-// A cancelled context makes geocoding fail; EnrichBestEffort must degrade to nil
-// rather than surface the error (it never blocks or fails the core search).
-func TestEnrichBestEffort_SilentDegradeOnContextError(t *testing.T) {
+// A cancelled context makes geocoding fail; EnrichBestEffort must not fail the search, and must say so
+// in the open: a placeholder with a Note and no data, never a silently missing section.
+func TestEnrichBestEffort_PlaceholderWithNoteOnFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if got := EnrichBestEffort(ctx, "Paris", models.DateRange{}); got != nil {
-		t.Errorf("expected nil on cancelled context (silent degrade), got %+v", got)
+	got := EnrichBestEffort(ctx, "Paris", models.DateRange{})
+	if got == nil || got.Note != "Destination info unavailable right now." || got.Location != "Paris" {
+		t.Fatalf("expected a placeholder with the unavailable note, got %+v", got)
+	}
+	if got.Weather.Current.Description != "" || len(got.Holidays) != 0 {
+		t.Errorf("the placeholder must carry no data: %+v", got)
 	}
 }

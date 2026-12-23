@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/nominatim"
 )
 
 // cityAliasCanon maps every spelling in hotelCityAliases, English and local,
@@ -169,23 +170,14 @@ func withinRadius(hotels []models.HotelResult, city string) []models.HotelResult
 // ponytail: one radius for every city; a per-city radius if metro areas differ.
 const nameMatchMaxKm = 25.0
 
-// cachedLocation reads the geocode cache only, under the city's own name,
+// cachedLocation reads the shared place cache only, under the city's own name,
 // its English form (the key the search geocodes, "Wien" -> "Vienna") or its
-// local form, ignoring case: the cache keeps each query as typed. The
-// matcher must not add a geocoding request, so a city nobody resolved yet
-// has no distance check.
-//
-// ponytail: a linear scan of the per-process cache; key it case-folded if
-// the cache ever grows large.
+// local form; the cache folds case itself. The matcher must not add a
+// geocoding request, so a city nobody resolved yet has no distance check.
 func cachedLocation(query string) (lat, lon float64, ok bool) {
-	forms := []string{strings.TrimSpace(query), englishHotelCity(query), normalizeHotelCity(query)}
-	geoCache.RLock()
-	defer geoCache.RUnlock()
-	for key, e := range geoCache.entries {
-		for _, form := range forms {
-			if strings.EqualFold(key, form) {
-				return e.lat, e.lon, true
-			}
+	for _, form := range []string{query, englishHotelCity(query), normalizeHotelCity(query)} {
+		if p, found := nominatim.Cached(form); found {
+			return p.Lat, p.Lon, true
 		}
 	}
 	return 0, 0, false

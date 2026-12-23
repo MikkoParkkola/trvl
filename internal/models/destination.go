@@ -9,6 +9,9 @@ type DestinationInfo struct {
 	Safety   SafetyInfo   `json:"safety"`
 	Currency CurrencyInfo `json:"currency"`
 	Timezone string       `json:"timezone"`
+	// Note, when set, says the destination feeds are absent for this answer: the other fields are
+	// empty, not "nothing to report", and must not be shown as data.
+	Note string `json:"note,omitempty"`
 }
 
 // CountryInfo holds basic facts about a country.

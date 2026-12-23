@@ -49,6 +49,8 @@ func TestFindBikes_EndToEnd(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
+	t.Setenv("TRVL_NOMINATIM_URL", srv.URL+"/search") // the place lookup is shared; point it at this server
+	t.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", "1")
 	restore := replaceHTTPClient(&http.Client{Transport: &rewriteTransport{target: srv.URL}})
 	defer restore()
 
