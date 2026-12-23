@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
+	"strings"
 	"time"
 )
 
@@ -69,17 +71,32 @@ func aeQuery(ctx context.Context, token, sql string) ([]byte, error) {
 func decodeAE(rows, counts []byte) ([]Row, error) {
 	var out []Row
 	perDay := map[string]int{}
+	// Sampled rows by usage day and interval, so a refusal names them all.
+	sampled := map[[2]string]int{}
 	dec := json.NewDecoder(bytes.NewReader(rows))
 	for dec.More() {
 		var r aeRow
 		if err := dec.Decode(&r); err != nil {
 			return nil, fmt.Errorf("the rows answer is not JSONEachRow: %w", err)
 		}
-		if f, err := r.Sample.Float64(); r.Sample == "" || err != nil || f != 1 {
+		f, err := r.Sample.Float64()
+		if r.Sample == "" || err != nil {
 			return nil, fmt.Errorf("a row has sample interval %q instead of 1: the readout would not be exact", r.Sample)
+		}
+		if f != 1 {
+			sampled[[2]string{r.Day, r.Sample.String()}]++
+			continue
 		}
 		out = append(out, Row{Install: r.Install, Day: r.Day, Nonce: r.Nonce, Usage: r.Usage})
 		perDay[r.Day]++
+	}
+	if len(sampled) > 0 {
+		lines := make([]string, 0, len(sampled))
+		for k, n := range sampled {
+			lines = append(lines, fmt.Sprintf("  usage day %s, interval %s: %d row(s) observed", k[0], k[1], n))
+		}
+		sort.Strings(lines)
+		return nil, fmt.Errorf("the window holds usage rows with a sample interval above 1: the readout would not be exact\n%s", strings.Join(lines, "\n"))
 	}
 	counted := map[string]bool{}
 	dec = json.NewDecoder(bytes.NewReader(counts))
@@ -124,6 +141,57 @@ func decodeMaxSample(body []byte) error {
 // aeSend sends one query; tests replace it to answer from saved bodies.
 var aeSend = aeQuery
 
+// sampledDetail adds to a refusal of the sampling gate which UTC write days,
+// kinds and intervals are sampled, counts only. It only explains: the gate has
+// already refused, and the refusal stands whatever this query answers. The
+// kind is a fixed label, because a heartbeat's event name is client text.
+func sampledDetail(ctx context.Context, token string, gate error) error {
+	body, err := aeSend(ctx, token, "SELECT toDate(timestamp) AS day, blob2 AS kind, _sample_interval AS si, count() AS n FROM "+aeDataset+
+		" WHERE _sample_interval > 1 AND timestamp > NOW() - INTERVAL '120' DAY GROUP BY day, kind, si FORMAT JSONEachRow")
+	var lines []string
+	if err == nil {
+		lines, err = decodeSampledDays(body)
+	}
+	if err != nil || len(lines) == 0 {
+		return fmt.Errorf("%w (the sampled days could not be read)", gate)
+	}
+	return fmt.Errorf("%w\n%s", gate, strings.Join(lines, "\n"))
+}
+
+// decodeSampledDays turns the grouped answer into one line per UTC write day,
+// kind (usage or heartbeat) and interval, sorted.
+func decodeSampledDays(body []byte) ([]string, error) {
+	type key struct{ day, kind, si string }
+	counts := map[key]int64{}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	for dec.More() {
+		var r struct {
+			Day  string      `json:"day"`
+			Kind string      `json:"kind"`
+			SI   json.Number `json:"si"`
+			N    json.Number `json:"n"`
+		}
+		if err := dec.Decode(&r); err != nil {
+			return nil, err
+		}
+		n, err := r.N.Int64()
+		if err != nil {
+			return nil, err
+		}
+		kind := "heartbeat"
+		if r.Kind == "usage" {
+			kind = "usage"
+		}
+		counts[key{r.Day, kind, r.SI.String()}] += n
+	}
+	lines := make([]string, 0, len(counts))
+	for k, n := range counts {
+		lines = append(lines, fmt.Sprintf("  %s (UTC write day) %s, interval %s: %d point(s) observed", k.day, k.kind, k.si, n))
+	}
+	sort.Strings(lines)
+	return lines, nil
+}
+
 // readAnalyticsEngine reads the usage points of a window, SELECT only.
 func readAnalyticsEngine(ctx context.Context, token, start, end string) ([]Row, error) {
 	sample, err := aeSend(ctx, token, "SELECT max(_sample_interval) AS m FROM "+aeDataset+" WHERE timestamp > NOW() - INTERVAL '120' DAY FORMAT JSONEachRow")
@@ -131,7 +199,7 @@ func readAnalyticsEngine(ctx context.Context, token, start, end string) ([]Row, 
 		return nil, err
 	}
 	if err := decodeMaxSample(sample); err != nil {
-		return nil, err
+		return nil, sampledDetail(ctx, token, err)
 	}
 	where := fmt.Sprintf("FROM %s WHERE blob2 = 'usage' AND blob7 = 'usage-layout-1' AND blob4 >= '%s' AND blob4 <= '%s'", aeDataset, start, end)
 	rows, err := aeSend(ctx, token, "SELECT blob3 AS install, blob4 AS day, blob5 AS nonce, blob6 AS usage, _sample_interval AS si "+where+" FORMAT JSONEachRow")
