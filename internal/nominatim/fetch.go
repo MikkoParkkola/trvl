@@ -3,10 +3,8 @@ package nominatim
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -42,18 +40,7 @@ func fetch(ctx context.Context, base, query string) (Place, error) {
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := client.Do(req)
 	if err != nil {
-		// A transport error can name the request URL (query included) or a redirect's Location. The
-		// configured address may hold a credential and the message reaches CLI and MCP output, so keep
-		// only causes that carry no URL: cancellation, deadline, a refused destination, a dial failure.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		var dial *net.OpError
-		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) && !errors.As(err, &dial) {
-			err = errors.New("the server could not be reached or answered badly")
-		}
-		return Place{}, fmt.Errorf("nominatim request: %w", err)
+		return Place{}, fmt.Errorf("nominatim request: %w", describe(err, base))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
