@@ -91,9 +91,7 @@ func TestFetchTripHolidays_WindowAcrossNewYear(t *testing.T) {
 	prevURL := nagerDateAPIURL
 	nagerDateAPIURL = srv.URL
 	t.Cleanup(func() { nagerDateAPIURL = prevURL })
-	holidayCache.Lock()
-	holidayCache.entries = make(map[string]holidayCacheEntry)
-	holidayCache.Unlock()
+	resetHolidayCache()
 
 	got, err := FetchTripHolidays(context.Background(), "FI", "2026-12-28", "")
 	if err != nil {
