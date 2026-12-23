@@ -20,10 +20,13 @@ type NearbyResult struct {
 
 // nearbyCredits returns the credit line for the POI sources that answered.
 // Geoapify results are OpenStreetMap data, so either source brings OSM's line.
-// Geoapify's own line is not shown: its terms ask for one on the free plan
-// without giving the wording (see the credit ticket).
+// Geoapify's terms make its credit mandatory but give no wording, so the line
+// is plain words of our own, joined after OSM's.
 func nearbyCredits(osm, geoapify bool) string {
-	if osm || geoapify {
+	switch {
+	case geoapify:
+		return credits.Lines(credits.OpenStreetMap, credits.Geoapify)
+	case osm:
 		return credits.Lines(credits.OpenStreetMap)
 	}
 	return ""
@@ -50,7 +53,8 @@ func GetNearbyPlaces(ctx context.Context, lat, lon float64, radiusMeters int, ca
 			return
 		}
 		mu.Lock()
-		result.POIs = pois
+		// Geoapify may have answered first: keep its POIs, OSM ones first.
+		result.POIs = deduplicatePOIs(pois, result.POIs)
 		usedOSM = len(pois) > 0
 		mu.Unlock()
 	}()

@@ -13,6 +13,7 @@ func TestEverySourceHasItsWordingAndLink(t *testing.T) {
 		CityBikes:     {"CityBikes", "https://citybik.es"},
 		OpenMeteo:     {"Open-Meteo.com", "CC BY 4.0", "https://open-meteo.com"},
 		OpenStreetMap: {"© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"},
+		Geoapify:      {"Geoapify", "https://www.geoapify.com"},
 		Wikivoyage:    {"Wikivoyage", "CC BY-SA 3.0", "https://en.wikivoyage.org"},
 		ExchangeRates: {"Rates By Exchange Rate API", "https://www.exchangerate-api.com"},
 	}

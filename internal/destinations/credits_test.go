@@ -16,8 +16,8 @@ func TestNearbyCreditsNameOnlyTheSourcesUsed(t *testing.T) {
 	}{
 		{false, false, ""},
 		{true, false, credits.Lines(credits.OpenStreetMap)},
-		{true, true, credits.Lines(credits.OpenStreetMap)},
-		{false, true, credits.Lines(credits.OpenStreetMap)},
+		{true, true, credits.Lines(credits.OpenStreetMap, credits.Geoapify)},
+		{false, true, credits.Lines(credits.OpenStreetMap, credits.Geoapify)},
 	}
 	for _, c := range cases {
 		if got := nearbyCredits(c.osm, c.geoapify); got != c.want {
@@ -31,6 +31,22 @@ func TestWikivoyageGuideCarriesItsCredit(t *testing.T) {
 	g := parseWikivoyageExtract("Oslo", "Intro line\n== See ==\nA museum")
 	if g.Attribution != credits.Line(credits.Wikivoyage) || g.Attribution == "" {
 		t.Fatalf("Attribution = %q", g.Attribution)
+	}
+}
+
+func TestFetchCurrencyCreditsOnlyAShownRate(t *testing.T) {
+	currencyCache.Lock()
+	currencyCache.rates = map[string]float64{"EUR": 1, "USD": 1.1}
+	currencyCache.fetched = time.Now()
+	currencyCache.Unlock()
+
+	known, err := FetchCurrency(context.Background(), "USD")
+	if err != nil || known.ExchangeRate == 0 || known.Attribution != credits.Line(credits.ExchangeRates) {
+		t.Fatalf("known rate: %+v %v", known, err)
+	}
+	unknown, _ := FetchCurrency(context.Background(), "ZZZ")
+	if unknown.ExchangeRate != 0 || unknown.Attribution != "" {
+		t.Fatalf("no rate shown must mean no credit: %+v", unknown)
 	}
 }
 

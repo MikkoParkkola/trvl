@@ -44,6 +44,7 @@ func FetchCurrency(ctx context.Context, currencyCode string) (models.CurrencyInf
 			return models.CurrencyInfo{
 				LocalCurrency: currencyCode,
 				ExchangeRate:  rate,
+				Attribution:   credits.Line(credits.ExchangeRates),
 				BaseCurrency:  "EUR",
 			}, nil
 		}
@@ -96,6 +97,7 @@ func FetchCurrency(ctx context.Context, currencyCode string) (models.CurrencyInf
 	return models.CurrencyInfo{
 		LocalCurrency: currencyCode,
 		ExchangeRate:  rate,
+		Attribution:   credits.Line(credits.ExchangeRates),
 		BaseCurrency:  "EUR",
 	}, nil
 }
