@@ -514,7 +514,10 @@ func mergeFlightProviders(legs ...*models.FlightSearchResult) []models.ProviderS
 			if cur, ok := worst[s.ID]; !ok {
 				worst[s.ID] = s
 				order = append(order, s.ID)
-			} else if provSeverity(s.Status) > provSeverity(cur.Status) {
+			} else if sev, curSev := provSeverity(s.Status), provSeverity(cur.Status); sev > curSev ||
+				// At equal severity a source that answered says more than one
+				// that was skipped (a leg not given the Google page, MIK-11488).
+				(sev == curSev && cur.Status == models.StatusSkipped && s.Status != models.StatusSkipped) {
 				worst[s.ID] = s
 			}
 		}
