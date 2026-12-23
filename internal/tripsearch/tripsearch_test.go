@@ -248,3 +248,25 @@ func TestParseDuration(t *testing.T) {
 		}
 	}
 }
+
+// An unpriced fare ranks after every priced one, so the top-N cut keeps the
+// priced fares; the fares listed apart and their omission count reach the
+// result (MIK-11533).
+func TestMIK11533_SearchRanksPricedFaresFirstAndKeepsTheUnranked(t *testing.T) {
+	search := func(context.Context, []string, []string, string, flights.SearchOptions) (*models.FlightSearchResult, error) {
+		return &models.FlightSearchResult{Success: true, Count: 3,
+			Flights:       []models.FlightResult{{Currency: "EUR"}, {Price: 100, Currency: "EUR"}, {Price: 90, Currency: "EUR"}},
+			UnrankedFares: []models.FlightResult{{Price: 80, Currency: "USD"}}, UnrankedOmitted: 2,
+		}, nil
+	}
+	res, err := Search(context.Background(), Request{Origin: "AMS", Destination: "PRG", Date: "2026-10-17", TopN: 2, PreferencesOverride: mkPrefs()}, search, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Flights) != 2 || res.Flights[0].Price != 90 || res.Flights[1].Price != 100 {
+		t.Errorf("flights = %+v, want 90 then 100", res.Flights)
+	}
+	if len(res.UnrankedFares) != 1 || res.UnrankedOmitted != 2 {
+		t.Errorf("unranked = %+v, omitted %d, want one fare and 2", res.UnrankedFares, res.UnrankedOmitted)
+	}
+}

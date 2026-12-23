@@ -77,3 +77,43 @@ func TestMIK11533_FlightTipsUseThePricedFare(t *testing.T) {
 		t.Errorf("tips = %q, want the group tip on 4 x 100 EUR (saves EUR 60)", out)
 	}
 }
+
+// In the date sweep an unpriced bundle never takes a slot ahead of a priced
+// one or claims a saving, and the fares each date listed apart are counted.
+func TestMIK11533_FindSweepKeepsUnpricedOutOfTheTop(t *testing.T) {
+	models.UseColor = false
+	withTempHome(t)
+	search := findBundles(bundleFrom("ZWE", "EUR", 0), bundleFrom("AMS", "EUR", 150))
+	stubFindSearch(t, func(ctx context.Context, o, d []string, date string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
+		res, err := search(ctx, o, d, date, opts)
+		res.UnrankedFares, res.UnrankedOmitted = []models.FlightResult{{Price: 80, Currency: "USD"}}, 1
+		return res, err
+	})
+	out := captureStdout(t, func() { _ = runFindSweep(context.Background(), findReq, "", 14, 0) })
+	if !strings.Contains(out, "1. EUR 150 ") || strings.Contains(out, "[saves") {
+		t.Errorf("sweep = %q, want EUR 150 first and no saving claimed by an unpriced bundle", out)
+	}
+	if !strings.Contains(out, "3 bundles in another currency left out") || !strings.Contains(out, "3 more not listed") {
+		t.Errorf("sweep = %q, want the 3 listed-apart fares and the 3 left out of that list counted", out)
+	}
+}
+
+// The one-date find claims no saving for an unpriced bundle, and its JSON
+// carries the fares the search listed apart.
+func TestMIK11533_FindKeepsUnpricedFromSavingsAndListsTheUnranked(t *testing.T) {
+	models.UseColor = false
+	withTempHome(t)
+	search := findBundles(bundleFrom("ZWE", "EUR", 0), bundleFrom("AMS", "EUR", 150))
+	stubFindSearch(t, func(ctx context.Context, o, d []string, date string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
+		res, err := search(ctx, o, d, date, opts)
+		res.UnrankedFares, res.UnrankedOmitted = []models.FlightResult{{Price: 80, Currency: "USD"}}, 1
+		return res, err
+	})
+	if out := captureStdout(t, func() { _ = runFind(context.Background(), findReq, "", false, 3) }); strings.Contains(out, "[saves") {
+		t.Errorf("find = %q, want no saving claimed by an unpriced bundle", out)
+	}
+	out := captureStdout(t, func() { _ = runFind(context.Background(), findReq, "json", false, 3) })
+	if !strings.Contains(out, `"unranked_fares"`) || !strings.Contains(out, `"unranked_omitted": 1`) {
+		t.Errorf("json = %q, want unranked_fares and unranked_omitted", out)
+	}
+}

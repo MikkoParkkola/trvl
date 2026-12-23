@@ -113,6 +113,12 @@ type Result struct {
 	// filters reduce to zero -- is never presented as complete (MIK-8088).
 	ProviderStatuses []models.ProviderStatus `json:"provider_statuses,omitempty"`
 	Completeness     models.Completeness     `json:"completeness,omitempty"`
+
+	// UnrankedFares and UnrankedOmitted pass on the fares the flight search
+	// listed apart (no currency, or no rate to the ranking currency) and how
+	// many it left out of that list; they are never ranked.
+	UnrankedFares   []models.FlightResult `json:"unranked_fares,omitempty"`
+	UnrankedOmitted int                   `json:"unranked_omitted,omitempty"`
 }
 
 // PartialNote is the caveat to show with this result: which providers did not
@@ -264,6 +270,11 @@ func Search(ctx context.Context, req Request, search SearchFunc, progress Progre
 	// Step 5: rank + slice.
 	progress("ranking", 3, 5)
 	sort.SliceStable(flts, func(i, j int) bool {
+		// A fare with no price ranks after every priced one, so the top-N cut
+		// never drops a priced fare for it.
+		if (flts[i].Price > 0) != (flts[j].Price > 0) {
+			return flts[i].Price > 0
+		}
 		return flts[i].Price < flts[j].Price
 	})
 	if req.TopN > 0 && len(flts) > req.TopN {
@@ -301,6 +312,8 @@ func Search(ctx context.Context, req Request, search SearchFunc, progress Progre
 		HiddenCityCandidates: hcCandidates,
 		ProviderStatuses:     statuses,
 		Completeness:         completeness,
+		UnrankedFares:        result.UnrankedFares,
+		UnrankedOmitted:      result.UnrankedOmitted,
 	}, nil
 }
 

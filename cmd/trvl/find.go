@@ -185,6 +185,8 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 			Count:            result.Count,
 			ProviderStatuses: result.ProviderStatuses,
 			Completeness:     result.Completeness,
+			UnrankedFares:    result.UnrankedFares,
+			UnrankedOmitted:  result.UnrankedOmitted,
 		}
 		return models.FormatJSON(os.Stdout, fsr)
 	}
@@ -203,7 +205,7 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 	for i, f := range result.Flights {
 		hacks := tripsearch.Annotations(f, result.Origins)
 		savings := ""
-		if baseline := baselineDirectPrice(result.Flights, f.Currency); baseline > 0 && f.Price < baseline && hacks != "" {
+		if baseline := baselineDirectPrice(result.Flights, f.Currency); baseline > 0 && f.Price > 0 && f.Price < baseline && hacks != "" {
 			savings = fmt.Sprintf("  [saves %s vs direct]", bundleAmount(f.Currency, baseline-f.Price, true))
 		}
 		fmt.Printf("%d. %s  %s  %s%s\n", i+1, bundleAmount(f.Currency, f.Price, true), tripsearch.RouteSummary(f), hacks, savings)
@@ -396,6 +398,8 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		}
 		merged.ProviderStatuses = append(merged.ProviderStatuses, tripsearch.LabelStatusesWithDate(res.ProviderStatuses, d)...)
 		merged.Flights = append(merged.Flights, res.Flights...)
+		merged.UnrankedFares = append(merged.UnrankedFares, res.UnrankedFares...)
+		merged.UnrankedOmitted += res.UnrankedOmitted
 		merged.Origins = res.Origins
 		merged.TripType = res.TripType
 		merged.PreFilterCount += res.PreFilterCount
@@ -403,7 +407,8 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 	// Rank in one currency, the one every date's search ranks in: a bundle in
 	// any other has no rate to it, so it is kept apart, never ranked.
 	cur := flights.RankingCurrency(flights.SearchOptions{})
-	var ranked, apart []models.FlightResult
+	var ranked []models.FlightResult
+	apart := merged.UnrankedFares
 	for _, f := range merged.Flights {
 		if strings.EqualFold(f.Currency, cur) {
 			ranked = append(ranked, f)
@@ -413,6 +418,9 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 	}
 	merged.Flights = ranked
 	sort.SliceStable(merged.Flights, func(i, j int) bool {
+		if (merged.Flights[i].Price > 0) != (merged.Flights[j].Price > 0) {
+			return merged.Flights[i].Price > 0 // an unpriced bundle never ranks ahead of a priced one
+		}
 		return merged.Flights[i].Price < merged.Flights[j].Price
 	})
 	if len(merged.Flights) > topN {
@@ -426,7 +434,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 			Success: true, TripType: merged.TripType,
 			Flights: merged.Flights, Count: merged.Count,
 			ProviderStatuses: merged.ProviderStatuses, Completeness: merged.Completeness,
-			UnrankedFares: apart,
+			UnrankedFares: apart, UnrankedOmitted: merged.UnrankedOmitted,
 		})
 	}
 	if n := len(apart); n > 0 {
@@ -434,7 +442,11 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		if n == 1 {
 			word = "bundle"
 		}
-		fmt.Printf("%d %s in another currency left out of the ranking (no rate to %s)\n\n", n, word, cur)
+		more := ""
+		if merged.UnrankedOmitted > 0 {
+			more = fmt.Sprintf("; %d more not listed", merged.UnrankedOmitted)
+		}
+		fmt.Printf("%d %s in another currency left out of the ranking (no rate to %s)%s\n\n", n, word, cur, more)
 	}
 	if note := merged.PartialNote(); note != "" {
 		printPartialNote(fmt.Sprintf("counts are provider checks across %d dates. %s", len(dates), note))
@@ -452,7 +464,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 			dep = f.Legs[0].DepartureTime
 		}
 		savings := ""
-		if baseline := baselineDirectPrice(merged.Flights, f.Currency); baseline > 0 && f.Price < baseline && hacks != "" {
+		if baseline := baselineDirectPrice(merged.Flights, f.Currency); baseline > 0 && f.Price > 0 && f.Price < baseline && hacks != "" {
 			savings = fmt.Sprintf("  [saves %s vs direct]", bundleAmount(f.Currency, baseline-f.Price, false))
 		}
 		fmt.Printf("%d. %s  %s  %s  %s%s\n",
