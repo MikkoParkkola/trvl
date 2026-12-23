@@ -70,6 +70,19 @@ jobs:
       - name: Test the npm installer and launcher
         run: node --test npm/bin/install.test.js npm/bin/trvl-mcp.test.js
 
+  # The licence texts that ship with every download (MIK-11555). Fails when
+  # go.mod changes the compiled-in modules without a regenerated file; the fix
+  # is the command in the error. Needs the module cache, so it is not a go test.
+  third-party-licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+      - name: Check THIRD-PARTY-LICENSES matches the compiled-in modules
+        run: go run ./scripts/licenses -check
+
   test:
     # Name without the Go version so a toolchain bump does not rename the
     # checks that branch protection requires.
