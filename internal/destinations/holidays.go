@@ -6,13 +6,16 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-const nagerDateURL = "https://date.nager.at/api/v3/publicholidays"
+// nagerDateURL is version 4 of the Nager.Date holiday service (version 3 ends on 2027-01-31).
+// The path is /{country}/{year}.
+const nagerDateURL = "https://nagerholidays.com/api/v4/Holidays"
 
 // holidayCache stores holiday lists keyed by "year/countryCode".
 var holidayCache = struct {
@@ -27,15 +30,14 @@ type holidayCacheEntry struct {
 
 const holidayCacheTTL = 24 * time.Hour
 
-// nagerHoliday is the JSON shape from Nager.Date.
+// nagerHoliday is the part of a version 4 holiday entry that trvl reads.
 type nagerHoliday struct {
-	Date      string   `json:"date"`
-	LocalName string   `json:"localName"`
-	Name      string   `json:"name"`
-	Types     []string `json:"types"`
+	Date         string   `json:"date"`
+	Name         string   `json:"name"`
+	HolidayTypes []string `json:"holidayTypes"`
 }
 
-// FetchHolidays retrieves public holidays for a country and year from Nager.Date.
+// FetchHolidays retrieves public holidays for a country and year from the Nager.Date holiday service.
 // If startDate and endDate are non-empty, results are filtered to that range.
 func FetchHolidays(ctx context.Context, countryCode string, year int, startDate, endDate string) ([]models.Holiday, error) {
 	if countryCode == "" {
@@ -51,7 +53,7 @@ func FetchHolidays(ctx context.Context, countryCode string, year int, startDate,
 	}
 	holidayCache.RUnlock()
 
-	apiURL := fmt.Sprintf("%s/%d/%s", nagerDateAPIURL, year, countryCode)
+	apiURL := fmt.Sprintf("%s/%s/%d", nagerDateAPIURL, url.PathEscape(countryCode), year)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
@@ -71,7 +73,7 @@ func FetchHolidays(ctx context.Context, countryCode string, year int, startDate,
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("nager.date returned status %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("holiday service returned status %d: %s", resp.StatusCode, string(body))
 	}
 
 	var nagerHolidays []nagerHoliday
@@ -82,8 +84,8 @@ func FetchHolidays(ctx context.Context, countryCode string, year int, startDate,
 	holidays := make([]models.Holiday, 0, len(nagerHolidays))
 	for _, h := range nagerHolidays {
 		hType := "public"
-		if len(h.Types) > 0 {
-			hType = h.Types[0]
+		if len(h.HolidayTypes) > 0 {
+			hType = h.HolidayTypes[0]
 		}
 		holidays = append(holidays, models.Holiday{
 			Date: h.Date,
