@@ -31,6 +31,7 @@ func startStallingProxy(t *testing.T, reply string) *neturl.URL {
 		close(done)
 		_ = listener.Close()
 	})
+	registerFakeTunnelProxy(t, listener.Addr().String()) // after Close's cleanup, so it is unregistered first
 	go func() {
 		for {
 			conn, err := listener.Accept()

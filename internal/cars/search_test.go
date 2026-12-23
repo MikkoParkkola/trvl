@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/testoffline"
 )
 
 func futureCarDate(days int) string {
@@ -40,7 +42,7 @@ func TestMain(m *testing.M) {
 	_ = os.Setenv("HOME", dir)
 	_ = os.Setenv("USERPROFILE", dir)
 	_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, ".config"))
-	code := m.Run()
+	code := testoffline.GuardMain(m)
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }
