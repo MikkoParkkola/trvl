@@ -146,8 +146,8 @@ var aeSend = aeQuery
 // already refused, and the refusal stands whatever this query answers. The
 // kind is a fixed label, because a heartbeat's event name is client text.
 func sampledDetail(ctx context.Context, token string, gate error) error {
-	body, err := aeSend(ctx, token, "SELECT toDate(timestamp) AS day, blob2 AS kind, _sample_interval AS si, count() AS n FROM "+aeDataset+
-		" WHERE _sample_interval > 1 AND timestamp > NOW() - INTERVAL '120' DAY GROUP BY day, kind, si FORMAT JSONEachRow")
+	body, err := aeSend(ctx, token, "SELECT toDate(timestamp) AS day, blob2 AS kind, blob7 AS layout, _sample_interval AS si, count() AS n FROM "+aeDataset+
+		" WHERE _sample_interval > 1 AND timestamp > NOW() - INTERVAL '120' DAY GROUP BY day, kind, layout, si FORMAT JSONEachRow")
 	var lines []string
 	if err == nil {
 		lines, err = decodeSampledDays(body)
@@ -166,10 +166,11 @@ func decodeSampledDays(body []byte) ([]string, error) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	for dec.More() {
 		var r struct {
-			Day  string      `json:"day"`
-			Kind string      `json:"kind"`
-			SI   json.Number `json:"si"`
-			N    json.Number `json:"n"`
+			Day    string      `json:"day"`
+			Kind   string      `json:"kind"`
+			Layout string      `json:"layout"`
+			SI     json.Number `json:"si"`
+			N      json.Number `json:"n"`
 		}
 		if err := dec.Decode(&r); err != nil {
 			return nil, err
@@ -178,8 +179,9 @@ func decodeSampledDays(body []byte) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
+		// The same two blobs the usage read selects on name a usage point.
 		kind := "heartbeat"
-		if r.Kind == "usage" {
+		if r.Kind == "usage" && r.Layout == "usage-layout-1" {
 			kind = "usage"
 		}
 		counts[key{r.Day, kind, r.SI.String()}] += n

@@ -32,7 +32,7 @@ func stubAE(t *testing.T, answers map[string][]byte, fail map[string]bool) *[]st
 
 const (
 	qMax     = "max(_sample_interval)"
-	qSampled = "GROUP BY day, kind, si"
+	qSampled = "GROUP BY day, kind, layout, si"
 	qRows    = "AS install"
 )
 
@@ -44,7 +44,8 @@ func TestSamplingRefusalNamesDaysKindsAndIntervals(t *testing.T) {
 		qMax: []byte(`{"m":10}`),
 		qSampled: []byte(`{"day":"2026-10-04","kind":"heartbeat","si":10,"n":3}
 {"day":"2026-10-04","kind":"secret-event-from-a-client","si":10,"n":2}
-{"day":"2026-12-20","kind":"usage","si":4,"n":1}
+{"day":"2026-12-20","kind":"usage","layout":"usage-layout-1","si":4,"n":1}
+{"day":"2026-12-20","kind":"usage","layout":"2026-01-01","si":4,"n":2}
 `),
 	}, nil)
 	_, err := readAnalyticsEngine(context.Background(), "token", "2026-12-14", "2026-12-20")
@@ -56,6 +57,8 @@ func TestSamplingRefusalNamesDaysKindsAndIntervals(t *testing.T) {
 		"the dataset holds sampled points (interval 10): the readout would not be exact",
 		"2026-10-04 (UTC write day) heartbeat, interval 10: 5 point(s) observed",
 		"2026-12-20 (UTC write day) usage, interval 4: 1 point(s) observed",
+		// A point named usage without the usage layout is not a usage point.
+		"2026-12-20 (UTC write day) heartbeat, interval 4: 2 point(s) observed",
 	} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("refusal lacks %q:\n%s", want, msg)
