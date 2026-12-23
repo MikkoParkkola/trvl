@@ -31,9 +31,35 @@ func TestFold(t *testing.T) {
 		{"THIRA (SANTORINI)", "thira (santorini)"},
 		{"HELSINKI - VUOSAARI\r", "helsinki - vuosaari"},
 		{"", ""},
+		// MIK-11555: letters with no base-plus-mark split, and Greek tonos.
+		{"Łódź", "lodz"},
+		{"Tromsø", "tromso"},
+		{"Ærøskøbing", "aeroskobing"},
+		{"Straße", "strasse"},
+		{"Đakovo", "dakovo"},
 	} {
 		if got := Fold(c.in); got != c.want {
 			t.Errorf("Fold(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestFoldKeepsLetterMarks pins that Fold drops marks that are accents (Latin,
+// Greek tonos) and keeps marks that make another letter: Cyrillic й is not и,
+// kana が is not か.
+func TestFoldKeepsLetterMarks(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"Αθήνα", "Αθηνα", true},
+		{"Ηράκλειο", "ΗΡΑΚΛΕΙΟ", true},
+		{"Йошкар-Ола", "Иошкар-Ола", false},
+		{"ёлка", "елка", false},
+		{"が", "か", false},
+	} {
+		if got := Fold(c.a) == Fold(c.b); got != c.same {
+			t.Errorf("Fold(%q) == Fold(%q) is %v, want %v", c.a, c.b, got, c.same)
 		}
 	}
 }

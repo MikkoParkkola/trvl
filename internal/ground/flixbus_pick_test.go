@@ -94,6 +94,18 @@ func TestPickCity(t *testing.T) {
 			{ID: "b", Name: "Queretaro Centro", Country: "MX"},
 			{ID: "c", Name: "Querétaro", Country: "MX"},
 		}, "c"},
+		// INVENTED: letters with no accent mark to drop, and Greek tonos.
+		{"Lodz finds Łódź", "Lodz", []FlixBusCity{
+			{ID: "a", Name: "Lublin", Country: "PL"},
+			{ID: "b", Name: "Łódź", Country: "PL"},
+		}, "b"},
+		{"Tromso finds Tromsø in its country", "Tromso, NO", []FlixBusCity{
+			{ID: "a", Name: "Tromsø", Country: "NO"},
+		}, "a"},
+		{"Greek without tonos finds the city with it", "Αθηνα", []FlixBusCity{
+			{ID: "a", Name: "Πάτρα", Country: "GR"},
+			{ID: "b", Name: "Αθήνα", Country: "GR"},
+		}, "b"},
 		{"й does not match и", "Йошкар-Ола, RU", []FlixBusCity{
 			{ID: "a", Name: "Иошкар-Ола", Country: "RU"},
 		}, ""},

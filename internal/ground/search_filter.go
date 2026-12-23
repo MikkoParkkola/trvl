@@ -14,10 +14,10 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/MikkoParkkola/trvl/internal/fareintel"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -262,7 +262,7 @@ func splitCountry(query string) (name, country string) {
 // and false when there is none.
 //
 // With no country in the query, first match wins: the name as typed (case
-// and accent composition ignored), then the name with Latin accents ignored,
+// and accent composition ignored), then the name with accents ignored,
 // then FlixBus's own first hit. With a country ("Berlin,
 // DE", see splitCityQuery) only that country's hits are candidates, and a
 // candidate must carry the asked-for name (exactly, or followed by a comma or
@@ -306,36 +306,17 @@ func sameSpelling(a, b string) bool {
 	return strings.EqualFold(norm.NFC.String(a), norm.NFC.String(b))
 }
 
-// sameLetters is sameSpelling with the accents of Latin letters ignored, so
-// "Queretaro" meets "Querétaro".
+// sameLetters is sameSpelling with accents ignored (preferences.Fold), so
+// "Queretaro" meets "Querétaro" and "Lodz" meets "Łódź".
 func sameLetters(a, b string) bool {
-	return strings.EqualFold(latinFold(a), latinFold(b))
-}
-
-// latinFold drops the combining marks that sit on Latin letters (é to e, ñ to
-// n). Marks on other scripts stay: there they make a different letter, and
-// Cyrillic й is not и.
-func latinFold(s string) string {
-	var b strings.Builder
-	onLatin := false
-	for _, r := range norm.NFD.String(s) {
-		if unicode.Is(unicode.Mn, r) {
-			if onLatin {
-				continue
-			}
-		} else {
-			onLatin = unicode.Is(unicode.Latin, r)
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
+	return strings.EqualFold(preferences.Fold(a), preferences.Fold(b))
 }
 
 // hasNamePrefix reports whether name starts with prefix and the prefix ends a
 // word (before a comma or space): "Cambridge,ON" and "Paris Beauvais" qualify
 // for "Cambridge" and "Paris"; "Parisot" does not. same decides whether the
 // leading word equals prefix: sameSpelling keeps accents, sameLetters drops
-// Latin ones.
+// them.
 func hasNamePrefix(name, prefix string, same func(a, b string) bool) bool {
 	if prefix == "" {
 		return false
