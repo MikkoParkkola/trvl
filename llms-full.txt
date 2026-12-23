@@ -1512,6 +1512,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - safety: object SafetyInfo
 - currency: object CurrencyInfo
 - timezone: string
+- note: string (optional)
 
 ### FlightLeg
 

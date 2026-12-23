@@ -106,6 +106,10 @@ func printDestinationFooter(info *models.DestinationInfo, dates models.DateRange
 	if info == nil {
 		return
 	}
+	if info.Note != "" {
+		fmt.Println(models.Dim("  " + info.Note))
+		return
+	}
 	var lines []string
 	if w := info.Weather.Current; w.Description != "" || w.TempHigh != 0 || w.TempLow != 0 {
 		lines = append(lines, fmt.Sprintf("Weather: %s, %.0f–%.0f°C", w.Description, w.TempLow, w.TempHigh))

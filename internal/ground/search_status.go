@@ -36,6 +36,9 @@ var groundBreaker = breaker.New()
 // reports it as a circuit_broken status without counting it as an error.
 var errCircuitBroken = errors.New("skipped: recent failures tripped the circuit breaker")
 
+// errPlaceLookup marks a failure of the place lookup that precedes a by-name provider search.
+var errPlaceLookup = errors.New("place lookup failed")
+
 // launchProvider starts a provider search in a new goroutine, sending the
 // result to the results channel when done. The shared groundBreaker gates the
 // call: a tripped provider is skipped without touching the network, and each
@@ -50,6 +53,12 @@ func launchProvider(wg *sync.WaitGroup, results chan<- providerResult, name stri
 			return
 		}
 		routes, err := fn()
+		// A failed place lookup happened before the provider was asked anything, so it says
+		// nothing about the provider: it moves the breaker neither way.
+		if errors.Is(err, errPlaceLookup) {
+			results <- providerResult{routes: routes, err: err, name: name}
+			return
+		}
 		// A not-applicable answer is a healthy "nothing to sell", and a notice
 		// that still carries routes is an answer; neither pushes the breaker
 		// toward tripping. Timeouts and every other error do.
@@ -105,6 +114,14 @@ func collectGroundResults(results <-chan providerResult) ([]models.GroundRoute, 
 		case errors.As(r.err, &notice):
 			row.Status = models.ClassifyProviderError(r.err)
 			row.Reason, row.FixHint, row.Error = notice.Reason, notice.FixHint, r.err.Error()
+			fail(r, row)
+		case errors.Is(r.err, errPlaceLookup):
+			// Attempted but unanswered, so the search reads partial; the hint says the provider is not at fault.
+			row.Status, row.Error = models.StatusError, r.err.Error()
+			if isProviderTimeout(r.err) {
+				row.Status, row.Reason = models.StatusTimeout, models.ReasonTimeout
+			}
+			row.FixHint = "place lookup did not finish; not a provider failure"
 			fail(r, row)
 		case isProviderNotApplicable(r.err):
 			slog.Debug("ground provider not applicable", "provider", r.name, "reason", logredact.Err(r.err))

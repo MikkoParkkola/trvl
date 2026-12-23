@@ -377,11 +377,11 @@ func searchRegioJetByName(ctx context.Context, from, to, date string, opts Searc
 func searchTransitousByName(ctx context.Context, from, to, date string) ([]models.GroundRoute, error) {
 	fromGeo, err := geocodeCity(ctx, from)
 	if err != nil {
-		return nil, fmt.Errorf("geocode from city: %w", err)
+		return nil, fmt.Errorf("%w: from city: %w", errPlaceLookup, err)
 	}
 	toGeo, err := geocodeCity(ctx, to)
 	if err != nil {
-		return nil, fmt.Errorf("geocode to city: %w", err)
+		return nil, fmt.Errorf("%w: to city: %w", errPlaceLookup, err)
 	}
 	routes, err := SearchTransitous(ctx, fromGeo.lat, fromGeo.lon, toGeo.lat, toGeo.lon, date)
 	// MOTIS names coordinate endpoints with placeholders (START/END), so the

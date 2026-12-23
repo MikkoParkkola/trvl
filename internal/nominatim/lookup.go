@@ -1,0 +1,94 @@
+package nominatim
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/sync/singleflight"
+
+	"github.com/MikkoParkkola/trvl/internal/providers"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
+)
+
+// Place is what a lookup found: where it is, its country and its extent.
+type Place struct {
+	Lat, Lon    float64
+	CountryCode string // upper case; "" when Nominatim gave none
+	DisplayName string
+	Bounds      *providers.Bounds // nil when Nominatim gave none
+}
+
+// sharedBudget bounds one shared lookup: up to 20 s in the request queue, then the 15 s request.
+const sharedBudget = 35 * time.Second
+
+var (
+	cacheMu sync.RWMutex
+	cache   = map[string]Place{}
+	flights singleflight.Group
+	client  = &http.Client{Timeout: 15 * time.Second, Transport: providers.GuardedTransport()}
+)
+
+// key makes "Oslo", " oslo " and "OSLO" one place; Nominatim ignores case and extra spaces.
+func key(query string) string { return strings.ToLower(strings.Join(strings.Fields(query), " ")) }
+
+func cached(k string) (Place, bool) {
+	cacheMu.RLock()
+	defer cacheMu.RUnlock()
+	p, ok := cache[k]
+	return clone(p), ok
+}
+
+func clone(p Place) Place {
+	if p.Bounds != nil {
+		b := *p.Bounds
+		p.Bounds = &b
+	}
+	return p
+}
+
+// Lookup resolves a place name. One process-wide cache and one in-flight request per place serve every
+// caller, so a place costs one request however many packages and goroutines ask for it. The shared
+// request is detached from any one caller's deadline: a caller that stops waiting only stops itself.
+func Lookup(ctx context.Context, query string) (Place, error) {
+	k := key(query)
+	if k == "" {
+		return Place{}, errors.New("nominatim: empty place name")
+	}
+	if p, ok := cached(k); ok {
+		return p, nil
+	}
+	ch := flights.DoChan(k, func() (any, error) {
+		sctx, cancel := searchctx.DetachedWithin(ctx, sharedBudget)
+		defer cancel()
+		p, err := fetch(sctx, strings.TrimSpace(query))
+		if err != nil {
+			return Place{}, err
+		}
+		cacheMu.Lock()
+		cache[k] = p
+		cacheMu.Unlock()
+		return p, nil
+	})
+	select {
+	case r := <-ch:
+		return result(r)
+	case <-ctx.Done():
+		select { // a result that arrived at the same moment wins over the caller's deadline
+		case r := <-ch:
+			return result(r)
+		default:
+			return Place{}, ctx.Err()
+		}
+	}
+}
+
+func result(r singleflight.Result) (Place, error) {
+	if r.Err != nil {
+		return Place{}, r.Err
+	}
+	return clone(r.Val.(Place)), nil
+}
