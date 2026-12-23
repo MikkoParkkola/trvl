@@ -30,14 +30,9 @@ func replaceHTTPClient(client *http.Client) func() {
 	}
 }
 
-// clearGeoCache is a no-op kept for the tests that call it: the place cache is scoped to the
-// Nominatim server a test points at, and every test starts its own server.
-func clearGeoCache() {}
-
 // ------------------------------------------------------------------ geocodeCity
 
 func TestGeocodeCity_Success(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]struct {
 			Lat string `json:"lat"`
@@ -65,7 +60,6 @@ func TestGeocodeCity_Success(t *testing.T) {
 }
 
 func TestGeocodeCity_Cache(t *testing.T) {
-	clearGeoCache()
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -96,7 +90,6 @@ func TestGeocodeCity_Cache(t *testing.T) {
 }
 
 func TestGeocodeCity_CacheKeyIsLowercaseTrimmed(t *testing.T) {
-	clearGeoCache()
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -127,7 +120,6 @@ func TestGeocodeCity_CacheKeyIsLowercaseTrimmed(t *testing.T) {
 }
 
 func TestGeocodeCity_EmptyResults(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("[]"))
 	}))
@@ -145,7 +137,6 @@ func TestGeocodeCity_EmptyResults(t *testing.T) {
 }
 
 func TestGeocodeCity_HTTPError(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
@@ -163,7 +154,6 @@ func TestGeocodeCity_HTTPError(t *testing.T) {
 }
 
 func TestGeocodeCity_InvalidJSON(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("not json"))
 	}))
@@ -181,7 +171,6 @@ func TestGeocodeCity_InvalidJSON(t *testing.T) {
 }
 
 func TestGeocodeCity_InvalidLatitude(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]struct {
 			Lat string `json:"lat"`
@@ -204,7 +193,6 @@ func TestGeocodeCity_InvalidLatitude(t *testing.T) {
 }
 
 func TestGeocodeCity_InvalidLongitude(t *testing.T) {
-	clearGeoCache()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]struct {
 			Lat string `json:"lat"`
@@ -267,7 +255,6 @@ func dualMux(geocodeHandler, weatherHandler http.HandlerFunc) http.Handler {
 }
 
 func TestGetForecast_Success(t *testing.T) {
-	clearGeoCache()
 
 	srv := httptest.NewServer(dualMux(
 		buildNominatimHandler("50.0755", "14.4378"),
@@ -308,7 +295,6 @@ func TestGetForecast_Success(t *testing.T) {
 }
 
 func TestGetForecast_GeocodeFailure(t *testing.T) {
-	clearGeoCache()
 
 	// Nominatim returns empty results.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -335,7 +321,6 @@ func TestGetForecast_GeocodeFailure(t *testing.T) {
 }
 
 func TestGetForecast_OpenMeteoHTTPError(t *testing.T) {
-	clearGeoCache()
 
 	callCount := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -364,7 +349,6 @@ func TestGetForecast_OpenMeteoHTTPError(t *testing.T) {
 }
 
 func TestGetForecast_OpenMeteoInvalidJSON(t *testing.T) {
-	clearGeoCache()
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/search" {
@@ -388,7 +372,6 @@ func TestGetForecast_OpenMeteoInvalidJSON(t *testing.T) {
 }
 
 func TestGetForecast_EmptyForecasts(t *testing.T) {
-	clearGeoCache()
 
 	srv := httptest.NewServer(dualMux(
 		buildNominatimHandler("41.9028", "12.4964"),
@@ -414,7 +397,6 @@ func TestGetForecast_EmptyForecasts(t *testing.T) {
 }
 
 func TestGetForecast_MissingDatesInForecast(t *testing.T) {
-	clearGeoCache()
 
 	// Three time entries but one is empty — should be skipped.
 	srv := httptest.NewServer(dualMux(
