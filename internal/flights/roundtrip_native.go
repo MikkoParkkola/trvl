@@ -3,8 +3,10 @@ package flights
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 
@@ -21,6 +23,10 @@ import (
 // are normalised to target so they sort against the composed pairs like-for-like.
 // A disabled or ineligible provider yields no results and no status, leaving the
 // composition-only behaviour byte-unchanged.
+// nativeSkiplagged is the Skiplagged search behind the native round trip;
+// tests swap in a fake.
+var nativeSkiplagged = SearchSkiplagged
+
 func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin, destination, date, returnDate string, opts SearchOptions, target string) ([]models.FlightResult, []models.ProviderStatus) {
 	if !skiplaggedSearchEligible(client, opts) {
 		return nil, nil
@@ -29,7 +35,7 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 	rtOpts := opts
 	rtOpts.ReturnDate = returnDate // request the native return fare (legs cleared it)
 
-	result, err := SearchSkiplagged(ctx, origin, destination, date, rtOpts)
+	result, err := nativeSkiplagged(ctx, origin, destination, date, rtOpts)
 	if err != nil {
 		return nil, []models.ProviderStatus{{
 			ID:     "native_roundtrip:skiplagged",
@@ -41,12 +47,15 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 	}
 
 	var native []models.FlightResult
+	oneWay := 0
 	if result != nil {
 		for _, f := range result.Flights {
 			// Keep only true round-trips. A one-way result here would duplicate
 			// the outbound leg already covered by composition.
 			if f.FareType == models.FareRoundTrip {
 				native = append(native, f)
+			} else {
+				oneWay++
 			}
 		}
 	}
@@ -60,6 +69,9 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 	}
 	if len(native) == 0 {
 		status.FixHint = "no native round-trip fare returned; composed pairs used instead"
+	}
+	if oneWay > 0 { // received, but each duplicates an outbound leg the composition prices
+		status.FixHint = strings.TrimPrefix(status.FixHint+fmt.Sprintf("; %d one-way rows left out, the round trip composes its legs instead", oneWay), "; ")
 	}
 	return native, []models.ProviderStatus{status}
 }
