@@ -310,11 +310,12 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 				}
 			}
 
+			price := r.Price.bookable()
 			route := models.GroundRoute{
 				Provider:        "flixbus",
 				Type:            routeType,
-				Price:           r.Price.bookable(),
-				PriceProvenance: livePrice(r.Price.bookable()),
+				Price:           price,
+				PriceProvenance: livePrice(price),
 				Currency:        strings.ToUpper(currency),
 				Duration:        dur,
 				Transfers:       transfers,
