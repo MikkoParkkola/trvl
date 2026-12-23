@@ -34,8 +34,12 @@ var (
 	client  = &http.Client{Timeout: 15 * time.Second, Transport: providers.GuardedTransport()}
 )
 
-// key makes "Oslo", " oslo " and "OSLO" one place; Nominatim ignores case and extra spaces.
-func key(query string) string { return strings.ToLower(strings.Join(strings.Fields(query), " ")) }
+// key makes "Oslo", " oslo " and "OSLO" one place; Nominatim ignores case and extra spaces. It is scoped to
+// the server in use, so a place is never answered from another server's cache (a test that points the
+// setting at its own server starts with a cold cache).
+func key(query string) string {
+	return SearchURL() + "\x00" + strings.ToLower(strings.Join(strings.Fields(query), " "))
+}
 
 func cached(k string) (Place, bool) {
 	cacheMu.RLock()
@@ -43,6 +47,10 @@ func cached(k string) (Place, bool) {
 	p, ok := cache[k]
 	return clone(p), ok
 }
+
+// Cached returns what an earlier Lookup found for the place, without any request. It is for callers
+// that may use a position when one is known and must never cause a lookup (hotel name matching).
+func Cached(query string) (Place, bool) { return cached(key(query)) }
 
 func clone(p Place) Place {
 	if p.Bounds != nil {

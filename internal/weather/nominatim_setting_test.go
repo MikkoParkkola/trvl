@@ -18,6 +18,7 @@ func TestGeocodeCityUsesTheConfiguredNominatimServer(t *testing.T) {
 	}))
 	defer srv.Close()
 	t.Setenv("TRVL_NOMINATIM_URL", srv.URL+"/mysearch?keep=1")
+	t.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", "1")
 
 	got, err := geocodeCity(context.Background(), "Settingtown Weather")
 	if err != nil || got.lat != 59.91 || got.lon != 10.75 {

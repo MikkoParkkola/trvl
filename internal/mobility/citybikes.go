@@ -14,8 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/credits"
@@ -189,49 +187,13 @@ func nearestNetwork(networks []Network, lat, lon float64) (Network, float64, boo
 	return best, bestDist, found
 }
 
-// geocode resolves a place name to lat/lon via Nominatim (free, no key).
+// geocode resolves a place name to lat/lon through the shared place lookup.
 func geocode(ctx context.Context, query string) (float64, float64, error) {
-	params := url.Values{"q": {query}, "format": {"json"}, "limit": {"1"}}
-	apiURL := nominatim.RequestURL(params)
-	if err := nominatim.Wait(ctx, apiURL); err != nil {
-		return 0, 0, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	p, err := nominatim.Lookup(ctx, query)
 	if err != nil {
 		return 0, 0, err
 	}
-	req.Header.Set("User-Agent", "trvl/1.0 (travel agent; github.com/MikkoParkkola/trvl)")
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return 0, 0, fmt.Errorf("nominatim: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return 0, 0, fmt.Errorf("nominatim: HTTP %d", resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8192))
-	if err != nil {
-		return 0, 0, err
-	}
-	var results []struct {
-		Lat string `json:"lat"`
-		Lon string `json:"lon"`
-	}
-	if err := json.Unmarshal(body, &results); err != nil {
-		return 0, 0, fmt.Errorf("nominatim decode: %w", err)
-	}
-	if len(results) == 0 {
-		return 0, 0, fmt.Errorf("no geocoding results for %q", query)
-	}
-	lat, err := strconv.ParseFloat(strings.TrimSpace(results[0].Lat), 64)
-	if err != nil {
-		return 0, 0, err
-	}
-	lon, err := strconv.ParseFloat(strings.TrimSpace(results[0].Lon), 64)
-	if err != nil {
-		return 0, 0, err
-	}
-	return lat, lon, nil
+	return p.Lat, p.Lon, nil
 }
 
 func getJSON(ctx context.Context, apiURL string, limit int64) ([]byte, error) {

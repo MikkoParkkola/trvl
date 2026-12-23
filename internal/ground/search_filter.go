@@ -2,17 +2,12 @@ package ground
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
-	"net/http"
-	"net/url"
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/fareintel"
@@ -398,79 +393,13 @@ type geoCoord struct {
 	lon float64
 }
 
-// geoCityCache caches city name to coordinate lookups.
-var geoCityCache = struct {
-	sync.RWMutex
-	entries map[string]geoCoord
-}{entries: make(map[string]geoCoord)}
-
-// geocodeCity resolves a city name to coordinates using Nominatim.
+// geocodeCity resolves a city name to coordinates through the shared place lookup.
 func geocodeCity(ctx context.Context, city string) (geoCoord, error) {
-	key := strings.ToLower(strings.TrimSpace(city))
-
-	geoCityCache.RLock()
-	if entry, ok := geoCityCache.entries[key]; ok {
-		geoCityCache.RUnlock()
-		return entry, nil
-	}
-	geoCityCache.RUnlock()
-
-	params := url.Values{
-		"q":      {city},
-		"format": {"json"},
-		"limit":  {"1"},
-	}
-	apiURL := nominatim.RequestURL(params)
-	if err := nominatim.Wait(ctx, apiURL); err != nil {
-		return geoCoord{}, err
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	p, err := nominatim.Lookup(ctx, city)
 	if err != nil {
 		return geoCoord{}, err
 	}
-	req.Header.Set("User-Agent", "trvl/1.0 (travel agent; github.com/MikkoParkkola/trvl)")
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return geoCoord{}, fmt.Errorf("nominatim: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return geoCoord{}, fmt.Errorf("nominatim: HTTP %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8192))
-	if err != nil {
-		return geoCoord{}, fmt.Errorf("nominatim read: %w", err)
-	}
-
-	var results []struct {
-		Lat string `json:"lat"`
-		Lon string `json:"lon"`
-	}
-	if err := json.Unmarshal(body, &results); err != nil {
-		return geoCoord{}, fmt.Errorf("nominatim decode: %w", err)
-	}
-	if len(results) == 0 {
-		return geoCoord{}, fmt.Errorf("no geocoding results for %q", city)
-	}
-
-	var lat, lon float64
-	if _, err := fmt.Sscanf(results[0].Lat, "%f", &lat); err != nil {
-		return geoCoord{}, fmt.Errorf("parse lat %q: %w", results[0].Lat, err)
-	}
-	if _, err := fmt.Sscanf(results[0].Lon, "%f", &lon); err != nil {
-		return geoCoord{}, fmt.Errorf("parse lon %q: %w", results[0].Lon, err)
-	}
-
-	coord := geoCoord{lat: lat, lon: lon}
-	geoCityCache.Lock()
-	geoCityCache.entries[key] = coord
-	geoCityCache.Unlock()
-
-	return coord, nil
+	return geoCoord{lat: p.Lat, lon: p.Lon}, nil
 }
 
 // currencyConverter converts amount from->to, returning the converted amount

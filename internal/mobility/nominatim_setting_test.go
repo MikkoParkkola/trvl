@@ -15,6 +15,7 @@ func TestGeocodeUsesTheConfiguredNominatimServer(t *testing.T) {
 	}))
 	defer srv.Close()
 	t.Setenv("TRVL_NOMINATIM_URL", srv.URL+"/mysearch")
+	t.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", "1")
 
 	lat, lon, err := geocode(context.Background(), "Settingtown Bikes")
 	if err != nil || lat != 59.91 || lon != 10.75 {

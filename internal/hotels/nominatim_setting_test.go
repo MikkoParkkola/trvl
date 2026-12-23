@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestNominatimLookupUsesTheConfiguredServer(t *testing.T) {
+func TestResolveLocationUsesTheConfiguredServer(t *testing.T) {
 	var gotPath, gotQ string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotQ = r.URL.Path, r.URL.Query().Get("q")
@@ -16,9 +16,9 @@ func TestNominatimLookupUsesTheConfiguredServer(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("TRVL_NOMINATIM_URL", srv.URL+"/mysearch")
 
-	got, err := nominatimLookup(context.Background(), "Settingtown Hotels")
-	if err != nil || got.lat != 59.91 || got.lon != 10.75 {
-		t.Fatalf("nominatimLookup = %+v, %v", got, err)
+	lat, lon, err := ResolveLocation(context.Background(), "Settingtown Hotels")
+	if err != nil || lat != 59.91 || lon != 10.75 {
+		t.Fatalf("ResolveLocation = %v, %v, %v", lat, lon, err)
 	}
 	if gotPath != "/mysearch" || gotQ != "Settingtown Hotels" {
 		t.Fatalf("server saw path=%q q=%q", gotPath, gotQ)

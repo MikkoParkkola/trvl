@@ -6,23 +6,33 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/nominatim"
 )
 
-// replaceHTTPClient swaps the package-level httpClient with a custom one
-// and returns a restore function.
+// replaceHTTPClient swaps the package-level httpClient with a custom one and returns a restore
+// function. These mocks serve both Open-Meteo and Nominatim from one test server, so when the client
+// rewrites hosts to a server it also points the shared Nominatim setting at that server's /search.
 func replaceHTTPClient(client *http.Client) func() {
 	old := httpClient
 	httpClient = client
-	return func() { httpClient = old }
+	prevURL, prevLocal := os.Getenv(nominatim.EnvURL), os.Getenv("TRVL_ALLOW_LOCAL_PROVIDERS")
+	if rw, ok := client.Transport.(*hostRewriter); ok {
+		_ = os.Setenv(nominatim.EnvURL, rw.target+"/search")
+		_ = os.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", "1")
+	}
+	return func() {
+		httpClient = old
+		_ = os.Setenv(nominatim.EnvURL, prevURL)
+		_ = os.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", prevLocal)
+	}
 }
 
-// clearGeoCache empties the geocache so tests don't interfere with each other.
-func clearGeoCache() {
-	geocache.Lock()
-	geocache.entries = make(map[string]geoCoord)
-	geocache.Unlock()
-}
+// clearGeoCache is a no-op kept for the tests that call it: the place cache is scoped to the
+// Nominatim server a test points at, and every test starts its own server.
+func clearGeoCache() {}
 
 // ------------------------------------------------------------------ geocodeCity
 
