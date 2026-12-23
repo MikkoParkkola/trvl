@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -43,6 +44,7 @@ func FetchCurrency(ctx context.Context, currencyCode string) (models.CurrencyInf
 			return models.CurrencyInfo{
 				LocalCurrency: currencyCode,
 				ExchangeRate:  rate,
+				Attribution:   credits.Line(credits.ExchangeRates),
 				BaseCurrency:  "EUR",
 			}, nil
 		}
@@ -95,6 +97,7 @@ func FetchCurrency(ctx context.Context, currencyCode string) (models.CurrencyInf
 	return models.CurrencyInfo{
 		LocalCurrency: currencyCode,
 		ExchangeRate:  rate,
+		Attribution:   credits.Line(credits.ExchangeRates),
 		BaseCurrency:  "EUR",
 	}, nil
 }
@@ -129,6 +132,7 @@ func ConvertCurrency(ctx context.Context, amount float64, from, to string) (floa
 
 	// Convert: amount in "from" → EUR → "to"
 	// EUR amount = amount / fromRate, then target = EUR * toRate
+	credits.Mark(ctx, credits.ExchangeRates)
 	return amount / fromRate * toRate, to
 }
 

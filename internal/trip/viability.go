@@ -262,6 +262,12 @@ func buildVisaCheck(visaResult visa.Result) ViabilityCheck {
 		check.Status = "warning"
 		check.Summary = req.Status
 	}
+	if visaResult.Advice != "" {
+		if visaResult.RulesAsOf != "" {
+			check.Summary += " (rules as of " + visaResult.RulesAsOf + ")"
+		}
+		check.Summary += ". " + visaResult.Advice
+	}
 	return check
 }
 

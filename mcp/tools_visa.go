@@ -51,6 +51,7 @@ func visaOutputSchema() interface{} {
 				},
 			},
 			"rules_as_of": schemaString(),
+			"advice":      schemaString(),
 			"error":       schemaString(),
 			"countries": map[string]interface{}{
 				"type": "array",

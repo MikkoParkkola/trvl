@@ -47,8 +47,8 @@ func TestLookupCyprusIsNotSchengen(t *testing.T) {
 	}
 }
 
-// The no-rule default is not data, so it carries no rules date.
-func TestLookupNoRuleDefaultHasNoDate(t *testing.T) {
+// The no-rule default is not data, but it still names the table's date.
+func TestLookupNoRuleDefaultHasTheDate(t *testing.T) {
 	codes := ListCountries()
 	for _, from := range codes {
 		for _, to := range codes {
@@ -56,7 +56,7 @@ func TestLookupNoRuleDefaultHasNoDate(t *testing.T) {
 			if got.Requirement.Notes != noRuleNotes {
 				continue
 			}
-			if got.RulesAsOf != "" {
+			if got.RulesAsOf != RulesAsOf {
 				t.Fatalf("%s to %s is the no-rule default but carries rules_as_of %q", from, to, got.RulesAsOf)
 			}
 			return

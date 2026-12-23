@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+
+	"github.com/MikkoParkkola/trvl/internal/credits"
 )
 
 // SunTimes holds sunrise/sunset and twilight times for a city on a given day.
@@ -30,11 +32,12 @@ type SunTimesResult struct {
 	Success bool   `json:"success"`
 	City    string `json:"city"`
 	SunTimes
-	Error string `json:"error,omitempty"`
+	Attribution string `json:"attribution,omitempty"`
+	Error       string `json:"error,omitempty"`
 }
 
-// SunAttribution is the required credit line for sunrise-sunset.org output.
-const SunAttribution = "Sun times: sunrise-sunset.org"
+// SunAttribution is the credit line sunrise-sunset.org asks for next to its data.
+var SunAttribution = credits.Line(credits.SunriseSunset)
 
 type sunResponse struct {
 	Results struct {
@@ -98,8 +101,9 @@ func parseSunTimes(city string, body []byte) (*SunTimesResult, error) {
 		return &SunTimesResult{Success: false, City: city, Error: fmt.Sprintf("sunrise-sunset: status %q", raw.Status)}, nil
 	}
 	return &SunTimesResult{
-		Success: true,
-		City:    city,
+		Success:     true,
+		City:        city,
+		Attribution: SunAttribution,
 		SunTimes: SunTimes{
 			City:               city,
 			Sunrise:            raw.Results.Sunrise,

@@ -30,6 +30,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 	"github.com/MikkoParkkola/trvl/internal/selfupdate"
 
+	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/livecheck"
 	"github.com/MikkoParkkola/trvl/internal/providers"
@@ -559,6 +560,7 @@ func (s *Server) handleToolsCall(req *Request) *Response {
 	ctx = withInvocationNow(ctx, callNow)
 	ctx = withOwner(ctx, req.subject)
 	ctx, dateNotes := withDateRecorder(ctx)
+	ctx, usedCredits := credits.WithCollector(ctx)
 	// Thread elicitation into the provider runtime context so Tier 4 WAF
 	// recovery can prompt the user instead of silently timing out.
 	if elicit != nil {
@@ -588,6 +590,9 @@ func (s *Server) handleToolsCall(req *Request) *Response {
 	if err == nil {
 		if note := dateNotes.note(callNow); note != "" {
 			content = append(content, ContentBlock{Type: "text", Text: note})
+		}
+		if line := usedCredits.Line(); line != "" {
+			content = append(content, ContentBlock{Type: "text", Text: line})
 		}
 		// Single exit for every tool reply: provider text is cleaned here
 		// once (#917), and structured content that cannot be encoded turns

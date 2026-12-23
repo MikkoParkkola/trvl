@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+
+	"github.com/MikkoParkkola/trvl/internal/credits"
 )
 
 // AirQuality holds current air-quality readings for a city.
@@ -27,7 +29,8 @@ type AirQualityResult struct {
 	Success bool   `json:"success"`
 	City    string `json:"city"`
 	AirQuality
-	Error string `json:"error,omitempty"`
+	Attribution string `json:"attribution,omitempty"`
+	Error       string `json:"error,omitempty"`
 }
 
 // airQualityResponse is the raw Open-Meteo Air Quality API response.
@@ -88,8 +91,9 @@ func parseAirQuality(city string, body []byte) (*AirQualityResult, error) {
 	}
 	aqi := raw.Current.EuropeanAQI
 	return &AirQualityResult{
-		Success: true,
-		City:    city,
+		Success:     true,
+		City:        city,
+		Attribution: credits.Line(credits.OpenMeteo),
 		AirQuality: AirQuality{
 			City:     city,
 			Time:     raw.Current.Time,

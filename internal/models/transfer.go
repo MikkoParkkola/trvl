@@ -47,6 +47,8 @@ type TransferComparison struct {
 	Fastest     string           `json:"fastest_mode,omitempty"`
 	BestValue   string           `json:"best_value_mode,omitempty"`
 	LuggageBest string           `json:"most_luggage_friendly_mode,omitempty"`
+	// Guidance marks steps built from trvl's own airport notes; once per answer.
+	Guidance string `json:"guidance,omitempty"`
 }
 
 // ScheduleTimeline is the Leave-By backward plan: when to leave home so the

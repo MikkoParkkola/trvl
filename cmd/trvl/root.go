@@ -1,10 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -14,6 +16,9 @@ var format string
 var noCache bool
 var cliTimeout time.Duration
 var openFlag bool
+
+// cliCredits collects the credit lines of the sources one command used.
+var cliCredits *credits.Collector
 
 var rootCmd = &cobra.Command{
 	Use:   "trvl",
@@ -44,6 +49,9 @@ func init() {
 		now := time.Now()
 		setCLIClock(now) // one clock for resolving today/tomorrow and for every date check
 		resolveCLIDates(cmd, args, now)
+		ctx, c := credits.WithCollector(cmd.Context())
+		cliCredits = c
+		cmd.SetContext(ctx)
 	}
 
 	// Star nudge: shown once after a few successful searches (CLI interactive only).
@@ -51,6 +59,9 @@ func init() {
 		f, _ := cmd.Flags().GetString("format")
 		if f == "" {
 			f = format // fall back to persistent flag
+		}
+		if line := cliCredits.Line(); line != "" {
+			fmt.Fprintln(os.Stderr, line)
 		}
 		maybeShowStarNudge(cmd.Name(), f)
 	}
