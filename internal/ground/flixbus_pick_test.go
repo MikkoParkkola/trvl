@@ -59,6 +59,44 @@ func TestPickCity(t *testing.T) {
 			{ID: "a", Name: "San Juan del Rio", Country: "MX"},
 			{ID: "b", Name: "Querétaro", Country: "MX"},
 		}, "b"},
+		// INVENTED: two cities that differ only by an accent; each exact
+		// spelling keeps its own city, unaccented listed first and second.
+		{"exact accented name beats an accentless one", "Querétaro", []FlixBusCity{
+			{ID: "a", Name: "Queretaro", Country: "MX"},
+			{ID: "b", Name: "Querétaro", Country: "MX"},
+		}, "b"},
+		{"exact unaccented name beats an accented one", "Queretaro", []FlixBusCity{
+			{ID: "a", Name: "Querétaro", Country: "MX"},
+			{ID: "b", Name: "Queretaro", Country: "MX"},
+		}, "b"},
+		{"exact accented name beats an accentless one in its country", "Querétaro, MX", []FlixBusCity{
+			{ID: "a", Name: "Queretaro", Country: "MX"},
+			{ID: "b", Name: "Querétaro", Country: "MX"},
+		}, "b"},
+		{"accentless prefix qualifies in its country", "Queretaro, MX", []FlixBusCity{
+			{ID: "a", Name: "Querétaro, QRO", Country: "MX"},
+		}, "a"},
+		// INVENTED fixtures for the review of MIK-11555 (gpt 134922Z).
+		{"decomposed accents are the typed spelling", "Querétaro", []FlixBusCity{
+			{ID: "a", Name: "Queretaro", Country: "MX"},
+			{ID: "b", Name: "Querétaro", Country: "MX"},
+		}, "b"},
+		{"decomposed accents are the typed spelling in its country", "Querétaro, MX", []FlixBusCity{
+			{ID: "a", Name: "Queretaro", Country: "MX"},
+			{ID: "b", Name: "Querétaro", Country: "MX"},
+		}, "b"},
+		{"a prefix as typed beats an accentless prefix", "Queretaro, MX", []FlixBusCity{
+			{ID: "a", Name: "Querétaro, QRO", Country: "MX"},
+			{ID: "b", Name: "Queretaro, QRO", Country: "MX"},
+		}, "b"},
+		{"an accentless full name beats a prefix; other countries do not count", "Queretaro, MX", []FlixBusCity{
+			{ID: "a", Name: "Querétaro", Country: "ES"},
+			{ID: "b", Name: "Queretaro Centro", Country: "MX"},
+			{ID: "c", Name: "Querétaro", Country: "MX"},
+		}, "c"},
+		{"й does not match и", "Йошкар-Ола, RU", []FlixBusCity{
+			{ID: "a", Name: "Иошкар-Ола", Country: "RU"},
+		}, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
