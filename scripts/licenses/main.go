@@ -51,11 +51,12 @@ func run(check bool, outPath, reviewedPath, fliPath string) error {
 	if err != nil {
 		return err
 	}
-	goroot, err := goEnv("GOROOT")
+	goroot, err := goRoot()
 	if err != nil {
 		return err
 	}
 	var rev map[string]reviewed
+	// #nosec G304 -- reviewedPath is a command-line flag of a developer tool run on the repository.
 	if data, err := os.ReadFile(reviewedPath); err == nil {
 		if rev, err = parseReviewed(string(data)); err != nil {
 			return err
@@ -67,12 +68,14 @@ func run(check bool, outPath, reviewedPath, fliPath string) error {
 			len(problems), reviewedPath, strings.Join(problems, "\n  "))
 	}
 	if check {
+		// #nosec G304 -- outPath is a command-line flag of a developer tool run on the repository.
 		have, err := os.ReadFile(outPath)
 		if err != nil || !bytes.Equal(have, out) {
 			return fmt.Errorf("%s is out of date: run `go run ./scripts/licenses` and commit the result", outPath)
 		}
 		return nil
 	}
+	// #nosec G306 -- a committed, world-readable licence file, not a secret.
 	return os.WriteFile(outPath, out, 0o644)
 }
 
@@ -109,10 +112,10 @@ func listModules() ([]*module, error) {
 	return list, nil
 }
 
-func goEnv(name string) (string, error) {
-	out, err := exec.Command("go", "env", name).Output()
+func goRoot() (string, error) {
+	out, err := exec.Command("go", "env", "GOROOT").Output()
 	if err != nil {
-		return "", fmt.Errorf("go env %s: %w", name, err)
+		return "", fmt.Errorf("go env GOROOT: %w", err)
 	}
 	return strings.TrimSpace(string(out)), nil
 }
