@@ -31,9 +31,6 @@ func costFlightContexts(ctx context.Context) (out, ret context.Context) {
 	return action, flights.WithoutGooglePage(action)
 }
 
-// cheapestPrice prices one multi-city leg; tests replace it.
-var cheapestPrice = fetchCheapestPriceWithClient
-
 // planFlightProviders is a plan's flight coverage: every provider of its
 // outbound, return and round-trip searches, worst status first. The
 // round-trip search is the one that asks Google, so it is included.

@@ -543,8 +543,8 @@ Optimize routing order for a multi-city trip
 Status: current (not deprecated).
 
 Flags:
-- --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
-- --dates string: Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD)
+- --currency string: Currency every leg is searched and priced in (e.g. EUR, USD); default: display currency preference, else EUR
+- --dates string: Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD): every leg on start, the flight home on end
 - --format string (default table): Output format: table, json
 - --visit stringSlice: Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)
 
@@ -1564,6 +1564,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - completeness: object Completeness
 - implausible_dropped: object (map of number) (optional)
 - unranked_fares: array of object FlightResult (optional)
+- unranked_omitted: number (optional)
 - budget_note: string (optional)
 - currency_note: string (optional)
 - hack_saving: object HackSaving (optional)

@@ -98,7 +98,7 @@ func TestTripStateIsPartitionedByOwner(t *testing.T) {
 	if text := summary.Contents[0].Text; strings.Contains(text, "BCN") {
 		t.Fatalf("bob's trip summary shows alice's search: %s", text)
 	}
-	if watchCacheKey(subjectAlice, "HEL", "BCN", "2027-03-01") == watchCacheKey(subjectBob, "HEL", "BCN", "2027-03-01") {
+	if watchCacheKey(subjectAlice, "HEL", "BCN", "2027-03-01", "EUR") == watchCacheKey(subjectBob, "HEL", "BCN", "2027-03-01", "EUR") {
 		t.Fatal("the price cache key is shared between callers")
 	}
 }

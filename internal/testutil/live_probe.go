@@ -4,9 +4,11 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/netguard"
 )
 
-const LiveProbeEnv = "TRVL_TEST_LIVE_PROBES"
+const LiveProbeEnv = netguard.LiveProbeEnv
 
 // RequireLiveProbe keeps live-network probe tests out of the default unit path
 // while preserving an explicit opt-in for wire-format verification work.

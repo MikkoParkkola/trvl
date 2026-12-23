@@ -177,7 +177,7 @@ func TestFindSweepAsksGoogleNoPage(t *testing.T) {
 		return &models.FlightSearchResult{Success: true}, nil
 	}
 	base := tripsearch.Request{Origin: "HEL", Destination: "NRT", Date: "2026-06-13", PreferencesOverride: &preferences.Preferences{}}
-	_ = runFindSweep(t.Context(), base, "json", 21)
+	_ = runFindSweep(t.Context(), base, "json", 21, 0)
 	if len(asked) != 0 {
 		t.Fatalf("the sweep asked Google on %v; want no day", asked)
 	}

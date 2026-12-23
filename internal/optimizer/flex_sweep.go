@@ -27,11 +27,17 @@ func searchCtx(c *candidate, action, sweep context.Context) context.Context {
 	switch {
 	case isFlexDay(c):
 		return sweep
-	case len(c.hackTypes) == 0:
+	case c.strategy == baselineStrategy:
 		return action
 	}
 	return flights.WithoutGooglePage(action)
 }
+
+// baselineStrategy names the one candidate built as the direct booking the
+// user asked about. searchCtx gives it the action's Google page by this name,
+// set where the candidate is made, so a future candidate kind without hack
+// types can never take the page by accident.
+const baselineStrategy = "Direct booking"
 
 // withUnpriced adds the flex days that ended with no price (the sweep priced
 // none of them, the one-by-one search failed, or the budget did not reach

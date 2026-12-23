@@ -360,7 +360,7 @@ func TestGooglePageURLCarriesTheSearch(t *testing.T) {
 	opts := SearchOptions{Adults: 2, CabinClass: models.Business, MaxStops: models.NonStop, Currency: "EUR"}
 	raw := GooglePageURL("AMS", "BCN", "2027-04-08", opts)
 	zero := 0
-	wantTfs := buildTfs([]tfsSegment{{Origin: "AMS", Dest: "BCN", Date: "2027-04-08", MaxStops: &zero}}, true,
+	wantTfs := buildTfs([]tfsSegment{{Origins: []string{"AMS"}, Dests: []string{"BCN"}, Date: "2027-04-08", MaxStops: &zero}}, true,
 		[]int{tfsPassengerAdult, tfsPassengerAdult}, tfsCabinBusiness)
 	for _, want := range []string{"tfs=" + wantTfs, "hl=en", "curr=EUR", "gl="} {
 		if !strings.Contains(raw, want) {
@@ -399,6 +399,21 @@ func TestLocallyAppliedFiltersAreStated(t *testing.T) {
 	}
 	if code, hint := pageFilterNote(SearchOptions{}, rows); code != "" || hint != "" {
 		t.Fatalf("no filters gave a note: %q %q", code, hint)
+	}
+}
+
+// A price limit compared with rows in another currency than the ranking one
+// says nothing about them, so no before-filtering count is given then
+// (MIK-11533).
+func TestPageFilterNoteGivesNoCountForRowsInAnotherCurrency(t *testing.T) {
+	rows := []models.FlightResult{{Price: 150, Currency: "USD"}}
+	_, hint := pageFilterNote(SearchOptions{MaxPrice: 100, RankingCurrency: "EUR"}, rows)
+	if strings.Contains(hint, "before filtering") {
+		t.Errorf("hint %q counts rows a limit in EUR was compared with in USD", hint)
+	}
+	_, hint = pageFilterNote(SearchOptions{MaxPrice: 100, RankingCurrency: "USD"}, rows)
+	if !strings.Contains(hint, "Google returned 1 rows before filtering") {
+		t.Errorf("hint %q, want the count when the rows are in the ranking currency", hint)
 	}
 }
 

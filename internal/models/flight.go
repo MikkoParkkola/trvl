@@ -172,6 +172,9 @@ type FlightSearchResult struct {
 	// ranking currency (no exchange rate, or no currency). They are shown
 	// apart and never ranked, paired or summed with other fares.
 	UnrankedFares []FlightResult `json:"unranked_fares,omitempty"`
+	// UnrankedOmitted counts the fares shown apart that the bounded list leaves
+	// out (5 per currency, 10 in all).
+	UnrankedOmitted int `json:"unranked_omitted,omitempty"`
 	// BudgetNote says, when the price limit alone left no fare, that fares exist
 	// above it and which is the cheapest, so a too-low limit is not read as a
 	// route with no service.
@@ -198,6 +201,13 @@ type DatePriceResult struct {
 	Price      float64 `json:"price"`
 	Currency   string  `json:"currency"`
 	ReturnDate string  `json:"return_date,omitempty"`
+	// FareType says what a round-trip row's price is: one native round-trip
+	// fare or two separate tickets (see FlightResult.FareType). Empty for a
+	// one-way row.
+	FareType FareType `json:"fare_type,omitempty"`
+	// Warning carries the provider's booking warning for a native round-trip
+	// fare whose price is the starting total, with the return chosen at booking.
+	Warning string `json:"warning,omitempty"`
 }
 
 // DateSearchResult is the top-level response for a date range price search.

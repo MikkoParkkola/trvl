@@ -95,8 +95,9 @@ const (
 
 // tfsSegment is one travel direction of the search.
 type tfsSegment struct {
-	Origin   string // IATA airport code
-	Dest     string // IATA airport code
+	Origins []string // IATA airport codes, one field-13 entry each, in order
+	Dests   []string // IATA airport codes, one field-14 entry each, in order
+
 	Date     string // YYYY-MM-DD
 	MaxStops *int   // nil = any; 0 = nonstop; 1 = at most one stop
 	Legs     []tfsLeg
@@ -155,8 +156,12 @@ func encodeTfsSegment(s tfsSegment) []byte {
 		leg = appendBytesField(leg, tfsLegFlightNumber, []byte(l.FlightNumber))
 		b = appendBytesField(b, tfsSegLeg, leg)
 	}
-	b = appendBytesField(b, tfsSegOrigin, encodeTfsPlace(s.Origin))
-	b = appendBytesField(b, tfsSegDest, encodeTfsPlace(s.Dest))
+	for _, o := range s.Origins {
+		b = appendBytesField(b, tfsSegOrigin, encodeTfsPlace(o))
+	}
+	for _, d := range s.Dests {
+		b = appendBytesField(b, tfsSegDest, encodeTfsPlace(d))
+	}
 	return b
 }
 

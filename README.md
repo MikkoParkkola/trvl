@@ -50,7 +50,7 @@ Full head-to-head against Google Flights, KAYAK, Skyscanner, Kiwi, and other tra
 |------|-----------|-----------|
 | **MCP tools** | 1 smart `travel` router — a natural-language tool that advertises a single tool (~412 tokens) instead of a full per-domain list (~33,500 tokens): ~98.8% smaller `tools/list` footprint. Older clients that call legacy tool names still work (66 legacy-compatible capabilities). | [MCP-TOOLS-REFERENCE.md](docs/MCP-TOOLS-REFERENCE.md) |
 | **Flights** | Google Flights + Kiwi + Skiplagged merged (Google Flights is read from its public results page; see [Troubleshooting](#troubleshooting) for its limits); LCC fares, AFKLM award scan, round-trip (both legs) | [PROVIDERS.md](docs/PROVIDERS.md) |
-| **Ground** | 23 train/bus/ferry providers across Europe, including Swiss timetables with ÖBB fares, API-first | [PROVIDERS.md](docs/PROVIDERS.md) |
+| **Ground** | 22 train, bus and ferry providers, mostly European. FlixBus fares also in the US, Brazil and Australia, and [Transitous](https://transitous.org/sources/) timetables, without fares, where nothing else covers the route | [PROVIDERS.md](docs/PROVIDERS.md) |
 | **Hotels** | 13 keyless sources plus opt-in Airbnb, discovery → verification trust model | [PROVIDERS.md](docs/PROVIDERS.md#hotel-sources) |
 | **Travel hacks** | 36 parallel detectors (hidden-city, positioning, stopover, multimodal, error-fare…) | [PROVIDERS.md](docs/PROVIDERS.md) |
 | **CLI** | Standalone tool, 58 commands, table/JSON output | [CLI.md](docs/CLI.md) |
@@ -106,6 +106,8 @@ claude mcp add trvl --transport stdio -- trvl mcp
 ```
 
 </details>
+
+**Building from source in mainland China?** Reaching Go's default module host can be slow or blocked from there. A module proxy run for users in China may help, set for a single command: `GOPROXY=https://goproxy.cn,direct go install github.com/MikkoParkkola/trvl/cmd/trvl@latest`. Whoever runs that proxy becomes a party you trust for the download, and with Go's default settings each module is also checked against Go's checksum database (unless your settings turn that off or exempt a module). The `,direct` part falls back to the source only when the proxy answers 404 or 410, not on a timeout. We have not tried this from mainland China.
 
 ## Try it
 
@@ -272,6 +274,7 @@ Local stdio is the default and safest transport. `trvl mcp --http` binds to `127
 
 - **No tools showing?** Restart your AI client after `trvl mcp install`; confirm `which trvl` is on `$PATH`.
 - **Google Flights results, and their limits.** Since about August 2026 Google answers its flight-search API only for its own page script, so trvl reads the public results page instead: one request per one-way search, and at most three for a round trip (Google's native round-trip fare first, then each leg). The page cannot carry every filter. Less emissions, bags and exclude basic economy are not applied, and the Google status says so. Price, duration, airline, alliance and departure-time filters are applied by trvl to the rows the page returned, so a filtered search sees only those rows, and the status says that too, with the row count when the filtered answer is empty. If Google answers with its bot check or consent page, the status reads `blocked` and trvl pauses Google Flights for up to 15 minutes on that machine; fares then come from the other sources. `trvl dates` and the calendar still use the old API, which Google refuses; that refusal pauses only those calls, not flight search.
+- **Reporting a problem.** Please write issues in English; machine translation is fine.
 - **Ground transport times out?** Rail/ferry providers throttle; retry after 30s or pass `--timeout 3m`.
 
 Full troubleshooting: [docs/CLI.md](docs/CLI.md).

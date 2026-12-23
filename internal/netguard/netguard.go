@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"sync/atomic"
 )
 
 // AllowLocalEnv opts a process back in to provider destinations that the
@@ -32,6 +33,32 @@ const AllowLocalEnv = "TRVL_ALLOW_LOCAL_PROVIDERS"
 // This one relaxes the PROXY hop only. The destination is still checked first
 // and still refused on a private address unless AllowLocalEnv is also set.
 const AllowPrivateProxyEnv = "TRVL_ALLOW_PRIVATE_PROXY"
+
+// LiveIntegrationEnv and LiveProbeEnv are the opt-ins that let tests reach
+// live providers (see internal/testutil).
+const (
+	LiveIntegrationEnv = "TRVL_TEST_LIVE_INTEGRATIONS"
+	LiveProbeEnv       = "TRVL_TEST_LIVE_PROBES"
+)
+
+// LiveTestsAllowed reports whether a live opt-in is set. The offline guards for
+// tests (internal/testoffline, and the Google dial under test) stand aside then
+// and stay in place otherwise (MIK-11523).
+func LiveTestsAllowed() bool {
+	return strings.TrimSpace(os.Getenv(LiveIntegrationEnv)) != "" || strings.TrimSpace(os.Getenv(LiveProbeEnv)) != ""
+}
+
+// offlineRefusals counts dials the offline check refused under test.
+var offlineRefusals atomic.Int64
+
+// NoteOfflineRefusal records a dial the offline check refused, so the test
+// guard in internal/testoffline can fail the run even when the test that made
+// it handled the error.
+func NoteOfflineRefusal() { offlineRefusals.Add(1) }
+
+// TakeOfflineRefusals returns the refusals recorded since the last call and
+// starts the count again.
+func TakeOfflineRefusals() int64 { return offlineRefusals.Swap(0) }
 
 // ErrDestinationRefused is the sentinel behind every address-policy refusal.
 //

@@ -74,7 +74,7 @@ SNCF Connect's API serves their booking frontend. SNCF actively publishes open d
 
 ### Transitous
 
-[Transitous](https://transitous.org) is an explicitly open-source project (routing via `routing.spicebus.org` running MOTIS2). It is designed for programmatic access and welcomes third-party clients.
+[Transitous](https://transitous.org) publishes public transit timetables through a MOTIS2 API (`api.transitous.org`). trvl calls it without a key and gets schedules, no fares. Its data sources are listed at <https://transitous.org/sources/>.
 
 ## Risk assessment
 

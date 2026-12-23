@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/testoffline"
 )
 
 var originalTestProcessPATH = os.Getenv("PATH")
@@ -16,7 +18,7 @@ var originalTestProcessPATH = os.Getenv("PATH")
 // executable with useNabPath.
 func TestMain(m *testing.M) {
 	lookupNabPath = func() (string, error) { return "", exec.ErrNotFound }
-	os.Exit(m.Run())
+	os.Exit(testoffline.GuardMain(m))
 }
 
 func useNabPath(t *testing.T, path string) {

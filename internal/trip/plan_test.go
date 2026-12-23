@@ -8,6 +8,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // pageLetOut tries a search context's Google page against a closed local
@@ -44,17 +45,18 @@ func TestTripCostGivesThePageToTheOutbound(t *testing.T) {
 // A multi-city optimisation is one user action: of all the legs it prices,
 // only home to the first city the user named asks Google.
 func TestMultiCityGivesThePageToTheFirstLeg(t *testing.T) {
-	before := cheapestPrice
-	t.Cleanup(func() { cheapestPrice = before })
+	before := searchLeg
+	t.Cleanup(func() { searchLeg = before })
 	var mu sync.Mutex
 	var asked []string
-	cheapestPrice = func(ctx context.Context, _ *batchexec.Client, from, to, day string) priceAndCurrency {
+	searchLeg = func(ctx context.Context, _ *batchexec.Client, from, to, day string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
 		if pageLetOut(ctx, from, to, day) {
 			mu.Lock()
 			asked = append(asked, from+"-"+to)
 			mu.Unlock()
 		}
-		return priceAndCurrency{price: 100, currency: "EUR"}
+		fare := models.FlightResult{Price: 100, Currency: "EUR"}
+		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{fare}}, nil
 	}
 	if _, err := OptimizeMultiCity(t.Context(), "HEL", []string{"BCN", "ROM"}, MultiCityOptions{DepartDate: "2026-07-01"}); err != nil {
 		t.Fatal(err)

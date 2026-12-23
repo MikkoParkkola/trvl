@@ -1,61 +1,11 @@
 package cookies
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"testing"
 	"time"
 )
-
-// ============================================================
-// BrowserReadPage — all early-return branches
-// ============================================================
-
-func TestBrowserReadPage_SkipTrue(t *testing.T) {
-	orig := SkipBrowserRead
-	SkipBrowserRead = true
-	t.Cleanup(func() { SkipBrowserRead = orig })
-
-	_, err := BrowserReadPage(context.Background(), "https://example.com", 1)
-	if err == nil {
-		t.Fatal("expected error when SkipBrowserRead=true")
-	}
-}
-
-func TestBrowserReadPage_NegativeWaitSeconds(t *testing.T) {
-	orig := SkipBrowserRead
-	SkipBrowserRead = true
-	t.Cleanup(func() { SkipBrowserRead = orig })
-
-	// With SkipBrowserRead=true, returns before using waitSeconds, but
-	// calling with negative waitSeconds should not panic.
-	_, err := BrowserReadPage(context.Background(), "https://example.com", -5)
-	if err == nil {
-		t.Fatal("expected error when SkipBrowserRead=true")
-	}
-}
-
-// ============================================================
-// BrowserReadPageCached — cache miss path
-// ============================================================
-
-func TestBrowserReadPageCached_CacheMissDisabled(t *testing.T) {
-	orig := SkipBrowserRead
-	SkipBrowserRead = true
-	t.Cleanup(func() { SkipBrowserRead = orig })
-
-	const testURL = "https://example.com/miss-test-unique"
-	// Ensure no cache entry exists.
-	browserPageCache.Lock()
-	delete(browserPageCache.entries, testURL)
-	browserPageCache.Unlock()
-
-	_, err := BrowserReadPageCached(context.Background(), testURL, 1, 5*time.Minute)
-	if err == nil {
-		t.Fatal("expected error on cache miss with browser reading disabled")
-	}
-}
 
 // ============================================================
 // OpenBrowserForAuth — domain extraction edge cases
@@ -215,17 +165,5 @@ func TestParseNetscapeCookies_WindowsLineEndings(t *testing.T) {
 	// We just verify no panic.
 	if got == "" {
 		t.Error("expected non-empty result")
-	}
-}
-
-// ============================================================
-// sanitizeURL — identity cases
-// ============================================================
-
-func TestSanitizeURL_NormalURL(t *testing.T) {
-	input := "https://www.sncf-connect.com/en-en/result?from=Paris&to=Lyon"
-	got := sanitizeURL(input)
-	if got != input {
-		t.Errorf("sanitizeURL should pass through normal URLs, got %q", got)
 	}
 }

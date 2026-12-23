@@ -3,6 +3,7 @@ package trip
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -19,29 +20,26 @@ func TestOptimizeMultiCity_TwoCities_LiveAPI(t *testing.T) {
 	defer cancel()
 
 	result, err := OptimizeMultiCity(ctx, "HEL", []string{"AMS", "CDG"}, MultiCityOptions{
-		DepartDate: "2026-08-15",
+		DepartDate: time.Now().AddDate(0, 2, 0).Format("2006-01-02"), // a future date
 	})
 	if err != nil {
-		t.Fatalf("OptimizeMultiCity returned error: %v", err)
+		t.Fatalf("optimize: %v", err)
 	}
 	if result == nil {
 		t.Fatal("expected non-nil result")
 	}
-	// With 2 cities, there are 2! = 2 permutations.
-	if result.Permutations != 2 {
-		t.Errorf("Permutations = %d, want 2", result.Permutations)
-	}
-	if len(result.OptimalOrder) != 2 {
-		t.Errorf("OptimalOrder len = %d, want 2", len(result.OptimalOrder))
+	// A provider may rightly have no fare for a leg: at most 2! = 2 priced
+	// orders, both cities on success. Exact counts are tested on fixed fares.
+	if result.Permutations > 2 || (result.Success && len(result.OptimalOrder) != 2) {
+		t.Errorf("permutations = %d, order = %v", result.Permutations, result.OptimalOrder)
 	}
 }
 
 // TestOptimizeMultiCity_TwoCities_NoNetworkFallback runs OptimizeMultiCity with
-// 2 cities without network. fetchCheapestPriceWithClient will return price=9999
-// for all legs, then optimizeRoute is called and exercises the `continue` branch.
+// 2 cities without network: no leg has a fare, so there is no route and no total.
 func TestOptimizeMultiCity_TwoCities_NoNetworkFallback(t *testing.T) {
 	// A cancelled context makes every leg search fail without a network call
-	// (MIK-8107); each leg falls back to the 9999 placeholder price.
+	// (MIK-8107); no leg has a fare then, and the answer names the legs.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	result, err := OptimizeMultiCity(ctx, "HEL", []string{"AMS", "CDG"}, MultiCityOptions{
@@ -50,7 +48,7 @@ func TestOptimizeMultiCity_TwoCities_NoNetworkFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if result.Permutations != 2 || len(result.Segments) != 3 || result.TotalCost != 29997 {
-		t.Errorf("permutations=%d segments=%d total=%v, want 2 / 3 / 29997", result.Permutations, len(result.Segments), result.TotalCost)
+	if result.Success || result.TotalCost != 0 || !strings.Contains(result.Error, "no fare for") {
+		t.Errorf("result = %+v, want a failure naming the legs without a fare, with no total", result)
 	}
 }

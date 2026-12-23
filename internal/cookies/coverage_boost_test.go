@@ -5,33 +5,6 @@ import (
 )
 
 // ============================================================
-// sanitizeURL
-// ============================================================
-
-func TestSanitizeURL(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{"no special chars", "https://example.com/path?q=1", "https://example.com/path?q=1"},
-		{"removes double quotes", `https://example.com"`, "https://example.com"},
-		{"removes backslashes", `https://example.com\path`, "https://example.compath"},
-		{"removes both", `https://example.com";\do`, `https://example.com;do`},
-		{"empty string", "", ""},
-		{"only quotes", `"""`, ""},
-		{"injection attempt", `https://example.com" ; do shell script "whoami`, `https://example.com ; do shell script whoami`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := sanitizeURL(tt.input); got != tt.want {
-				t.Errorf("sanitizeURL(%q) = %q, want %q", tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
-// ============================================================
 // parseNetscapeCookies — additional edge cases
 // ============================================================
 

@@ -160,6 +160,25 @@ func TestMIK11533_TableSaysWhyFaresAreListedApart(t *testing.T) {
 	}
 }
 
+// The list of fares apart is bounded; what it holds back is counted.
+func TestMIK11533_TableCountsTheFaresTheListHoldsBack(t *testing.T) {
+	models.UseColor = false
+	result := &models.FlightSearchResult{
+		Success:         true,
+		TripType:        "one_way",
+		UnrankedFares:   []models.FlightResult{{Price: 90, Currency: "XYZ"}},
+		UnrankedOmitted: 3,
+	}
+	out := captureStdout(t, func() {
+		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false); err != nil {
+			t.Errorf("printFlightsTable returned error: %v", err)
+		}
+	})
+	if !strings.Contains(out, "and 3 more not listed") {
+		t.Errorf("output does not count the fares held back:\n%s", out)
+	}
+}
+
 // A converted fare shows the amount it was, in the price cell.
 func TestMIK11533_ConvertedFareShowsItsOriginalAmount(t *testing.T) {
 	models.UseColor = false

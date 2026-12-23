@@ -203,7 +203,7 @@ func expandCandidates(input OptimizeInput) []*candidate {
 		dest:       dest,
 		departDate: input.DepartDate,
 		returnDate: input.ReturnDate,
-		strategy:   "Direct booking",
+		strategy:   baselineStrategy,
 	})
 
 	// 2. Alternative origins (positioning).

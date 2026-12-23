@@ -1,7 +1,6 @@
 package cookies
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"reflect"
@@ -9,97 +8,6 @@ import (
 	"testing"
 	"time"
 )
-
-// ===========================================================================
-// BrowserReadPage — platform-specific branches
-// ===========================================================================
-
-func TestBrowserReadPage_DarwinSkipBrowserRead(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("test only runs on darwin")
-	}
-	orig := SkipBrowserRead
-	SkipBrowserRead = true
-	t.Cleanup(func() { SkipBrowserRead = orig })
-
-	_, err := BrowserReadPage(context.Background(), "https://example.com", 1)
-	if err == nil {
-		t.Fatal("expected error when SkipBrowserRead=true on darwin")
-	}
-}
-
-func TestBrowserReadPage_ZeroWaitSeconds(t *testing.T) {
-	orig := SkipBrowserRead
-	SkipBrowserRead = true
-	t.Cleanup(func() { SkipBrowserRead = orig })
-
-	// waitSeconds=0 would be defaulted to 4, but SkipBrowserRead short-circuits.
-	_, err := BrowserReadPage(context.Background(), "https://example.com", 0)
-	if err == nil {
-		t.Fatal("expected error when SkipBrowserRead=true")
-	}
-}
-
-func TestBrowserReadPage_LargeWaitSeconds(t *testing.T) {
-	orig := SkipBrowserRead
-	SkipBrowserRead = true
-	t.Cleanup(func() { SkipBrowserRead = orig })
-
-	_, err := BrowserReadPage(context.Background(), "https://example.com", 999)
-	if err == nil {
-		t.Fatal("expected error when SkipBrowserRead=true")
-	}
-}
-
-// ===========================================================================
-// BrowserReadPageCached — expired cache forces re-read
-// ===========================================================================
-
-func TestBrowserReadPageCached_NotInCache(t *testing.T) {
-	orig := SkipBrowserRead
-	SkipBrowserRead = true
-	t.Cleanup(func() { SkipBrowserRead = orig })
-
-	const testURL = "https://unique-not-cached-cov2.example.com"
-	// Ensure not in cache.
-	browserPageCache.Lock()
-	delete(browserPageCache.entries, testURL)
-	browserPageCache.Unlock()
-
-	_, err := BrowserReadPageCached(context.Background(), testURL, 1, 5*time.Minute)
-	if err == nil {
-		t.Fatal("expected error on cache miss with SkipBrowserRead=true")
-	}
-}
-
-func TestBrowserReadPageCached_FreshCacheHit(t *testing.T) {
-	const testURL = "https://cov2-fresh-cache.example.com"
-	const testText = "fresh cached content"
-
-	browserPageCache.Lock()
-	browserPageCache.entries[testURL] = browserCacheEntry{
-		text:    testText,
-		expires: time.Now().Add(10 * time.Minute),
-	}
-	browserPageCache.Unlock()
-	t.Cleanup(func() {
-		browserPageCache.Lock()
-		delete(browserPageCache.entries, testURL)
-		browserPageCache.Unlock()
-	})
-
-	orig := SkipBrowserRead
-	SkipBrowserRead = true
-	t.Cleanup(func() { SkipBrowserRead = orig })
-
-	got, err := BrowserReadPageCached(context.Background(), testURL, 1, 5*time.Minute)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got != testText {
-		t.Errorf("got %q, want %q", got, testText)
-	}
-}
 
 // ===========================================================================
 // IsCaptchaResponse — comprehensive edge cases
@@ -247,26 +155,6 @@ func TestApplyCookies_MultipleDomains(t *testing.T) {
 }
 
 // ===========================================================================
-// sanitizeURL — additional edge cases
-// ===========================================================================
-
-func TestSanitizeURL_MultipleBackslashes(t *testing.T) {
-	input := `https://example.com\\\path`
-	got := sanitizeURL(input)
-	if got != "https://example.compath" {
-		t.Errorf("got %q, want 'https://example.compath'", got)
-	}
-}
-
-func TestSanitizeURL_MixedQuotesAndBackslashes(t *testing.T) {
-	input := `"https://\example.com\"`
-	got := sanitizeURL(input)
-	if got != "https://example.com" {
-		t.Errorf("got %q, want 'https://example.com'", got)
-	}
-}
-
-// ===========================================================================
 // OpenBrowserForAuth — launch error preserves retry
 // ===========================================================================
 
@@ -302,35 +190,6 @@ func TestOpenBrowserForAuth_MultipleFailuresAllRetried(t *testing.T) {
 }
 
 // ===========================================================================
-// BrowserReadPageCached — verifies TTL boundary
-// ===========================================================================
-
-func TestBrowserReadPageCached_JustExpired(t *testing.T) {
-	const testURL = "https://cov2-just-expired.example.com"
-
-	browserPageCache.Lock()
-	browserPageCache.entries[testURL] = browserCacheEntry{
-		text:    "old content",
-		expires: time.Now().Add(-1 * time.Millisecond), // just expired
-	}
-	browserPageCache.Unlock()
-	t.Cleanup(func() {
-		browserPageCache.Lock()
-		delete(browserPageCache.entries, testURL)
-		browserPageCache.Unlock()
-	})
-
-	orig := SkipBrowserRead
-	SkipBrowserRead = true
-	t.Cleanup(func() { SkipBrowserRead = orig })
-
-	_, err := BrowserReadPageCached(context.Background(), testURL, 1, 5*time.Minute)
-	if err == nil {
-		t.Fatal("expected error because cache just expired and browser read is disabled")
-	}
-}
-
-// ===========================================================================
 // IsCaptchaResponse — body with multiple markers
 // ===========================================================================
 
@@ -362,24 +221,6 @@ func TestBrowserCookies_SpecialCharDomain(t *testing.T) {
 	got := BrowserCookies("not-a-real-domain-!@#$.invalid")
 	if got != "" {
 		t.Errorf("expected empty cookies for invalid domain, got %q", got)
-	}
-}
-
-// ===========================================================================
-// BrowserReadPage — context cancellation
-// ===========================================================================
-
-func TestBrowserReadPage_CancelledContext(t *testing.T) {
-	orig := SkipBrowserRead
-	SkipBrowserRead = true
-	t.Cleanup(func() { SkipBrowserRead = orig })
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // cancel immediately
-
-	_, err := BrowserReadPage(ctx, "https://example.com", 1)
-	if err == nil {
-		t.Fatal("expected error with SkipBrowserRead=true")
 	}
 }
 

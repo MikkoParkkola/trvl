@@ -42,6 +42,10 @@ func dialRaw(ctx context.Context, network, addr string) (net.Conn, error) {
 func dialRawVia(ctx context.Context, network, addr string, proxyURL *neturl.URL) (net.Conn, error) {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
 	if proxyURL == nil {
+		if err := offlineHop(addr); err != nil {
+			return nil, err
+		}
+		dialer.Control = offlineDialControl
 		return dialer.DialContext(ctx, network, addr)
 	}
 	// Refuse the proxy forms the guarded provider transport refuses, and apply
@@ -57,10 +61,22 @@ func dialRawVia(ctx context.Context, network, addr string, proxyURL *neturl.URL)
 		proxyAddr = net.JoinHostPort(proxyURL.Hostname(), "80")
 	}
 
-	dialer.Control = proxyDialControl
+	dialer.Control = func(network, address string, c syscall.RawConn) error {
+		if err := proxyDialControl(network, address, c); err != nil {
+			return err
+		}
+		return offlineDialControl(network, address, c)
+	}
+	if err := offlineHop(proxyAddr); err != nil {
+		return nil, err
+	}
 	conn, err := dialer.DialContext(ctx, "tcp", proxyAddr)
 	if err != nil {
 		return nil, fmt.Errorf("dial proxy: %w", err)
+	}
+	if err := offlineTunnel(proxyAddr, addr); err != nil {
+		_ = conn.Close()
+		return nil, err
 	}
 	if err := connectTunnel(ctx, conn, addr); err != nil {
 		_ = conn.Close()

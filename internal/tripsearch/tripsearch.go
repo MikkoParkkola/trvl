@@ -113,6 +113,22 @@ type Result struct {
 	// filters reduce to zero -- is never presented as complete (MIK-8088).
 	ProviderStatuses []models.ProviderStatus `json:"provider_statuses,omitempty"`
 	Completeness     models.Completeness     `json:"completeness,omitempty"`
+
+	// UnrankedFares and UnrankedOmitted pass on the fares the flight search
+	// listed apart (no currency, or no rate to the ranking currency) and how
+	// many it left out of that list; they are never ranked.
+	UnrankedFares   []models.FlightResult `json:"unranked_fares,omitempty"`
+	UnrankedOmitted int                   `json:"unranked_omitted,omitempty"`
+}
+
+// RanksBefore is the one bundle ranking, cheapest first: a fare with no price
+// ranks after every priced one, so a top-N cut never drops a priced fare for
+// it. trvl find's date sweep ranks its merged dates with it too.
+func RanksBefore(a, b models.FlightResult) bool {
+	if (a.Price > 0) != (b.Price > 0) {
+		return a.Price > 0
+	}
+	return a.Price < b.Price
 }
 
 // PartialNote is the caveat to show with this result: which providers did not
@@ -255,7 +271,7 @@ func Search(ctx context.Context, req Request, search SearchFunc, progress Progre
 	completeness := models.ComputeCompleteness(statuses)
 	// An empty answer with failed providers is not "no flights": report the
 	// failures instead of an ordinary empty result (MIK-8041).
-	if len(result.Flights) == 0 && !completeness.MayClaimExhaustive() {
+	if len(result.Flights) == 0 && len(result.UnrankedFares) == 0 && !completeness.MayClaimExhaustive() {
 		return nil, newSearchError("flight search incomplete", nil, statuses)
 	}
 
@@ -267,9 +283,7 @@ func Search(ctx context.Context, req Request, search SearchFunc, progress Progre
 
 	// Step 5: rank + slice.
 	progress("ranking", 3, 5)
-	sort.SliceStable(flts, func(i, j int) bool {
-		return flts[i].Price < flts[j].Price
-	})
+	sort.SliceStable(flts, func(i, j int) bool { return RanksBefore(flts[i], flts[j]) })
 	if req.TopN > 0 && len(flts) > req.TopN {
 		flts = flts[:req.TopN]
 	}
@@ -305,6 +319,8 @@ func Search(ctx context.Context, req Request, search SearchFunc, progress Progre
 		HiddenCityCandidates: hcCandidates,
 		ProviderStatuses:     statuses,
 		Completeness:         completeness,
+		UnrankedFares:        result.UnrankedFares,
+		UnrankedOmitted:      result.UnrankedOmitted,
 	}, nil
 }
 

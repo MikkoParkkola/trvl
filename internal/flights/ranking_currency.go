@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -31,7 +32,7 @@ var displayCurrency = func() string {
 	return prefs.DisplayCurrency
 }
 
-// resolveRankingCurrency is the one currency a search ranks, budgets and shows
+// RankingCurrency is the one currency a search ranks, budgets and shows
 // in, for the one-way search, the provider list and the round trip alike:
 // the caller's own (RankingCurrency, the CLI's --currency, else Currency, the
 // market currency, which the MCP tool sets from its currency argument), else
@@ -39,7 +40,7 @@ var displayCurrency = func() string {
 // rule serves every search of one command, so two legs of a trip rank in one
 // currency without coordinating. The result is upper case. A fare with no rate
 // to it is never ranked in another currency: it is listed apart.
-func resolveRankingCurrency(opts SearchOptions) string {
+func RankingCurrency(opts SearchOptions) string {
 	for _, c := range []string{opts.RankingCurrency, opts.Currency, displayCurrency()} {
 		if c = strings.ToUpper(strings.TrimSpace(c)); c != "" {
 			return c
@@ -172,33 +173,63 @@ func budgetNote(opts SearchOptions, cur string, ranked []models.FlightResult, sh
 			over++
 		}
 	}
+	return budgetNoteText(float64(opts.MaxPrice), cur, over, eligible[cheapest].Price)
+}
+
+// budgetNoteText words the note: over fares above the limit, the cheapest at
+// cheapest. The limit reads as the number applied (cents when it has them), the
+// cheapest fare in cents when rounding would hide that it is above the limit.
+func budgetNoteText(limit float64, cur string, over int, cheapest float64) string {
 	plural := "s"
 	if over == 1 {
 		plural = ""
 	}
-	price := fmt.Sprintf("%.0f", eligible[cheapest].Price)
-	if math.Round(eligible[cheapest].Price) <= float64(opts.MaxPrice) {
+	price := fmt.Sprintf("%.0f", cheapest)
+	if math.Round(cheapest) <= limit {
 		// Rounded, it would read as no more than the limit it exceeds.
-		price = fmt.Sprintf("%.2f", eligible[cheapest].Price)
+		price = fmt.Sprintf("%.2f", cheapest)
 	}
-	return fmt.Sprintf("%d fare%s above the %d %s limit; the cheapest is %s %s", over, plural, opts.MaxPrice, cur, price, cur)
+	return fmt.Sprintf("%d fare%s above the %s %s limit; the cheapest is %s %s", over, plural, strconv.FormatFloat(math.Round(limit*100)/100, 'f', -1, 64), cur, price, cur)
+}
+
+// appendBookDirect adds the book-direct alternatives to the merged fares: each
+// converted like every fare (one that cannot be goes apart), held to the budget
+// and sorted in with the rest.
+func appendBookDirect(merged, alts []models.FlightResult, intake *fareIntake, opts SearchOptions) []models.FlightResult {
+	alts = withinBudget(intake.take(alts), opts)
+	if len(alts) == 0 {
+		return merged
+	}
+	merged = append(merged, alts...)
+	sortFlightResults(merged, opts.SortBy)
+	return merged
+}
+
+// plausibleDistinct is the fares the search would show, ignoring price: those
+// that pass its plausibility rules, with one itinerary offered by several
+// sources counted once. A budget note counts these, so it never promises a
+// fare the search would drop.
+func plausibleDistinct(rows []models.FlightResult, origin, destination, returnDate string) []models.FlightResult {
+	kept, _ := dropImplausible(append([]models.FlightResult(nil), rows...), origin, destination, returnDate)
+	return models.ResolveFlightSources(kept)
 }
 
 // shownApart is what a result lists as UnrankedFares: the fares gathered so
 // far, held to the search's non-price filters like the ranked rows (a fare with
 // no rate has no price to compare with the budget), then bounded as the round
-// trip's section is.
-func (in *fareIntake) shownApart(opts SearchOptions) []models.FlightResult {
+// trip's section is. The second value counts the fares the bound leaves out.
+func (in *fareIntake) shownApart(opts SearchOptions) (shown []models.FlightResult, omitted int) {
 	if len(in.unranked) == 0 {
-		return nil
+		return nil, 0
 	}
 	noBudget := opts
 	noBudget.MaxPrice = 0
 	rows := filterFlightResults(in.unranked, noBudget)
 	if len(rows) == 0 {
-		return nil
+		return nil, 0
 	}
-	return unrankedSection(rows)
+	shown = unrankedSection(rows)
+	return shown, len(rows) - len(shown)
 }
 
 // overBudget reports a fare dearer than opts.MaxPrice. The fare is already in

@@ -18,11 +18,11 @@ schema:
         description: "Comma-separated list of city IATA codes to visit (e.g., BCN,ROM,PAR)"
       depart_date:
         type: string
-        description: Departure date (YYYY-MM-DD)
+        description: Date of every leg except the flight home (YYYY-MM-DD)
       return_date:
         type: string
-        description: Return date (YYYY-MM-DD, optional)
-    required: [home_airport, cities, depart_date]
+        description: Date of the flight home (YYYY-MM-DD; the same as depart_date for a trip that returns that day)
+    required: [home_airport, cities, depart_date, return_date]
   output:
     type: object
     properties:
@@ -43,6 +43,8 @@ schema:
               type: string
             to:
               type: string
+            date:
+              type: string
             price:
               type: number
             currency:
@@ -57,6 +59,10 @@ schema:
         type: number
       permutations_checked:
         type: integer
+      unpriced_legs:
+        type: array
+        items:
+          type: string
       error:
         type: string
 
@@ -73,7 +79,7 @@ providers:
         - "--visit"
         - "{cities}"
         - "--dates"
-        - "{depart_date}"
+        - "{depart_date},{return_date}"
         - "--format"
         - "json"
 
