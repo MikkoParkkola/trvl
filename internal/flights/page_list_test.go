@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -73,8 +74,9 @@ func TestListEchoChecksTheWholeSearch(t *testing.T) {
 	}
 }
 
-// eurToken is a booking token naming EUR, as parse.go reads it.
-var eurToken = base64.StdEncoding.EncodeToString([]byte("\x08\x02\x12\x03EUR\x1a\x03\x08\x91\x71"))
+// eurToken is a booking token whose price (field 3) names EUR (3.3), the
+// layout of every row on P2 and P4.
+var eurToken = base64.StdEncoding.EncodeToString([]byte("\x1a\x05\x1a\x03EUR"))
 
 // p2Row is one row of P2's layout: legs "FROM>TO@YYYY,M,D;..." and a price.
 func p2Row(legs, price, token string) string {
@@ -127,7 +129,7 @@ func TestListPageFansOutPerPair(t *testing.T) {
 	}
 	skipped := map[string]string{}
 	onListPage([]string{"AMS", "RTM", "LON", "AMS"}, skipped)
-	ctx := context.WithValue(context.Background(), listPageKey{}, &listPage{date: "2027-02-10", returnDate: "2027-02-17", rows: rows, skipped: skipped})
+	ctx := context.WithValue(context.Background(), listPageKey{}, &listPage{date: "2027-02-10", returnDate: "2027-02-17", rows: rows, skippedFrom: skipped})
 	if res, ok, err := listPageFor(ctx, "AMS", "BCN", "2027-02-10", "2027-02-17"); !ok || err != nil || res.Count != 2 {
 		t.Fatalf("AMS-BCN: %v %v %v", res, ok, err)
 	}
@@ -148,8 +150,8 @@ func TestListPageFansOutPerPair(t *testing.T) {
 	if got := googleSkipNote(ctx, errNoListRow); got != "no fare among the rows Google returned for this list" {
 		t.Errorf("skip note %q", got)
 	}
-	failed := context.WithValue(context.Background(), listPageKey{}, &listPage{date: "2027-02-10", returnDate: "2027-02-17", err: errNoListRow})
-	if _, _, err := listPageFor(failed, "RTM", "GRO", "2027-02-10", "2027-02-17"); err == nil {
+	failed := context.WithValue(context.Background(), listPageKey{}, &listPage{date: "2027-02-10", returnDate: "2027-02-17", err: errors.New("page refused")})
+	if _, ok, err := listPageFor(failed, "RTM", "GRO", "2027-02-10", "2027-02-17"); !ok || err == nil || err.Error() != "page refused" {
 		t.Errorf("a failed page did not reach every pair")
 	}
 	extra := map[string]string{}
@@ -159,7 +161,7 @@ func TestListPageFansOutPerPair(t *testing.T) {
 }
 
 func TestListPriceNeedsAConfirmedCurrency(t *testing.T) {
-	usd := base64.StdEncoding.EncodeToString([]byte("\x08\x02\x12\x03USD\x1a\x03\x08\x91\x71"))
+	usd := base64.StdEncoding.EncodeToString([]byte("\x1a\x05\x1a\x03USD"))
 	page := p2Page(t, p2Row("AMS>BCN@2027,2,10", "133", eurToken), p2Row("AMS>BCN@2027,2,10", "99", usd), p2Row("AMS>BCN@2027,2,10", "90", "no-token"))
 	eur := p2Opts
 	eur.Currency = "EUR"
