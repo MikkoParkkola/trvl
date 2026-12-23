@@ -141,9 +141,17 @@ These providers are part of trvl's source code and are active by default. trvl's
 | Ferry operators | Various APIs (DFDS, Viking Line, Tallink, Stena, Eckerö, FerryHopper) | No API key required |
 | (Booking.com was moved to optional providers in v0.4.0) | — | — |
 | Distribusion | Partner API | Requires `DISTRIBUSION_API_KEY` |
-| Open-Meteo | Weather API | Free, CC-BY 4.0 |
+| Open-Meteo | Weather API | CC-BY 4.0 data; the free API is for non-commercial use only ([terms](https://open-meteo.com/en/terms), read 2026-12-23) |
 | Wikivoyage | MediaWiki API | CC-BY-SA 3.0 |
 | OpenStreetMap | Overpass API | ODbL licensed |
+| Nominatim (OpenStreetMap) | `nominatim.openstreetmap.org` geocoding of city names | OSM data under the ODbL; usage policy ([read 2026-12-23](https://operations.osmfoundation.org/policies/nominatim/)): at most 1 request per second, an identifying User-Agent, attribution as suits the medium |
+| sunrise-sunset.org | Sun-times API (`trvl sun`) | Free for reasonable volumes; attribution required ([terms](https://sunrise-sunset.org/api), read 2026-12-23): `trvl sun` prints "Sun times: sunrise-sunset.org" |
+| CityBikes | `api.citybik.es` (`trvl bikes`) | Free; its terms ask for a clear statement of the source with a link to the project; `trvl bikes` prints a credit line and its JSON carries an `attribution` field. It states its data is not open data |
+| Exchange Rate API | Open-access `v4/latest` endpoint, used for price conversion | Free; attribution required (the link text "Rates By Exchange Rate API" on pages showing the rates); caching allowed, redistribution not ([terms](https://www.exchangerate-api.com/docs/free), read 2026-12-23) |
+| Frankfurter | `api.frankfurter.app`, used for price conversion | Free, commercial use allowed; rates from central banks and other official providers, each under its own terms ([FAQ](https://frankfurter.dev/), read 2026-12-23) |
+| Nager.Date | Public holidays API | Its terms: private or non-profit use is free, commercial use requires sponsorship ([terms](https://date.nager.at/legal/termsofservice), read 2026-12-23) |
+| Geoapify, OpenTripMap | Optional places APIs, used only with the user's own key | Geoapify: OpenStreetMap attribution always, Geoapify attribution on its free plan ([terms](https://www.geoapify.com/terms-and-conditions/), read 2026-12-23). OpenTripMap: terms not read |
+| Ferryhopper port list | `internal/ground/ferryhopper_ports.txt`, regenerated from Ferryhopper's public MCP `get_ports` tool | Port names only, one call; no licence stated on that tool |
 | Trainline station ids | [trainline-eu/stations](https://github.com/trainline-eu/stations) `stations.csv`, source of the ids in `internal/ground/trainline.go` | ODbL 1.0 ([LICENCE.txt](https://github.com/trainline-eu/stations/blob/master/LICENCE.txt)) |
 | OurAirports | Airport rows in `internal/models/data/airport_coords.csv` ([data](https://ourairports.com/data/)) | Public domain |
 | Uber / Bolt (ride-hail) | Deep-links only (no API call, no scraping) | trvl constructs a booking deep-link with pickup/dropoff; the user opens the app, where the real price/availability is shown. No data is fetched, no ToS engaged. |
