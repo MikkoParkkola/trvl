@@ -24,3 +24,15 @@ func TestMIK11533_MultiCitySummaryNamesLegDates(t *testing.T) {
 		}
 	}
 }
+
+// When some legs had no price, the summary calls the route the best among the
+// priced ones and names those legs.
+func TestMIK11533_MultiCitySummarySaysCoverageIsPartial(t *testing.T) {
+	got := multiCitySummary(&trip.MultiCityResult{
+		Success: true, HomeAirport: "HEL", OptimalOrder: []string{"BCN", "ROM"}, TotalCost: 300, Currency: "EUR",
+		UnpricedLegs: []string{"BCN->ROM (search failed)"},
+	})
+	if !strings.Contains(got, "best among priced routes") || !strings.Contains(got, "BCN->ROM (search failed)") {
+		t.Errorf("summary = %q, want it to say best among priced routes and name BCN->ROM", got)
+	}
+}

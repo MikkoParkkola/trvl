@@ -126,6 +126,9 @@ func printMultiCityTable(result *trip.MultiCityResult) error {
 		return nil
 	}
 
+	if len(result.UnpricedLegs) > 0 {
+		fmt.Printf("This is the best among priced routes; no price for: %s\n\n", strings.Join(result.UnpricedLegs, ", "))
+	}
 	fmt.Printf("Multi-city from %s: optimal order found (%d permutations checked)\n\n",
 		result.HomeAirport, result.Permutations)
 

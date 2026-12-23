@@ -41,7 +41,10 @@ type MultiCityResult struct {
 	WorstCost    float64   `json:"worst_cost"`
 	Savings      float64   `json:"savings"`
 	Permutations int       `json:"permutations_checked"`
-	Error        string    `json:"error,omitempty"`
+	// UnpricedLegs names the legs with no price, and why, when the route found
+	// is only the best among the priced orders.
+	UnpricedLegs []string `json:"unpriced_legs,omitempty"`
+	Error        string   `json:"error,omitempty"`
 }
 
 // MarshalJSON writes a failed result without cost fields: no route was priced,
@@ -109,6 +112,7 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 	// Fetch prices concurrently with bounded parallelism.
 	var mu sync.Mutex
 	priceCache := make(map[string]float64)
+	whyUnpriced := make(map[string]string)
 
 	sem := make(chan struct{}, 5) // max 5 concurrent API calls
 	var wg sync.WaitGroup
@@ -123,16 +127,27 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 			result, err := searchLeg(ctx, client, from, to, date, flights.SearchOptions{
 				SortBy: models.SortCheapest, Adults: 1, RankingCurrency: cur,
 			})
-			price := cheapestLegFare(result, err, cur)
+			price, why := cheapestLegFare(result, err, cur)
 
 			mu.Lock()
 			priceCache[from+"->"+to] = price
+			if why != "" {
+				whyUnpriced[from+"->"+to] = why
+			}
 			mu.Unlock()
 		}(l.from, l.to, l.date)
 	}
 	wg.Wait()
 
-	return optimizeRoute(homeAirport, cities, priceCache, cur, opts), nil
+	result := optimizeRoute(homeAirport, cities, priceCache, cur, opts)
+	legs := unpricedLegList(homeAirport, cities, priceCache, whyUnpriced)
+	if !result.Success {
+		result.Error = "no complete route: no fare for " + capLegs(legs)
+	} else if len(legs) > 0 {
+		// Some orders could not be priced: the route is the best among the priced ones.
+		result.UnpricedLegs = legs
+	}
+	return result, nil
 }
 
 // legLookup is one leg to price: between two airports, on one date.
@@ -214,7 +229,7 @@ func optimizeRoute(homeAirport string, cities []string, priceCache map[string]fl
 	if permutationCount == 0 {
 		return &MultiCityResult{
 			HomeAirport: homeAirport,
-			Error:       "no complete route: no fare for " + unpricedLegs(homeAirport, cities, priceCache),
+			Error:       "no complete route: no fare for " + capLegs(unpricedLegList(homeAirport, cities, priceCache, nil)),
 		}
 	}
 
@@ -261,18 +276,26 @@ func routeCost(home string, perm []string, prices map[string]float64) float64 {
 	return total
 }
 
-// unpricedLegs names the legs between the airports that have no fare, at most
-// six, in a fixed order.
-func unpricedLegs(home string, cities []string, priceCache map[string]float64) string {
+// unpricedLegList names the legs between the airports that have no fare, in a
+// fixed order, each with its reason from why when it has one.
+func unpricedLegList(home string, cities []string, priceCache map[string]float64, why map[string]string) []string {
 	codes := append([]string{home}, cities...)
 	var missing []string
 	for _, from := range codes {
 		for _, to := range codes {
-			if from != to && priceCache[from+"->"+to] <= 0 {
-				missing = append(missing, from+"->"+to)
+			if leg := from + "->" + to; from != to && priceCache[leg] <= 0 {
+				if why[leg] != "" {
+					leg += " (" + why[leg] + ")"
+				}
+				missing = append(missing, leg)
 			}
 		}
 	}
+	return missing
+}
+
+// capLegs joins leg names, at most six.
+func capLegs(missing []string) string {
 	if len(missing) > 6 {
 		return strings.Join(missing[:6], ", ") + fmt.Sprintf(" and %d more", len(missing)-6)
 	}
@@ -283,11 +306,11 @@ func unpricedLegs(home string, cities []string, priceCache map[string]float64) s
 var searchLeg = flights.SearchFlightsWithClient
 
 // cheapestLegFare is the cheapest priced fare of a leg search in cur, or 0 (no
-// fare) when the search failed or no priced fare is in cur: the leg is then
-// left out of every route, never priced.
-func cheapestLegFare(result *models.FlightSearchResult, err error, cur string) float64 {
+// fare) with the reason: the search failed, its fares were in another
+// currency, or it found none. A leg with no fare is left out of every route.
+func cheapestLegFare(result *models.FlightSearchResult, err error, cur string) (float64, string) {
 	if err != nil || result == nil || !result.Success {
-		return 0
+		return 0, "search failed"
 	}
 	var inCur []models.FlightResult
 	for _, f := range result.Flights {
@@ -296,9 +319,12 @@ func cheapestLegFare(result *models.FlightSearchResult, err error, cur string) f
 		}
 	}
 	if i := models.CheapestPriced(inCur); i >= 0 {
-		return inCur[i].Price
+		return inCur[i].Price, ""
 	}
-	return 0
+	if models.CheapestPriced(result.Flights) >= 0 || len(result.UnrankedFares) > 0 {
+		return 0, "no fare in " + cur
+	}
+	return 0, "no fare found"
 }
 
 // permutations generates all permutations of a string slice.
