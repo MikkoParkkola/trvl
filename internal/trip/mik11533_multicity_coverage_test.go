@@ -65,3 +65,22 @@ func TestMIK11533_MultiCityRefusesACityListedTwice(t *testing.T) {
 		t.Errorf("searched %v before refusing", *seen)
 	}
 }
+
+// On success, as on failure, the unpriced legs are listed up to six, with a
+// count of the rest.
+func TestMIK11533_MultiCityUnpricedLegsAreCappedOnSuccess(t *testing.T) {
+	priced := map[string]bool{"HEL->BCN": true, "BCN->ROM": true, "ROM->PAR": true, "PAR->AMS": true, "AMS->HEL": true}
+	fakeLegs(t, func(leg, _ string) ([]models.FlightResult, error) {
+		if priced[leg] {
+			return eur(100), nil
+		}
+		return nil, nil
+	})
+	result, err := OptimizeMultiCity(t.Context(), "HEL", []string{"BCN", "ROM", "PAR", "AMS"}, withReturn)
+	if err != nil || !result.Success {
+		t.Fatalf("result = %+v, %v, want the one priced order", result, err)
+	}
+	if n := len(result.UnpricedLegs); n != 7 || result.UnpricedLegs[6] != "and 9 more" {
+		t.Errorf("unpriced_legs = %v (%d), want six legs and \"and 9 more\"", result.UnpricedLegs, n)
+	}
+}

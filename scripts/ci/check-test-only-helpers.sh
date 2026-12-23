@@ -58,6 +58,10 @@ HELPERS=(
   # The offline test guard swaps the process resolver for one that refuses
   # every lookup; called from production it would cut trvl off the network.
   "GuardMain:internal/testoffline/guard.go"
+  # Points the Google list page at a test client; called from production it
+  # would send every typed-list search to wherever that client points
+  # (MIK-11488 M1).
+  "SetListPageClientForTest:internal/flights/page_list_search.go"
 )
 
 fail=0

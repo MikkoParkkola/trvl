@@ -2,8 +2,10 @@ package flights
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -88,5 +90,30 @@ func TestMIK11533_SingleProviderCountsImplausibleFaresShownApart(t *testing.T) {
 	}
 	if len(answer.UnrankedFares) != 0 || totalDrops(answer.ImplausibleDropped) != 1 {
 		t.Errorf("unranked = %d, implausible dropped = %v, want the wrong-way fare counted, not listed", len(answer.UnrankedFares), answer.ImplausibleDropped)
+	}
+}
+
+// The native round trip keeps only Skiplagged's round-trip fares; the one-way
+// rows it leaves out are counted on its status, not lost from the count.
+func TestMIK11533_NativeRoundTripCountsTheOneWayRowsItLeavesOut(t *testing.T) {
+	saved := nativeSkiplagged
+	t.Cleanup(func() { nativeSkiplagged = saved })
+	nativeSkiplagged = func(context.Context, string, string, string, SearchOptions) (*models.FlightSearchResult, error) {
+		return &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{
+			{Price: 200, Currency: "EUR", FareType: models.FareRoundTrip},
+			{Price: 90, Currency: "EUR"},
+			{Price: 95, Currency: "EUR"},
+		}}, nil
+	}
+	native, statuses := searchNativeRoundTrip(context.Background(), batchexec.SharedClient(), "AMS", "PRG", "2026-10-17", "2026-10-24", SearchOptions{}, "EUR")
+	if len(native) != 1 || native[0].Price != 200 || len(statuses) != 1 || statuses[0].Results != 1 || !strings.Contains(statuses[0].FixHint, "2 one-way") {
+		t.Errorf("native = %+v, statuses = %+v, want the 200 EUR round trip and the 2 one-way rows named", native, statuses)
+	}
+	nativeSkiplagged = func(context.Context, string, string, string, SearchOptions) (*models.FlightSearchResult, error) {
+		return &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{Price: 90, Currency: "EUR"}}}, nil
+	}
+	_, statuses = searchNativeRoundTrip(context.Background(), batchexec.SharedClient(), "AMS", "PRG", "2026-10-17", "2026-10-24", SearchOptions{}, "EUR")
+	if len(statuses) != 1 || !strings.Contains(statuses[0].FixHint, "composed pairs used instead") || !strings.Contains(statuses[0].FixHint, "1 one-way") {
+		t.Errorf("statuses = %+v, want no native fare and the 1 one-way row both said", statuses)
 	}
 }

@@ -89,6 +89,8 @@ const noGrantNote = "not asked: this kind of search does not ask Google yet"
 // empty when another note already says why (a date sweep's range note).
 func googleSkipNote(ctx context.Context, err error) string {
 	switch {
+	case isListSkip(err):
+		return err.Error()
 	case inRoundTripLeg(ctx):
 		return roundTripLegNote
 	case pageAllowanceSpent(err), ctx.Value(notPrimaryKey{}) != nil, searchctx.InSavingsPass(ctx):

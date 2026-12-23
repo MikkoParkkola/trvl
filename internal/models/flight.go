@@ -201,6 +201,13 @@ type DatePriceResult struct {
 	Price      float64 `json:"price"`
 	Currency   string  `json:"currency"`
 	ReturnDate string  `json:"return_date,omitempty"`
+	// FareType says what a round-trip row's price is: one native round-trip
+	// fare or two separate tickets (see FlightResult.FareType). Empty for a
+	// one-way row.
+	FareType FareType `json:"fare_type,omitempty"`
+	// Warning carries the provider's booking warning for a native round-trip
+	// fare whose price is the starting total, with the return chosen at booking.
+	Warning string `json:"warning,omitempty"`
 }
 
 // DateSearchResult is the top-level response for a date range price search.
