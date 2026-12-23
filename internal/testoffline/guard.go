@@ -45,7 +45,7 @@ func GuardMain(m interface{ Run() int }) int {
 	}
 	code := m.Run()
 	if n := netguard.TakeOfflineRefusals(); n > 0 { // dials refused by the offline check (internal/batchexec)
-		fmt.Fprintf(os.Stderr, "testoffline: %d dials to outside hosts refused\n", n)
+		fmt.Fprintf(os.Stderr, "testoffline: %d dials to outside hosts refused by the batchexec offline check (a count; each refusal's error names the host)\n", n)
 		if code == 0 {
 			code = 1
 		}
