@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -107,6 +108,14 @@ func onListPage(codes []string, skipped map[string]string) []string {
 
 // listPageClient sends the list page; tests point it at a local stub.
 var listPageClient = DefaultClient
+
+// SetListPageClientForTest points the list page at c until restore runs, so
+// a test in another package (mcp) can keep a typed list offline. Tests only.
+func SetListPageClientForTest(c *batchexec.Client) (restore func()) {
+	before := listPageClient
+	listPageClient = func() *batchexec.Client { return c }
+	return func() { listPageClient = before }
+}
 
 // SearchAirportList searches the airports the user typed as a list, up to
 // five per side, with ONE Google results page for the whole list (MIK-11488
