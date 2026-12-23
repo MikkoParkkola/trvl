@@ -3,6 +3,7 @@ package nominatim
 import (
 	"context"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,7 @@ func TestSearchURLUsesTheEnvSettingOnlyWhenItIsAUsableURL(t *testing.T) {
 		{"not a url", DefaultSearchURL},
 		{"ftp://example.test/search", DefaultSearchURL},
 		{"https://", DefaultSearchURL},
+		{"https://:443/search", DefaultSearchURL},
 		{"http://localhost:8088/search", "http://localhost:8088/search"},
 		{"https://geo.example.test/search", "https://geo.example.test/search"},
 	}
@@ -26,6 +28,34 @@ func TestSearchURLUsesTheEnvSettingOnlyWhenItIsAUsableURL(t *testing.T) {
 		t.Setenv(EnvURL, c.env)
 		if got := SearchURL(); got != c.want {
 			t.Errorf("%s=%q: SearchURL = %q, want %q", EnvURL, c.env, got, c.want)
+		}
+	}
+}
+
+func TestRequestURLMergesParamsIntoAnExistingQuery(t *testing.T) {
+	t.Setenv(EnvURL, "https://geo.example.test/search?email=me%40example.test#frag")
+	got := RequestURL(url.Values{"q": {"Oslo"}, "format": {"json"}})
+	u, err := url.Parse(got)
+	if err != nil || u.Fragment != "" || u.Query().Get("email") != "me@example.test" ||
+		u.Query().Get("q") != "Oslo" || u.Query().Get("format") != "json" || strings.Count(got, "?") != 1 {
+		t.Fatalf("RequestURL = %q (%v)", got, err)
+	}
+}
+
+func TestEveryPublicSpellingIsLimitedAndOtherHostsAreNot(t *testing.T) {
+	for _, e := range []string{
+		DefaultSearchURL,
+		"HTTPS://NOMINATIM.OpenStreetMap.org/search?q=a",
+		"https://nominatim.openstreetmap.org./search",
+		"https://nominatim.openstreetmap.org:443/search",
+	} {
+		if !isPublic(e) {
+			t.Errorf("%q must count as the public server", e)
+		}
+	}
+	for _, e := range []string{"http://localhost:8088/search", "https://geo.example.test/search", "::bad"} {
+		if isPublic(e) {
+			t.Errorf("%q must not count as the public server", e)
 		}
 	}
 }
@@ -46,14 +76,19 @@ func TestWaitSpacesPublicServerRequestsAndLeavesOtherServersAlone(t *testing.T) 
 	if d := time.Since(start); d < 100*time.Millisecond {
 		t.Errorf("second public request waited only %v", d)
 	}
-	start = time.Now()
+}
+
+func TestCustomServersNeverTouchTheLimiter(t *testing.T) {
+	old := limiter
+	limiter = rate.NewLimiter(rate.Every(time.Hour), 1)
+	t.Cleanup(func() { limiter = old })
+	_ = Wait(context.Background(), DefaultSearchURL) // the only token is now spent
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
 	for i := 0; i < 3; i++ {
 		if err := Wait(ctx, "http://localhost:8088/search?q=c"); err != nil {
-			t.Fatal(err)
+			t.Fatalf("a custom server was held back: %v", err)
 		}
-	}
-	if d := time.Since(start); d > 50*time.Millisecond {
-		t.Errorf("a custom server was throttled: %v", d)
 	}
 }
 

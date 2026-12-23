@@ -192,7 +192,7 @@ func nearestNetwork(networks []Network, lat, lon float64) (Network, float64, boo
 // geocode resolves a place name to lat/lon via Nominatim (free, no key).
 func geocode(ctx context.Context, query string) (float64, float64, error) {
 	params := url.Values{"q": {query}, "format": {"json"}, "limit": {"1"}}
-	apiURL := nominatim.SearchURL() + "?" + params.Encode()
+	apiURL := nominatim.RequestURL(params)
 	if err := nominatim.Wait(ctx, apiURL); err != nil {
 		return 0, 0, err
 	}

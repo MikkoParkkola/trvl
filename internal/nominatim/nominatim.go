@@ -30,18 +30,41 @@ var limiter = rate.NewLimiter(rate.Every(time.Second), 1)
 // usable http or https address, else the public server.
 func SearchURL() string {
 	v := strings.TrimSpace(os.Getenv(EnvURL))
-	if u, err := url.Parse(v); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+	if u, err := url.Parse(v); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" {
 		return v
 	}
 	return DefaultSearchURL
 }
 
+// RequestURL is SearchURL with the given parameters merged into any query the
+// address already carries.
+func RequestURL(params url.Values) string {
+	u, _ := url.Parse(SearchURL())
+	q := u.Query()
+	for k, vs := range params {
+		q[k] = vs
+	}
+	u.RawQuery = q.Encode()
+	u.Fragment = ""
+	return u.String()
+}
+
+// isPublic reports whether endpoint names the public server, whatever the
+// spelling of its host (case, trailing dot, explicit default port).
+func isPublic(endpoint string) bool {
+	pub, _ := url.Parse(DefaultSearchURL)
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return false
+	}
+	norm := func(h string) string { return strings.TrimSuffix(strings.ToLower(h), ".") }
+	return norm(u.Hostname()) == norm(pub.Hostname())
+}
+
 // Wait blocks until a request to endpoint may go out. Only the public server is
 // limited: a server the user points trvl at sets its own rules.
 func Wait(ctx context.Context, endpoint string) error {
-	pub, _ := url.Parse(DefaultSearchURL)
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Host != pub.Host {
+	if !isPublic(endpoint) {
 		return nil
 	}
 	return limiter.Wait(ctx)

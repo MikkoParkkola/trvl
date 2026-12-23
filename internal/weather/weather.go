@@ -76,7 +76,7 @@ func geocodeCity(ctx context.Context, city string) (geoCoord, error) {
 		"format": {"json"},
 		"limit":  {"1"},
 	}
-	apiURL := nominatim.SearchURL() + "?" + params.Encode()
+	apiURL := nominatim.RequestURL(params)
 	if err := nominatim.Wait(ctx, apiURL); err != nil {
 		return geoCoord{}, err
 	}
