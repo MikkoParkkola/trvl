@@ -58,6 +58,8 @@ trvl dates HEL NRT --from 2027-06-01 --to 2027-06-30
 trvl dates HEL BCN --from 2027-07-01 --to 2027-08-31 --duration 7 --round-trip
 ```
 
+On a round trip, the Fare column names the price's kind. A native round-trip fare reads "round trip". A fare made of two separately booked one-way tickets reads "two tickets"; it has no return discount, and nothing covers a missed connection between them. When a native fare's return flight is picked only at booking, the cell reads "round trip, from", and the provider's note follows the table once. In `--format json` these are `fare_type` and `warning`.
+
 ### Hotels
 
 ```bash

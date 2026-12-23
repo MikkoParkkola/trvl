@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -310,21 +311,42 @@ func printDatesTable(ctx context.Context, targetCurrency string, result *models.
 
 	headers := []string{"Date", "Price"}
 	if result.TripType == "round_trip" {
-		headers = append(headers, "Return")
+		headers = append(headers, "Return", "Fare")
 	}
 
 	var rows [][]string
+	// Each booking warning once, in the order first seen, below the table.
+	var warnings []string
 	for _, d := range result.Dates {
 		row := []string{
 			d.Date,
 			formatPrice(d.Price, d.Currency),
 		}
 		if result.TripType == "round_trip" {
-			row = append(row, d.ReturnDate)
+			row = append(row, d.ReturnDate, fareLabel(d))
+			if d.Warning != "" && !slices.Contains(warnings, d.Warning) {
+				warnings = append(warnings, d.Warning)
+			}
 		}
 		rows = append(rows, row)
 	}
 
 	models.FormatTable(os.Stdout, headers, rows)
+	for _, w := range warnings {
+		fmt.Printf("\n\"round trip, from\": %s\n", w)
+	}
 	return nil
+}
+
+// fareLabel says in words what a round-trip day's price is.
+func fareLabel(d models.DatePriceResult) string {
+	switch {
+	case d.FareType == models.FareSplitTickets:
+		return "two tickets"
+	case d.FareType == models.FareRoundTrip && d.Warning != "":
+		return "round trip, from"
+	case d.FareType == models.FareRoundTrip:
+		return "round trip"
+	}
+	return ""
 }
