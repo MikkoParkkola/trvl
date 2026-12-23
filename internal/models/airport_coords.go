@@ -112,7 +112,6 @@ func AirportCoords(code string) (lat, lon float64, ok bool) {
 }
 
 // foldAirportText lowercases and strips accents, so "Malaga" meets "Málaga".
-// Separate from preferences.Fold because models may not import preferences.
 func foldAirportText(s string) string {
 	var b strings.Builder
 	for _, r := range norm.NFD.String(strings.ToLower(strings.TrimSpace(s))) {
