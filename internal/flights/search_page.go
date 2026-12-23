@@ -83,10 +83,28 @@ func localPageFilters(opts SearchOptions) []string {
 	return local
 }
 
+// pageRowsComparable reports whether the local filters say something about
+// Google's rows as they came: with a price limit, only when every priced row is
+// in the ranking currency (the rows are counted before conversion).
+func pageRowsComparable(opts SearchOptions, rows []models.FlightResult) bool {
+	if opts.MaxPrice <= 0 {
+		return true
+	}
+	cur := RankingCurrency(opts)
+	for _, f := range rows {
+		if f.Price > 0 && !strings.EqualFold(f.Currency, cur) {
+			return false
+		}
+	}
+	return true
+}
+
 // pageFilterNote states, on the Google status, what the page could not do:
 // filters not applied at all, and filters trvl applied to Google's rows only.
 // When the local filters leave none of Google's rows, it gives the count
-// before filtering, so the empty answer is not read as "no such flights".
+// before filtering, so the empty answer is not read as "no such flights" (not
+// when a price limit met a priced row outside the ranking currency: the rows
+// are counted before conversion, so the comparison says nothing).
 func pageFilterNote(opts SearchOptions, googleRows []models.FlightResult) (code, hint string) {
 	var parts []string
 	if missing := unsupportedPageFilters(opts); len(missing) > 0 {
@@ -98,7 +116,7 @@ func pageFilterNote(opts SearchOptions, googleRows []models.FlightResult) (code,
 			code = models.FixHintFilterAppliedLocally
 		}
 		note := "applied by trvl to the rows Google returned, not by Google: " + strings.Join(local, ", ")
-		if len(googleRows) > 0 && len(filterFlightResults(googleRows, opts)) == 0 {
+		if len(googleRows) > 0 && pageRowsComparable(opts, googleRows) && len(filterFlightResults(googleRows, opts)) == 0 {
 			note += fmt.Sprintf("; Google returned %d rows before filtering", len(googleRows))
 		}
 		parts = append(parts, note)

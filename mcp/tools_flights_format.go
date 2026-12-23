@@ -27,7 +27,7 @@ func flightSummaryCore(result *models.FlightSearchResult, origin, dest string) s
 		}
 		// Fares that could not be compared are not an absence of flights; say
 		// so first, and add the coverage note when providers are missing.
-		if len(result.UnrankedFares) > 0 {
+		if len(result.UnrankedFares) > 0 || result.UnrankedOmitted > 0 {
 			text := fmt.Sprintf("No comparable fares from %s to %s.", origin, dest) + unrankedText(result)
 			if result.BudgetNote != "" {
 				text += " No ranked fare is within the price limit: " + result.BudgetNote + "."
@@ -113,11 +113,16 @@ func flightSummaryCore(result *models.FlightSearchResult, origin, dest string) s
 func unrankedText(result *models.FlightSearchResult) string {
 	n := len(result.UnrankedFares)
 	if n == 0 {
+		if result.UnrankedOmitted > 0 { // the reply's filters removed every listed fare; the rest went unchecked
+			return fmt.Sprintf(" %d fares with no currency or no exchange rate to the ranking currency were not listed and not checked against the layover, lounge, connection or airline filters.", result.UnrankedOmitted)
+		}
 		return ""
 	}
 	more := ""
 	if result.UnrankedOmitted > 0 {
-		more = fmt.Sprintf(" (%d more are not listed)", result.UnrankedOmitted)
+		// The list was bounded before this reply's own filters ran, so the rest
+		// are neither listed nor checked against them.
+		more = fmt.Sprintf(" (%d more are not listed, and were not checked against the layover, lounge, connection or airline filters)", result.UnrankedOmitted)
 	}
 	if n == 1 {
 		return " 1 fare with no currency or no exchange rate to the ranking currency is listed apart in unranked_fares" + more + ", not compared."
