@@ -10,6 +10,14 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
+// useNominatim points the shared place lookup at a test server for one test. The place cache is scoped
+// to the server, so each test starts cold.
+func useNominatim(t *testing.T, srvURL string) {
+	t.Helper()
+	t.Setenv("TRVL_NOMINATIM_URL", srvURL+"/search")
+	t.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", "1")
+}
+
 // The provider's own request errors still count toward the breaker; only the lookup step is exempt.
 func TestProviderOwnErrorsStillTripTheBreaker(t *testing.T) {
 	orig := groundBreaker

@@ -29,8 +29,8 @@ type reply struct {
 
 // fetch asks the configured server for one place, after waiting for its turn on the public server.
 func fetch(ctx context.Context, query string) (Place, error) {
-	apiURL := RequestURL(url.Values{"q": {query}, "format": {"json"}, "limit": {"1"}, "addressdetails": {"1"}})
-	if err := Wait(ctx, apiURL); err != nil {
+	apiURL := requestURL(url.Values{"q": {query}, "format": {"json"}, "limit": {"1"}, "addressdetails": {"1"}})
+	if err := wait(ctx, apiURL); err != nil {
 		return Place{}, fmt.Errorf("nominatim: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)

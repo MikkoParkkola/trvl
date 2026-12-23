@@ -226,33 +226,33 @@ func TestGroundRouteDedupKey_Unique(t *testing.T) {
 }
 
 func TestGeocodeCity_CacheHit(t *testing.T) {
-	// Pre-populate the cache.
-	key := "paris"
-	geoCityCache.Lock()
-	geoCityCache.entries[key] = geoCoord{lat: 48.8566, lon: 2.3522}
-	geoCityCache.Unlock()
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_, _ = w.Write([]byte(`[{"lat":"48.8566","lon":"2.3522"}]`))
+	}))
+	defer srv.Close()
+	useNominatim(t, srv.URL)
 
-	coord, err := geocodeCity(context.Background(), "Paris")
-	if err != nil {
-		t.Fatalf("geocodeCity with cache: %v", err)
+	for _, spelling := range []string{"Paris", " paris "} {
+		coord, err := geocodeCity(context.Background(), spelling)
+		if err != nil {
+			t.Fatalf("geocodeCity(%q): %v", spelling, err)
+		}
+		if coord.lat != 48.8566 || coord.lon != 2.3522 {
+			t.Errorf("coord = %+v, want {48.8566 2.3522}", coord)
+		}
 	}
-	if coord.lat != 48.8566 || coord.lon != 2.3522 {
-		t.Errorf("coord = %+v, want {48.8566 2.3522}", coord)
+	if calls != 1 {
+		t.Errorf("two spellings made %d requests, want 1", calls)
 	}
 }
 
 func TestGeocodeCity_NetworkError(t *testing.T) {
-	// Override httpClient with a transport that immediately returns an error,
-	// preventing any real TCP connections to nominatim.openstreetmap.org.
-	origClient := httpClient
-	httpClient = &http.Client{
-		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-			return nil, fmt.Errorf("test: network disabled")
-		}),
-	}
-	defer func() { httpClient = origClient }()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	useNominatim(t, srv.URL)
+	srv.Close() // nothing listens any more: the request fails
 
-	// Use a city not in the cache (different from "paris" which was pre-populated).
 	_, err := geocodeCity(context.Background(), "CityNetworkErrorTest999XYZ")
 	if err == nil {
 		t.Error("expected error for network failure")
@@ -260,16 +260,11 @@ func TestGeocodeCity_NetworkError(t *testing.T) {
 }
 
 func TestGeocodeCity_NonOKStatus(t *testing.T) {
-	// Use a transport that returns a synthetic 404 to exercise the non-OK status branch.
-	origClient := httpClient
-	httpClient = &http.Client{
-		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-			rec := httptest.NewRecorder()
-			rec.WriteHeader(http.StatusNotFound)
-			return rec.Result(), nil
-		}),
-	}
-	defer func() { httpClient = origClient }()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	useNominatim(t, srv.URL)
 
 	_, err := geocodeCity(context.Background(), "CityNonOKStatusTest888XYZ")
 	if err == nil {

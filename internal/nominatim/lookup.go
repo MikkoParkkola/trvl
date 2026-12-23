@@ -38,7 +38,7 @@ var (
 // the server in use, so a place is never answered from another server's cache (a test that points the
 // setting at its own server starts with a cold cache).
 func key(query string) string {
-	return SearchURL() + "\x00" + strings.ToLower(strings.Join(strings.Fields(query), " "))
+	return searchURL() + "\x00" + strings.ToLower(strings.Join(strings.Fields(query), " "))
 }
 
 func cached(k string) (Place, bool) {

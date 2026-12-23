@@ -22,15 +22,15 @@ func TestAnUnusableSettingWarnsOnceOnStderrAndAGoodOrEmptyOneStaysQuiet(t *testi
 	t.Cleanup(func() { warnOut, warnOnce = oldOut, oldOnce })
 
 	t.Setenv(EnvURL, "")
-	_ = SearchURL()
+	_ = searchURL()
 	t.Setenv(EnvURL, "http://localhost:8088/search")
-	_ = SearchURL()
+	_ = searchURL()
 	if buf.Len() != 0 {
 		t.Fatalf("a good or empty setting must not warn: %q", buf.String())
 	}
 	t.Setenv(EnvURL, "ftp://nope.test/search")
 	for i := 0; i < 3; i++ {
-		if got := SearchURL(); got != DefaultSearchURL {
+		if got := searchURL(); got != DefaultSearchURL {
 			t.Fatalf("SearchURL = %q", got)
 		}
 	}
@@ -53,7 +53,7 @@ func TestSearchURLUsesTheEnvSettingOnlyWhenItIsAUsableURL(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Setenv(EnvURL, c.env)
-		if got := SearchURL(); got != c.want {
+		if got := searchURL(); got != c.want {
 			t.Errorf("%s=%q: SearchURL = %q, want %q", EnvURL, c.env, got, c.want)
 		}
 	}
@@ -61,7 +61,7 @@ func TestSearchURLUsesTheEnvSettingOnlyWhenItIsAUsableURL(t *testing.T) {
 
 func TestRequestURLMergesParamsIntoAnExistingQuery(t *testing.T) {
 	t.Setenv(EnvURL, "https://geo.example.test/search?email=me%40example.test#frag")
-	got := RequestURL(url.Values{"q": {"Oslo"}, "format": {"json"}})
+	got := requestURL(url.Values{"q": {"Oslo"}, "format": {"json"}})
 	u, err := url.Parse(got)
 	if err != nil || u.Fragment != "" || u.Query().Get("email") != "me@example.test" ||
 		u.Query().Get("q") != "Oslo" || u.Query().Get("format") != "json" || strings.Count(got, "?") != 1 {
@@ -93,11 +93,11 @@ func TestWaitSpacesPublicServerRequestsAndLeavesOtherServersAlone(t *testing.T) 
 	t.Cleanup(func() { limiter = old })
 
 	ctx := context.Background()
-	if err := Wait(ctx, DefaultSearchURL+"?q=a"); err != nil {
+	if err := wait(ctx, DefaultSearchURL+"?q=a"); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	if err := Wait(ctx, DefaultSearchURL+"?q=b"); err != nil {
+	if err := wait(ctx, DefaultSearchURL+"?q=b"); err != nil {
 		t.Fatal(err)
 	}
 	if d := time.Since(start); d < 100*time.Millisecond {
@@ -109,11 +109,11 @@ func TestCustomServersNeverTouchTheLimiter(t *testing.T) {
 	old := limiter
 	limiter = rate.NewLimiter(rate.Every(time.Hour), 1)
 	t.Cleanup(func() { limiter = old })
-	_ = Wait(context.Background(), DefaultSearchURL) // the only token is now spent
+	_ = wait(context.Background(), DefaultSearchURL) // the only token is now spent
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	for i := 0; i < 3; i++ {
-		if err := Wait(ctx, "http://localhost:8088/search?q=c"); err != nil {
+		if err := wait(ctx, "http://localhost:8088/search?q=c"); err != nil {
 			t.Fatalf("a custom server was held back: %v", err)
 		}
 	}
@@ -123,10 +123,10 @@ func TestWaitGivesUpWhenTheContextEnds(t *testing.T) {
 	old := limiter
 	limiter = rate.NewLimiter(rate.Every(time.Hour), 1)
 	t.Cleanup(func() { limiter = old })
-	_ = Wait(context.Background(), DefaultSearchURL)
+	_ = wait(context.Background(), DefaultSearchURL)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if err := Wait(ctx, DefaultSearchURL); err == nil {
+	if err := wait(ctx, DefaultSearchURL); err == nil {
 		t.Fatal("Wait must fail once the context is done")
 	}
 }

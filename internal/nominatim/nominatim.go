@@ -35,11 +35,11 @@ var (
 	warnOnce           = new(sync.Once)
 )
 
-// SearchURL is the search endpoint to use: the EnvURL setting when it is a
+// searchURL is the search endpoint to use: the EnvURL setting when it is a
 // usable http or https address, else the public server. A setting that is
 // present but unusable is reported once on stderr, so nobody believes their own
 // server is in use while places go to the public one.
-func SearchURL() string {
+func searchURL() string {
 	v := strings.TrimSpace(os.Getenv(EnvURL))
 	if v == "" {
 		return DefaultSearchURL
@@ -53,10 +53,10 @@ func SearchURL() string {
 	return DefaultSearchURL
 }
 
-// RequestURL is SearchURL with the given parameters merged into any query the
+// requestURL is searchURL with the given parameters merged into any query the
 // address already carries.
-func RequestURL(params url.Values) string {
-	u, _ := url.Parse(SearchURL())
+func requestURL(params url.Values) string {
+	u, _ := url.Parse(searchURL())
 	q := u.Query()
 	for k, vs := range params {
 		q[k] = vs
@@ -78,9 +78,9 @@ func isPublic(endpoint string) bool {
 	return norm(u.Hostname()) == norm(pub.Hostname())
 }
 
-// Wait blocks until a request to endpoint may go out. Only the public server is
+// wait blocks until a request to endpoint may go out. Only the public server is
 // limited: a server the user points trvl at sets its own rules.
-func Wait(ctx context.Context, endpoint string) error {
+func wait(ctx context.Context, endpoint string) error {
 	if !isPublic(endpoint) {
 		return nil
 	}

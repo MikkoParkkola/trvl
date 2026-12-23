@@ -195,4 +195,8 @@ The same settings, one by one: trvl makes two background network calls beyond yo
 
 `TRVL_NOMINATIM_URL` replaces the place-name lookup server (OpenStreetMap's public Nominatim) with the full search address of another one, for example `http://localhost:8080/search`. An empty or unusable value is ignored, and trvl prints one warning line on stderr that names the variable when the value is set but unusable. A server on your own machine also needs `TRVL_ALLOW_LOCAL_PROVIDERS=1`, because ground searches refuse loopback addresses otherwise.
 
-When a search carries a `destination` object (weather, safety, holidays, currency) and that object has a non-empty `note`, the destination feeds were not reached for this answer. Every other field in it is empty, not "nothing to report": show the note, not the fields. trvl keeps to one request per second across the whole program on the public server only; a server you name sets its own rules.
+When a search carries a `destination` object (weather, safety, holidays, currency) and that object has a non-empty `note`, the destination feeds were not reached for this answer. Every other field in it is empty, not "nothing to report": show the note, not the fields.
+
+```json HotelSearchResult
+{"success": true, "destination": {"location": "Oslo", "note": "Destination info unavailable right now."}}
+``` trvl keeps to one request per second across the whole program on the public server only; a server you name sets its own rules.
