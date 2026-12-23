@@ -23,7 +23,7 @@ func searchGroundTool() ToolDef {
 	return ToolDef{
 		Name:        "search_ground",
 		Title:       "Ground Transport Search",
-		Description: "Search bus, train, and ferry connections between cities. Uses API-first providers across Europe, with browser/curl-assisted fallbacks disabled unless explicitly enabled.",
+		Description: "Search bus, train, and ferry connections between cities. Uses API-first providers, mostly in Europe (FlixBus also serves the US, Brazil and Australia), with browser/curl-assisted fallbacks disabled unless explicitly enabled.",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
