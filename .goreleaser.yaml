@@ -10,6 +10,9 @@ before:
     # before.hooks must be strings in goreleaser v2, so the env cannot be a map here.
     - sh -c "GOTOOLCHAIN=go1.27.5 go mod tidy"
     - sh -c "GOTOOLCHAIN=go1.27.5 go vet ./..."
+    # No archive, image or package is published from a commit whose licence
+    # file no longer matches the compiled-in modules (MIK-11555).
+    - sh -c "GOTOOLCHAIN=go1.27.5 go run ./scripts/licenses -check"
     - sh -c "GOTOOLCHAIN=go1.27.5 go test -short ./..."
     # Sync npm/package.json version with the release tag before archives are
     # built. Previously lived under a top-level `after:` block which is not a
@@ -61,6 +64,12 @@ archives:
   - id: trvl
     formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # The licence texts of the code in the binary travel with it (MIK-11555).
+    files:
+      - LICENSE
+      - THIRD-PARTY-LICENSES
+      - README.md
+      - CHANGELOG.md
 
 checksum:
   name_template: "checksums.txt"

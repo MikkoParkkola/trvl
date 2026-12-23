@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The downloads now include the licence texts of the code they contain. Every release archive, the Docker image and the npm package carry `LICENSE` and a new `THIRD-PARTY-LICENSES` with the licence and notice texts of the Go modules compiled into trvl (and of fli, whose Google Flights encoding trvl follows). A CI check fails when `go.mod` changes without regenerating it, and a release does not publish from a commit where it is stale; regenerate it with `go run ./scripts/licenses` (MIK-11555).
 - Round-trip date results say what kind of fare each price is. `trvl dates` shows a Fare column ("round trip", "round trip, from" when the return flight is chosen at booking, or "two tickets"), and prints that booking warning once below the table. JSON and the MCP dates tool carry `fare_type` (`round_trip` or `split_tickets`) and the `warning`. Which searches run is unchanged (MIK-11544).
 
 - FlixBus stops carry station coordinates when FlixBus's stations lookup lists them; a failed lookup leaves the stop with its id only.
