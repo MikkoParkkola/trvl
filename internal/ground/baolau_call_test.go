@@ -39,9 +39,17 @@ func (f *baolauFake) args(i int) map[string]any {
 	return a
 }
 
+// baolauTestPath is the fake endpoint's own path.
+const baolauTestPath = "/baolau-test-mcp"
+
 func useBaolauFake(t *testing.T, f *baolauFake) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Own path: a stray request to a reused port is never counted.
+		if r.URL.Path != baolauTestPath {
+			http.NotFound(w, r)
+			return
+		}
 		n := f.inFlight.Add(1)
 		defer f.inFlight.Add(-1)
 		for {
@@ -76,7 +84,7 @@ func useBaolauFake(t *testing.T, f *baolauFake) {
 	}))
 	t.Cleanup(srv.Close)
 	oc, ou, ol, on, op := baolauClient, baolauMCPURL, baolauLimiter, baolauNow, baolauPlaceLookup
-	baolauClient, baolauMCPURL, baolauLimiter = srv.Client(), srv.URL, newProviderLimiter(0)
+	baolauClient, baolauMCPURL, baolauLimiter = srv.Client(), srv.URL+baolauTestPath, newProviderLimiter(0)
 	baolauNow = func() time.Time { return baolauTestNow }
 	baolauPlaceLookup = func(_ context.Context, name string) (baolauPlace, error) {
 		return baolauPlace{Country: "VN", City: name}, nil

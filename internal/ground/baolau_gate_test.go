@@ -41,7 +41,7 @@ func TestBaolauGateAsksOnlyPlausiblePairsInTheRegion(t *testing.T) {
 		notServed   bool
 		lookupError bool
 	}{
-		{"Hanoi", "Da Nang", true, 0, false, false},
+		{"Hanoi", "Ho Chi Minh City", true, 0, false, false},
 		{"Tokyo", "Kyoto", true, 1, false, false},
 		{"Bangkok", "Ayutthaya", true, 1, false, false},
 		{"Bangkok", "Phnom Penh", true, 0, false, false},
@@ -69,6 +69,12 @@ func TestBaolauGateAsksOnlyPlausiblePairsInTheRegion(t *testing.T) {
 		if len(*asked) != c.lookups {
 			t.Errorf("%s -> %s: %d lookups %v, want %d", c.from, c.to, len(*asked), *asked, c.lookups)
 		}
+	}
+}
+
+func TestBaolauTableCityDropsTheDistrict(t *testing.T) {
+	if p, ok := baolauTablePlace("Hanoi"); !ok || p.Country != "VN" || p.City != "Hanoi" {
+		t.Errorf("Hanoi = %+v %v, want VN Hanoi (no district in brackets)", p, ok)
 	}
 }
 
