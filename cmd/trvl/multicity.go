@@ -74,7 +74,7 @@ Examples:
 			defer cancel()
 
 			targetCurrency = strings.ToUpper(strings.TrimSpace(targetCurrency))
-			if targetCurrency != "" && !watch.IsValidCurrencyFormat(targetCurrency) {
+			if (targetCurrency != "" || cmd.Flags().Changed("currency")) && !watch.IsValidCurrencyFormat(targetCurrency) {
 				return fmt.Errorf("--currency %q is not a 3-letter currency code (e.g. EUR)", targetCurrency)
 			}
 

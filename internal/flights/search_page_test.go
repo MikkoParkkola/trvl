@@ -402,6 +402,21 @@ func TestLocallyAppliedFiltersAreStated(t *testing.T) {
 	}
 }
 
+// A price limit compared with rows in another currency than the ranking one
+// says nothing about them, so no before-filtering count is given then
+// (MIK-11533).
+func TestPageFilterNoteGivesNoCountForRowsInAnotherCurrency(t *testing.T) {
+	rows := []models.FlightResult{{Price: 150, Currency: "USD"}}
+	_, hint := pageFilterNote(SearchOptions{MaxPrice: 100, RankingCurrency: "EUR"}, rows)
+	if strings.Contains(hint, "before filtering") {
+		t.Errorf("hint %q counts rows a limit in EUR was compared with in USD", hint)
+	}
+	_, hint = pageFilterNote(SearchOptions{MaxPrice: 100, RankingCurrency: "USD"}, rows)
+	if !strings.Contains(hint, "Google returned 1 rows before filtering") {
+		t.Errorf("hint %q, want the count when the rows are in the ranking currency", hint)
+	}
+}
+
 // A prefetch warm asks Google nothing (the page is not cached, so a warm would
 // only spend page requests); the user's real search afterwards asks Google
 // itself and carries its rows (MIK-11488).
