@@ -3,6 +3,7 @@ package nominatim
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ type Place struct {
 	CountryCode string // upper case; "" when Nominatim gave none
 	DisplayName string
 	Bounds      *providers.Bounds // nil when Nominatim gave none
+	Address     map[string]string // Nominatim's address parts (city, state, ...); read-only for callers
 }
 
 // sharedBudget bounds one shared lookup: up to 20 s in the request queue, then the 15 s request.
@@ -47,6 +49,7 @@ func clone(p Place) Place {
 		b := *p.Bounds
 		p.Bounds = &b
 	}
+	p.Address = maps.Clone(p.Address)
 	return p
 }
 

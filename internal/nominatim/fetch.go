@@ -2,10 +2,87 @@ package nominatim
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/providers"
 )
 
-// fetch is a placeholder until the request code is moved in (see the 11558 design).
+const (
+	userAgent    = "trvl/1.0 (travel agent; github.com/MikkoParkkola/trvl)"
+	maxBodyBytes = 1 << 20
+)
+
+// reply is the part of one Nominatim hit that trvl reads.
+type reply struct {
+	Lat         string            `json:"lat"`
+	Lon         string            `json:"lon"`
+	DisplayName string            `json:"display_name"`
+	Address     map[string]string `json:"address"`
+	BoundingBox []string          `json:"boundingbox"` // south, north, west, east
+}
+
+// fetch asks the configured server for one place, after waiting for its turn on the public server.
 func fetch(ctx context.Context, query string) (Place, error) {
-	return Place{}, errors.New("nominatim: lookup not wired yet")
+	apiURL := RequestURL(url.Values{"q": {query}, "format": {"json"}, "limit": {"1"}, "addressdetails": {"1"}})
+	if err := Wait(ctx, apiURL); err != nil {
+		return Place{}, fmt.Errorf("nominatim: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return Place{}, fmt.Errorf("create nominatim request: %w", err)
+	}
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := client.Do(req)
+	if err != nil {
+		return Place{}, fmt.Errorf("nominatim request: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	if err != nil {
+		return Place{}, fmt.Errorf("read nominatim response: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return Place{}, fmt.Errorf("nominatim returned status %d", resp.StatusCode)
+	}
+	return parse(body, query)
+}
+
+// parse reads the first hit: its centre, country, name and, when present, its extent.
+func parse(body []byte, query string) (Place, error) {
+	var hits []reply
+	if err := json.Unmarshal(body, &hits); err != nil {
+		return Place{}, fmt.Errorf("parse nominatim response: %w", err)
+	}
+	if len(hits) == 0 {
+		return Place{}, fmt.Errorf("no geocoding results for %q", query)
+	}
+	h := hits[0]
+	lat, err := strconv.ParseFloat(strings.TrimSpace(h.Lat), 64)
+	if err != nil {
+		return Place{}, fmt.Errorf("parse latitude %q: %w", h.Lat, err)
+	}
+	lon, err := strconv.ParseFloat(strings.TrimSpace(h.Lon), 64)
+	if err != nil {
+		return Place{}, fmt.Errorf("parse longitude %q: %w", h.Lon, err)
+	}
+	p := Place{Lat: lat, Lon: lon, DisplayName: h.DisplayName, CountryCode: strings.ToUpper(h.Address["country_code"]), Address: h.Address}
+	if len(h.BoundingBox) == 4 {
+		var v [4]float64
+		ok := true
+		for i, s := range h.BoundingBox {
+			if v[i], err = strconv.ParseFloat(strings.TrimSpace(s), 64); err != nil {
+				ok = false
+			}
+		}
+		if ok {
+			p.Bounds = &providers.Bounds{South: v[0], North: v[1], West: v[2], East: v[3]}
+		}
+	}
+	return p, nil
 }
