@@ -480,6 +480,11 @@ jobs:
               || { echo "::error::checksums.txt has no entry for trvl_${VERSION}_${target}.tar.gz"; exit 1; }
           done
 
+      # The licence of trvl and the third-party texts travel with the package
+      # like they do in the archives and the Docker image (MIK-11555).
+      - name: Copy the licence texts into the npm package
+        run: cp LICENSE THIRD-PARTY-LICENSES npm/
+
       - name: Stamp version from tag and publish (OIDC, no token)
         working-directory: npm
         run: |
