@@ -79,3 +79,19 @@ func TestMIK11533_FindSweepWithNoDateBeforeTheReturn(t *testing.T) {
 		t.Errorf("json = %q, want success false and the reason", out)
 	}
 }
+
+// A --return that is not a date is refused before any search, not compared
+// with the swept dates as text.
+func TestMIK11533_FindRefusesAReturnThatIsNotADate(t *testing.T) {
+	withTempHome(t)
+	stubFindSearch(t, func(context.Context, []string, []string, string, flights.SearchOptions) (*models.FlightSearchResult, error) {
+		t.Error("searched with a return that is not a date")
+		return &models.FlightSearchResult{Success: true}, nil
+	})
+	cmd := findCmd()
+	cmd.SetArgs([]string{"AMS", "PRG", "2026-10-17", "--within", "14", "--no-calendar", "--return", "2026-02-31"})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "return") {
+		t.Errorf("err = %v, want the return date refused", err)
+	}
+}

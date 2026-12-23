@@ -177,3 +177,15 @@ func TestMIK11533_RoundTripWatchLinkSaysItIsOneWay(t *testing.T) {
 		}
 	}
 }
+
+// One description for every legacy watch link: it checks the one-way fare, so
+// a link first listed by a one-way search does not hide that from a later
+// round-trip search with the same link.
+func TestMIK11533_EveryLegacyWatchLinkSaysItIsOneWay(t *testing.T) {
+	s := NewServer()
+	for _, c := range s.addResourceLinks(nil, map[string]any{"origin": "HEL", "destination": "BCN", "departure_date": "2026-06-15"}) {
+		if strings.HasPrefix(c.URI, "trvl://watch/") && !strings.Contains(c.Description, "one-way outbound") {
+			t.Errorf("one-way search link description = %q, want the one-way wording", c.Description)
+		}
+	}
+}

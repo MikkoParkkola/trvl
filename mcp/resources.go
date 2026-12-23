@@ -103,9 +103,6 @@ func (s *Server) listResourcesFor(owner string) []ResourceDef {
 			if uri != "" && !seen[uri] {
 				seen[uri] = true
 				desc := watchLinkDescription
-				if strings.Contains(sr.Query, "round-trip") {
-					desc = watchLinkDescriptionRoundTrip
-				}
 				resources = append(resources, ResourceDef{
 					URI:         uri,
 					Name:        fmt.Sprintf("Price watch: %s", sr.Query),

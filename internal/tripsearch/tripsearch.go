@@ -121,6 +121,16 @@ type Result struct {
 	UnrankedOmitted int                   `json:"unranked_omitted,omitempty"`
 }
 
+// RanksBefore is the one bundle ranking, cheapest first: a fare with no price
+// ranks after every priced one, so a top-N cut never drops a priced fare for
+// it. trvl find's date sweep ranks its merged dates with it too.
+func RanksBefore(a, b models.FlightResult) bool {
+	if (a.Price > 0) != (b.Price > 0) {
+		return a.Price > 0
+	}
+	return a.Price < b.Price
+}
+
 // PartialNote is the caveat to show with this result: which providers did not
 // answer and why, or "" when every provider answered.
 func (r *Result) PartialNote() string {
@@ -257,7 +267,7 @@ func Search(ctx context.Context, req Request, search SearchFunc, progress Progre
 	completeness := models.ComputeCompleteness(statuses)
 	// An empty answer with failed providers is not "no flights": report the
 	// failures instead of an ordinary empty result (MIK-8041).
-	if len(result.Flights) == 0 && !completeness.MayClaimExhaustive() {
+	if len(result.Flights) == 0 && len(result.UnrankedFares) == 0 && !completeness.MayClaimExhaustive() {
 		return nil, newSearchError("flight search incomplete", nil, statuses)
 	}
 
@@ -269,14 +279,7 @@ func Search(ctx context.Context, req Request, search SearchFunc, progress Progre
 
 	// Step 5: rank + slice.
 	progress("ranking", 3, 5)
-	sort.SliceStable(flts, func(i, j int) bool {
-		// A fare with no price ranks after every priced one, so the top-N cut
-		// never drops a priced fare for it.
-		if (flts[i].Price > 0) != (flts[j].Price > 0) {
-			return flts[i].Price > 0
-		}
-		return flts[i].Price < flts[j].Price
-	})
+	sort.SliceStable(flts, func(i, j int) bool { return RanksBefore(flts[i], flts[j]) })
 	if req.TopN > 0 && len(flts) > req.TopN {
 		flts = flts[:req.TopN]
 	}

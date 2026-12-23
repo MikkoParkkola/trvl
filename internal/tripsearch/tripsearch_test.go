@@ -270,3 +270,21 @@ func TestMIK11533_SearchRanksPricedFaresFirstAndKeepsTheUnranked(t *testing.T) {
 		t.Errorf("unranked = %+v, omitted %d, want one fare and 2", res.UnrankedFares, res.UnrankedOmitted)
 	}
 }
+
+// A partial search whose only fares were listed apart returns them, with the
+// failed provider's status, instead of failing as incomplete.
+func TestMIK11533_PartialSearchWithOnlyUnrankedFaresReturnsThem(t *testing.T) {
+	search := func(context.Context, []string, []string, string, flights.SearchOptions) (*models.FlightSearchResult, error) {
+		return &models.FlightSearchResult{Success: true,
+			UnrankedFares: []models.FlightResult{{Price: 80, Currency: "USD"}}, UnrankedOmitted: 1,
+			ProviderStatuses: []models.ProviderStatus{{ID: "kiwi", Status: models.StatusTimeout}},
+		}, nil
+	}
+	res, err := Search(context.Background(), Request{Origin: "AMS", Destination: "PRG", Date: "2026-10-17", TopN: 2, PreferencesOverride: mkPrefs()}, search, nil)
+	if err != nil {
+		t.Fatalf("err = %v, want the listed-apart fares returned", err)
+	}
+	if len(res.UnrankedFares) != 1 || res.UnrankedOmitted != 1 || len(res.ProviderStatuses) != 1 {
+		t.Errorf("result = %+v, want the fare, its omission count and the timeout status", res)
+	}
+}

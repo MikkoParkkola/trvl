@@ -98,9 +98,15 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 			return nil, fmt.Errorf("return_date %s is before depart_date %s", opts.ReturnDate, opts.DepartDate)
 		}
 	}
+	listed := make(map[string]bool, len(cities))
 	for _, c := range cities {
 		if strings.EqualFold(c, homeAirport) {
 			return nil, fmt.Errorf("%s is the home airport: leave it out of the cities to visit", strings.ToUpper(homeAirport))
+		}
+		if up := strings.ToUpper(c); listed[up] {
+			return nil, fmt.Errorf("%s is listed twice in the cities to visit", up)
+		} else {
+			listed[up] = true
 		}
 	}
 
@@ -321,8 +327,19 @@ func cheapestLegFare(result *models.FlightSearchResult, err error, cur string) (
 	if i := models.CheapestPriced(inCur); i >= 0 {
 		return inCur[i].Price, ""
 	}
-	if models.CheapestPriced(result.Flights) >= 0 || len(result.UnrankedFares) > 0 {
+	// Priced fares outside cur: in a named currency there was no rate to cur;
+	// with no currency at all there is nothing to convert.
+	named, unnamed := false, false
+	for _, f := range append(append([]models.FlightResult(nil), result.Flights...), result.UnrankedFares...) {
+		if f.Price > 0 {
+			named, unnamed = named || f.Currency != "", unnamed || f.Currency == ""
+		}
+	}
+	switch {
+	case named:
 		return 0, "not comparable: no exchange rate to " + cur
+	case unnamed:
+		return 0, "not comparable: no currency"
 	}
 	return 0, "no fare found"
 }

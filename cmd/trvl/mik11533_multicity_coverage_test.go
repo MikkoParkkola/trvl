@@ -18,7 +18,7 @@ func TestMIK11533_MultiCityTableSaysCoverageIsPartial(t *testing.T) {
 			UnpricedLegs: []string{"BCN->ROM (search failed)"},
 		})
 	})
-	if !strings.Contains(out, "best among priced routes") || !strings.Contains(out, "BCN->ROM (search failed)") {
-		t.Errorf("table = %q, want it to say best among priced routes and name BCN->ROM", out)
+	if !strings.Contains(out, "best among priced routes") || !strings.Contains(out, "BCN->ROM (search failed)") || strings.Contains(out, "optimal order found") {
+		t.Errorf("table = %q, want it to say best among priced routes, name BCN->ROM, and claim no optimal order", out)
 	}
 }

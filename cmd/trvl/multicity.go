@@ -135,8 +135,12 @@ func printMultiCityTable(result *trip.MultiCityResult) error {
 	if len(result.UnpricedLegs) > 0 {
 		fmt.Printf("This is the best among priced routes; no price for: %s\n\n", strings.Join(result.UnpricedLegs, ", "))
 	}
-	fmt.Printf("Multi-city from %s: optimal order found (%d permutations checked)\n\n",
-		result.HomeAirport, result.Permutations)
+	headline := "optimal order found"
+	if len(result.UnpricedLegs) > 0 {
+		headline = "best among priced orders"
+	}
+	fmt.Printf("Multi-city from %s: %s (%d permutations checked)\n\n",
+		result.HomeAirport, headline, result.Permutations)
 
 	// Print route.
 	route := append([]string{result.HomeAirport}, result.OptimalOrder...)

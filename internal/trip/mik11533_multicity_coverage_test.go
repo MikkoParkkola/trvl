@@ -19,6 +19,7 @@ func TestMIK11533_MultiCityUnpricedLegSaysWhy(t *testing.T) {
 	}{
 		{nil, errors.New("refused"), "HEL->BCN (search failed)"},
 		{[]models.FlightResult{{Price: 70, Currency: "USD"}}, nil, "HEL->BCN (not comparable: no exchange rate to EUR)"},
+		{[]models.FlightResult{{Price: 70}}, nil, "HEL->BCN (not comparable: no currency)"},
 		{nil, nil, "HEL->BCN (no fare found)"},
 	} {
 		fakeLegs(t, func(leg, _ string) ([]models.FlightResult, error) {
@@ -50,5 +51,17 @@ func TestMIK11533_MultiCityPartialCoverageIsSaid(t *testing.T) {
 	raw, _ := json.Marshal(result)
 	if !strings.Contains(string(raw), `"unpriced_legs"`) || len(result.UnpricedLegs) != 1 || result.UnpricedLegs[0] != "BCN->ROM (search failed)" {
 		t.Errorf("result %s, want unpriced_legs naming BCN->ROM and why", raw)
+	}
+}
+
+// A city listed twice is refused before any search.
+func TestMIK11533_MultiCityRefusesACityListedTwice(t *testing.T) {
+	seen := fakeLegs(t, func(string, string) ([]models.FlightResult, error) { return eur(100), nil })
+	_, err := OptimizeMultiCity(t.Context(), "HEL", []string{"BCN", "bcn"}, withReturn)
+	if err == nil || !strings.Contains(err.Error(), "BCN") || !strings.Contains(err.Error(), "twice") {
+		t.Errorf("err = %v, want BCN refused as listed twice", err)
+	}
+	if len(*seen) != 0 {
+		t.Errorf("searched %v before refusing", *seen)
 	}
 }

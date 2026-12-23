@@ -56,11 +56,11 @@ func TestMIK11533_FindSweepRanksInOneCurrency(t *testing.T) {
 	req := findReq
 	req.TopN = 1
 	out := captureStdout(t, func() { _ = runFindSweep(context.Background(), req, "", 14, 0) })
-	if !strings.Contains(out, "1. EUR 150 ") || strings.Contains(out, "USD 10 ") {
+	if !strings.Contains(out, "1. EUR 150 ") || strings.Contains(out, ". USD 10") {
 		t.Errorf("sweep = %q, want EUR 150 first and the USD bundle not ranked", out)
 	}
-	if !strings.Contains(out, "1 bundle with no currency, or no exchange rate to EUR, left out") {
-		t.Errorf("sweep = %q, want a note that one bundle was left out", out)
+	if !strings.Contains(out, "Not compared (no currency, or no exchange rate") || !strings.Contains(out, "  USD 10") {
+		t.Errorf("sweep = %q, want the USD bundle listed apart as not compared", out)
 	}
 }
 
@@ -89,12 +89,14 @@ func TestMIK11533_FindSweepKeepsUnpricedOutOfTheTop(t *testing.T) {
 		res.UnrankedFares, res.UnrankedOmitted = []models.FlightResult{{Price: 80, Currency: "USD"}}, 1
 		return res, err
 	})
-	out := captureStdout(t, func() { _ = runFindSweep(context.Background(), findReq, "", 14, 0) })
-	if !strings.Contains(out, "1. EUR 150 ") || strings.Contains(out, "[saves") {
-		t.Errorf("sweep = %q, want EUR 150 first and no saving claimed by an unpriced bundle", out)
+	req := findReq
+	req.TopN = 4 // room for one unpriced bundle below the three priced ones
+	out := captureStdout(t, func() { _ = runFindSweep(context.Background(), req, "", 14, 0) })
+	if !strings.Contains(out, "1. EUR 150 ") || !strings.Contains(out, "4. unpriced") || strings.Contains(out, "[saves") {
+		t.Errorf("sweep = %q, want three EUR 150 first, the unpriced bundle 4th, no saving claimed", out)
 	}
-	if !strings.Contains(out, "3 bundles with no currency, or no exchange rate to EUR, left out") || !strings.Contains(out, "3 more not listed") {
-		t.Errorf("sweep = %q, want the 3 listed-apart fares and the 3 left out of that list counted", out)
+	if !strings.Contains(out, "Not compared (no currency") || !strings.Contains(out, "and 3 more not listed") {
+		t.Errorf("sweep = %q, want the listed-apart fares shown and the 3 left out of that list counted", out)
 	}
 }
 
@@ -109,8 +111,12 @@ func TestMIK11533_FindKeepsUnpricedFromSavingsAndListsTheUnranked(t *testing.T) 
 		res.UnrankedFares, res.UnrankedOmitted = []models.FlightResult{{Price: 80, Currency: "USD"}}, 1
 		return res, err
 	})
-	if out := captureStdout(t, func() { _ = runFind(context.Background(), findReq, "", false, 3) }); strings.Contains(out, "[saves") {
-		t.Errorf("find = %q, want no saving claimed by an unpriced bundle", out)
+	table := captureStdout(t, func() { _ = runFind(context.Background(), findReq, "", false, 3) })
+	if strings.Contains(table, "[saves") || strings.Contains(table, "€0") || !strings.Contains(table, "unpriced") {
+		t.Errorf("find = %q, want the unpriced bundle shown as unpriced, with no saving", table)
+	}
+	if !strings.Contains(table, "Not compared (no currency") || !strings.Contains(table, "and 1 more not listed") {
+		t.Errorf("find = %q, want the listed-apart fares and their omission count in the table", table)
 	}
 	out := captureStdout(t, func() { _ = runFind(context.Background(), findReq, "json", false, 3) })
 	if !strings.Contains(out, `"unranked_fares"`) || !strings.Contains(out, `"unranked_omitted": 1`) {

@@ -498,12 +498,9 @@ func (s *Server) addResourceLinks(content []ContentBlock, args map[string]any) [
 	date := argString(args, "departure_date")
 
 	// Flight search: resource link for price watch. The link checks the
-	// one-way outbound fare, so a round trip's link says so.
+	// one-way outbound fare, and its description says so for every search.
 	if origin != "" && dest != "" && date != "" {
 		desc := watchLinkDescription
-		if argString(args, "return_date") != "" {
-			desc = watchLinkDescriptionRoundTrip
-		}
 		content = append(content, ContentBlock{
 			Type:        "resource_link",
 			URI:         fmt.Sprintf("trvl://watch/%s-%s-%s", origin, dest, date),
@@ -595,8 +592,7 @@ func (s *Server) recordSearchFromArgsFor(owner string, args map[string]any, stru
 
 // Descriptions of a legacy flight watch link: it re-checks the one-way fare.
 const (
-	watchLinkDescription          = "Re-fetch to check for price changes"
-	watchLinkDescriptionRoundTrip = "Re-fetch to check the one-way outbound fare on this date; it does not price the round trip"
+	watchLinkDescription = "Re-fetch to check the one-way outbound fare on this date; a round trip is not priced"
 )
 
 // watchNeutralArgs are the search arguments a legacy watch check repeats or

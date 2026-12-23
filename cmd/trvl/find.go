@@ -92,6 +92,9 @@ Example:
   trvl find home PRG 2026-04-23 --return 2026-06-03 # all three args`,
 		Args: cobra.RangeArgs(1, 3),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := time.Parse("2006-01-02", returnDate); returnDate != "" && err != nil {
+				return fmt.Errorf("--return %q is not a YYYY-MM-DD date", returnDate)
+			}
 			origin, dest, date, dateSource := inferFindArgsSmart(cmd.Context(), args, noCalendar)
 			req := tripsearch.Request{
 				Origin:            origin,
@@ -192,6 +195,7 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 	}
 
 	printPartialNote(result.PartialNote())
+	defer printUnrankedFares(result.UnrankedFares, result.UnrankedOmitted) // below the table or the no-results line
 	if len(result.Flights) == 0 {
 		fmt.Println("No profile-compliant flights found. Loosen filters or extend search window.")
 		if result.PreFilterCount > 0 {
@@ -295,9 +299,12 @@ func nextSaturdayISO(from time.Time) string {
 
 // bundleAmount writes a bundle's price in the currency it is in: "USD 108", or
 // "€108" for euro when euroSign is set (the one-date table's long-standing
-// form); the bare number when the fare names no currency.
+// form); the bare number when the fare names no currency; "unpriced" when it
+// has no price, so no unknown fare reads as free.
 func bundleAmount(currency string, amount float64, euroSign bool) string {
 	switch {
+	case amount <= 0:
+		return "unpriced"
 	case currency == "":
 		return fmt.Sprintf("%.0f", amount)
 	case euroSign && strings.EqualFold(currency, "EUR"):
@@ -427,12 +434,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		}
 	}
 	merged.Flights = ranked
-	sort.SliceStable(merged.Flights, func(i, j int) bool {
-		if (merged.Flights[i].Price > 0) != (merged.Flights[j].Price > 0) {
-			return merged.Flights[i].Price > 0 // an unpriced bundle never ranks ahead of a priced one
-		}
-		return merged.Flights[i].Price < merged.Flights[j].Price
-	})
+	sort.SliceStable(merged.Flights, func(i, j int) bool { return tripsearch.RanksBefore(merged.Flights[i], merged.Flights[j]) })
 	if len(merged.Flights) > topN {
 		merged.Flights = merged.Flights[:topN]
 	}
@@ -447,17 +449,9 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 			UnrankedFares: apart, UnrankedOmitted: merged.UnrankedOmitted,
 		})
 	}
-	if n := len(apart); n > 0 {
-		word := "bundles"
-		if n == 1 {
-			word = "bundle"
-		}
-		more := ""
-		if merged.UnrankedOmitted > 0 {
-			more = fmt.Sprintf("; %d more not listed", merged.UnrankedOmitted)
-		}
-		fmt.Printf("%d %s with no currency, or no exchange rate to %s, left out of the ranking%s\n\n", n, word, cur, more)
-	}
+	// The fares left out of the ranking are shown below the table, or below the
+	// no-results line.
+	defer printUnrankedFares(apart, merged.UnrankedOmitted)
 	if note := merged.PartialNote(); note != "" {
 		printPartialNote(fmt.Sprintf("counts are provider checks across %d dates. %s", len(dates), note))
 	}
