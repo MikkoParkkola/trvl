@@ -151,7 +151,7 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 		result.Error = "no complete route: no fare for " + capLegs(legs)
 	} else if len(legs) > 0 {
 		// Some orders could not be priced: the route is the best among the priced ones.
-		result.UnpricedLegs = legs
+		result.UnpricedLegs = capLegList(legs)
 	}
 	return result, nil
 }
@@ -302,10 +302,15 @@ func unpricedLegList(home string, cities []string, priceCache map[string]float64
 
 // capLegs joins leg names, at most six.
 func capLegs(missing []string) string {
+	return strings.Join(capLegList(missing), ", ")
+}
+
+// capLegList keeps at most six leg names and counts the rest in a last entry.
+func capLegList(missing []string) []string {
 	if len(missing) > 6 {
-		return strings.Join(missing[:6], ", ") + fmt.Sprintf(" and %d more", len(missing)-6)
+		return append(missing[:6:6], fmt.Sprintf("and %d more", len(missing)-6))
 	}
-	return strings.Join(missing, ", ")
+	return missing
 }
 
 // searchLeg is the one-way search behind each leg; tests swap in a fake.

@@ -13,24 +13,28 @@ import (
 
 const maxPagePassengers = 9
 
-// GooglePageURL addresses Google's public results page for a one-way search
+// GooglePageURL is the page for one origin and one destination: a list of one
+// on each side, which encodes byte for byte as the single-place page always
+// did (MIK-11488 M1, page_list_golden_test.go).
+func GooglePageURL(origin, destination, date string, opts SearchOptions) string {
+	return GoogleListPageURL([]string{origin}, []string{destination}, date, opts)
+}
+
+// GoogleListPageURL addresses Google's public results page for a search
 // (MIK-11488). tfs carries the itinerary, passengers, cabin and stop ceiling;
 // hl, gl and curr are the only other parameters the page needs.
-func GooglePageURL(origin, destination, date string, opts SearchOptions) string {
-	seg := tfsSegment{Origin: origin, Dest: destination, Date: date, MaxStops: pageStopCeiling(opts.MaxStops)}
+func GoogleListPageURL(origins, destinations []string, date string, opts SearchOptions) string {
+	seg := tfsSegment{Origins: origins, Dests: destinations, Date: date, MaxStops: pageStopCeiling(opts.MaxStops)}
 	segments := []tfsSegment{seg}
 	if opts.ReturnDate != "" {
-		segments = append(segments, tfsSegment{Origin: destination, Dest: origin, Date: opts.ReturnDate, MaxStops: seg.MaxStops})
+		segments = append(segments, tfsSegment{Origins: destinations, Dests: origins, Date: opts.ReturnDate, MaxStops: seg.MaxStops})
 	}
 	travellers := min(max(opts.Adults, 1), maxPagePassengers)
 	passengers := make([]int, travellers)
 	for i := range passengers {
 		passengers[i] = tfsPassengerAdult
 	}
-	cabin := int(opts.CabinClass)
-	if cabin < tfsCabinEconomy || cabin > tfsCabinFirst {
-		cabin = tfsCabinEconomy
-	}
+	cabin := pageCabin(opts)
 	q := url.Values{}
 	q.Set("tfs", buildTfs(segments, opts.ReturnDate == "", passengers, cabin))
 	q.Set("hl", "en")
@@ -83,10 +87,28 @@ func localPageFilters(opts SearchOptions) []string {
 	return local
 }
 
+// pageRowsComparable reports whether the local filters say something about
+// Google's rows as they came: with a price limit, only when every priced row is
+// in the ranking currency (the rows are counted before conversion).
+func pageRowsComparable(opts SearchOptions, rows []models.FlightResult) bool {
+	if opts.MaxPrice <= 0 {
+		return true
+	}
+	cur := RankingCurrency(opts)
+	for _, f := range rows {
+		if f.Price > 0 && !strings.EqualFold(f.Currency, cur) {
+			return false
+		}
+	}
+	return true
+}
+
 // pageFilterNote states, on the Google status, what the page could not do:
 // filters not applied at all, and filters trvl applied to Google's rows only.
 // When the local filters leave none of Google's rows, it gives the count
-// before filtering, so the empty answer is not read as "no such flights".
+// before filtering, so the empty answer is not read as "no such flights" (not
+// when a price limit met a priced row outside the ranking currency: the rows
+// are counted before conversion, so the comparison says nothing).
 func pageFilterNote(opts SearchOptions, googleRows []models.FlightResult) (code, hint string) {
 	var parts []string
 	if missing := unsupportedPageFilters(opts); len(missing) > 0 {
@@ -98,7 +120,7 @@ func pageFilterNote(opts SearchOptions, googleRows []models.FlightResult) (code,
 			code = models.FixHintFilterAppliedLocally
 		}
 		note := "applied by trvl to the rows Google returned, not by Google: " + strings.Join(local, ", ")
-		if len(googleRows) > 0 && len(filterFlightResults(googleRows, opts)) == 0 {
+		if len(googleRows) > 0 && pageRowsComparable(opts, googleRows) && len(filterFlightResults(googleRows, opts)) == 0 {
 			note += fmt.Sprintf("; Google returned %d rows before filtering", len(googleRows))
 		}
 		parts = append(parts, note)

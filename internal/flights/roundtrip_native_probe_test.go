@@ -121,7 +121,7 @@ func TestProbeRoundTripOrchestrator(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 
-	res, err := searchRoundTripComposed(ctx, client, "HEL", "BCN", dep, SearchOptions{ReturnDate: ret, Adults: 1, Currency: "EUR"})
+	res, err := searchRoundTripComposed(WithGoogleGrant(ctx), client, "HEL", "BCN", dep, SearchOptions{ReturnDate: ret, Adults: 1, Currency: "EUR"})
 	if err != nil {
 		t.Logf("orchestrator err: %v", err)
 	}

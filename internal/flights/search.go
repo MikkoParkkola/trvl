@@ -421,6 +421,11 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		// The action's one page went to another search: not asked, not failed.
 		warm = pageAllowanceSpent(googleErr)
 	}
+	// A pair of a typed list reads its share of the action's one list page.
+	if res, ok, err := listPageFor(ctx, origin, destination, date, opts.ReturnDate); ok {
+		googleResult, googleErr = res, err
+		warm = pageAllowanceSpent(err) || isListSkip(err)
+	}
 	googleSucceeded := googleErr == nil && !warm
 	currency := flightSearchCurrency(googleResult)
 
@@ -626,6 +631,10 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	// No source answered and none failed: every source was skipped for this
 	// search (for example a round trip's leg, where Google is not asked and
 	// the others cannot serve the options). Said as such, not as a fault.
+	// A list-page pair Google listed no fare for says that, not "no source".
+	if isListSkip(googleErr) {
+		return &models.FlightSearchResult{Error: googleErr.Error(), ProviderStatuses: statuses}, googleErr
+	}
 	return &models.FlightSearchResult{
 		Error:            errNoSourceAsked.Error(),
 		ProviderStatuses: statuses,

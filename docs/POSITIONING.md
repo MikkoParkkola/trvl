@@ -10,7 +10,7 @@ Last updated: 2026-08-09
 
 **trvl makes your AI assistant a competent travel agent.**
 
-trvl gives an agent structured access to 24 transport providers, 10 flight integrations, 6 hotel sources, and destination-enrichment services through one compact `travel` MCP tool plus 66 legacy-compatible capabilities. Current MCP clients such as Claude, Cursor, Windsurf, and Codex can call it directly.
+trvl gives an agent structured access to 24 transport providers, 10 flight integrations, 13 keyless hotel sources, and destination-enrichment services through one compact `travel` MCP tool plus 66 legacy-compatible capabilities. Current MCP clients such as Claude, Cursor, Windsurf, and Codex can call it directly.
 
 ## 2. The problem we solve
 
