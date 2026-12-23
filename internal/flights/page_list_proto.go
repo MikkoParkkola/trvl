@@ -35,7 +35,7 @@ func protoField(msg []byte, num uint64) ([]byte, bool) {
 				return nil, false
 			}
 			start := at + used
-			end := start + int(size) // #nosec G115 -- size is at most len(msg) here, checked above.
+			end := start + int(size) // #nosec G115 -- size <= len(msg)-start, checked above, so int(size) and end fit.
 			if key>>3 == num {
 				if seen {
 					return nil, false
