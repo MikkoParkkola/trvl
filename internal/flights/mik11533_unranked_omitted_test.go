@@ -105,8 +105,15 @@ func TestMIK11533_NativeRoundTripCountsTheOneWayRowsItLeavesOut(t *testing.T) {
 			{Price: 95, Currency: "EUR"},
 		}}, nil
 	}
-	_, statuses := searchNativeRoundTrip(context.Background(), batchexec.SharedClient(), "AMS", "PRG", "2026-10-17", "2026-10-24", SearchOptions{}, "EUR")
-	if len(statuses) != 1 || statuses[0].Results != 1 || !strings.Contains(statuses[0].FixHint, "2 one-way") {
-		t.Errorf("statuses = %+v, want 1 round-trip fare and the 2 one-way rows named", statuses)
+	native, statuses := searchNativeRoundTrip(context.Background(), batchexec.SharedClient(), "AMS", "PRG", "2026-10-17", "2026-10-24", SearchOptions{}, "EUR")
+	if len(native) != 1 || native[0].Price != 200 || len(statuses) != 1 || statuses[0].Results != 1 || !strings.Contains(statuses[0].FixHint, "2 one-way") {
+		t.Errorf("native = %+v, statuses = %+v, want the 200 EUR round trip and the 2 one-way rows named", native, statuses)
+	}
+	nativeSkiplagged = func(context.Context, string, string, string, SearchOptions) (*models.FlightSearchResult, error) {
+		return &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{Price: 90, Currency: "EUR"}}}, nil
+	}
+	_, statuses = searchNativeRoundTrip(context.Background(), batchexec.SharedClient(), "AMS", "PRG", "2026-10-17", "2026-10-24", SearchOptions{}, "EUR")
+	if len(statuses) != 1 || !strings.Contains(statuses[0].FixHint, "composed pairs used instead") || !strings.Contains(statuses[0].FixHint, "1 one-way") {
+		t.Errorf("statuses = %+v, want no native fare and the 1 one-way row both said", statuses)
 	}
 }

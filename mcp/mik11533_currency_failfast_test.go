@@ -139,6 +139,10 @@ func TestMIK11533_SummaryCountsTheFaresTheListHoldsBack(t *testing.T) {
 	if !strings.Contains(got, "not checked against the layover, lounge, connection or airline filters") {
 		t.Errorf("summary = %q, want it to say the held-back fares were not checked against the reply's filters", got)
 	}
+	result.UnrankedFares = nil // the reply's filters removed every listed fare
+	if got := flightSummary(result, "HEL", "AMS"); !strings.Contains(got, "3 ") || !strings.Contains(got, "not checked against the layover") {
+		t.Errorf("summary = %q, want the 3 unchecked fares still named when none is listed", got)
+	}
 	if strings.Contains(got, "1 fares") || !strings.Contains(got, "1 fare with no currency") || !strings.Contains(got, " is listed apart") {
 		t.Errorf("summary = %q, want the singular for the one fare shown", got)
 	}

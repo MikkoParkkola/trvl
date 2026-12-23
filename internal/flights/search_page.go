@@ -102,7 +102,9 @@ func pageRowsComparable(opts SearchOptions, rows []models.FlightResult) bool {
 // pageFilterNote states, on the Google status, what the page could not do:
 // filters not applied at all, and filters trvl applied to Google's rows only.
 // When the local filters leave none of Google's rows, it gives the count
-// before filtering, so the empty answer is not read as "no such flights".
+// before filtering, so the empty answer is not read as "no such flights" (not
+// when a price limit met a priced row outside the ranking currency: the rows
+// are counted before conversion, so the comparison says nothing).
 func pageFilterNote(opts SearchOptions, googleRows []models.FlightResult) (code, hint string) {
 	var parts []string
 	if missing := unsupportedPageFilters(opts); len(missing) > 0 {
