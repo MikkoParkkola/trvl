@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -28,10 +29,21 @@ type Forecast struct {
 
 // WeatherResult is the output of a weather forecast lookup.
 type WeatherResult struct {
-	Success   bool       `json:"success"`
-	City      string     `json:"city"`
-	Forecasts []Forecast `json:"forecasts"`
-	Error     string     `json:"error,omitempty"`
+	Success     bool       `json:"success"`
+	City        string     `json:"city"`
+	Forecasts   []Forecast `json:"forecasts"`
+	Attribution string     `json:"attribution,omitempty"`
+	Error       string     `json:"error,omitempty"`
+}
+
+// weatherResult is a successful forecast answer with the credit Open-Meteo asks for.
+func weatherResult(city string, raw openMeteoResponse) *WeatherResult {
+	return &WeatherResult{
+		Success:     true,
+		City:        city,
+		Forecasts:   parseForecasts(city, raw),
+		Attribution: credits.Line(credits.OpenMeteo),
+	}
 }
 
 var httpClient = &http.Client{Timeout: 10 * time.Second}
@@ -181,13 +193,7 @@ func GetForecast(ctx context.Context, city string, fromDate, toDate string) (*We
 		return nil, fmt.Errorf("decode response: %w", err)
 	}
 
-	forecasts := parseForecasts(city, raw)
-
-	return &WeatherResult{
-		Success:   true,
-		City:      city,
-		Forecasts: forecasts,
-	}, nil
+	return weatherResult(city, raw), nil
 }
 
 // parseForecasts converts the raw Open-Meteo response into Forecast slices.

@@ -63,6 +63,9 @@ func BuildOptions(routes []models.GroundRoute, airportCode, from, to string) mod
 
 	cmp := models.TransferComparison{From: from, To: to, Options: opts}
 	labelComparison(&cmp)
+	if hasProfile {
+		cmp.Guidance = airportkb.Guidance
+	}
 	return cmp
 }
 

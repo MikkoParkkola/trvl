@@ -17,10 +17,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/credits"
 )
 
-// CityBikesAttribution is the required credit line for CityBikes data.
-const CityBikesAttribution = "Bike-share data: CityBikes (citybik.es)"
+// CityBikesAttribution is the credit line CityBikes asks for.
+var CityBikesAttribution = credits.Line(credits.CityBikes)
 
 var httpClient = &http.Client{Timeout: 12 * time.Second}
 

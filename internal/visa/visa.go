@@ -1,6 +1,7 @@
 // Package visa provides visa and entry requirement lookups for passport→destination pairs.
-// Uses a curated static dataset of common visa-free arrangements, visa-on-arrival,
-// and e-visa policies. Data sourced from IATA Timatic and government travel advisories.
+// The rules are a hand-kept static table (see RulesAsOf for its date), not an
+// official feed, and they can lag behind real policy. Always send travellers to
+// the destination's embassy for the final word.
 package visa
 
 import (
@@ -26,8 +27,14 @@ type Result struct {
 	Requirement Requirement `json:"requirement"`
 	// RulesAsOf is the date of the rule data behind this answer (see the const).
 	RulesAsOf string `json:"rules_as_of,omitempty"`
-	Error     string `json:"error,omitempty"`
+	// Advice rides with every successful answer, JSON included, so a reader who
+	// never sees the text output still gets the warning.
+	Advice string `json:"advice,omitempty"`
+	Error  string `json:"error,omitempty"`
 }
+
+// Advice is the standing warning on every successful answer.
+const Advice = "Not an official source and may be out of date. Check with the destination's embassy before travel; boarding can be refused on old data."
 
 // RulesAsOf is the date the rule set below was compiled. No full re-check
 // has been recorded since; individual rules corrected later (Ireland, Cyprus,
@@ -36,7 +43,7 @@ type Result struct {
 const RulesAsOf = "2026-04-12"
 
 // noRuleNotes is the answer when no rule covers the pair. It is a default, not
-// data, so it carries no RulesAsOf date.
+// data, but its answer still names the date of the table it was checked against.
 const noRuleNotes = "Visa likely required. Check the destination country's embassy for current requirements."
 
 const (
@@ -44,12 +51,13 @@ const (
 	cyprusNotes  = "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."
 )
 
-// Lookup answers for a passport and destination code pair. An answer that
-// comes from a rule carries RulesAsOf; the no-rule default does not.
+// Lookup answers for a passport and destination code pair. Every successful
+// answer, the no-rule default included, carries RulesAsOf and the advice.
 func Lookup(passport, destination string) Result {
 	r := lookup(passport, destination)
-	if r.Success && r.Requirement.Notes != noRuleNotes {
+	if r.Success {
 		r.RulesAsOf = RulesAsOf
+		r.Advice = Advice
 	}
 	return r
 }

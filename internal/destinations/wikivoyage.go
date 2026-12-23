@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -116,9 +117,10 @@ func GetWikivoyageGuide(ctx context.Context, location string) (*models.Wikivoyag
 // Wikivoyage uses "== Section ==" headers in the plain text.
 func parseWikivoyageExtract(title, extract string) *models.WikivoyageGuide {
 	guide := &models.WikivoyageGuide{
-		Location: title,
-		Sections: make(map[string]string),
-		URL:      fmt.Sprintf("https://en.wikivoyage.org/wiki/%s", url.PathEscape(strings.ReplaceAll(title, " ", "_"))),
+		Location:    title,
+		Attribution: credits.Line(credits.Wikivoyage),
+		Sections:    make(map[string]string),
+		URL:         fmt.Sprintf("https://en.wikivoyage.org/wiki/%s", url.PathEscape(strings.ReplaceAll(title, " ", "_"))),
 	}
 
 	lines := strings.Split(extract, "\n")
