@@ -21,6 +21,36 @@ Contributions follow the rules in [`CONTRIBUTING.md`](CONTRIBUTING.md) — in pa
 - **@RobertoReale** — *Roberto Reale*
   - Feedback across several releases helped improve hotel matching, price verification, booking-readiness evidence, and the island / unindexed-destination workflow documented in [`docs/CLI.md`](docs/CLI.md).
 
+- **@gillesforli**
+  - #796 — Google Flights and Hotels connections now honour the proxy environment (`HTTPS_PROXY`, `NO_PROXY`)
+
+- **@gerardo**
+  - #1015 — reported Google Flights refusals with a reproduction and a comparison against fli, which reads Google's public results page; trvl's Google flight search now reads that page
+  - same issue: found that a round-trip fare priced for the outbound flight alone could be shown with a return flight that belonged to another pair; such a fare now shows only its outbound flight
+
+- **@lawswit**
+  - reported that watch-alert text could run as a command in the Windows desktop notifier; alert text is now passed to the notifier as data on macOS, Linux and Windows
+
+- **@orzechow**
+  - #44 — reported that v0.9.1 was tagged but never released on GitHub, which led to the tag-triggered release workflow
+  - #73 — reported outdated Homebrew and Docker releases, which led to fixes in the release automation
+
+- **@mat33-2024**
+  - #187, #188 — reported hotel providers degraded on 1.10.0 (Trivago tool rename, Booking.com retry); Trivago and Booking.com results restored in v1.13.2
+  - #277 — reported room-level offers rejected for currency and missing room inventory, and `min_stars` ignored, which led to #279 to #302, including a monthly rent no longer shown as a nightly room rate
+
+- **@YoMamasNerd**
+  - #198 — reported `search_flights` failing with "unexpected flight data format"; led to a parser regression fixture (#208) and round-trip support (#210)
+
+- **@gurubrix**
+  - #452 — found MCP flight results truncated by a price ceiling taken from the saved profile; fixed in #453
+
+- **@JoshTristram**
+  - #507 — reported the 1Password CLI prompt leaking into the terminal when it has no account; fixed in #515
+
+- **@krzysztofgos-pixel**
+  - #632 — reported `deals --from` aborting the whole search when one RSS source was down; fixed in #634
+
 ---
 
 Want to help? Good entry points:

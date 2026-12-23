@@ -134,7 +134,7 @@ These providers are part of trvl's source code and are active by default. trvl's
 | Eurostar | Public GraphQL API | No API key required |
 | Deutsche Bahn | Vendo API (widely used by OSS projects) | No API key required |
 | SNCF | Public API + SNCF Open Data | No API key required |
-| Transitous | Open-source MOTIS 2 transit router | Designed for programmatic access |
+| Transitous | Open-source MOTIS 2 transit router | Public timetable API, no key, no fares |
 | DigiTransit | Finnish Transport Agency open API | CC-BY licensed |
 | European Sleeper | Booking site's public JSON API (europeansleeperprod-api.azurewebsites.net, used by booking.europeansleeper.eu) | Night trains Brussels↔Amsterdam↔Berlin↔Prague, Paris↔Berlin, Brussels↔Milan |
 | Snälltåget | Booking-app API (apiv2.snalltaget.se) with the site's anonymous guest token | Trains Stockholm↔Malmö↔Copenhagen↔Hamburg↔Berlin and the Stockholm↔Åre night train |
@@ -144,6 +144,8 @@ These providers are part of trvl's source code and are active by default. trvl's
 | Open-Meteo | Weather API | Free, CC-BY 4.0 |
 | Wikivoyage | MediaWiki API | CC-BY-SA 3.0 |
 | OpenStreetMap | Overpass API | ODbL licensed |
+| Trainline station ids | [trainline-eu/stations](https://github.com/trainline-eu/stations) `stations.csv`, source of the ids in `internal/ground/trainline.go` | ODbL 1.0 ([LICENCE.txt](https://github.com/trainline-eu/stations/blob/master/LICENCE.txt)) |
+| OurAirports | Airport rows in `internal/models/data/airport_coords.csv` ([data](https://ourairports.com/data/)) | Public domain |
 | Uber / Bolt (ride-hail) | Deep-links only (no API call, no scraping) | trvl constructs a booking deep-link with pickup/dropoff; the user opens the app, where the real price/availability is shown. No data is fetched, no ToS engaged. |
 | Ticketmaster, Foursquare, etc. | Official APIs with keys | Optional, free tier available |
 | Deal feeds | RSS (Secret Flying, Fly4Free, Holiday Pirates, The Points Guy) | Public RSS syndication |
