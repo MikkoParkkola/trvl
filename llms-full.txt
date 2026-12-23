@@ -1890,6 +1890,12 @@ Excerpts from docs/integrating.md; each decodes into the type named. Never claim
 }
 ```
 
+### HotelSearchResult example
+
+```json
+{"success": true, "destination": {"location": "Oslo", "note": "Destination info unavailable right now."}}
+```
+
 ## Names that do not exist
 
 Agents often invent these. Use the real name.
