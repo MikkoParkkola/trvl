@@ -53,7 +53,7 @@ func TestHasNamePrefix_UnicodeCaseAndWordEnd(t *testing.T) {
 		{"Paris", "Paris", false}, // no word end: an exact name, matched elsewhere
 		{"Paris Beauvais", "", false},
 	} {
-		if got := hasNamePrefix(c.name, c.prefix); got != c.want {
+		if got := hasNamePrefix(c.name, c.prefix, sameSpelling); got != c.want {
 			t.Errorf("hasNamePrefix(%q, %q) = %v, want %v", c.name, c.prefix, got, c.want)
 		}
 	}
