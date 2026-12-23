@@ -207,7 +207,13 @@ func resolveFlightGroup(m []FlightResult) FlightResult {
 			Freshness:   ClassifyFreshness(src.Provider, now, now),
 		})
 	}
-	price, cur, prov, url, savings, picked := recomputeSourceEconomics(dst.Sources)
+	// Only a source backed by an input row can be the headline, so the terms
+	// copied below always belong to it; sources the first copy already carried
+	// stay listed in Sources but are not picked.
+	price, cur, prov, url, savings, picked := recomputeSourceEconomics(dst.Sources[base:])
+	if picked >= 0 {
+		picked += base
+	}
 	if price > 0 {
 		dst.Price = price
 		dst.Currency = cur

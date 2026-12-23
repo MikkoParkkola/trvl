@@ -12,9 +12,13 @@ func TestMIK11533_FoldedFareKeepsThePickedFaresTerms(t *testing.T) {
 	oneBag := 1
 	carryOn := true
 	plain := FlightResult{Provider: "kiwi", Price: 100, Currency: "EUR", BookingURL: "https://example.test/plain",
-		FareType: "plain", CheckedBagsIncluded: &oneBag, CarryOnIncluded: &carryOn, Confidence: &Confidence{Rated: true, Score: 0.9}, Legs: legs}
+		FareType: "plain", CheckedBagsIncluded: &oneBag, CarryOnIncluded: &carryOn, Confidence: &Confidence{Rated: true, Score: 0.9},
+		ComparablePrice: 130, ComparableBreakdown: "fare 100 + bag 30", Legs: legs}
 	selfConnect := FlightResult{Provider: "kiwi", Price: 120, Currency: "EUR", BookingURL: "https://example.test/self",
-		FareType: "virtual_interlining", SelfConnect: true, Warnings: []string{"self-connect: collect bags"}, Confidence: &Confidence{Rated: true, Score: 0.2}, Legs: legs}
+		FareType: "virtual_interlining", SelfConnect: true, Warnings: []string{"self-connect: collect bags"}, Confidence: &Confidence{Rated: true, Score: 0.2},
+		ComparablePrice: 145, ComparableBreakdown: "fare 120 + bag 25", Legs: legs}
+	inherited := plain
+	inherited.Sources = []PriceSource{{Provider: "earlier", Price: 50, Currency: "EUR", BookingURL: "https://example.test/earlier"}}
 
 	cases := []struct {
 		name string
@@ -30,6 +34,9 @@ func TestMIK11533_FoldedFareKeepsThePickedFaresTerms(t *testing.T) {
 		{"earlier fare picked again when the compared currency changes",
 			[]FlightResult{withCurrency(withPrice(selfConnect, 90), "USD"), plain, withCurrency(withPrice(plain, 120), "USD")},
 			withCurrency(withPrice(selfConnect, 90), "USD")},
+		// A source the first copy already listed has no row of its own, so it
+		// is kept in Sources but cannot be the fare shown.
+		{"source carried by the first copy is not picked", []FlightResult{inherited, selfConnect}, plain},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,9 +55,11 @@ func TestMIK11533_FoldedFareKeepsThePickedFaresTerms(t *testing.T) {
 				CarryOn     *bool
 				Bags        *int
 				Confidence  *Confidence
+				Comparable  float64
+				Breakdown   string
 			}
-			gt := terms{g.FareType, g.SelfConnect, g.Warnings, g.CarryOnIncluded, g.CheckedBagsIncluded, g.Confidence}
-			wt := terms{w.FareType, w.SelfConnect, w.Warnings, w.CarryOnIncluded, w.CheckedBagsIncluded, w.Confidence}
+			gt := terms{g.FareType, g.SelfConnect, g.Warnings, g.CarryOnIncluded, g.CheckedBagsIncluded, g.Confidence, g.ComparablePrice, g.ComparableBreakdown}
+			wt := terms{w.FareType, w.SelfConnect, w.Warnings, w.CarryOnIncluded, w.CheckedBagsIncluded, w.Confidence, w.ComparablePrice, w.ComparableBreakdown}
 			if !reflect.DeepEqual(gt, wt) {
 				t.Errorf("terms %+v, want those of the fare shown: %+v", gt, wt)
 			}
