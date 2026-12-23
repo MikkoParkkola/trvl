@@ -43,7 +43,7 @@ const Advice = "Not an official source and may be out of date. Check with the de
 const RulesAsOf = "2026-04-12"
 
 // noRuleNotes is the answer when no rule covers the pair. It is a default, not
-// data, so it carries no RulesAsOf date.
+// data, but its answer still names the date of the table it was checked against.
 const noRuleNotes = "Visa likely required. Check the destination country's embassy for current requirements."
 
 const (
@@ -51,15 +51,13 @@ const (
 	cyprusNotes  = "Cyprus is in the EU but outside the Schengen area; days there do not count toward Schengen limits."
 )
 
-// Lookup answers for a passport and destination code pair. An answer that
-// comes from a rule carries RulesAsOf; the no-rule default does not.
+// Lookup answers for a passport and destination code pair. Every successful
+// answer, the no-rule default included, carries RulesAsOf and the advice.
 func Lookup(passport, destination string) Result {
 	r := lookup(passport, destination)
 	if r.Success {
-		r.Advice = Advice
-	}
-	if r.Success && r.Requirement.Notes != noRuleNotes {
 		r.RulesAsOf = RulesAsOf
+		r.Advice = Advice
 	}
 	return r
 }
