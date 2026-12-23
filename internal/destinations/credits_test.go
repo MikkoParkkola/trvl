@@ -41,6 +41,9 @@ func TestConvertCurrencyMarksTheRateCreditOnlyWhenARateWasUsed(t *testing.T) {
 	currencyCache.Unlock()
 
 	ctx, c := credits.WithCollector(context.Background())
+	if got, cur := ConvertCurrency(ctx, 10, "EUR", "ZZZ"); cur != "EUR" || got != 10 || c.Line() != "" {
+		t.Fatalf("an unknown target must return the amount unchanged and unmarked: %v %q %q", got, cur, c.Line())
+	}
 	if _, cur := ConvertCurrency(ctx, 10, "EUR", "EUR"); cur != "EUR" || c.Line() != "" {
 		t.Fatalf("same currency uses no rate: %q %q", cur, c.Line())
 	}

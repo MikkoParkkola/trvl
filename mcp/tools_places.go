@@ -123,6 +123,9 @@ func nearbyPlacesSummary(result *destinations.NearbyResult, category string) str
 		top := result.RatedPlaces[0]
 		parts = append(parts, fmt.Sprintf("Top rated: %s (%.1f/10)", top.Name, top.Rating))
 	}
+	if result.Attribution != "" {
+		parts = append(parts, result.Attribution)
+	}
 
 	if len(result.Attractions) > 0 {
 		parts = append(parts, fmt.Sprintf("%d tourist attractions nearby", len(result.Attractions)))

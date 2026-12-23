@@ -41,7 +41,6 @@ func FetchCurrency(ctx context.Context, currencyCode string) (models.CurrencyInf
 		rate, ok := currencyCache.rates[currencyCode]
 		currencyCache.RUnlock()
 		if ok {
-			credits.Mark(ctx, credits.ExchangeRates)
 			return models.CurrencyInfo{
 				LocalCurrency: currencyCode,
 				ExchangeRate:  rate,
@@ -94,7 +93,6 @@ func FetchCurrency(ctx context.Context, currencyCode string) (models.CurrencyInf
 		}, nil
 	}
 
-	credits.Mark(ctx, credits.ExchangeRates)
 	return models.CurrencyInfo{
 		LocalCurrency: currencyCode,
 		ExchangeRate:  rate,
