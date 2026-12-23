@@ -306,8 +306,8 @@ func capLegs(missing []string) string {
 var searchLeg = flights.SearchFlightsWithClient
 
 // cheapestLegFare is the cheapest priced fare of a leg search in cur, or 0 (no
-// fare) with the reason: the search failed, its fares were in another
-// currency, or it found none. A leg with no fare is left out of every route.
+// fare) with the reason: the search failed, its fares had no exchange rate to
+// cur, or it found none. A leg with no fare is left out of every route.
 func cheapestLegFare(result *models.FlightSearchResult, err error, cur string) (float64, string) {
 	if err != nil || result == nil || !result.Success {
 		return 0, "search failed"
@@ -322,7 +322,7 @@ func cheapestLegFare(result *models.FlightSearchResult, err error, cur string) (
 		return inCur[i].Price, ""
 	}
 	if models.CheapestPriced(result.Flights) >= 0 || len(result.UnrankedFares) > 0 {
-		return 0, "no fare in " + cur
+		return 0, "not comparable: no exchange rate to " + cur
 	}
 	return 0, "no fare found"
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/trip"
+	"github.com/MikkoParkkola/trvl/internal/watch"
 	"github.com/spf13/cobra"
 )
 
@@ -71,6 +72,11 @@ Examples:
 
 			ctx, cancel := context.WithTimeout(cmd.Context(), 120*time.Second)
 			defer cancel()
+
+			targetCurrency = strings.ToUpper(strings.TrimSpace(targetCurrency))
+			if targetCurrency != "" && !watch.IsValidCurrencyFormat(targetCurrency) {
+				return fmt.Errorf("--currency %q is not a 3-letter currency code (e.g. EUR)", targetCurrency)
+			}
 
 			opts := trip.MultiCityOptions{
 				DepartDate: departDate,

@@ -18,7 +18,7 @@ func TestMIK11533_MultiCityUnpricedLegSaysWhy(t *testing.T) {
 		want  string
 	}{
 		{nil, errors.New("refused"), "HEL->BCN (search failed)"},
-		{[]models.FlightResult{{Price: 70, Currency: "USD"}}, nil, "HEL->BCN (no fare in EUR)"},
+		{[]models.FlightResult{{Price: 70, Currency: "USD"}}, nil, "HEL->BCN (not comparable: no exchange rate to EUR)"},
 		{nil, nil, "HEL->BCN (no fare found)"},
 	} {
 		fakeLegs(t, func(leg, _ string) ([]models.FlightResult, error) {
