@@ -32,7 +32,7 @@ var limiter = rate.NewLimiter(rate.Every(time.Second), 1)
 // warnOut and warnOnce let an unusable setting be reported once per run.
 var (
 	warnOut  io.Writer = os.Stderr
-	warnOnce sync.Once
+	warnOnce           = new(sync.Once)
 )
 
 // SearchURL is the search endpoint to use: the EnvURL setting when it is a

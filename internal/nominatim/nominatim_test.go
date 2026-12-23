@@ -18,7 +18,7 @@ import (
 func TestAnUnusableSettingWarnsOnceOnStderrAndAGoodOrEmptyOneStaysQuiet(t *testing.T) {
 	var buf bytes.Buffer
 	oldOut, oldOnce := warnOut, warnOnce
-	warnOut, warnOnce = &buf, sync.Once{}
+	warnOut, warnOnce = &buf, new(sync.Once)
 	t.Cleanup(func() { warnOut, warnOnce = oldOut, oldOnce })
 
 	t.Setenv(EnvURL, "")
