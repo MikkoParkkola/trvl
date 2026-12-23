@@ -117,7 +117,9 @@ func unrankedText(result *models.FlightSearchResult) string {
 	}
 	more := ""
 	if result.UnrankedOmitted > 0 {
-		more = fmt.Sprintf(" (%d more are not listed)", result.UnrankedOmitted)
+		// The list was bounded before this reply's own filters ran, so the rest
+		// are neither listed nor checked against them.
+		more = fmt.Sprintf(" (%d more are not listed, and were not checked against the layover, lounge, connection or airline filters)", result.UnrankedOmitted)
 	}
 	if n == 1 {
 		return " 1 fare with no currency or no exchange rate to the ranking currency is listed apart in unranked_fares" + more + ", not compared."
