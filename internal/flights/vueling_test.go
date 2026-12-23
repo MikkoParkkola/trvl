@@ -158,7 +158,7 @@ func TestSearchFlightsCore_VuelingHonestStatusWhenUnconfigured(t *testing.T) {
 	defer ts.Close()
 
 	client := batchexec.NewTestClient(ts.URL)
-	result, err := SearchFlightsWithClient(t.Context(), client, "AMS", "BCN", "2026-07-07", SearchOptions{})
+	result, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "AMS", "BCN", "2026-07-07", SearchOptions{})
 	if err != nil {
 		t.Fatalf("search error: %v", err)
 	}

@@ -82,7 +82,7 @@ func savedPageRoundTrip(t *testing.T, page bool) (*models.FlightSearchResult, er
 	}))
 	t.Cleanup(srv.Close)
 	opts := SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM}
-	return SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(srv.URL), "AMS", "BCN", "2027-04-08", opts)
+	return SearchFlightsWithClient(WithGoogleGrant(t.Context()), batchexec.NewTestClient(srv.URL), "AMS", "BCN", "2027-04-08", opts)
 }
 
 // With a rate, the USD stand-ins are converted, ComparablePrice too, and

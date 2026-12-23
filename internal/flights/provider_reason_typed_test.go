@@ -36,14 +36,14 @@ func TestGoogleStatusCarriesTypedReason(t *testing.T) {
 	defer cancel()
 
 	// A refused results page (MIK-11488: the page replaced the RPC).
-	res, _ := SearchFlightsWithClient(ctx, client, "MEL", "LST", "2027-04-08", opts)
+	res, _ := SearchFlightsWithClient(WithGoogleGrant(ctx), client, "MEL", "LST", "2027-04-08", opts)
 	if st := googleStatusOf(t, res); st.Reason != models.ReasonBlocked {
 		t.Fatalf("refused page: raw Reason = %q, want %q (error %q)", st.Reason, models.ReasonBlocked, st.Error)
 	}
 
 	// The same client is now paused: the next search is not sent.
 	before := g.shopping.Load()
-	res, _ = SearchFlightsWithClient(ctx, client, "MEL", "LST", "2027-04-09", opts)
+	res, _ = SearchFlightsWithClient(WithGoogleGrant(ctx), client, "MEL", "LST", "2027-04-09", opts)
 	if st := googleStatusOf(t, res); st.Reason != models.ReasonBlocked {
 		t.Fatalf("not-asked skip: raw Reason = %q, want %q (error %q)", st.Reason, models.ReasonBlocked, st.Error)
 	}

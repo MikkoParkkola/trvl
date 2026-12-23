@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -122,5 +123,27 @@ func TestCabinComparisonMultiAirportFailsWhenEveryPairFails(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "HEL-CDG") || !strings.Contains(err.Error(), "TKU-CDG") {
 		t.Fatalf("the error must name both failed routes, got %q", err)
+	}
+}
+
+// MIK-11488 RT.7: a `trvl flights` run is one user action, so the user's own
+// route may ask Google its one page. The override tries that page against a
+// closed local port: a refused connection proves the request was let out,
+// while a search without the allowance answers "not asked" without dialling.
+func TestFlightsCommandLetsTheUserRouteAskGoogle(t *testing.T) {
+	closed := batchexec.NewTestClient("http://127.0.0.1:1")
+	var route, answer string
+	probe := func(ctx context.Context, from, to, day string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
+		route = from + "-" + to
+		o.SearchOverride = nil
+		_, err := flights.SearchGooglePage(ctx, closed, from, to, day, o)
+		if err != nil {
+			answer = err.Error()
+		}
+		return &models.FlightSearchResult{}, nil
+	}
+	_, _ = searchFlightsCommand(t.Context(), nil, []string{"HEL"}, []string{"NRT"}, "2026-06-15", flights.SearchOptions{SearchOverride: probe})
+	if route != "HEL-NRT" || answer == "" || strings.HasPrefix(answer, "not asked") {
+		t.Fatalf("route %q, page answer %q; want HEL-NRT let out to Google", route, answer)
 	}
 }

@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // MIK-11192: the MCP tools take the same provider list and per-provider
@@ -58,5 +60,26 @@ func TestDispatchFlightSearch_ProviderList(t *testing.T) {
 		"HEL,TLL", "BCN", "2027-03-01", flights.SearchOptions{})
 	if err == nil || !strings.Contains(err.Error(), "exactly one origin and one destination") {
 		t.Fatalf("err = %v, want the multi-airport refusal for a provider list", err)
+	}
+}
+
+// MIK-11488 RT.7: one search_flights call is one user action, so the user's
+// own route may ask Google its one page. The probe tries that page against a
+// closed local port: a refused connection shows the request was let out; with
+// no allowance the page answers "not asked" and never dials.
+func TestFlightToolLetsTheUserRouteAskGoogle(t *testing.T) {
+	closed := batchexec.NewTestClient("http://127.0.0.1:1")
+	var route, answer string
+	probe := func(ctx context.Context, from, to, day string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
+		route = from + "-" + to
+		o.SearchOverride = nil
+		if _, err := flights.SearchGooglePage(ctx, closed, from, to, day, o); err != nil {
+			answer = err.Error()
+		}
+		return &models.FlightSearchResult{}, nil
+	}
+	_, _ = dispatchFlightSearch(t.Context(), map[string]any{}, "HEL", "NRT", "2026-06-15", flights.SearchOptions{SearchOverride: probe})
+	if route != "HEL-NRT" || answer == "" || strings.HasPrefix(answer, "not asked") {
+		t.Fatalf("route %q, page answer %q; want HEL-NRT let out to Google", route, answer)
 	}
 }

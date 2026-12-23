@@ -302,7 +302,9 @@ func googleSegmentPricer(currency string) segmentPricer {
 			Currency:   currency,
 			SortBy:     models.SortCheapest,
 		}
-		res, err := searchGoogleFlightsWithClient(ctx, DefaultClient(), origin, dest, date, segOpts)
+		// Segment re-pricing is never the user's own query: it may not spend
+		// the action's Google page (MIK-11488 RT.7).
+		res, err := SearchGooglePage(withNotPrimary(ctx), DefaultClient(), origin, dest, date, segOpts)
 		if err != nil {
 			return nil, err
 		}

@@ -62,7 +62,9 @@ func TestBaselineSearchStillAsksGoogle(t *testing.T) {
 	in := flexInput()
 	in.MaxAPICalls = 15
 	base := &candidate{origin: "HEL", dest: "BCN", departDate: in.DepartDate}
-	searchCandidates(context.Background(), []*candidate{base}, client, in)
+	// The optimiser run is one user action with its one Google page
+	// (MIK-11488 RT.7); the baseline must still be the search that uses it.
+	searchCandidates(flights.WithGoogleGrant(context.Background()), []*candidate{base}, client, in)
 	if google.Load() == 0 {
 		t.Fatal("the baseline search did not ask Google: the sweep marker leaked past the flex days")
 	}
@@ -84,5 +86,28 @@ func TestFlexHintRunsUnderTheSweepMarker(t *testing.T) {
 	searchCandidates(context.Background(), []*candidate{flexCandidate("2027-03-09")}, client, in)
 	if seen == nil || !flights.InDateSweep(seen) {
 		t.Fatal("the flex hint's range search does not run under the date-sweep marker")
+	}
+}
+
+// What the user gets, counted: one optimiser run with flex days asks Google
+// one page, the baseline's; the flex days, searched one by one, ask none
+// (MIK-11488 RT.7). A future path that forgets the sweep marker fails here.
+func TestFlexDaysAskGoogleNoPage(t *testing.T) {
+	stubFlexCalendar(t, &models.DateSearchResult{Success: true})
+	client, google := googleCounter(t)
+	in := flexInput()
+	in.MaxAPICalls = 15
+	candidates := []*candidate{flexCandidate("2027-03-08"), flexCandidate("2027-03-09"), flexCandidate("2027-03-11")}
+	searchCandidates(flights.WithGoogleGrant(context.Background()), candidates, client, in)
+	if n := google.Load(); n != 0 {
+		t.Fatalf("flex days alone sent %d Google pages, want 0", n)
+	}
+	candidates = append(candidates, &candidate{origin: "HEL", dest: "BCN", departDate: in.DepartDate})
+	for _, c := range candidates {
+		c.searched = false
+	}
+	searchCandidates(flights.WithGoogleGrant(context.Background()), candidates, client, in)
+	if n := google.Load(); n != 1 {
+		t.Fatalf("flex days and the baseline sent %d Google pages, want 1 (the baseline's)", n)
 	}
 }

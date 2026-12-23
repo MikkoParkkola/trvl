@@ -137,7 +137,7 @@ func TestSearchMultiAirport_SameOrigDest(t *testing.T) {
 // --- SearchFlightsWithClient with httptest ---
 
 func TestSearchFlightsWithClient_NilClient(t *testing.T) {
-	_, err := SearchFlightsWithClient(t.Context(), nil, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	_, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), nil, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err == nil {
 		t.Error("expected error for nil client")
 	}
@@ -149,7 +149,7 @@ func TestSearchFlightsWithClient_Success(t *testing.T) {
 	defer ts.Close()
 
 	client := batchexec.NewTestClient(ts.URL)
-	result, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	result, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestSearchFlightsWithClient_RoundTrip(t *testing.T) {
 	defer ts.Close()
 
 	client := batchexec.NewTestClient(ts.URL)
-	result, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{
+	result, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{
 		ReturnDate: "2026-06-22",
 	})
 	if err != nil {
@@ -194,7 +194,7 @@ func TestSearchFlightsWithClient_403Blocked(t *testing.T) {
 	defer ts.Close()
 
 	client := batchexec.NewTestClient(ts.URL)
-	_, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	_, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err == nil {
 		t.Error("expected error for 403")
 	}
@@ -205,7 +205,7 @@ func TestSearchFlightsWithClient_500Error(t *testing.T) {
 	defer ts.Close()
 
 	client := batchexec.NewTestClient(ts.URL)
-	_, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	_, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err == nil {
 		t.Error("expected error for 500")
 	}
@@ -216,7 +216,7 @@ func TestSearchFlightsWithClient_BadResponseBody(t *testing.T) {
 	defer ts.Close()
 
 	client := batchexec.NewTestClient(ts.URL)
-	_, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	_, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err == nil {
 		t.Error("expected error for bad response body")
 	}
@@ -234,7 +234,7 @@ func TestSearchFlightsWithClient_EmptyFlightData(t *testing.T) {
 	defer ts.Close()
 
 	client := batchexec.NewTestClient(ts.URL)
-	res, _ := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	res, _ := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	// MIK-11488: a data block too short to be the flights block is a failure
 	// that names a possible layout change, never an empty answer.
 	if st := googleStatusOf(t, res); st.Status == models.StatusCheckedNoHit || !strings.Contains(st.Error, "layout changed") {

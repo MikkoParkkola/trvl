@@ -39,7 +39,7 @@ func TestSearchFlightsWithClient_ConcurrentCallersGetPrivateResults(t *testing.T
 		go func(idx int) {
 			defer wg.Done()
 			<-start
-			results[idx], errs[idx] = SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+			results[idx], errs[idx] = SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 		}(i)
 	}
 
@@ -117,12 +117,12 @@ func TestSearchFlightsWithClient_ConcurrentEquivalentFilterSetsShareUpstreamRequ
 	go func() {
 		defer wg.Done()
 		<-start
-		_, errs[0] = SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", optsA)
+		_, errs[0] = SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", optsA)
 	}()
 	go func() {
 		defer wg.Done()
 		<-start
-		_, errs[1] = SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", optsB)
+		_, errs[1] = SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", optsB)
 	}()
 
 	close(start)

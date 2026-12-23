@@ -2,8 +2,6 @@ package flights
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -43,41 +41,55 @@ func TestAttachFlightHackSaving_MarksItsPass(t *testing.T) {
 	}
 }
 
-// countingFlightsServer answers every request with the fixture flight body and
-// counts them.
+// countingFlightsServer counts runs of the shared search's worker: each run is
+// one upstream search. A savings pass asks Google nothing (MIK-11488 RT.7), so
+// the count is of worker runs, not Google pages; a run with no rows of its own
+// gets one stand-in row so a shared result is observable.
 func countingFlightsServer(t *testing.T) (*batchexec.Client, *atomic.Int32) {
 	t.Helper()
-	body := rpcBodyAsPage(makeFlightResponseBody(t)) // MIK-11488: Google answers with its results page
-	var n atomic.Int32
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		n.Add(1)
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(body)
-	}))
-	t.Cleanup(ts.Close)
-	return batchexec.NewTestClient(ts.URL), &n
+	client, _, n := countWorker(t, false)
+	return client, n
 }
 
-// holdFirstFlightsServer holds the first upstream request for up to a second
-// so a second search starts while the first is in flight, and counts requests.
-// One client sends one Google request at a time (batchexec googleMu), so with
-// a shared client a second search that does not join the first reaches the
-// server only after it: two requests in total means no join, one means joined.
+// holdFirstFlightsServer is countingFlightsServer whose first worker run is
+// held until a second worker run starts, so the two are in flight together.
 func holdFirstFlightsServer(t *testing.T) (*batchexec.Client, <-chan struct{}, *atomic.Int32) {
 	t.Helper()
-	body := rpcBodyAsPage(makeFlightResponseBody(t)) // MIK-11488: Google answers with its results page
+	return countWorker(t, true)
+}
+
+func countWorker(t *testing.T, holdFirst bool) (*batchexec.Client, <-chan struct{}, *atomic.Int32) {
+	t.Helper()
+	client, _ := pageCounter(t, rpcBodyAsPage(makeFlightResponseBody(t)))
 	var n atomic.Int32
-	firstIn := make(chan struct{})
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if n.Add(1) == 1 {
-			close(firstIn)
-			time.Sleep(time.Second)
+	firstIn, secondIn := make(chan struct{}), make(chan struct{})
+	real := flightsCore
+	t.Cleanup(func() { flightsCore = real })
+	flightsCore = func(ctx context.Context, c *batchexec.Client, from, to, day string, o SearchOptions) (*models.FlightSearchResult, error) {
+		switch n.Add(1) {
+		case 1:
+			if holdFirst {
+				close(firstIn)
+				// Held until the second search runs its own worker. If it
+				// wrongly joins this one instead, nothing else can release
+				// it: the fail-safe ends the hold and fails the test.
+				select {
+				case <-secondIn:
+				case <-time.After(30 * time.Second):
+					t.Error("the second search never ran its own worker within 30 s")
+				}
+			}
+		case 2:
+			close(secondIn)
 		}
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(body)
-	}))
-	t.Cleanup(ts.Close)
-	return batchexec.NewTestClient(ts.URL), firstIn, &n
+		res, err := real(ctx, c, from, to, day, o)
+		if res != nil && len(res.Flights) == 0 {
+			res.Flights = []models.FlightResult{{Provider: "kiwi", Price: 99, Currency: "EUR"}}
+			res.Count, res.Success, err = 1, true, nil
+		}
+		return res, err
+	}
+	return client, firstIn, &n
 }
 
 // concurrentPair starts first, waits until its request is held upstream, then
@@ -117,7 +129,7 @@ func TestSearchFlights_SameQueryOncePerSavingsPass(t *testing.T) {
 			t.Error("callers share flight legs: one detector's edit leaks into another's result")
 		}
 	}
-	if _, err := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil || reqs.Load() != 2 {
+	if _, err := SearchFlightsWithClient(WithGoogleGrant(context.Background()), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil || reqs.Load() != 2 {
 		t.Errorf("a search outside the pass was memoized: %d requests, err %v", reqs.Load(), err)
 	}
 }
@@ -211,7 +223,7 @@ func TestSearchFlights_SuppressedSearchNotSharedWithTopLevel(t *testing.T) {
 			return r
 		},
 		func() *models.FlightSearchResult {
-			r, _ := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+			r, _ := SearchFlightsWithClient(WithGoogleGrant(context.Background()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 			return r
 		})
 	if n := reqs.Load(); n != 2 {
@@ -231,11 +243,11 @@ func TestSearchFlights_DifferentFlexDaysDoNotJoin(t *testing.T) {
 	client, firstIn, reqs := holdFirstFlightsServer(t)
 	concurrentPair(t, firstIn,
 		func() *models.FlightSearchResult {
-			r, _ := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-12-06", SearchOptions{})
+			r, _ := SearchFlightsWithClient(WithGoogleGrant(context.Background()), client, "HEL", "NRT", "2026-12-06", SearchOptions{})
 			return r
 		},
 		func() *models.FlightSearchResult {
-			r, _ := SearchFlightsWithClient(context.Background(), client, "HEL", "NRT", "2026-12-06", SearchOptions{DepartureFlexDays: 3})
+			r, _ := SearchFlightsWithClient(WithGoogleGrant(context.Background()), client, "HEL", "NRT", "2026-12-06", SearchOptions{DepartureFlexDays: 3})
 			return r
 		})
 	if n := reqs.Load(); n != 2 {

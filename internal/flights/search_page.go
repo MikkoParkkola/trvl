@@ -125,7 +125,10 @@ func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, des
 	if opts.Adults > maxPagePassengers {
 		return failedPageSearch(fmt.Errorf("google flights takes at most %d passengers, got %d", maxPagePassengers, opts.Adults))
 	}
-	page, err := client.FetchFlightsPageStealth(ctx, GooglePageURL(origin, destination, date, opts), opts.Stealth)
+	page, err := fetchGooglePage(ctx, client, GooglePageURL(origin, destination, date, opts), opts.Stealth)
+	if pageAllowanceSpent(err) {
+		return failedPageSearch(err)
+	}
 	if err != nil {
 		return failedPageSearch(pageError(page, err))
 	}
