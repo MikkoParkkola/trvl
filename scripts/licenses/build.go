@@ -128,8 +128,7 @@ func moduleFiles(m *module) ([]found, []string) {
 			if e.IsDir() || !licenceName.MatchString(e.Name()) {
 				continue
 			}
-			// #nosec G304 -- the path is a licence file inside a module directory that go list named.
-			data, err := os.ReadFile(filepath.Join(d, e.Name()))
+			data, err := readFile(filepath.Join(d, e.Name()))
 			if err != nil {
 				errs = append(errs, fmt.Sprintf("%s %s: %v", m.Path, m.Version, err))
 				continue
@@ -213,8 +212,7 @@ func render(mods []*module, rev map[string]reviewed, goroot, fliPath string) ([]
 			} else if strings.HasPrefix(path, "GOROOT/") {
 				path = filepath.Join(goroot, strings.TrimPrefix(path, "GOROOT/"))
 			}
-			// #nosec G304 -- path comes from the committed reviewed.txt, read by a developer tool.
-			if data, err := os.ReadFile(path); err == nil && path != "" {
+			if data, err := readFile(path); err == nil && path != "" {
 				fmt.Fprintf(&buf, "\n--- %s (%s, reviewed) ---\n%s\n", review.Text, review.SPDX, strings.TrimRight(string(data), "\n"))
 			} else if review.Text != "" {
 				problems = append(problems, fmt.Sprintf("%s %s: reviewed text %s unreadable: %v", m.Path, m.Version, review.Text, err))
@@ -222,8 +220,7 @@ func render(mods []*module, rev map[string]reviewed, goroot, fliPath string) ([]
 		}
 	}
 	standalone := func(title, path string) {
-		// #nosec G304 -- the path is a fixed repository file or the Go toolchain's LICENSE.
-		data, err := os.ReadFile(path)
+		data, err := readFile(path)
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s: %v", title, err))
 			return

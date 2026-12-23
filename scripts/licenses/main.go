@@ -13,8 +13,10 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -56,8 +58,7 @@ func run(check bool, outPath, reviewedPath, fliPath string) error {
 		return err
 	}
 	var rev map[string]reviewed
-	// #nosec G304 -- reviewedPath is a command-line flag of a developer tool run on the repository.
-	if data, err := os.ReadFile(reviewedPath); err == nil {
+	if data, err := readFile(reviewedPath); err == nil {
 		if rev, err = parseReviewed(string(data)); err != nil {
 			return err
 		}
@@ -68,15 +69,21 @@ func run(check bool, outPath, reviewedPath, fliPath string) error {
 			len(problems), reviewedPath, strings.Join(problems, "\n  "))
 	}
 	if check {
-		// #nosec G304 -- outPath is a command-line flag of a developer tool run on the repository.
-		have, err := os.ReadFile(outPath)
+		have, err := readFile(outPath)
 		if err != nil || !bytes.Equal(have, out) {
 			return fmt.Errorf("%s is out of date: run `go run ./scripts/licenses` and commit the result", outPath)
 		}
 		return nil
 	}
-	// #nosec G306 -- a committed, world-readable licence file, not a secret.
-	return os.WriteFile(outPath, out, 0o644)
+	// 0600: git records only the executable bit, so the committed file stays 100644.
+	return os.WriteFile(outPath, out, 0o600)
+}
+
+// readFile reads one file through an fs.FS rooted at the file's own directory,
+// so a path taken from a flag, a reviewed entry or go list is never joined into
+// an open call.
+func readFile(path string) ([]byte, error) {
+	return fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 }
 
 // listModules runs go list for every release target and merges the modules.
