@@ -48,6 +48,17 @@ func TestPickCity(t *testing.T) {
 			{ID: "b", Name: "Paris", Country: "FR"},
 		}, "b"},
 		{"no hits is no match", "Paris", nil, ""},
+		// MIK-11555. INVENTED fixture data (ids, names, order), not a saved
+		// FlixBus answer: an unaccented query must find the accented city
+		// even when it is not the first hit, with or without a country.
+		{"unaccented name finds the accented city", "Queretaro", []FlixBusCity{
+			{ID: "a", Name: "San Juan del Rio", Country: "MX"},
+			{ID: "b", Name: "Querétaro", Country: "MX"},
+		}, "b"},
+		{"unaccented name finds the accented city in its country", "Queretaro, MX", []FlixBusCity{
+			{ID: "a", Name: "San Juan del Rio", Country: "MX"},
+			{ID: "b", Name: "Querétaro", Country: "MX"},
+		}, "b"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
