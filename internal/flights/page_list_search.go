@@ -120,7 +120,9 @@ func SearchAirportList(ctx context.Context, origins, destinations []string, date
 	to := onListPage(destinations, p.skippedTo)
 	switch {
 	case len(from) == 0 || len(to) == 0:
-		// Nothing left to put on the page: every pair carries its skip note.
+		// Nothing left for a list page (say LON,PAR to BCN): search as PR
+		// 1044 does, so the first pair still gets Google's page.
+		return SearchMultiAirport(ctx, origins, destinations, date, opts)
 	case opts.Adults > maxPagePassengers:
 		p.err = fmt.Errorf("google flights takes at most %d passengers, got %d", maxPagePassengers, opts.Adults)
 	default:
