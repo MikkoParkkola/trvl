@@ -1,6 +1,6 @@
 # trvl — Positioning
 
-> **A local-first travel MCP server. 1 smart tool, 66 legacy-compatible capabilities, 25 transport providers, no personal API keys for default search, one binary.**
+> **A local-first travel MCP server. 1 smart tool, 66 legacy-compatible capabilities, 24 transport providers, no personal API keys for default search, one binary.**
 
 Last updated: 2026-08-09
 
@@ -10,7 +10,7 @@ Last updated: 2026-08-09
 
 **trvl makes your AI assistant a competent travel agent.**
 
-trvl gives an agent structured access to 25 transport providers, 10 flight integrations, 6 hotel sources, and destination-enrichment services through one compact `travel` MCP tool plus 66 legacy-compatible capabilities. Current MCP clients such as Claude, Cursor, Windsurf, and Codex can call it directly.
+trvl gives an agent structured access to 24 transport providers, 10 flight integrations, 6 hotel sources, and destination-enrichment services through one compact `travel` MCP tool plus 66 legacy-compatible capabilities. Current MCP clients such as Claude, Cursor, Windsurf, and Codex can call it directly.
 
 ## 2. The problem we solve
 
@@ -39,7 +39,7 @@ trvl addresses those problems with provider-backed searches, typed partial-failu
 ## 5. Value triangle
 
 ```
-                 25 transport providers
+                 24 transport providers
                        /\
                       /  \
                      /    \
@@ -58,7 +58,7 @@ trvl addresses those problems with provider-backed searches, typed partial-failu
 
 | Pillar | Why it matters | Evidence |
 |---|---|---|
-| 25 transport providers | Broad ground, ferry, transfer, and rental-car coverage gives the agent alternatives across modes. | [Provider reference](PROVIDERS.md) |
+| 24 transport providers | Broad ground, ferry, transfer, and rental-car coverage gives the agent alternatives across modes. | [Provider reference](PROVIDERS.md) |
 | No personal keys for default search | The default flight, hotel, and ground paths work without asking the user to create an API account. Optional integrations document their own requirements. | [Provider reference](PROVIDERS.md) |
 | Agent-native | Structured tool I/O beats HTML scraping for agent reliability. | [AGENTS.md](../AGENTS.md) — 1 smart tool, 66 legacy-compatible capabilities, typed schemas |
 | Browser fallback | Some protected providers use browser cookies or a headless browser. Both behaviours and their opt-outs are documented. | [Privacy and local-state documentation](../README.md#what-trvl-reads-and-what-it-keeps) |
@@ -75,7 +75,7 @@ The maintained head-to-head matrix lives in [COMPARISON.md](COMPARISON.md). It c
 | **1Stay/stays** | Transaction-complete hotel booking MCP | trvl is broader and safer for local assistants; it deliberately stops at provider URLs and booking-readiness checks rather than taking payment/cancellation liability |
 | **Google Flights / KAYAK (web)** | Consumer search UIs | trvl is callable through MCP and adds saved local workflows; the websites retain the stronger visual browsing and payment handoff experience |
 | **ChatGPT browse + travel sites** | LLM searches and summarizes web pages | trvl provides a stable travel schema and deterministic watch, award, and provider-comparison workflows |
-| **Other travel MCPs** | Many focus on one provider or one travel domain | trvl combines 25 transport providers with separate flight and hotel rosters in one binary |
+| **Other travel MCPs** | Many focus on one provider or one travel domain | trvl combines 24 transport providers with separate flight and hotel rosters in one binary |
 | **Travel-agent SaaS (Hopper, etc.)** | Paid consumer app | trvl is source-available, local-first, and embeddable rather than a hosted account product |
 
 ## 7. Proof points

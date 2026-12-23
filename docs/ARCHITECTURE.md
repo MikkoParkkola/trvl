@@ -28,7 +28,7 @@ cmd/trvl                          CLI entry point (cobra)
   |     +-- trainline.go          Trainline aggregated rail API (browser cookie auth)
   |     +-- renfe.go              Renfe Spanish Railways (REST price calendar)
   |     +-- trenitalia.go         Trenitalia Italian Railways (lefrecce.it BFF JSON)
-  |     +-- transitous.go         Transitous/MOTIS2 (routing.spicebus.org)
+  |     +-- transitous.go         Transitous/MOTIS2 (api.transitous.org)
   |     +-- swisstransport.go     Swiss timetables (transport.opendata.ch)
   |     +-- europeansleeper.go    European Sleeper night trains
   |     +-- snalltaget.go         Snälltåget Swedish night trains
