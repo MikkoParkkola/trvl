@@ -134,7 +134,7 @@ These providers are part of trvl's source code and are active by default. trvl's
 | Eurostar | Public GraphQL API | No API key required |
 | Deutsche Bahn | Vendo API (widely used by OSS projects) | No API key required |
 | SNCF | Public API + SNCF Open Data | No API key required |
-| Transitous | Open-source MOTIS 2 transit router | Designed for programmatic access |
+| Transitous | Open-source MOTIS 2 transit router | Public timetable API, no key, no fares |
 | DigiTransit | Finnish Transport Agency open API | CC-BY licensed |
 | European Sleeper | Booking site's public JSON API (europeansleeperprod-api.azurewebsites.net, used by booking.europeansleeper.eu) | Night trains Brussels↔Amsterdam↔Berlin↔Prague, Paris↔Berlin, Brussels↔Milan |
 | Snälltåget | Booking-app API (apiv2.snalltaget.se) with the site's anonymous guest token | Trains Stockholm↔Malmö↔Copenhagen↔Hamburg↔Berlin and the Stockholm↔Åre night train |
