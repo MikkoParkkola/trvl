@@ -360,6 +360,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 	}
 
 	merged := &tripsearch.Result{}
+	skipped := 0 // dates left out because they depart after the return
 	topN := base.TopN
 	if topN == 0 {
 		topN = 3
@@ -376,6 +377,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 			}
 			merged.ProviderStatuses = append(merged.ProviderStatuses, tripsearch.LabelStatusesWithDate(
 				[]models.ProviderStatus{{ID: "search", Name: "Search", Status: models.StatusSkipped, Error: why}}, d)...)
+			skipped++
 			continue
 		}
 		res, err := tripsearch.Search(ctx, req, findSearch, nil)
@@ -403,6 +405,14 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		merged.Origins = res.Origins
 		merged.TripType = res.TripType
 		merged.PreFilterCount += res.PreFilterCount
+	}
+	if skipped > 0 && skipped == len(dates) {
+		msg := "No date searched: every swept date departs after the return date " + base.ReturnDate
+		if format == "json" {
+			return models.FormatJSON(os.Stdout, &models.FlightSearchResult{Success: false, Error: msg, ProviderStatuses: merged.ProviderStatuses})
+		}
+		fmt.Println(msg)
+		return nil
 	}
 	// Rank in one currency, the one every date's search ranks in: a bundle in
 	// any other has no rate to it, so it is kept apart, never ranked.
@@ -446,7 +456,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		if merged.UnrankedOmitted > 0 {
 			more = fmt.Sprintf("; %d more not listed", merged.UnrankedOmitted)
 		}
-		fmt.Printf("%d %s in another currency left out of the ranking (no rate to %s)%s\n\n", n, word, cur, more)
+		fmt.Printf("%d %s with no currency, or no exchange rate to %s, left out of the ranking%s\n\n", n, word, cur, more)
 	}
 	if note := merged.PartialNote(); note != "" {
 		printPartialNote(fmt.Sprintf("counts are provider checks across %d dates. %s", len(dates), note))

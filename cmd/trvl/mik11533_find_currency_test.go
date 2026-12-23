@@ -28,7 +28,7 @@ func TestMIK11533_FindPricesAreInTheirOwnCurrency(t *testing.T) {
 	withTempHome(t)
 	req := tripsearch.Request{Origin: "AMS", Destination: "PRG", Date: "2026-10-17", TopN: 3, PreferencesOverride: &preferences.Preferences{}}
 	for _, c := range []struct{ currency, single, sweep string }{
-		{"USD", "1. USD 108 ", "3 bundles in another currency left out"},
+		{"USD", "1. USD 108 ", "3 bundles with no currency, or no exchange rate to EUR, left out"},
 		{"EUR", "1. €108 ", "1. EUR 108 "},
 	} {
 		stubFindSearch(t, findFareIn(c.currency, 108))

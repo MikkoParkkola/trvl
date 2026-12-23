@@ -127,6 +127,10 @@ func TestMIK11533_FilteredSearchDoesNotSeedTheWatch(t *testing.T) {
 		{map[string]any{"max_price": 300.0}, false},
 		{map[string]any{"sort_by": "cheapest"}, true},
 		{map[string]any{"cabin_class": "economy"}, true},
+		{map[string]any{"adults": 1.0}, true},
+		{map[string]any{"travelers": 1.0}, true},
+		{map[string]any{"passengers": 2.0}, false},
+		{map[string]any{"seat_preference": "window"}, true},
 	} {
 		if got := recordWatchSearch(c.extra); got != c.seeds {
 			t.Errorf("%v: seeded = %v, want %v", c.extra, got, c.seeds)

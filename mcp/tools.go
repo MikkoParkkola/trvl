@@ -603,8 +603,12 @@ const (
 // that do not change which fares are found.
 var watchNeutralArgs = map[string]bool{
 	"origin": true, "destination": true, "departure_date": true, "return_date": true,
-	"sort_by": true, "currency": true, "provider_timeout": true,
+	"sort_by": true, "currency": true, "provider_timeout": true, "seat_preference": true,
 }
+
+// watchTravellerArgs are traveller counts; one traveller is what the watch
+// check prices, so a count of 1 (the tools' default) is no filter.
+var watchTravellerArgs = map[string]bool{"adults": true, "passengers": true, "travelers": true}
 
 // watchRepeats reports whether a legacy watch check, which searches with no
 // filters, repeats the search args describe: every other argument is unset,
@@ -621,7 +625,7 @@ func watchRepeats(args map[string]any) bool {
 				return false
 			}
 		case float64:
-			if x != 0 {
+			if x != 0 && !(x == 1 && watchTravellerArgs[k]) {
 				return false
 			}
 		case bool:

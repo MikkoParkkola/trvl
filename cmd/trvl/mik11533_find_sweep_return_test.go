@@ -63,3 +63,19 @@ func TestMIK11533_FindSweepNamesDatesAfterTheReturn(t *testing.T) {
 		t.Errorf("output = %q, want 2026-10-31 named as after the return date", out)
 	}
 }
+
+// When every swept date departs after the return, nothing is searched, and the
+// table and the JSON say so and why instead of reporting no flights.
+func TestMIK11533_FindSweepWithNoDateBeforeTheReturn(t *testing.T) {
+	got, out := sweepSearches(t, "--return", "2026-10-10")
+	if len(got) != 0 {
+		t.Errorf("searched %v, want none: every date departs after 2026-10-10", got)
+	}
+	if !strings.Contains(out, "No date searched") || strings.Contains(out, "Swept 0") {
+		t.Errorf("table = %q, want it to say no date was searched", out)
+	}
+	_, out = sweepSearches(t, "--return", "2026-10-10", "--format", "json")
+	if !strings.Contains(out, `"success": false`) || !strings.Contains(out, "No date searched") {
+		t.Errorf("json = %q, want success false and the reason", out)
+	}
+}

@@ -59,7 +59,7 @@ func TestMIK11533_FindSweepRanksInOneCurrency(t *testing.T) {
 	if !strings.Contains(out, "1. EUR 150 ") || strings.Contains(out, "USD 10 ") {
 		t.Errorf("sweep = %q, want EUR 150 first and the USD bundle not ranked", out)
 	}
-	if !strings.Contains(out, "1 bundle in another currency left out") {
+	if !strings.Contains(out, "1 bundle with no currency, or no exchange rate to EUR, left out") {
 		t.Errorf("sweep = %q, want a note that one bundle was left out", out)
 	}
 }
@@ -93,7 +93,7 @@ func TestMIK11533_FindSweepKeepsUnpricedOutOfTheTop(t *testing.T) {
 	if !strings.Contains(out, "1. EUR 150 ") || strings.Contains(out, "[saves") {
 		t.Errorf("sweep = %q, want EUR 150 first and no saving claimed by an unpriced bundle", out)
 	}
-	if !strings.Contains(out, "3 bundles in another currency left out") || !strings.Contains(out, "3 more not listed") {
+	if !strings.Contains(out, "3 bundles with no currency, or no exchange rate to EUR, left out") || !strings.Contains(out, "3 more not listed") {
 		t.Errorf("sweep = %q, want the 3 listed-apart fares and the 3 left out of that list counted", out)
 	}
 }
