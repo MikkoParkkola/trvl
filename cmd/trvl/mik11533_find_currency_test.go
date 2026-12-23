@@ -36,7 +36,7 @@ func TestMIK11533_FindPricesAreInTheirOwnCurrency(t *testing.T) {
 		if !strings.Contains(single, c.single) {
 			t.Errorf("%s single date: output = %q, want %q", c.currency, single, c.single)
 		}
-		sweep := captureStdout(t, func() { _ = runFindSweep(context.Background(), req, "", 14) })
+		sweep := captureStdout(t, func() { _ = runFindSweep(context.Background(), req, "", 14, 0) })
 		if !strings.Contains(sweep, c.sweep) {
 			t.Errorf("%s sweep: output = %q, want %q", c.currency, sweep, c.sweep)
 		}

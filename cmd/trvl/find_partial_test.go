@@ -37,7 +37,7 @@ func TestRunFindSweep_FailedDateNamesItsProviders(t *testing.T) {
 	base := tripsearch.Request{Origin: "AMS", Destination: "PRG", Date: "2026-10-17", TopN: 3,
 		PreferencesOverride: &preferences.Preferences{}}
 	out := captureStdout(t, func() {
-		if err := runFindSweep(context.Background(), base, "", 14); err != nil {
+		if err := runFindSweep(context.Background(), base, "", 14, 0); err != nil {
 			t.Errorf("runFindSweep: %v", err)
 		}
 	})
@@ -80,7 +80,7 @@ func TestRunFindSweep_DateFailingWithoutStatusesIsNotComplete(t *testing.T) {
 		return nil, errors.New("upstream exploded")
 	})
 	base := tripsearch.Request{Origin: "AMS", Destination: "PRG", Date: "2026-10-17", TopN: 3, PreferencesOverride: &preferences.Preferences{}}
-	out := captureStdout(t, func() { _ = runFindSweep(context.Background(), base, "", 14) })
+	out := captureStdout(t, func() { _ = runFindSweep(context.Background(), base, "", 14, 0) })
 	if !strings.Contains(out, "Partial coverage: counts are provider checks across") || !strings.Contains(out, "Search ("+dates[1]+")") {
 		t.Errorf("a date that failed without statuses must still make the sweep partial:\n%s", out)
 	}

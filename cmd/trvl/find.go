@@ -108,7 +108,13 @@ Example:
 			}
 			applyRelax(&req, relax)
 			if withinDays > 0 {
-				return runFindSweep(cmd.Context(), req, format, withinDays)
+				// The sweep moves a --return-nights return with each date;
+				// an explicit --return stays as given.
+				nights := returnNights
+				if returnDate != "" {
+					nights = 0
+				}
+				return runFindSweep(cmd.Context(), req, format, withinDays, nights)
 			}
 			return runFindWithSource(cmd.Context(), req, format, calendarInsert, len(args), dateSource)
 		},
@@ -342,8 +348,10 @@ var findSearch tripsearch.SearchFunc
 // runFindSweep iterates over the next N Saturdays starting from req.Date,
 // runs tripsearch.Search for each, merges the bundles, re-ranks by price,
 // and presents the combined top-N. Capped at 4 probes to avoid runaway
-// fan-out on slow scrapers.
-func runFindSweep(ctx context.Context, base tripsearch.Request, format string, withinDays int) error {
+// fan-out on slow scrapers. With returnNights > 0 each date returns that many
+// nights later; otherwise base.ReturnDate stays fixed, and a date departing
+// after it is named and not searched.
+func runFindSweep(ctx context.Context, base tripsearch.Request, format string, withinDays, returnNights int) error {
 	dates := sweepSaturdays(base.Date, withinDays, 4)
 	if format != "json" {
 		fmt.Printf("Sweeping %d dates: %s\n\n", len(dates), strings.Join(dates, ", "))
@@ -357,6 +365,17 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 	for _, d := range dates {
 		req := base
 		req.Date = d
+		if returnNights > 0 {
+			req.ReturnDate = computeReturnDate("", d, returnNights)
+		} else if req.ReturnDate != "" && d > req.ReturnDate { // ISO dates order as strings
+			why := "departs after the return date " + req.ReturnDate
+			if format != "json" {
+				fmt.Printf("%s left out: it %s\n", d, why)
+			}
+			merged.ProviderStatuses = append(merged.ProviderStatuses, tripsearch.LabelStatusesWithDate(
+				[]models.ProviderStatus{{ID: "search", Name: "Search", Status: models.StatusSkipped, Error: why}}, d)...)
+			continue
+		}
 		res, err := tripsearch.Search(ctx, req, findSearch, nil)
 		if err != nil || res == nil {
 			// A failed date still says which providers failed.

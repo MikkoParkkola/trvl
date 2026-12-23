@@ -55,7 +55,7 @@ func TestMIK11533_FindSweepRanksInOneCurrency(t *testing.T) {
 	})
 	req := findReq
 	req.TopN = 1
-	out := captureStdout(t, func() { _ = runFindSweep(context.Background(), req, "", 14) })
+	out := captureStdout(t, func() { _ = runFindSweep(context.Background(), req, "", 14, 0) })
 	if !strings.Contains(out, "1. EUR 150 ") || strings.Contains(out, "USD 10 ") {
 		t.Errorf("sweep = %q, want EUR 150 first and the USD bundle not ranked", out)
 	}
