@@ -23,6 +23,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/MikkoParkkola/trvl/internal/netguard"
 )
 
 var (
@@ -38,8 +40,16 @@ var testFrame = regexp.MustCompile(`\.(Test[A-Za-z0-9_]+)(\.func[0-9.]+)?\(`)
 // GuardMain installs the guard, runs the tests and fails the binary when any
 // test tried to reach the network, naming the tests that were running.
 func GuardMain(m interface{ Run() int }) int {
-	install()
+	if !netguard.LiveTestsAllowed() { // a live opt-in lets the opted-in tests reach their providers
+		install()
+	}
 	code := m.Run()
+	if n := netguard.TakeOfflineRefusals(); n > 0 { // dials refused by the offline check (internal/batchexec)
+		fmt.Fprintf(os.Stderr, "testoffline: %d dials to outside hosts refused by the batchexec offline check (a count; each refusal's error names the host)\n", n)
+		if code == 0 {
+			code = 1
+		}
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	if hits == 0 {

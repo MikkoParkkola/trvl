@@ -268,7 +268,7 @@ func TestPrintMultiCityTable_WithSavings(t *testing.T) {
 			{From: "ROM", To: "HEL", Price: 250, Currency: "EUR"},
 		},
 	}
-	err := printMultiCityTable(context.Background(), "", result)
+	err := printMultiCityTable(result)
 	_ = w.Close()
 	if err != nil {
 		t.Errorf("unexpected error: %v", err)

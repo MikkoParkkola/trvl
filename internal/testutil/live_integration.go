@@ -4,9 +4,11 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/netguard"
 )
 
-const LiveIntegrationEnv = "TRVL_TEST_LIVE_INTEGRATIONS"
+const LiveIntegrationEnv = netguard.LiveIntegrationEnv
 
 // RequireLiveIntegration keeps live-network integration tests out of the
 // default suite while preserving an explicit opt-in for provider and MCP

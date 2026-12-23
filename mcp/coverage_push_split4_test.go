@@ -392,13 +392,9 @@ func TestRecordSearchFromArgs_FlightRoundTrip(t *testing.T) {
 			map[string]interface{}{"price": float64(400), "currency": "EUR"},
 		}},
 	)
-	// Check price was cached
-	price, ok := s.priceCache.get(watchCacheKey("", "HEL", "BCN", "2026-06-15"))
-	if !ok {
-		t.Error("expected price to be cached")
-	}
-	if price != 350 {
-		t.Errorf("expected 350, got %f", price)
+	// A round-trip total is no one-way watch price: nothing is cached.
+	if price, ok := s.priceCache.get(watchCacheKey("", "HEL", "BCN", "2026-06-15", "EUR")); ok {
+		t.Errorf("round trip cached %v as the one-way watch price", price)
 	}
 }
 

@@ -92,7 +92,10 @@ func TestBaselineDirectPrice_ExcludesRailFly(t *testing.T) {
 		// Another direct — cheaper, should become baseline.
 		{Price: 250, Legs: []models.FlightLeg{{DepartureAirport: models.AirportInfo{Code: "EIN"}}}},
 	}
-	got := baselineDirectPrice(flts)
+	for i := range flts {
+		flts[i].Currency = "EUR"
+	}
+	got := baselineDirectPrice(flts, "EUR")
 	if got != 250 {
 		t.Errorf("baseline = %.0f, want 250 (cheapest non-rail+fly)", got)
 	}
@@ -104,7 +107,7 @@ func TestBaselineDirectPrice_AllRailFlyReturnsZero(t *testing.T) {
 		{Price: 159, Legs: []models.FlightLeg{{DepartureAirport: models.AirportInfo{Code: "ZWE"}}}},
 		{Price: 170, Legs: []models.FlightLeg{{DepartureAirport: models.AirportInfo{Code: "ZYR"}}}},
 	}
-	if got := baselineDirectPrice(flts); got != 0 {
+	if got := baselineDirectPrice(flts, ""); got != 0 {
 		t.Errorf("expected 0 when all bundles are rail+fly, got %.0f", got)
 	}
 }
@@ -173,7 +176,10 @@ func TestBaselineDirectPrice_RailSetIsZWEZYR(t *testing.T) {
 		{Price: 120, Legs: []models.FlightLeg{{DepartureAirport: models.AirportInfo{Code: "BRU"}}}},
 		{Price: 90, Legs: []models.FlightLeg{{DepartureAirport: models.AirportInfo{Code: "AMS"}}}},
 	}
-	if got := baselineDirectPrice(flts); got != 90 {
+	for i := range flts {
+		flts[i].Currency = "EUR"
+	}
+	if got := baselineDirectPrice(flts, "EUR"); got != 90 {
 		t.Errorf("baselineDirectPrice with ZWE/ZYR rail = %.0f, want 90 (BRU not excluded here)", got)
 	}
 }

@@ -20,8 +20,9 @@ func polResult(prices ...float64) *models.FlightSearchResult {
 	fl := make([]models.FlightResult, 0, len(prices))
 	for _, p := range prices {
 		fl = append(fl, models.FlightResult{
-			Price: p,
-			Legs:  []models.FlightLeg{{DepartureTime: "2026-08-10T10:00"}},
+			Price:    p,
+			Currency: "EUR", // a fare with no currency gets no budget (MIK-11533)
+			Legs:     []models.FlightLeg{{DepartureTime: "2026-08-10T10:00"}},
 		})
 	}
 	return &models.FlightSearchResult{Success: true, Flights: fl, Count: len(fl)}
@@ -30,7 +31,7 @@ func polResult(prices ...float64) *models.FlightSearchResult {
 func TestApplySharedFlightPolicy_BudgetAppliedWhenNotSkipped(t *testing.T) {
 	r := polResult(100, 500, 900)
 	prefs := &preferences.Preferences{BudgetFlightMax: 600}
-	ApplySharedFlightPolicy(r, prefs, false)
+	ApplySharedFlightPolicy(t.Context(), r, prefs, false)
 	if len(r.Flights) != 2 || r.Count != 2 {
 		t.Fatalf("budget 600 should keep 2 flights (100,500), got %d (count=%d)", len(r.Flights), r.Count)
 	}
@@ -44,19 +45,19 @@ func TestApplySharedFlightPolicy_BudgetSkippedWhenExplicitPrice(t *testing.T) {
 	// skipped it when the flag was set.
 	r := polResult(100, 500, 900)
 	prefs := &preferences.Preferences{BudgetFlightMax: 600}
-	ApplySharedFlightPolicy(r, prefs, true) // skipBudgetPref
+	ApplySharedFlightPolicy(t.Context(), r, prefs, true) // skipBudgetPref
 	if len(r.Flights) != 3 || r.Count != 3 {
 		t.Fatalf("explicit price should skip the pref budget -> keep all 3, got %d (count=%d)", len(r.Flights), r.Count)
 	}
 }
 
 func TestApplySharedFlightPolicy_CountConsistentAndNilSafe(t *testing.T) {
-	ApplySharedFlightPolicy(nil, nil, false) // must not panic on nil
-	ApplySharedFlightPolicy(&models.FlightSearchResult{Success: false}, &preferences.Preferences{}, false)
+	ApplySharedFlightPolicy(t.Context(), nil, nil, false) // must not panic on nil
+	ApplySharedFlightPolicy(t.Context(), &models.FlightSearchResult{Success: false}, &preferences.Preferences{}, false)
 
 	r := polResult(100, 200)
 	prefs := &preferences.Preferences{BudgetFlightMax: 150}
-	ApplySharedFlightPolicy(r, prefs, false)
+	ApplySharedFlightPolicy(t.Context(), r, prefs, false)
 	if r.Count != len(r.Flights) {
 		t.Fatalf("Count (%d) must stay equal to len(Flights) (%d)", r.Count, len(r.Flights))
 	}
@@ -118,7 +119,7 @@ func TestFlightSearchPolicyParity(t *testing.T) {
 				// Both surfaces call ApplySharedFlightPolicy with these exact
 				// arguments; running it once represents both post-processings.
 				got := polResult(tc.prices...)
-				ApplySharedFlightPolicy(got, tc.prefs, tc.explicitCap)
+				ApplySharedFlightPolicy(t.Context(), got, tc.prefs, tc.explicitCap)
 				if len(got.Flights) != len(tc.wantPrices) {
 					t.Fatalf("got %d flights, want %d", len(got.Flights), len(tc.wantPrices))
 				}
@@ -201,7 +202,7 @@ func TestApplySharedFlightPolicy_InjectsRailFlyCandidateForAMS(t *testing.T) {
 			},
 		},
 	}
-	ApplySharedFlightPolicy(res, &preferences.Preferences{}, false)
+	ApplySharedFlightPolicy(t.Context(), res, &preferences.Preferences{}, false)
 	if len(res.Flights) < 2 {
 		t.Fatalf("expected >=2 flights after injection, got %d", len(res.Flights))
 	}
@@ -228,7 +229,7 @@ func TestApplySharedFlightPolicy_SuppressesRailFlyCandidate(t *testing.T) {
 		},
 	}
 	p := &preferences.Preferences{SuppressedHacks: []string{"rail_fly"}}
-	ApplySharedFlightPolicy(res, p, false)
+	ApplySharedFlightPolicy(t.Context(), res, p, false)
 	// Only the original; no injection
 	if len(res.Flights) != 1 {
 		t.Fatalf("suppressed rail_fly should not inject candidates, got %d flights", len(res.Flights))
@@ -246,7 +247,7 @@ func TestApplySharedFlightPolicy_Conservative_NoInjectWithoutConcreteItinerary(t
 			// Candidates deliberately empty
 		},
 	}
-	ApplySharedFlightPolicy(res, &preferences.Preferences{}, false)
+	ApplySharedFlightPolicy(t.Context(), res, &preferences.Preferences{}, false)
 	if len(res.Flights) != 1 {
 		t.Fatalf("hack saving without concrete Candidates must stay advisory (no injection), got %d flights", len(res.Flights))
 	}

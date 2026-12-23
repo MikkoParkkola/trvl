@@ -60,7 +60,7 @@ type SearchOptions struct {
 	// RankingCurrency is the currency every fare is converted to, compared in,
 	// held to MaxPrice in and shown in. It never reaches Google's market
 	// parameter. Empty means Currency, else the user's display currency
-	// preference, else EUR (see resolveRankingCurrency).
+	// preference, else EUR (see RankingCurrency).
 	RankingCurrency string
 
 	// Server-side filters passed to Google Flights batchexecute.
@@ -526,11 +526,11 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 
 	// Every provider's fares enter the result through one conversion into the
 	// ranking currency (the caller's, else the user's display currency; see
-	// resolveRankingCurrency), so the merge, the budget and the sort compare like
+	// RankingCurrency), so the merge, the budget and the sort compare like
 	// with like. A fare that cannot be converted is kept apart in UnrankedFares,
 	// never ranked.
 	googleFlights = googleRowsWithCurrency(googleFlights, opts.Currency)
-	intake := newFareIntake(ctx, resolveRankingCurrency(opts))
+	intake := newFareIntake(ctx, RankingCurrency(opts))
 	googleFlights = intake.take(googleFlights)
 	kiwiFlights = intake.take(kiwiFlights)
 	skiplaggedFlights = intake.take(skiplaggedFlights)
@@ -556,7 +556,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		alts, xshopStatus := enrichCrossShop(ctx, mergedFlights, googleSegmentPricer(intake.cur), crossShopDefaultWindow, opts)
 		statuses = append(statuses, xshopStatus)
 		if len(alts) > 0 {
-			mergedFlights = append(mergedFlights, alts...)
+			mergedFlights = appendBookDirect(mergedFlights, alts, intake, opts)
 		}
 	}
 
@@ -577,8 +577,8 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 			Completeness:     models.ComputeCompleteness(statuses),
 		}
 		result.ImplausibleDropped = implausible
-		result.UnrankedFares = intake.shownApart(opts)
-		result.BudgetNote = budgetNote(opts, intake.cur, rankedPool, len(mergedFlights))
+		result.UnrankedFares, result.UnrankedOmitted = intake.shownApart(opts)
+		result.BudgetNote = budgetNote(opts, intake.cur, plausibleDistinct(rankedPool, origin, destination, opts.ReturnDate), len(mergedFlights))
 		result.CurrencyNote = intake.currencyNote()
 		// Auto-compose the savings engine: surface the single best cheaper
 		// synthesized option (hidden-city, positioning, split, …) alongside the

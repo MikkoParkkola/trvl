@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/testoffline"
 )
 
 // redirectHomeForTests points the home directory this package's tests resolve
@@ -64,7 +65,7 @@ func TestMain(m *testing.M) {
 	// Servers built by tests must not arm the Airbnb offer for later tests;
 	// the offer's own tests install a registry explicitly.
 	serverOffersAirbnb = false
-	code := m.Run()
+	code := testoffline.GuardMain(m)
 	cleanup()
 	os.Exit(code)
 }
