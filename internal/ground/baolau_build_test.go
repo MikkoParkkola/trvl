@@ -62,8 +62,11 @@ func TestBaolauFreshFareIsEstimatedNeverLive(t *testing.T) {
 	if bus.Departure.Station != "Riverside Hue Depot" || bus.Arrival.Time != "2027-02-10T08:10:00" {
 		t.Errorf("stops = %+v -> %+v", bus.Departure, bus.Arrival)
 	}
-	if !strings.Contains(strings.Join(bus.Amenities, "|"), "2026-12-22") {
-		t.Errorf("the price check date must show on the row, amenities = %v", bus.Amenities)
+	if bus.PriceCheckedAt == "" || !strings.HasPrefix(bus.PriceCheckedAt, "2026-12-22") {
+		t.Errorf("the price check time must be on the row, price_checked_at = %q", bus.PriceCheckedAt)
+	}
+	if len(bus.Amenities) != 0 {
+		t.Errorf("amenities are for things like wifi, got %v", bus.Amenities)
 	}
 	for _, r := range routes {
 		if r.PriceProvenance == models.PriceLive {

@@ -191,7 +191,7 @@ func prepareGroundRows(ctx context.Context, targetCurrency string, routes []mode
 				price = fmt.Sprintf("%s %.2f-%.2f", r.Currency, r.Price, r.PriceMax)
 			}
 		default:
-			price = estimatedPrice(r.Currency, r.Price)
+			price = estimatedPrice(r.Currency, r.Price, r.PriceCheckedNote())
 		}
 
 		dur := formatDuration(r.Duration)
@@ -238,11 +238,12 @@ func formatGroundTime(isoTime string) string {
 }
 
 // estimatedPrice renders an indicative fare such as "~€22 (est.)", or
-// "~SEK 220 (est.)" for a currency without a common symbol.
-func estimatedPrice(currency string, amount float64) string {
+// "~SEK 220 (est.)" for a currency without a common symbol. note follows
+// "est." inside the brackets (the price check date, when known).
+func estimatedPrice(currency string, amount float64, note string) string {
 	symbols := map[string]string{"EUR": "€", "GBP": "£", "USD": "$"}
 	if sym, ok := symbols[strings.ToUpper(currency)]; ok {
-		return fmt.Sprintf("~%s%.0f (est.)", sym, amount)
+		return fmt.Sprintf("~%s%.0f (est.%s)", sym, amount, note)
 	}
-	return fmt.Sprintf("~%s %.0f (est.)", currency, amount)
+	return fmt.Sprintf("~%s %.0f (est.%s)", currency, amount, note)
 }
