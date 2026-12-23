@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Round-trip date results say what kind of fare each price is. `trvl dates` shows a Fare column ("round trip", "round trip, from" when the return flight is chosen at booking, or "two tickets"), and prints that booking warning once below the table. JSON and the MCP dates tool carry `fare_type` (`round_trip` or `split_tickets`) and the `warning`. Which searches run is unchanged (MIK-11544).
+
 - FlixBus stops carry station coordinates when FlixBus's stations lookup lists them; a failed lookup leaves the stop with its id only.
 - `go run ./cmd/trvl-readout` prints the weekly readout of the usage counters for the operator: the useful-result rate over `search_` capabilities, the capability mix and the installs active on two or more days, over seven UTC days. It reads the Analytics Engine dataset with a Cloudflare read token (`CLOUDFLARE_API_TOKEN`) or the reference receiver's file (`-ndjson`), removes resent reports as `workers/heartbeat/README.md` describes, refuses a window in which a day has no report, sampled input or a window older than the retention, and prints counts only (MIK-10352).
 - trvl serves its skill over the MCP Skills extension (protocol 2026-07-28 only: `skills/list`, `skills/get` and `skill://trvl/SKILL.md`), and `trvl mcp install --client claude-code` also installs it as `~/.claude/skills/trvl/SKILL.md`. An existing config entry and a differing skill file are left alone without `--force`; `--force` replaces both. Claude Code loads served skills in interactive sessions only, not in headless runs or sessions with a custom `ANTHROPIC_BASE_URL`; the installed copy covers those.

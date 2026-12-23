@@ -177,6 +177,7 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 			}
 			if searchOpts.ReturnDate != "" {
 				dp.ReturnDate = searchOpts.ReturnDate
+				dp.FareType, dp.Warning = dateFareKind(cheapest)
 			}
 
 			results[idx] = dateResult{dp: dp, ok: true, idx: idx, day: results[idx].day}
@@ -241,6 +242,25 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 
 // dateSweepNote is said once per sweep result.
 const dateSweepNote = "Where dates were priced one by one, Google Flights was not asked: it answers one results page per date, and a page per day would exceed its request budget. Those prices come from the other sources."
+
+// dateFareKind names what a round-trip day's price is. A fare typed by its
+// provider or by the composer keeps that type. An untyped fare counts as a
+// native round-trip fare only when it carries one of the native round-trip
+// booking warnings tagNativeRoundTrip adds to an outbound-only fare: its price
+// is the provider's starting round-trip total, and that warning goes with it.
+// Any other untyped fare stays untyped, so nothing unknown is labelled.
+func dateFareKind(f *models.FlightResult) (models.FareType, string) {
+	switch f.FareType {
+	case models.FareSplitTickets, models.FareRoundTrip:
+		return f.FareType, ""
+	}
+	for _, w := range f.Warnings {
+		if w == googleNativeRoundTripWarning || w == kiwiNativeRoundTripWarning {
+			return models.FareRoundTrip, w
+		}
+	}
+	return "", ""
+}
 
 // cheapestFlightByCurrency picks a representative flight for one date without
 // ever comparing prices across different currencies. It mirrors
