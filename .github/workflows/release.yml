@@ -49,6 +49,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.inputs.tag || github.sha }}
+      # The licence file must match the modules compiled into this tag. Here, not
+      # only in GoReleaser's before hook, so a manual publish of an existing tag
+      # (workflow_dispatch skips GoReleaser) is checked too (MIK-11555).
+      # Tags cut before this check existed have no generator and are not held to it.
+      - name: Set up Go for the licence check
+        if: hashFiles('scripts/licenses/main.go') != ''
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+      - name: Check THIRD-PARTY-LICENSES matches the tag
+        if: hashFiles('scripts/licenses/main.go') != ''
+        run: go run ./scripts/licenses -check
       - name: Scan Go dependencies against OSV
         uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
         with:
@@ -479,6 +491,12 @@ jobs:
             grep -Eq "^[0-9a-f]{64}  trvl_${VERSION}_${target}\.tar\.gz$" checksums.txt \
               || { echo "::error::checksums.txt has no entry for trvl_${VERSION}_${target}.tar.gz"; exit 1; }
           done
+
+      # The licence of trvl and the third-party texts travel with the package
+      # like they do in the archives and the Docker image (MIK-11555).
+      - name: Copy the licence texts into the npm package
+        if: hashFiles('THIRD-PARTY-LICENSES') != ''
+        run: cp LICENSE THIRD-PARTY-LICENSES npm/
 
       - name: Stamp version from tag and publish (OIDC, no token)
         working-directory: npm

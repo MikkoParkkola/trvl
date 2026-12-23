@@ -46,6 +46,12 @@ func (p *probeThrottle) checkResponse(t testing.TB, status int, body []byte, err
 	if err == nil && googleThrottled(status, body) {
 		err = fmt.Errorf("HTTP %d: rate limited (Google quota refusal)", status)
 	}
+	if code, ok := batchexec.WrbStatus(body); err == nil && status == http.StatusOK && ok && code > 0 {
+		// A 200 carrying a wrb.fr status (9: Google turns automated searches
+		// away) is a refusal, not an empty answer: read it the way the product
+		// does, so it skips as transient and never passes as "0 flights".
+		err = googleWrbError(code)
+	}
 	if err == nil && status >= 500 {
 		// The client already retried; one server error skips this call only,
 		// without marking the run throttled for the probes after it.
@@ -81,7 +87,7 @@ func (p *probeThrottle) probeBaseline(t *testing.T, client *batchexec.Client, or
 	err := testutil.RetryTransient(t, func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		res, err := SearchFlightsWithClient(ctx, client, origin, dest, date, opts)
+		res, err := SearchFlightsWithClient(WithGoogleGrant(ctx), client, origin, dest, date, opts)
 		if err == nil {
 			count = res.Count
 			completeness = res.Completeness
