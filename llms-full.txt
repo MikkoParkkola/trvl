@@ -2,7 +2,7 @@
 
 > Google Flights + Hotels from your terminal. Free, no API keys.
 
-Generated for trvl 1.33.0 (the newest release in CHANGELOG.md). Do not edit by hand: it is rendered from the command tree and the JSON tags of the result types by `go test ./cmd/trvl -run LLMSTxt -update`, and a test fails when it is stale. When something was added: see CHANGELOG.md.
+Generated for trvl 1.34.0 (the newest release in CHANGELOG.md). Do not edit by hand: it is rendered from the command tree and the JSON tags of the result types by `go test ./cmd/trvl -run LLMSTxt -update`, and a test fails when it is stale. When something was added: see CHANGELOG.md.
 
 ## Global flags
 
