@@ -121,9 +121,12 @@ func decodeMaxSample(body []byte) error {
 	return nil
 }
 
+// aeSend sends one query; tests replace it to answer from saved bodies.
+var aeSend = aeQuery
+
 // readAnalyticsEngine reads the usage points of a window, SELECT only.
 func readAnalyticsEngine(ctx context.Context, token, start, end string) ([]Row, error) {
-	sample, err := aeQuery(ctx, token, "SELECT max(_sample_interval) AS m FROM "+aeDataset+" WHERE timestamp > NOW() - INTERVAL '120' DAY FORMAT JSONEachRow")
+	sample, err := aeSend(ctx, token, "SELECT max(_sample_interval) AS m FROM "+aeDataset+" WHERE timestamp > NOW() - INTERVAL '120' DAY FORMAT JSONEachRow")
 	if err != nil {
 		return nil, err
 	}
@@ -131,11 +134,11 @@ func readAnalyticsEngine(ctx context.Context, token, start, end string) ([]Row, 
 		return nil, err
 	}
 	where := fmt.Sprintf("FROM %s WHERE blob2 = 'usage' AND blob7 = 'usage-layout-1' AND blob4 >= '%s' AND blob4 <= '%s'", aeDataset, start, end)
-	rows, err := aeQuery(ctx, token, "SELECT blob3 AS install, blob4 AS day, blob5 AS nonce, blob6 AS usage, _sample_interval AS si "+where+" FORMAT JSONEachRow")
+	rows, err := aeSend(ctx, token, "SELECT blob3 AS install, blob4 AS day, blob5 AS nonce, blob6 AS usage, _sample_interval AS si "+where+" FORMAT JSONEachRow")
 	if err != nil {
 		return nil, err
 	}
-	counts, err := aeQuery(ctx, token, "SELECT blob4 AS day, count() AS n "+where+" GROUP BY day FORMAT JSONEachRow")
+	counts, err := aeSend(ctx, token, "SELECT blob4 AS day, count() AS n "+where+" GROUP BY day FORMAT JSONEachRow")
 	if err != nil {
 		return nil, err
 	}
