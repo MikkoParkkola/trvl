@@ -23,6 +23,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/MikkoParkkola/trvl/internal/netguard"
 )
 
 var (
@@ -38,7 +40,9 @@ var testFrame = regexp.MustCompile(`\.(Test[A-Za-z0-9_]+)(\.func[0-9.]+)?\(`)
 // GuardMain installs the guard, runs the tests and fails the binary when any
 // test tried to reach the network, naming the tests that were running.
 func GuardMain(m interface{ Run() int }) int {
-	install()
+	if !netguard.LiveTestsAllowed() { // a live opt-in lets the opted-in tests reach their providers
+		install()
+	}
 	code := m.Run()
 	mu.Lock()
 	defer mu.Unlock()

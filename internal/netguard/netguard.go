@@ -33,6 +33,20 @@ const AllowLocalEnv = "TRVL_ALLOW_LOCAL_PROVIDERS"
 // and still refused on a private address unless AllowLocalEnv is also set.
 const AllowPrivateProxyEnv = "TRVL_ALLOW_PRIVATE_PROXY"
 
+// LiveIntegrationEnv and LiveProbeEnv are the opt-ins that let tests reach
+// live providers (see internal/testutil).
+const (
+	LiveIntegrationEnv = "TRVL_TEST_LIVE_INTEGRATIONS"
+	LiveProbeEnv       = "TRVL_TEST_LIVE_PROBES"
+)
+
+// LiveTestsAllowed reports whether a live opt-in is set. The offline guards for
+// tests (internal/testoffline, and the Google dial under test) stand aside then
+// and stay in place otherwise (MIK-11523).
+func LiveTestsAllowed() bool {
+	return strings.TrimSpace(os.Getenv(LiveIntegrationEnv)) != "" || strings.TrimSpace(os.Getenv(LiveProbeEnv)) != ""
+}
+
 // ErrDestinationRefused is the sentinel behind every address-policy refusal.
 //
 // It is returned from a net.Dialer.Control hook, so a caller sees it wrapped:
