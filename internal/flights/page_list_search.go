@@ -111,7 +111,9 @@ var listPageClient = DefaultClient
 // SearchAirportList searches the airports the user typed as a list, up to
 // five per side, with ONE Google results page for the whole list (MIK-11488
 // M1). Every pair is still searched by the other providers; each pair's
-// Google status comes from that one page. Trip search's own expansion keeps
+// Google status comes from that one page. When one side holds only city
+// codes, no list page can be built and the search is SearchMultiAirport's:
+// the first pair gets an ordinary page. Trip search's own expansion keeps
 // SearchMultiAirport, where the first pair gets the page.
 func SearchAirportList(ctx context.Context, origins, destinations []string, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	opts.defaults()
