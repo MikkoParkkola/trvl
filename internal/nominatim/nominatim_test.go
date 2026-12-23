@@ -1,17 +1,44 @@
 package nominatim
 
 import (
+	"bytes"
 	"context"
 	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"golang.org/x/time/rate"
 )
+
+func TestAnUnusableSettingWarnsOnceOnStderrAndAGoodOrEmptyOneStaysQuiet(t *testing.T) {
+	var buf bytes.Buffer
+	oldOut, oldOnce := warnOut, warnOnce
+	warnOut, warnOnce = &buf, sync.Once{}
+	t.Cleanup(func() { warnOut, warnOnce = oldOut, oldOnce })
+
+	t.Setenv(EnvURL, "")
+	_ = SearchURL()
+	t.Setenv(EnvURL, "http://localhost:8088/search")
+	_ = SearchURL()
+	if buf.Len() != 0 {
+		t.Fatalf("a good or empty setting must not warn: %q", buf.String())
+	}
+	t.Setenv(EnvURL, "ftp://nope.test/search")
+	for i := 0; i < 3; i++ {
+		if got := SearchURL(); got != DefaultSearchURL {
+			t.Fatalf("SearchURL = %q", got)
+		}
+	}
+	out := buf.String()
+	if strings.Count(out, "\n") != 1 || !strings.Contains(out, EnvURL) || !strings.Contains(out, "public") {
+		t.Fatalf("want one line naming %s and the public server, got %q", EnvURL, out)
+	}
+}
 
 func TestSearchURLUsesTheEnvSettingOnlyWhenItIsAUsableURL(t *testing.T) {
 	cases := []struct{ env, want string }{

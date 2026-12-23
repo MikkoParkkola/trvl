@@ -7,9 +7,12 @@ package nominatim
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -26,13 +29,27 @@ const EnvURL = "TRVL_NOMINATIM_URL"
 // process.
 var limiter = rate.NewLimiter(rate.Every(time.Second), 1)
 
+// warnOut and warnOnce let an unusable setting be reported once per run.
+var (
+	warnOut  io.Writer = os.Stderr
+	warnOnce sync.Once
+)
+
 // SearchURL is the search endpoint to use: the EnvURL setting when it is a
-// usable http or https address, else the public server.
+// usable http or https address, else the public server. A setting that is
+// present but unusable is reported once on stderr, so nobody believes their own
+// server is in use while places go to the public one.
 func SearchURL() string {
 	v := strings.TrimSpace(os.Getenv(EnvURL))
+	if v == "" {
+		return DefaultSearchURL
+	}
 	if u, err := url.Parse(v); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" {
 		return v
 	}
+	warnOnce.Do(func() {
+		_, _ = fmt.Fprintf(warnOut, "trvl: %s is not a usable http(s) address; using the public Nominatim server\n", EnvURL)
+	})
 	return DefaultSearchURL
 }
 
