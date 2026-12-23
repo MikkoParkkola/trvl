@@ -497,13 +497,15 @@ func (s *Server) addResourceLinks(content []ContentBlock, args map[string]any) [
 	dest := strings.ToUpper(argString(args, "destination"))
 	date := argString(args, "departure_date")
 
-	// Flight search: resource link for price watch.
+	// Flight search: resource link for price watch. The link checks the
+	// one-way outbound fare, and its description says so for every search.
 	if origin != "" && dest != "" && date != "" {
+		desc := watchLinkDescription
 		content = append(content, ContentBlock{
 			Type:        "resource_link",
 			URI:         fmt.Sprintf("trvl://watch/%s-%s-%s", origin, dest, date),
 			Name:        fmt.Sprintf("%s->%s flight prices", origin, dest),
-			Description: "Re-fetch to check for price changes",
+			Description: desc,
 		})
 	}
 
@@ -565,8 +567,9 @@ func (s *Server) recordSearchFromArgsFor(owner string, args map[string]any, stru
 		s.recordSearchFor(owner, "flight", query, bestPrice, currency)
 
 		// Cache the price for watch resources: a watch link checks the
-		// one-way fare, so a round-trip total never seeds it.
-		if bestPrice > 0 && retDate == "" {
+		// one-way fare with no filters, so only a one-way search its reader
+		// repeats seeds it.
+		if bestPrice > 0 && retDate == "" && watchRepeats(args) {
 			s.priceCache.set(watchCacheKey(owner, origin, dest, date, currency), bestPrice)
 		}
 
@@ -585,6 +588,55 @@ func (s *Server) recordSearchFromArgsFor(owner string, args map[string]any, stru
 			s.recordSearchFor(owner, "destination", query, 0, "")
 		}
 	}
+}
+
+// Descriptions of a legacy flight watch link: it re-checks the one-way fare.
+const (
+	watchLinkDescription = "Re-fetch to check the one-way outbound fare on this date; a round trip is not priced"
+)
+
+// watchNeutralArgs are the search arguments a legacy watch check repeats or
+// that do not change which fares are found.
+var watchNeutralArgs = map[string]bool{
+	"origin": true, "destination": true, "departure_date": true, "return_date": true,
+	"sort_by": true, "currency": true, "provider_timeout": true, "seat_preference": true,
+}
+
+// watchTravellerArgs are traveller counts; one traveller is what the watch
+// check prices, so a count of 1 (the tools' default) is no filter.
+var watchTravellerArgs = map[string]bool{"adults": true, "passengers": true, "travelers": true}
+
+// watchRepeats reports whether a legacy watch check, which searches with no
+// filters, repeats the search args describe: every other argument is unset,
+// zero, or the default (economy cabin, any stops).
+func watchRepeats(args map[string]any) bool {
+	for k, v := range args {
+		if watchNeutralArgs[k] {
+			continue
+		}
+		switch x := v.(type) {
+		case nil:
+		case string:
+			if s := strings.ToLower(strings.TrimSpace(x)); s != "" && s != "economy" && s != "any" {
+				return false
+			}
+		case float64:
+			if x != 0 && !(x == 1 && watchTravellerArgs[k]) {
+				return false
+			}
+		case bool:
+			if x {
+				return false
+			}
+		case []any:
+			if len(x) != 0 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // extractBestFlightPrice extracts the cheapest flight price from a structured

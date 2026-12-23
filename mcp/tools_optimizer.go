@@ -325,6 +325,7 @@ func multiCityOutputSchema() interface{} {
 			"worst_cost":           schemaNum(),
 			"savings":              schemaNum(),
 			"permutations_checked": schemaInt(),
+			"unpriced_legs":        schemaStringArray(),
 			"error":                schemaString(),
 		},
 		"required": []string{"success"},
@@ -421,6 +422,9 @@ func multiCitySummary(result *trip.MultiCityResult) string {
 	summary := fmt.Sprintf("Optimal route: %s. Total: %s %.0f.", routeStr, result.Currency, result.TotalCost)
 	if result.Savings > 0 {
 		summary += fmt.Sprintf(" Saves %s %.0f vs worst order.", result.Currency, result.Savings)
+	}
+	if len(result.UnpricedLegs) > 0 {
+		summary += " This is the best among priced routes; no price for: " + strings.Join(result.UnpricedLegs, ", ") + "."
 	}
 	legs := make([]string, len(result.Segments))
 	for i, s := range result.Segments {

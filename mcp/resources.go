@@ -102,10 +102,11 @@ func (s *Server) listResourcesFor(owner string) []ResourceDef {
 			uri := watchURIFromQuery(sr.Query)
 			if uri != "" && !seen[uri] {
 				seen[uri] = true
+				desc := watchLinkDescription
 				resources = append(resources, ResourceDef{
 					URI:         uri,
 					Name:        fmt.Sprintf("Price watch: %s", sr.Query),
-					Description: "Re-fetch to check for price changes",
+					Description: desc,
 					MimeType:    "text/plain",
 				})
 			}
@@ -497,11 +498,15 @@ func (s *Server) readWatchResource(owner, uri string) (*ResourcesReadResult, err
 	}
 
 	if !result.Success || result.Count == 0 {
+		text := fmt.Sprintf("No flights found for %s -> %s on %s.", origin, dest, date)
+		if result.Success && len(result.UnrankedFares) > 0 {
+			text = fmt.Sprintf("Fares found for %s -> %s on %s, but none is comparable: no currency, or no exchange rate to the ranking currency.", origin, dest, date)
+		}
 		return &ResourcesReadResult{
 			Contents: []ResourceContent{{
 				URI:      uri,
 				MimeType: "text/plain",
-				Text:     fmt.Sprintf("No flights found for %s -> %s on %s.", origin, dest, date),
+				Text:     text,
 			}},
 		}, nil
 	}

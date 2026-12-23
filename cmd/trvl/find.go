@@ -92,6 +92,9 @@ Example:
   trvl find home PRG 2026-04-23 --return 2026-06-03 # all three args`,
 		Args: cobra.RangeArgs(1, 3),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := time.Parse("2006-01-02", returnDate); returnDate != "" && err != nil {
+				return fmt.Errorf("--return %q is not a YYYY-MM-DD date", returnDate)
+			}
 			origin, dest, date, dateSource := inferFindArgsSmart(cmd.Context(), args, noCalendar)
 			req := tripsearch.Request{
 				Origin:            origin,
@@ -108,7 +111,13 @@ Example:
 			}
 			applyRelax(&req, relax)
 			if withinDays > 0 {
-				return runFindSweep(cmd.Context(), req, format, withinDays)
+				// The sweep moves a --return-nights return with each date;
+				// an explicit --return stays as given.
+				nights := returnNights
+				if returnDate != "" {
+					nights = 0
+				}
+				return runFindSweep(cmd.Context(), req, format, withinDays, nights)
 			}
 			return runFindWithSource(cmd.Context(), req, format, calendarInsert, len(args), dateSource)
 		},
@@ -179,11 +188,14 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 			Count:            result.Count,
 			ProviderStatuses: result.ProviderStatuses,
 			Completeness:     result.Completeness,
+			UnrankedFares:    result.UnrankedFares,
+			UnrankedOmitted:  result.UnrankedOmitted,
 		}
 		return models.FormatJSON(os.Stdout, fsr)
 	}
 
 	printPartialNote(result.PartialNote())
+	defer printUnrankedFares(result.UnrankedFares, result.UnrankedOmitted) // below the table or the no-results line
 	if len(result.Flights) == 0 {
 		fmt.Println("No profile-compliant flights found. Loosen filters or extend search window.")
 		if result.PreFilterCount > 0 {
@@ -197,7 +209,7 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 	for i, f := range result.Flights {
 		hacks := tripsearch.Annotations(f, result.Origins)
 		savings := ""
-		if baseline := baselineDirectPrice(result.Flights, f.Currency); baseline > 0 && f.Price < baseline && hacks != "" {
+		if baseline := baselineDirectPrice(result.Flights, f.Currency); baseline > 0 && f.Price > 0 && f.Price < baseline && hacks != "" {
 			savings = fmt.Sprintf("  [saves %s vs direct]", bundleAmount(f.Currency, baseline-f.Price, true))
 		}
 		fmt.Printf("%d. %s  %s  %s%s\n", i+1, bundleAmount(f.Currency, f.Price, true), tripsearch.RouteSummary(f), hacks, savings)
@@ -287,9 +299,12 @@ func nextSaturdayISO(from time.Time) string {
 
 // bundleAmount writes a bundle's price in the currency it is in: "USD 108", or
 // "€108" for euro when euroSign is set (the one-date table's long-standing
-// form); the bare number when the fare names no currency.
+// form); the bare number when the fare names no currency; "unpriced" when it
+// has no price, so no unknown fare reads as free.
 func bundleAmount(currency string, amount float64, euroSign bool) string {
 	switch {
+	case amount <= 0:
+		return "unpriced"
 	case currency == "":
 		return fmt.Sprintf("%.0f", amount)
 	case euroSign && strings.EqualFold(currency, "EUR"):
@@ -342,14 +357,17 @@ var findSearch tripsearch.SearchFunc
 // runFindSweep iterates over the next N Saturdays starting from req.Date,
 // runs tripsearch.Search for each, merges the bundles, re-ranks by price,
 // and presents the combined top-N. Capped at 4 probes to avoid runaway
-// fan-out on slow scrapers.
-func runFindSweep(ctx context.Context, base tripsearch.Request, format string, withinDays int) error {
+// fan-out on slow scrapers. With returnNights > 0 each date returns that many
+// nights later; otherwise base.ReturnDate stays fixed, and a date departing
+// after it is named and not searched.
+func runFindSweep(ctx context.Context, base tripsearch.Request, format string, withinDays, returnNights int) error {
 	dates := sweepSaturdays(base.Date, withinDays, 4)
 	if format != "json" {
 		fmt.Printf("Sweeping %d dates: %s\n\n", len(dates), strings.Join(dates, ", "))
 	}
 
 	merged := &tripsearch.Result{}
+	skipped := 0 // dates left out because they depart after the return
 	topN := base.TopN
 	if topN == 0 {
 		topN = 3
@@ -357,6 +375,18 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 	for _, d := range dates {
 		req := base
 		req.Date = d
+		if returnNights > 0 {
+			req.ReturnDate = computeReturnDate("", d, returnNights)
+		} else if req.ReturnDate != "" && d > req.ReturnDate { // ISO dates order as strings
+			why := "departs after the return date " + req.ReturnDate
+			if format != "json" {
+				fmt.Printf("%s left out: it %s\n", d, why)
+			}
+			merged.ProviderStatuses = append(merged.ProviderStatuses, tripsearch.LabelStatusesWithDate(
+				[]models.ProviderStatus{{ID: "search", Name: "Search", Status: models.StatusSkipped, Error: why}}, d)...)
+			skipped++
+			continue
+		}
 		res, err := tripsearch.Search(ctx, req, findSearch, nil)
 		if err != nil || res == nil {
 			// A failed date still says which providers failed.
@@ -377,14 +407,25 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		}
 		merged.ProviderStatuses = append(merged.ProviderStatuses, tripsearch.LabelStatusesWithDate(res.ProviderStatuses, d)...)
 		merged.Flights = append(merged.Flights, res.Flights...)
+		merged.UnrankedFares = append(merged.UnrankedFares, res.UnrankedFares...)
+		merged.UnrankedOmitted += res.UnrankedOmitted
 		merged.Origins = res.Origins
 		merged.TripType = res.TripType
 		merged.PreFilterCount += res.PreFilterCount
 	}
+	if skipped > 0 && skipped == len(dates) {
+		msg := "No date searched: every swept date departs after the return date " + base.ReturnDate
+		if format == "json" {
+			return models.FormatJSON(os.Stdout, &models.FlightSearchResult{Success: false, Error: msg, ProviderStatuses: merged.ProviderStatuses})
+		}
+		fmt.Println(msg)
+		return nil
+	}
 	// Rank in one currency, the one every date's search ranks in: a bundle in
 	// any other has no rate to it, so it is kept apart, never ranked.
 	cur := flights.RankingCurrency(flights.SearchOptions{})
-	var ranked, apart []models.FlightResult
+	var ranked []models.FlightResult
+	apart := merged.UnrankedFares
 	for _, f := range merged.Flights {
 		if strings.EqualFold(f.Currency, cur) {
 			ranked = append(ranked, f)
@@ -393,9 +434,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		}
 	}
 	merged.Flights = ranked
-	sort.SliceStable(merged.Flights, func(i, j int) bool {
-		return merged.Flights[i].Price < merged.Flights[j].Price
-	})
+	sort.SliceStable(merged.Flights, func(i, j int) bool { return tripsearch.RanksBefore(merged.Flights[i], merged.Flights[j]) })
 	if len(merged.Flights) > topN {
 		merged.Flights = merged.Flights[:topN]
 	}
@@ -407,16 +446,12 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 			Success: true, TripType: merged.TripType,
 			Flights: merged.Flights, Count: merged.Count,
 			ProviderStatuses: merged.ProviderStatuses, Completeness: merged.Completeness,
-			UnrankedFares: apart,
+			UnrankedFares: apart, UnrankedOmitted: merged.UnrankedOmitted,
 		})
 	}
-	if n := len(apart); n > 0 {
-		word := "bundles"
-		if n == 1 {
-			word = "bundle"
-		}
-		fmt.Printf("%d %s in another currency left out of the ranking (no rate to %s)\n\n", n, word, cur)
-	}
+	// The fares left out of the ranking are shown below the table, or below the
+	// no-results line.
+	defer printUnrankedFares(apart, merged.UnrankedOmitted)
 	if note := merged.PartialNote(); note != "" {
 		printPartialNote(fmt.Sprintf("counts are provider checks across %d dates. %s", len(dates), note))
 	}
@@ -433,7 +468,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 			dep = f.Legs[0].DepartureTime
 		}
 		savings := ""
-		if baseline := baselineDirectPrice(merged.Flights, f.Currency); baseline > 0 && f.Price < baseline && hacks != "" {
+		if baseline := baselineDirectPrice(merged.Flights, f.Currency); baseline > 0 && f.Price > 0 && f.Price < baseline && hacks != "" {
 			savings = fmt.Sprintf("  [saves %s vs direct]", bundleAmount(f.Currency, baseline-f.Price, false))
 		}
 		fmt.Printf("%d. %s  %s  %s  %s%s\n",

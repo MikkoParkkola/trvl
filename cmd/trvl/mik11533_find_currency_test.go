@@ -28,7 +28,7 @@ func TestMIK11533_FindPricesAreInTheirOwnCurrency(t *testing.T) {
 	withTempHome(t)
 	req := tripsearch.Request{Origin: "AMS", Destination: "PRG", Date: "2026-10-17", TopN: 3, PreferencesOverride: &preferences.Preferences{}}
 	for _, c := range []struct{ currency, single, sweep string }{
-		{"USD", "1. USD 108 ", "3 bundles in another currency left out"},
+		{"USD", "1. USD 108 ", "Not compared (no currency, or no exchange rate"},
 		{"EUR", "1. €108 ", "1. EUR 108 "},
 	} {
 		stubFindSearch(t, findFareIn(c.currency, 108))
@@ -36,7 +36,7 @@ func TestMIK11533_FindPricesAreInTheirOwnCurrency(t *testing.T) {
 		if !strings.Contains(single, c.single) {
 			t.Errorf("%s single date: output = %q, want %q", c.currency, single, c.single)
 		}
-		sweep := captureStdout(t, func() { _ = runFindSweep(context.Background(), req, "", 14) })
+		sweep := captureStdout(t, func() { _ = runFindSweep(context.Background(), req, "", 14, 0) })
 		if !strings.Contains(sweep, c.sweep) {
 			t.Errorf("%s sweep: output = %q, want %q", c.currency, sweep, c.sweep)
 		}

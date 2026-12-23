@@ -55,12 +55,12 @@ func TestMIK11533_FindSweepRanksInOneCurrency(t *testing.T) {
 	})
 	req := findReq
 	req.TopN = 1
-	out := captureStdout(t, func() { _ = runFindSweep(context.Background(), req, "", 14) })
-	if !strings.Contains(out, "1. EUR 150 ") || strings.Contains(out, "USD 10 ") {
+	out := captureStdout(t, func() { _ = runFindSweep(context.Background(), req, "", 14, 0) })
+	if !strings.Contains(out, "1. EUR 150 ") || strings.Contains(out, ". USD 10") {
 		t.Errorf("sweep = %q, want EUR 150 first and the USD bundle not ranked", out)
 	}
-	if !strings.Contains(out, "1 bundle in another currency left out") {
-		t.Errorf("sweep = %q, want a note that one bundle was left out", out)
+	if !strings.Contains(out, "Not compared (no currency, or no exchange rate") || !strings.Contains(out, "  USD 10") {
+		t.Errorf("sweep = %q, want the USD bundle listed apart as not compared", out)
 	}
 }
 
@@ -75,5 +75,51 @@ func TestMIK11533_FlightTipsUseThePricedFare(t *testing.T) {
 	})
 	if !strings.Contains(out, "Search individually") || !strings.Contains(out, "saves EUR 60") {
 		t.Errorf("tips = %q, want the group tip on 4 x 100 EUR (saves EUR 60)", out)
+	}
+}
+
+// In the date sweep an unpriced bundle never takes a slot ahead of a priced
+// one or claims a saving, and the fares each date listed apart are counted.
+func TestMIK11533_FindSweepKeepsUnpricedOutOfTheTop(t *testing.T) {
+	models.UseColor = false
+	withTempHome(t)
+	search := findBundles(bundleFrom("ZWE", "EUR", 0), bundleFrom("AMS", "EUR", 150))
+	stubFindSearch(t, func(ctx context.Context, o, d []string, date string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
+		res, err := search(ctx, o, d, date, opts)
+		res.UnrankedFares, res.UnrankedOmitted = []models.FlightResult{{Price: 80, Currency: "USD"}}, 1
+		return res, err
+	})
+	req := findReq
+	req.TopN = 4 // room for one unpriced bundle below the three priced ones
+	out := captureStdout(t, func() { _ = runFindSweep(context.Background(), req, "", 14, 0) })
+	if !strings.Contains(out, "1. EUR 150 ") || !strings.Contains(out, "4. unpriced") || strings.Contains(out, "[saves") {
+		t.Errorf("sweep = %q, want three EUR 150 first, the unpriced bundle 4th, no saving claimed", out)
+	}
+	if !strings.Contains(out, "Not compared (no currency") || !strings.Contains(out, "and 3 more not listed") {
+		t.Errorf("sweep = %q, want the listed-apart fares shown and the 3 left out of that list counted", out)
+	}
+}
+
+// The one-date find claims no saving for an unpriced bundle, and its JSON
+// carries the fares the search listed apart.
+func TestMIK11533_FindKeepsUnpricedFromSavingsAndListsTheUnranked(t *testing.T) {
+	models.UseColor = false
+	withTempHome(t)
+	search := findBundles(bundleFrom("ZWE", "EUR", 0), bundleFrom("AMS", "EUR", 150))
+	stubFindSearch(t, func(ctx context.Context, o, d []string, date string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
+		res, err := search(ctx, o, d, date, opts)
+		res.UnrankedFares, res.UnrankedOmitted = []models.FlightResult{{Price: 80, Currency: "USD"}}, 1
+		return res, err
+	})
+	table := captureStdout(t, func() { _ = runFind(context.Background(), findReq, "", false, 3) })
+	if strings.Contains(table, "[saves") || strings.Contains(table, "€0") || !strings.Contains(table, "unpriced") {
+		t.Errorf("find = %q, want the unpriced bundle shown as unpriced, with no saving", table)
+	}
+	if !strings.Contains(table, "Not compared (no currency") || !strings.Contains(table, "and 1 more not listed") {
+		t.Errorf("find = %q, want the listed-apart fares and their omission count in the table", table)
+	}
+	out := captureStdout(t, func() { _ = runFind(context.Background(), findReq, "json", false, 3) })
+	if !strings.Contains(out, `"unranked_fares"`) || !strings.Contains(out, `"unranked_omitted": 1`) {
+		t.Errorf("json = %q, want unranked_fares and unranked_omitted", out)
 	}
 }

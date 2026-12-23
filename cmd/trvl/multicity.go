@@ -9,6 +9,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/trip"
+	"github.com/MikkoParkkola/trvl/internal/watch"
 	"github.com/spf13/cobra"
 )
 
@@ -72,6 +73,11 @@ Examples:
 			ctx, cancel := context.WithTimeout(cmd.Context(), 120*time.Second)
 			defer cancel()
 
+			targetCurrency = strings.ToUpper(strings.TrimSpace(targetCurrency))
+			if targetCurrency != "" && !watch.IsValidCurrencyFormat(targetCurrency) {
+				return fmt.Errorf("--currency %q is not a 3-letter currency code (e.g. EUR)", targetCurrency)
+			}
+
 			opts := trip.MultiCityOptions{
 				DepartDate: departDate,
 				ReturnDate: returnDate,
@@ -126,8 +132,15 @@ func printMultiCityTable(result *trip.MultiCityResult) error {
 		return nil
 	}
 
-	fmt.Printf("Multi-city from %s: optimal order found (%d permutations checked)\n\n",
-		result.HomeAirport, result.Permutations)
+	if len(result.UnpricedLegs) > 0 {
+		fmt.Printf("This is the best among priced routes; no price for: %s\n\n", strings.Join(result.UnpricedLegs, ", "))
+	}
+	headline := "optimal order found"
+	if len(result.UnpricedLegs) > 0 {
+		headline = "best among priced orders"
+	}
+	fmt.Printf("Multi-city from %s: %s (%d permutations checked)\n\n",
+		result.HomeAirport, headline, result.Permutations)
 
 	// Print route.
 	route := append([]string{result.HomeAirport}, result.OptimalOrder...)
