@@ -37,8 +37,8 @@ func startConnectProxy(t *testing.T, backend, reply string) *connectProxy {
 		t.Fatalf("listen: %v", err)
 	}
 	p := &connectProxy{listener: listener, backend: backend, reply: reply}
-	registerFakeTunnelProxy(t, listener.Addr().String())
 	t.Cleanup(func() { _ = listener.Close() })
+	registerFakeTunnelProxy(t, listener.Addr().String()) // after Close's cleanup, so it is unregistered first
 	go func() {
 		for {
 			conn, err := listener.Accept()

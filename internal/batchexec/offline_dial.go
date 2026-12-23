@@ -5,27 +5,53 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/netguard"
 )
 
-// offlineHop refuses, under go test, a network hop that is not loopback unless
-// a live opt-in is set. Every Google request, and every client built on the
-// Chrome fingerprint dialers (ChromeHTTPClient), opens its connection through
-// dialRawVia, which checks the direct target, the proxy, and the target a
-// proxy would tunnel to; so these clients cannot reach Google from a test by
-// accident, with or without a TestMain guard (MIK-11523: tests reached Google
-// from a developer machine twice). Clients with their own transport are not
-// covered here. A refusal is counted (netguard.NoteOfflineRefusal) so the test
-// guard fails the run even when the test handled the error. Outside tests it
-// allows everything.
+// Under go test, with no live opt-in, the Chrome-fingerprint dial (dialRawVia,
+// behind every Google request and every ChromeHTTPClient) reaches this machine
+// only (MIK-11523: tests reached Google from a developer machine twice). It
+// checks the name before any lookup (offlineHop), the resolved peer at connect
+// time (offlineDialControl), and sends a CONNECT only to a fake proxy a test
+// registered (offlineTunnel). Each refusal is counted
+// (netguard.NoteOfflineRefusal) so the test guard fails the run even when the
+// test handled the error. Clients with their own transport are not covered
+// here. Outside tests, and with an opt-in, everything is allowed.
+
+// offline reports whether the offline rules apply.
+func offline() bool { return testing.Testing() && !netguard.LiveTestsAllowed() }
+
+// offlineRefusal counts a refusal and names the opt-in.
+func offlineRefusal(what string) error {
+	netguard.NoteOfflineRefusal()
+	return fmt.Errorf("batchexec: tests may not reach %s; set %s=1 (or %s=1) to run live tests", what, netguard.LiveIntegrationEnv, netguard.LiveProbeEnv)
+}
+
+// offlineHop refuses a hop (host or host:port) that does not name this machine.
 func offlineHop(hop string) error {
-	if !testing.Testing() || netguard.LiveTestsAllowed() || loopbackHop(hop) {
+	if !offline() || loopbackHop(hop) {
 		return nil
 	}
-	netguard.NoteOfflineRefusal()
-	return fmt.Errorf("batchexec: tests may not reach %s; set %s=1 (or %s=1) to run live tests", hop, netguard.LiveIntegrationEnv, netguard.LiveProbeEnv)
+	return offlineRefusal(hop)
+}
+
+// offlineDialControl refuses a socket whose resolved peer is not loopback, so a
+// name taken as local cannot resolve its way out.
+func offlineDialControl(_, address string, _ syscall.RawConn) error {
+	if !offline() {
+		return nil
+	}
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		host = address
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return nil
+	}
+	return offlineRefusal(address)
 }
 
 // loopbackHop reports whether hop (host or host:port) names this machine:
@@ -45,14 +71,17 @@ func loopbackHop(hop string) bool {
 
 // fakeTunnelProxies holds the addresses of CONNECT proxies that tests start
 // (registered from _test files only). Such a fake answers the tunnel itself and
-// never forwards outside, so a test may tunnel any target name through it.
+// never forwards outside.
 var fakeTunnelProxies sync.Map
 
-// offlineTunnel checks the target a proxy at proxyAddr would tunnel to: a
-// proxy a test did not start may forward anywhere.
+// offlineTunnel lets a CONNECT go only to a registered fake proxy: any other
+// proxy may forward anywhere, whatever the target looks like.
 func offlineTunnel(proxyAddr, target string) error {
+	if !offline() {
+		return nil
+	}
 	if _, fake := fakeTunnelProxies.Load(proxyAddr); fake {
 		return nil
 	}
-	return offlineHop(target)
+	return offlineRefusal(target + " through the proxy at " + proxyAddr)
 }
