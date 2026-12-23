@@ -452,9 +452,9 @@ Returns: 3 cheapest dates, weekday vs weekend analysis, savings insights, averag
 ```json
 {"home_airport": "HEL", "cities": "BCN,ROM,PAR", "depart_date": "2027-07-01"}
 ```
-Optional: `return_date` ("2027-07-21")
+Optional: `return_date` ("2027-07-21"), the date of the flight home; every other leg is priced on `depart_date`.
 
-Returns: optimal visit order, per-segment prices, total cost, savings vs worst order. Tries all permutations (up to 6 cities).
+Returns: optimal visit order, per-segment prices with the date each was priced for, total cost, savings vs worst order. Tries all permutations (up to 6 cities).
 
 ### update_preferences — Update user travel preferences
 ```json
