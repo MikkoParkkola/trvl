@@ -38,10 +38,17 @@ var (
 // the server in use, so a place is never answered from another server's cache (a test that points the
 // setting at its own server starts with a cold cache).
 func key(query string) string {
-	return searchURL() + "\x00" + strings.ToLower(strings.Join(strings.Fields(query), " "))
+	name := strings.ToLower(strings.Join(strings.Fields(query), " "))
+	if name == "" {
+		return "" // a blank name is no place: no key, no cache entry, no request
+	}
+	return searchURL() + "\x00" + name
 }
 
 func cached(k string) (Place, bool) {
+	if k == "" {
+		return Place{}, false
+	}
 	cacheMu.RLock()
 	defer cacheMu.RUnlock()
 	p, ok := cache[k]

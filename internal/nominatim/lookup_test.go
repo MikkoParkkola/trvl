@@ -113,6 +113,22 @@ func TestFailedLookupsAreNotCached(t *testing.T) {
 	}
 }
 
+func TestBlankPlaceNamesSendNoRequest(t *testing.T) {
+	var n atomic.Int64
+	useServer(t, func(w http.ResponseWriter, r *http.Request) { n.Add(1); _, _ = w.Write([]byte(oneHit)) })
+	for _, q := range []string{"", "   ", "\t\n"} {
+		if _, err := Lookup(context.Background(), q); err == nil {
+			t.Errorf("Lookup(%q) must fail", q)
+		}
+		if p, ok := Cached(q); ok {
+			t.Errorf("Cached(%q) = %+v, want nothing", q, p)
+		}
+	}
+	if n.Load() != 0 {
+		t.Fatalf("blank names sent %d requests, want 0", n.Load())
+	}
+}
+
 func TestNoResultsNamesThePlace(t *testing.T) {
 	useServer(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`[]`)) })
 	_, err := Lookup(context.Background(), "nowhere-place-xyz")
