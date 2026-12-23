@@ -551,17 +551,25 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	mergedFlights, feeUnranked := mergeRankedFlights(ctx, googleFlights, kiwiFlights, skiplaggedFlights, opts, ryanairFlights, wizzairFlights, transaviaFlights, easyjetFlights, vuelingFlights, norwegianFlights)
 	intake.unranked = append(intake.unranked, feeUnranked...)
 
-	// Cross-shop re-pricing (MIK-4956 Phase C) priced each segment of a
-	// Kiwi-discovered self-connect itinerary on Google Flights. A search asks
-	// Google one page (MIK-11488 RT.7), so switched on it says up front that it
-	// did not run, instead of failing every segment and marking the search
-	// partial. The engine (enrichCrossShop) waits for a pricer that is not
-	// Google.
-	if crossShopEnabled() && googleSucceeded {
+	// Cross-shop re-pricing (MIK-4956 Phase C): re-price each segment of a
+	// Kiwi-discovered self-connect itinerary on Google Flights and append a
+	// "book-direct" separate-tickets alternative. Gated + append-only, so it
+	// never alters the existing merge/booking flow. A segment that cannot be
+	// priced yields a non-definitive status -> completeness goes partial below
+	// (no fabricated total). Only runs when Google succeeded (it is the pricer).
+	// While crossShopCanRun is false (one Google page per search), switching it
+	// on says up front that it did not run instead of failing every segment.
+	if crossShopEnabled() && googleSucceeded && !crossShopCanRun {
 		statuses = append(statuses, models.ProviderStatus{
 			ID: crossShopProviderID, Name: crossShopProviderName,
 			Status: models.StatusSkipped, Error: crossShopNotRunNote,
 		})
+	} else if crossShopEnabled() && googleSucceeded {
+		alts, xshopStatus := enrichCrossShop(ctx, mergedFlights, googleSegmentPricer(intake.cur), crossShopDefaultWindow, opts)
+		statuses = append(statuses, xshopStatus)
+		if len(alts) > 0 {
+			mergedFlights = appendBookDirect(mergedFlights, alts, intake, opts)
+		}
 	}
 
 	// One plausibility pass after every merge and append, so book-direct

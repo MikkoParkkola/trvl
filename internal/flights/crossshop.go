@@ -42,6 +42,15 @@ const (
 	// connect itineraries (>=2 segments) are cross-shopped. A single-segment
 	// itinerary has nothing to re-price separately.
 	crossShopMinSegments = 2
+	// crossShopCanRun stays false while a search may send Google only one
+	// results page (MIK-11488 RT.7): the engine re-prices every segment on
+	// Google, so each segment would be refused. It is the one switch to flip if
+	// several spaced pages per command become allowed; the engine and its
+	// Google segment pricer are kept for that.
+	crossShopCanRun = false
+	// crossShopNotRunNote is the status shown, when the engine is switched on,
+	// while crossShopCanRun is false.
+	crossShopNotRunNote = "not run: it prices each segment on Google Flights, and a search asks Google one page"
 )
 
 // segmentPricer re-prices one segment (origin->dest on date) and returns the
@@ -60,11 +69,6 @@ type flightSegment struct {
 	DepartAt time.Time // scheduled departure (zero if unparseable)
 	HasTime  bool      // DepartAt is meaningful
 }
-
-// crossShopNotRunNote is the enricher's status when switched on: it priced
-// every segment on Google Flights, and a search asks Google one page
-// (MIK-11488 RT.7), so it does not run.
-const crossShopNotRunNote = "not run: it prices each segment on Google Flights, and a search asks Google one page"
 
 // crossShopEnabled gates the enricher. Off by default so it never alters
 // existing flows; opt in with TRVL_CROSSSHOP_ENRICH=1.
@@ -292,5 +296,32 @@ func enrichCrossShop(ctx context.Context, flights []models.FlightResult, price s
 		Name:    crossShopProviderName,
 		Status:  status,
 		Results: len(alts),
+	}
+}
+
+// googleSegmentPricer is the production segmentPricer: it re-prices a segment
+// via Google Flights only (a single bookable direct fare per leg), forcing the
+// session currency so per-segment prices sum cleanly. It deliberately does NOT
+// recurse into Kiwi (which would re-introduce bundling).
+func googleSegmentPricer(currency string) segmentPricer {
+	return func(ctx context.Context, origin, dest, date string, opts SearchOptions) ([]models.FlightResult, error) {
+		segOpts := SearchOptions{
+			Adults:     opts.Adults,
+			CabinClass: opts.CabinClass,
+			Currency:   currency,
+			SortBy:     models.SortCheapest,
+		}
+		// Segment re-pricing is never the user's own query: it may not spend
+		// the action's Google page (MIK-11488 RT.7).
+		res, err := SearchGooglePage(withNotPrimary(ctx), DefaultClient(), origin, dest, date, segOpts)
+		if err != nil {
+			return nil, err
+		}
+		if res == nil {
+			return nil, nil
+		}
+		// The page was asked in `currency`; a fare whose currency it left
+		// undetected takes the market, as in the main search.
+		return googleRowsWithCurrency(res.Flights, currency), nil
 	}
 }
