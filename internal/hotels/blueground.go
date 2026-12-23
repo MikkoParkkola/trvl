@@ -52,8 +52,8 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/logredact"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"github.com/MikkoParkkola/trvl/internal/providers"
-	"golang.org/x/text/unicode/norm"
 	"golang.org/x/time/rate"
 )
 
@@ -303,15 +303,11 @@ func bluegroundSlug(location string) (slug string, ok bool) {
 	return m.slug, true
 }
 
-// bluegroundFold covers letters that do not split into a base letter and an
-// accent mark; every other accent is stripped by the NFD pass in
-// bluegroundToken, so "Zürich" and "Hlavní město" keep all their letters.
-var bluegroundFold = strings.NewReplacer("ø", "o", "æ", "ae", "ł", "l", "đ", "d", "ß", "ss")
-
 // bluegroundToken slugifies a single free-text token to lowercase hyphenated
-// ASCII (dropping accents/punctuation).
+// ASCII (dropping accents/punctuation). preferences.Fold takes the accents
+// off ("Zürich", "Łódź"); the loop keeps a-z and digits only.
 func bluegroundToken(s string) string {
-	s = bluegroundFold.Replace(norm.NFD.String(strings.ToLower(strings.TrimSpace(s))))
+	s = preferences.Fold(s)
 	var b strings.Builder
 	prevHyphen := false
 	for _, r := range s {

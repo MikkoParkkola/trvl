@@ -13,6 +13,8 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/fareintel"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/nominatim"
+	"github.com/MikkoParkkola/trvl/internal/preferences"
+	"golang.org/x/text/unicode/norm"
 )
 
 // groundProviderKey returns the canonical provider-set component of the cache
@@ -255,49 +257,68 @@ func splitCountry(query string) (name, country string) {
 // pickCity returns the index of the autocomplete hit that best answers query,
 // and false when there is none.
 //
-// With no country in the query it trusts FlixBus's ranking: the first exact
-// (case-insensitive) name match, else the first hit. With a country ("Berlin,
+// With no country in the query, first match wins: the name as typed (case
+// and accent composition ignored), then the name with accents ignored,
+// then FlixBus's own first hit. With a country ("Berlin,
 // DE", see splitCityQuery) only that country's hits are candidates, and a
 // candidate must carry the asked-for name (exactly, or followed by a comma or
-// space, as in "Cambridge,ON" or "Paris Beauvais"); an exact name wins. No
+// space, as in "Cambridge,ON" or "Paris Beauvais"). Tiers there: full name as
+// typed, full name without accents, leading word as typed, leading word
+// without accents. No
 // candidate in the country means the pair is not served, never another
 // country's city: autocomplete pads weak queries with unrelated towns.
 func pickCity(cities []FlixBusCity, query string) (int, bool) {
 	name, country := splitCityQuery(query)
 	if country == "" {
-		for i, c := range cities {
-			if strings.EqualFold(c.Name, name) {
-				return i, true
+		for _, same := range []func(a, b string) bool{sameSpelling, sameLetters} {
+			for i, c := range cities {
+				if same(c.Name, name) {
+					return i, true
+				}
 			}
 		}
 		return 0, len(cities) > 0
 	}
-	first := -1
-	for i, c := range cities {
-		if !strings.EqualFold(c.Country, country) {
-			continue
-		}
-		if strings.EqualFold(c.Name, name) {
-			return i, true
-		}
-		if first < 0 && hasNamePrefix(c.Name, name) {
-			first = i
+	tiers := []func(c FlixBusCity) bool{
+		func(c FlixBusCity) bool { return sameSpelling(c.Name, name) },
+		func(c FlixBusCity) bool { return sameLetters(c.Name, name) },
+		func(c FlixBusCity) bool { return hasNamePrefix(c.Name, name, sameSpelling) },
+		func(c FlixBusCity) bool { return hasNamePrefix(c.Name, name, sameLetters) },
+	}
+	for _, match := range tiers {
+		for i, c := range cities {
+			if strings.EqualFold(c.Country, country) && match(c) {
+				return i, true
+			}
 		}
 	}
-	return max(first, 0), first >= 0
+	return 0, false
+}
+
+// sameSpelling compares two names case-insensitively after composing their
+// accents (NFC), so a decomposed "Querétaro" is the same spelling as a
+// precomposed one.
+func sameSpelling(a, b string) bool {
+	return strings.EqualFold(norm.NFC.String(a), norm.NFC.String(b))
+}
+
+// sameLetters is sameSpelling with accents ignored (preferences.Fold), so
+// "Queretaro" meets "Querétaro" and "Lodz" meets "Łódź".
+func sameLetters(a, b string) bool {
+	return strings.EqualFold(preferences.Fold(a), preferences.Fold(b))
 }
 
 // hasNamePrefix reports whether name starts with prefix and the prefix ends a
 // word (before a comma or space): "Cambridge,ON" and "Paris Beauvais" qualify
-// for "Cambridge" and "Paris"; "Parisot" does not. The compare is
-// strings.EqualFold, the same as an exact name match, so both accept the same
-// Unicode case variants.
-func hasNamePrefix(name, prefix string) bool {
+// for "Cambridge" and "Paris"; "Parisot" does not. same decides whether the
+// leading word equals prefix: sameSpelling keeps accents, sameLetters drops
+// them.
+func hasNamePrefix(name, prefix string, same func(a, b string) bool) bool {
 	if prefix == "" {
 		return false
 	}
 	for j := 0; j < len(name); j++ {
-		if (name[j] == ',' || name[j] == ' ') && strings.EqualFold(name[:j], prefix) {
+		if (name[j] == ',' || name[j] == ' ') && same(name[:j], prefix) {
 			return true
 		}
 	}
