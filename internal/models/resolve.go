@@ -149,10 +149,11 @@ func dominantCurrency(sources []PriceSource) string {
 // fills Savings (dearest - cheapest) and the cheapest provider name. To avoid a
 // false "cheapest" across currencies, comparison is restricted to sources that
 // share the (now deterministically chosen) currency; differently-currency
-// sources are kept in Sources but excluded from the min/savings math.
-func recomputeSourceEconomics(sources []PriceSource) (cheapest float64, currency, cheapestProvider, bookingURL string, savings float64) {
+// sources are kept in Sources but excluded from the min/savings math. picked is
+// the index of the chosen source, -1 when no source has a price.
+func recomputeSourceEconomics(sources []PriceSource) (cheapest float64, currency, cheapestProvider, bookingURL string, savings float64, picked int) {
 	if len(sources) == 0 {
-		return 0, "", "", "", 0
+		return 0, "", "", "", 0, -1
 	}
 	cmpCur := dominantCurrency(sources)
 	// Use case-insensitive compare for the group (per spec); return values
@@ -173,10 +174,10 @@ func recomputeSourceEconomics(sources []PriceSource) (cheapest float64, currency
 		}
 	}
 	if minIdx == -1 {
-		return 0, sources[0].Currency, "", sources[0].BookingURL, 0
+		return 0, sources[0].Currency, "", sources[0].BookingURL, 0, -1
 	}
 	m := sources[minIdx]
-	return m.Price, m.Currency, m.Provider, m.BookingURL, maxPrice - m.Price
+	return m.Price, m.Currency, m.Provider, m.BookingURL, maxPrice - m.Price, minIdx
 }
 
 func foldFlightSource(dst *FlightResult, src FlightResult) {
@@ -189,7 +190,7 @@ func foldFlightSource(dst *FlightResult, src FlightResult) {
 		RetrievedAt: now,
 		Freshness:   ClassifyFreshness(src.Provider, now, now),
 	})
-	price, cur, prov, url, savings := recomputeSourceEconomics(dst.Sources)
+	price, cur, prov, url, savings, picked := recomputeSourceEconomics(dst.Sources)
 	if price > 0 {
 		dst.Price = price
 		dst.Currency = cur
@@ -198,7 +199,12 @@ func foldFlightSource(dst *FlightResult, src FlightResult) {
 		// Fare-risk attributes must travel with the cheapest headline price so a
 		// consumer never ranks the cheapest provider while reading another
 		// provider's baggage / self-connect / fare terms (Frankenfare fix).
-		if prov == src.Provider {
+		// They are copied when the fare just added is the one picked, by
+		// position: one provider can send the same flights at two prices.
+		// ponytail: only the picked fare's terms are on dst, so a later pick of
+		// an older source keeps the current terms; within one ranking currency
+		// the pick only moves to the newest source.
+		if picked == len(dst.Sources)-1 {
 			dst.SelfConnect = src.SelfConnect
 			dst.FareType = src.FareType
 			dst.Warnings = src.Warnings
