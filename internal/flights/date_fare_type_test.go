@@ -51,6 +51,22 @@ func TestDateRowsCarryTheFareType(t *testing.T) {
 			wantWarning: startingTotal,
 		},
 		{
+			name:      "the booking warning is found by its text, not its place",
+			roundTrip: true,
+			flights: []models.FlightResult{
+				{Price: 85, Currency: "EUR", Warnings: []string{"an unrelated note", kiwiNativeRoundTripWarning}},
+			},
+			wantType:    models.FareRoundTrip,
+			wantWarning: kiwiNativeRoundTripWarning,
+		},
+		{
+			name:      "an untyped fare with no booking warning is not labelled",
+			roundTrip: true,
+			flights: []models.FlightResult{
+				{Price: 80, Currency: "EUR", Warnings: []string{"an unrelated note"}},
+			},
+		},
+		{
 			name:    "one way",
 			flights: []models.FlightResult{{Price: 60, Currency: "EUR", Warnings: []string{"a one-way note"}}},
 		},
