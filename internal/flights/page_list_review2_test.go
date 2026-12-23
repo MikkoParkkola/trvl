@@ -18,6 +18,8 @@ func TestListTokenReadIsWholeAndStrict(t *testing.T) {
 		{"two quotes", base64.StdEncoding.EncodeToString([]byte(quote + "\x1a\x05\x1a\x03USD")), ""},
 		{"two currencies in the quote", base64.StdEncoding.EncodeToString([]byte("\x1a\x0a\x1a\x03EUR\x1a\x03USD")), ""},
 		{"cut after the quote", base64.StdEncoding.EncodeToString([]byte(quote + "\x0a\x09ab")), ""},
+		{"quote also as a varint", base64.StdEncoding.EncodeToString([]byte(quote + "\x18\x01")), ""},
+		{"field number zero", base64.StdEncoding.EncodeToString([]byte("\x00\x01" + quote)), ""},
 	}
 	for _, c := range cases {
 		if got := tokenCurrency([]any{nil, []any{nil, c.token}}); got != c.want {

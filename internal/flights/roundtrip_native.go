@@ -83,7 +83,8 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 // transient rate-limit, not a structural round-trip rejection; routing every
 // round-trip to composition-only discarded these real fares.
 func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin, destination, date, returnDate string, opts SearchOptions, target string) ([]models.FlightResult, []models.ProviderStatus) {
-	if !googleEligible(ctx) {
+	listRes, fromList, listErr := listPageFor(ctx, origin, destination, date, returnDate)
+	if !fromList && !googleEligible(ctx) {
 		return nil, []models.ProviderStatus{{
 			ID:     "native_roundtrip:google_flights",
 			Name:   "Google Flights (native round-trip)",
@@ -95,8 +96,11 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 	rtOpts.ReturnDate = returnDate // request the native round-trip fare in one call
 	rtOpts.FirstResult = false     // keep the full list so the cheapest can win
 
-	result, err := SearchGooglePage(ctx, client, origin, destination, date, rtOpts)
-	if pageAllowanceSpent(err) {
+	result, err := listRes, listErr
+	if !fromList {
+		result, err = SearchGooglePage(ctx, client, origin, destination, date, rtOpts)
+	}
+	if pageAllowanceSpent(err) || isListSkip(err) {
 		// This action's one page already went to another search.
 		st := models.ProviderStatus{ID: "native_roundtrip:google_flights", Name: "Google Flights (native round-trip)"}
 		st.Status, st.Error = models.StatusSkipped, err.Error()
@@ -115,6 +119,13 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 	var native []models.FlightResult
 	if result != nil {
 		native = tagGoogleNativeRoundTrip(result.Flights, origin, destination, date, returnDate, opts.Currency)
+		// A list fare's price is for the whole list, so its link is the
+		// list page, not a one-pair search that may lack the return behind it.
+		if fromList {
+			for i := range native {
+				native[i].BookingURL = listPageOf(ctx).url
+			}
+		}
 	}
 	if target == "" {
 		target = resolveRankingCurrency(opts)

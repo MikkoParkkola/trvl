@@ -30,7 +30,9 @@ import (
 // never read as "no flights".
 func pageEchoMatches(query any, origin, destination, date, returnDate string) error {
 	segs, table, ok := readEcho(query)
-	if !ok {
+	// A single-place page echoes one place per side; a list here is as
+	// unreadable as before lists existed.
+	if !ok || !onePlacePerSide(segs) {
 		return fmt.Errorf("google flights results page does not confirm which search it answers (layout changed?)")
 	}
 	want := [][3]string{{origin, destination, date}}
@@ -42,9 +44,9 @@ func pageEchoMatches(query any, origin, destination, date, returnDate string) er
 	}
 	for i, w := range want {
 		s := segs[i]
-		if !placeIs(s.from, w[0], table) || !placeIs(s.to, w[1], table) || s.date != w[2] {
+		if len(s.from) != 1 || len(s.to) != 1 || !placeIs(s.from[0], w[0], table) || !placeIs(s.to[0], w[1], table) || s.date != w[2] {
 			return fmt.Errorf("google flights answered %s to %s on %s, but %s to %s on %s was asked (page not for this search)",
-				s.from.code, s.to.code, s.date, w[0], w[1], w[2])
+				placeCodes(s.from), placeCodes(s.to), s.date, w[0], w[1], w[2])
 		}
 	}
 	return nil
@@ -73,7 +75,7 @@ type echoPlace struct {
 }
 
 type echoSeg struct {
-	from, to echoPlace
+	from, to []echoPlace // one entry per place; a single-place page has one each
 	date     string
 }
 
@@ -127,8 +129,8 @@ func readEcho(query any) (segs []echoSeg, table placeTable, ok bool) {
 		if len(s) <= 6 {
 			return nil, table, false
 		}
-		from, okFrom := readPlace(s[0])
-		to, okTo := readPlace(s[1])
+		from, okFrom := readSide(s[0])
+		to, okTo := readSide(s[1])
 		date, okDate := s[6].(string)
 		if !okFrom || !okTo || !okDate || date == "" {
 			return nil, table, false
@@ -156,17 +158,9 @@ func readEcho(query any) (segs []echoSeg, table placeTable, ok bool) {
 	return segs, table, true
 }
 
-// readPlace reads [[[code, kind]]], exactly one entry at each wrapper level.
+// readPlace reads one echoed entry, [code, kind].
 func readPlace(v any) (echoPlace, bool) {
-	outer := asList(v)
-	if len(outer) != 1 {
-		return echoPlace{}, false
-	}
-	p := asList(outer[0])
-	if len(p) != 1 {
-		return echoPlace{}, false
-	}
-	pair := asList(p[0])
+	pair := asList(v)
 	if len(pair) < 2 {
 		return echoPlace{}, false
 	}
