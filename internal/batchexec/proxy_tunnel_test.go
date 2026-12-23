@@ -26,6 +26,7 @@ func startStallingProxy(t *testing.T, reply string) *neturl.URL {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
+	registerFakeTunnelProxy(t, listener.Addr().String())
 	done := make(chan struct{})
 	t.Cleanup(func() {
 		close(done)

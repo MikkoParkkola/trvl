@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"sync/atomic"
 )
 
 // AllowLocalEnv opts a process back in to provider destinations that the
@@ -46,6 +47,18 @@ const (
 func LiveTestsAllowed() bool {
 	return strings.TrimSpace(os.Getenv(LiveIntegrationEnv)) != "" || strings.TrimSpace(os.Getenv(LiveProbeEnv)) != ""
 }
+
+// offlineRefusals counts dials the offline check refused under test.
+var offlineRefusals atomic.Int64
+
+// NoteOfflineRefusal records a dial the offline check refused, so the test
+// guard in internal/testoffline can fail the run even when the test that made
+// it handled the error.
+func NoteOfflineRefusal() { offlineRefusals.Add(1) }
+
+// TakeOfflineRefusals returns the refusals recorded since the last call and
+// starts the count again.
+func TakeOfflineRefusals() int64 { return offlineRefusals.Swap(0) }
 
 // ErrDestinationRefused is the sentinel behind every address-policy refusal.
 //

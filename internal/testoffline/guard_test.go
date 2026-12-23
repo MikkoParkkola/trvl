@@ -5,6 +5,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/netguard"
 )
 
 // The guard refuses a lookup of an outside host before any socket opens and
@@ -48,5 +50,18 @@ func TestGuardMainStandsAsideForLiveOptIn(t *testing.T) {
 		if (during != plain) != c.guarded {
 			t.Errorf("probes=%q: guard installed = %v, want %v", c.probes, during != plain, c.guarded)
 		}
+	}
+}
+
+// A dial the offline check refused (netguard.NoteOfflineRefusal) fails the run
+// even when the test that caused it handled the error and passed.
+func TestGuardMainFailsARunWithARefusedDial(t *testing.T) {
+	saved := net.DefaultResolver
+	t.Cleanup(func() { net.DefaultResolver = saved })
+	if code := GuardMain(runFunc(func() int { netguard.NoteOfflineRefusal(); return 0 })); code == 0 {
+		t.Error("GuardMain passed a run in which a dial was refused")
+	}
+	if code := GuardMain(runFunc(func() int { return 0 })); code != 0 {
+		t.Errorf("GuardMain failed a clean run: %d", code)
 	}
 }
