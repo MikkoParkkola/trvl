@@ -64,6 +64,9 @@ func Lookup(ctx context.Context, query string) (Place, error) {
 	if p, ok := cached(k); ok {
 		return p, nil
 	}
+	if err := ctx.Err(); err != nil { // already cancelled: start no request nobody is waiting for
+		return Place{}, err
+	}
 	ch := flights.DoChan(k, func() (any, error) {
 		sctx, cancel := searchctx.DetachedWithin(ctx, sharedBudget)
 		defer cancel()

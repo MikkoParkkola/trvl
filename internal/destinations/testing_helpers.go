@@ -1,5 +1,11 @@
 package destinations
 
+import (
+	"os"
+
+	"github.com/MikkoParkkola/trvl/internal/nominatim"
+)
+
 // This file provides test-only helpers for overriding API URLs and clearing caches.
 // The package uses unexported variables for URLs to allow test substitution.
 //
@@ -10,7 +16,6 @@ package destinations
 
 // Mutable URL variables (package-level constants replaced with vars for testability).
 var (
-	nominatimAPIURL      = "" // empty: the shared setting in internal/nominatim
 	openMeteoAPIURL      = openMeteoURL
 	restCountriesAPIURL  = restCountriesURL
 	nagerDateAPIURL      = nagerDateURL
@@ -18,10 +23,13 @@ var (
 	exchangeRateAPIURL   = exchangeRateURL
 )
 
-// setTestNominatimURL overrides the Nominatim URL and returns the previous value.
+// setTestNominatimURL points the shared Nominatim setting at a test server (loopback allowed) and
+// returns the previous value. The place cache lives in internal/nominatim and outlives the test, so
+// tests that read a lookup answer use a place name no other test uses.
 func setTestNominatimURL(url string) string {
-	prev := nominatimAPIURL
-	nominatimAPIURL = url
+	prev := os.Getenv(nominatim.EnvURL)
+	_ = os.Setenv(nominatim.EnvURL, url)
+	_ = os.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", "1")
 	return prev
 }
 
@@ -104,10 +112,6 @@ func setTestOpenTripMapURL(url string) string {
 
 // clearAllCaches resets all in-memory caches for test isolation.
 func clearAllCaches() {
-	geoCache.Lock()
-	geoCache.entries = make(map[string]GeoResult)
-	geoCache.Unlock()
-
 	weatherCache.Lock()
 	weatherCache.entries = make(map[string]weatherCacheEntry)
 	weatherCache.Unlock()
