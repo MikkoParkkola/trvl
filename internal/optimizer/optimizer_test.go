@@ -420,7 +420,7 @@ func TestOptimizerGivesThePageToTheBaseline(t *testing.T) {
 	}
 	candidates := []*candidate{
 		{origin: "TKU", dest: "BCN", departDate: "2026-07-01", hackTypes: []string{"positioning"}},
-		{origin: "HEL", dest: "BCN", departDate: "2026-07-01"},
+		{origin: "HEL", dest: "BCN", departDate: "2026-07-01", strategy: baselineStrategy},
 		{origin: "TMP", dest: "BCN", departDate: "2026-07-01", hackTypes: []string{"positioning"}},
 	}
 	searchCandidates(t.Context(), candidates, closed, OptimizeInput{MaxAPICalls: 10})

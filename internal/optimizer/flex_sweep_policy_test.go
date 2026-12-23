@@ -48,7 +48,7 @@ func TestFlexDayTheBudgetCannotCoverIsNamed(t *testing.T) {
 	client, _ := googleCounter(t)
 	in := flexInput()
 	in.MaxAPICalls = 1 // the baseline takes the one unit; no unit is left for the flex day
-	base := &candidate{origin: "HEL", dest: "BCN", departDate: in.DepartDate}
+	base := &candidate{origin: "HEL", dest: "BCN", departDate: in.DepartDate, strategy: baselineStrategy}
 	note := searchCandidates(context.Background(), []*candidate{base, flexCandidate("2027-03-09")}, client, in)
 	if !strings.Contains(note, "2027-03-09") || !strings.Contains(note, "not priced") {
 		t.Fatalf("note %q does not name the unpriced flex day", note)
@@ -61,7 +61,7 @@ func TestBaselineSearchStillAsksGoogle(t *testing.T) {
 	client, google := googleCounter(t)
 	in := flexInput()
 	in.MaxAPICalls = 15
-	base := &candidate{origin: "HEL", dest: "BCN", departDate: in.DepartDate}
+	base := &candidate{origin: "HEL", dest: "BCN", departDate: in.DepartDate, strategy: baselineStrategy}
 	// The optimiser run is one user action with its one Google page
 	// (MIK-11488 RT.7); the baseline must still be the search that uses it.
 	searchCandidates(flights.WithGoogleGrant(context.Background()), []*candidate{base}, client, in)
@@ -102,7 +102,7 @@ func TestFlexDaysAskGoogleNoPage(t *testing.T) {
 	if n := google.Load(); n != 0 {
 		t.Fatalf("flex days alone sent %d Google pages, want 0", n)
 	}
-	candidates = append(candidates, &candidate{origin: "HEL", dest: "BCN", departDate: in.DepartDate})
+	candidates = append(candidates, &candidate{origin: "HEL", dest: "BCN", departDate: in.DepartDate, strategy: baselineStrategy})
 	for _, c := range candidates {
 		c.searched = false
 	}
