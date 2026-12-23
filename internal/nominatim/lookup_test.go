@@ -71,26 +71,38 @@ func TestConcurrentLookupsOfOnePlaceMakeOneRequest(t *testing.T) {
 
 func TestACallerThatLeavesDoesNotFailTheOthers(t *testing.T) {
 	var n atomic.Int64
-	arrived := make(chan struct{}, 1)
+	arrived := make(chan struct{}, 4)
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	free := func() { releaseOnce.Do(func() { close(release) }) }
 	useServer(t, func(w http.ResponseWriter, r *http.Request) {
 		n.Add(1)
 		arrived <- struct{}{}
 		<-release
 		_, _ = w.Write([]byte(oneHit))
 	})
+	t.Cleanup(free) // registered after the server's close, so it runs first: the handler is never left blocked
 	first, cancelFirst := context.WithCancel(context.Background())
 	firstDone := make(chan error, 1)
 	go func() { _, err := Lookup(first, "leaver-place-xyz"); firstDone <- err }()
-	<-arrived // the first caller's request is at the server
+	select {
+	case <-arrived: // the first caller's request is at the server
+	case <-time.After(10 * time.Second):
+		t.Fatal("the first request never reached the server")
+	}
 	cancelFirst()
-	if err := <-firstDone; err == nil {
-		t.Fatal("the caller that left must get its own error")
+	select {
+	case err := <-firstDone:
+		if err == nil {
+			t.Fatal("the caller that left must get its own error")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the caller that left never returned")
 	}
 	second := make(chan error, 1)
 	go func() { _, err := Lookup(context.Background(), "leaver-place-xyz"); second <- err }()
 	time.Sleep(20 * time.Millisecond) // let the second caller join the pending request
-	close(release)
+	free()
 	if err := <-second; err != nil {
 		t.Fatalf("the other caller must still get the place: %v", err)
 	}
@@ -129,6 +141,22 @@ func TestTransportErrorsDoNotExposeTheConfiguredAddress(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "SECRET-TOKEN") || strings.Contains(err.Error(), "/search") {
 		t.Fatalf("the error exposes the configured address: %v", err)
+	}
+}
+
+// A redirect with a Location Go cannot parse puts that Location in its own error text; it can hold a
+// credential too, so it must not reach the message either.
+func TestRedirectErrorsDoNotExposeTheLocation(t *testing.T) {
+	useServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "http://[bad/%zz?key=SECRET-REDIRECT")
+		w.WriteHeader(http.StatusFound)
+	})
+	_, err := Lookup(context.Background(), "redirect-place-xyz")
+	if err == nil {
+		t.Fatal("expected an error for an unusable redirect")
+	}
+	if strings.Contains(err.Error(), "SECRET-REDIRECT") {
+		t.Fatalf("the error exposes the redirect target: %v", err)
 	}
 }
 

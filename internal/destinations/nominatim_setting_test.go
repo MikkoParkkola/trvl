@@ -19,7 +19,10 @@ type nominatimResult struct {
 func TestGeocodeUsesTheConfiguredServer(t *testing.T) {
 	seen := make(chan [2]string, 1) // what the server saw, handed over without sharing variables
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen <- [2]string{r.URL.Path, r.URL.Query().Get("q")}
+		select {
+		case seen <- [2]string{r.URL.Path, r.URL.Query().Get("q")}:
+		default: // a duplicate request must not block the handler; the count is not what this test checks
+		}
 		_, _ = w.Write([]byte(`[{"lat":"59.91","lon":"10.75","address":{"country_code":"no","city":"Oslo"}}]`))
 	}))
 	defer srv.Close()

@@ -60,12 +60,13 @@ func TestRouteLegsLookUpEachCityOnce(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(perCity) != 6 {
-		t.Fatalf("looked up %d distinct cities, want 6: %v", len(perCity), perCity)
+	want := []string{origin, dest, "routeonce-hub1-xyz", "routeonce-hub2-xyz", "routeonce-hub3-xyz", "routeonce-hub4-xyz"}
+	if len(perCity) != len(want) {
+		t.Fatalf("looked up %d distinct cities, want %d: %v", len(perCity), len(want), perCity)
 	}
-	for city, n := range perCity {
-		if n != 1 {
-			t.Errorf("%s was looked up %d times, want 1", city, n)
+	for _, city := range want {
+		if perCity[city] != 1 {
+			t.Errorf("%s was looked up %d times, want 1", city, perCity[city])
 		}
 	}
 }

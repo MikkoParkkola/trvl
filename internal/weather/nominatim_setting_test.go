@@ -13,7 +13,10 @@ import (
 func TestGeocodeCityUsesTheConfiguredNominatimServer(t *testing.T) {
 	seen := make(chan [3]string, 1) // what the server saw, handed over without sharing variables
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen <- [3]string{r.URL.Path, r.URL.Query().Get("q"), r.URL.Query().Get("keep")}
+		select {
+		case seen <- [3]string{r.URL.Path, r.URL.Query().Get("q"), r.URL.Query().Get("keep")}:
+		default: // a duplicate request must not block the handler; the count is not what this test checks
+		}
 		_, _ = w.Write([]byte(`[{"lat":"59.91","lon":"10.75"}]`))
 	}))
 	defer srv.Close()
