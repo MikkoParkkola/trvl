@@ -53,10 +53,10 @@ func searchURL() string {
 	return DefaultSearchURL
 }
 
-// requestURL is searchURL with the given parameters merged into any query the
-// address already carries.
-func requestURL(params url.Values) string {
-	u, _ := url.Parse(searchURL())
+// requestURL is the search address base with the given parameters merged into any query it
+// already carries.
+func requestURL(base string, params url.Values) string {
+	u, _ := url.Parse(base)
 	q := u.Query()
 	for k, vs := range params {
 		q[k] = vs

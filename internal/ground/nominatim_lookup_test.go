@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,17 +18,19 @@ import (
 
 // A route over 6 cities searches 9 city pairs at once; every pair looks up both of its cities for
 // Transitous. Each city must cost one public lookup, however many pairs ask for it at the same time.
-// Counted against a local server in this test, not measured against the public one.
+// Counted per city against a local server in this test, not measured against the public one.
 func TestRouteLegsLookUpEachCityOnce(t *testing.T) {
-	var arrivals atomic.Int64
+	var mu sync.Mutex
+	perCity := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		arrivals.Add(1)
+		mu.Lock()
+		perCity[r.URL.Query().Get("q")]++
+		mu.Unlock()
 		time.Sleep(200 * time.Millisecond) // hold the answer so every concurrent caller reaches the lookup
 		_ = json.NewEncoder(w).Encode([]map[string]string{{"lat": "60.1", "lon": "24.9"}})
 	}))
 	defer srv.Close()
-	t.Setenv("TRVL_NOMINATIM_URL", srv.URL+"/search")
-	t.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", "1")
+	useNominatim(t, srv.URL)
 
 	trans := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(transitousResponse{Itineraries: []transitousItinerary{}})
@@ -41,8 +42,7 @@ func TestRouteLegsLookUpEachCityOnce(t *testing.T) {
 	t.Cleanup(func() { transitousClient, transitousLimiter = origClient, origLimiter })
 
 	origin, dest := "routeonce-origin-xyz", "routeonce-dest-xyz"
-	var pairs [][2]string
-	pairs = append(pairs, [2]string{origin, dest})
+	pairs := [][2]string{{origin, dest}}
 	for i := 1; i <= 4; i++ {
 		hub := fmt.Sprintf("routeonce-hub%d-xyz", i)
 		pairs = append(pairs, [2]string{origin, hub}, [2]string{hub, dest})
@@ -57,8 +57,16 @@ func TestRouteLegsLookUpEachCityOnce(t *testing.T) {
 		}(p[0], p[1])
 	}
 	wg.Wait()
-	if got := arrivals.Load(); got != 6 {
-		t.Fatalf("9 city pairs over 6 cities made %d lookups, want 6", got)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(perCity) != 6 {
+		t.Fatalf("looked up %d distinct cities, want 6: %v", len(perCity), perCity)
+	}
+	for city, n := range perCity {
+		if n != 1 {
+			t.Errorf("%s was looked up %d times, want 1", city, n)
+		}
 	}
 }
 
@@ -69,8 +77,7 @@ func TestPlaceLookupFailureDoesNotTripTheTransitousBreaker(t *testing.T) {
 		http.Error(w, "down", http.StatusInternalServerError)
 	}))
 	defer srv.Close()
-	t.Setenv("TRVL_NOMINATIM_URL", srv.URL+"/search")
-	t.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", "1")
+	useNominatim(t, srv.URL)
 
 	orig := groundBreaker
 	groundBreaker = breaker.New()

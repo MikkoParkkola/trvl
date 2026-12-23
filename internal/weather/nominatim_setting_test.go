@@ -11,9 +11,9 @@ import (
 // The lookup goes to the server named by TRVL_NOMINATIM_URL, with its own
 // parameters merged into the query the setting already carries.
 func TestGeocodeCityUsesTheConfiguredNominatimServer(t *testing.T) {
-	var gotPath, gotQ, gotKeep string
+	seen := make(chan [3]string, 1) // what the server saw, handed over without sharing variables
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath, gotQ, gotKeep = r.URL.Path, r.URL.Query().Get("q"), r.URL.Query().Get("keep")
+		seen <- [3]string{r.URL.Path, r.URL.Query().Get("q"), r.URL.Query().Get("keep")}
 		_, _ = w.Write([]byte(`[{"lat":"59.91","lon":"10.75"}]`))
 	}))
 	defer srv.Close()
@@ -24,7 +24,7 @@ func TestGeocodeCityUsesTheConfiguredNominatimServer(t *testing.T) {
 	if err != nil || got.lat != 59.91 || got.lon != 10.75 {
 		t.Fatalf("geocodeCity = %+v, %v", got, err)
 	}
-	if gotPath != "/mysearch" || !strings.EqualFold(gotQ, "Settingtown Weather") || gotKeep != "1" {
-		t.Fatalf("server saw path=%q q=%q keep=%q", gotPath, gotQ, gotKeep)
+	if g := <-seen; g[0] != "/mysearch" || !strings.EqualFold(g[1], "Settingtown Weather") || g[2] != "1" {
+		t.Fatalf("server saw %v", g)
 	}
 }

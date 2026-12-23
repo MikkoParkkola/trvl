@@ -3,6 +3,7 @@ package nominatim
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,8 +29,8 @@ type reply struct {
 }
 
 // fetch asks the configured server for one place, after waiting for its turn on the public server.
-func fetch(ctx context.Context, query string) (Place, error) {
-	apiURL := requestURL(url.Values{"q": {query}, "format": {"json"}, "limit": {"1"}, "addressdetails": {"1"}})
+func fetch(ctx context.Context, base, query string) (Place, error) {
+	apiURL := requestURL(base, url.Values{"q": {query}, "format": {"json"}, "limit": {"1"}, "addressdetails": {"1"}})
 	if err := wait(ctx, apiURL); err != nil {
 		return Place{}, fmt.Errorf("nominatim: %w", err)
 	}
@@ -40,6 +41,12 @@ func fetch(ctx context.Context, query string) (Place, error) {
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := client.Do(req)
 	if err != nil {
+		// A transport error names the whole request URL, query included. The configured address may hold
+		// a credential and the message reaches CLI and MCP output, so keep the cause and drop the URL.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
 		return Place{}, fmt.Errorf("nominatim request: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()

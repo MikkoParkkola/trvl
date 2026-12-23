@@ -71,22 +71,25 @@ func TestConcurrentLookupsOfOnePlaceMakeOneRequest(t *testing.T) {
 
 func TestACallerThatLeavesDoesNotFailTheOthers(t *testing.T) {
 	var n atomic.Int64
+	arrived := make(chan struct{}, 1)
 	release := make(chan struct{})
 	useServer(t, func(w http.ResponseWriter, r *http.Request) {
 		n.Add(1)
+		arrived <- struct{}{}
 		<-release
 		_, _ = w.Write([]byte(oneHit))
 	})
-	short, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
-	defer cancel()
-	first := make(chan error, 1)
-	go func() { _, err := Lookup(short, "leaver-place-xyz"); first <- err }()
-	time.Sleep(10 * time.Millisecond)
+	first, cancelFirst := context.WithCancel(context.Background())
+	firstDone := make(chan error, 1)
+	go func() { _, err := Lookup(first, "leaver-place-xyz"); firstDone <- err }()
+	<-arrived // the first caller's request is at the server
+	cancelFirst()
+	if err := <-firstDone; err == nil {
+		t.Fatal("the caller that left must get its own error")
+	}
 	second := make(chan error, 1)
 	go func() { _, err := Lookup(context.Background(), "leaver-place-xyz"); second <- err }()
-	if err := <-first; err == nil {
-		t.Fatal("the caller whose deadline passed must get its own error")
-	}
+	time.Sleep(20 * time.Millisecond) // let the second caller join the pending request
 	close(release)
 	if err := <-second; err != nil {
 		t.Fatalf("the other caller must still get the place: %v", err)
@@ -110,6 +113,22 @@ func TestFailedLookupsAreNotCached(t *testing.T) {
 	}
 	if _, err := Lookup(context.Background(), "retry-place-xyz"); err != nil {
 		t.Fatalf("a failure must not be cached: %v", err)
+	}
+}
+
+// A transport error must not carry the configured address: it can hold a credential in its query, and the
+// message reaches CLI and MCP output.
+func TestTransportErrorsDoNotExposeTheConfiguredAddress(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	t.Setenv(EnvURL, srv.URL+"/search?key=SECRET-TOKEN")
+	t.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", "1")
+	srv.Close() // nothing listens: the request fails in transport
+	_, err := Lookup(context.Background(), "leaky-place-xyz")
+	if err == nil {
+		t.Fatal("expected a transport error")
+	}
+	if strings.Contains(err.Error(), "SECRET-TOKEN") || strings.Contains(err.Error(), "/search") {
+		t.Fatalf("the error exposes the configured address: %v", err)
 	}
 }
 

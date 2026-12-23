@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -226,9 +227,9 @@ func TestGroundRouteDedupKey_Unique(t *testing.T) {
 }
 
 func TestGeocodeCity_CacheHit(t *testing.T) {
-	calls := 0
+	var calls atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
+		calls.Add(1)
 		_, _ = w.Write([]byte(`[{"lat":"48.8566","lon":"2.3522"}]`))
 	}))
 	defer srv.Close()
@@ -243,8 +244,8 @@ func TestGeocodeCity_CacheHit(t *testing.T) {
 			t.Errorf("coord = %+v, want {48.8566 2.3522}", coord)
 		}
 	}
-	if calls != 1 {
-		t.Errorf("two spellings made %d requests, want 1", calls)
+	if n := calls.Load(); n != 1 {
+		t.Errorf("two spellings made %d requests, want 1", n)
 	}
 }
 

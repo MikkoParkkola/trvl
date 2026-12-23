@@ -8,9 +8,9 @@ import (
 )
 
 func TestGeocodeCityUsesTheConfiguredNominatimServer(t *testing.T) {
-	var gotPath, gotQ string
+	seen := make(chan [2]string, 1) // what the server saw, handed over without sharing variables
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotPath, gotQ = r.URL.Path, r.URL.Query().Get("q")
+		seen <- [2]string{r.URL.Path, r.URL.Query().Get("q")}
 		_, _ = w.Write([]byte(`[{"lat":"59.91","lon":"10.75"}]`))
 	}))
 	defer srv.Close()
@@ -21,7 +21,7 @@ func TestGeocodeCityUsesTheConfiguredNominatimServer(t *testing.T) {
 	if err != nil || got.lat != 59.91 || got.lon != 10.75 {
 		t.Fatalf("geocodeCity = %+v, %v", got, err)
 	}
-	if gotPath != "/mysearch" || gotQ != "Settingtown Ground" {
-		t.Fatalf("server saw path=%q q=%q", gotPath, gotQ)
+	if g := <-seen; g[0] != "/mysearch" || g[1] != "Settingtown Ground" {
+		t.Fatalf("server saw %v", g)
 	}
 }

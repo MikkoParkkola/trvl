@@ -61,7 +61,7 @@ func TestSearchURLUsesTheEnvSettingOnlyWhenItIsAUsableURL(t *testing.T) {
 
 func TestRequestURLMergesParamsIntoAnExistingQuery(t *testing.T) {
 	t.Setenv(EnvURL, "https://geo.example.test/search?email=me%40example.test#frag")
-	got := requestURL(url.Values{"q": {"Oslo"}, "format": {"json"}})
+	got := requestURL(searchURL(), url.Values{"q": {"Oslo"}, "format": {"json"}})
 	u, err := url.Parse(got)
 	if err != nil || u.Fragment != "" || u.Query().Get("email") != "me@example.test" ||
 		u.Query().Get("q") != "Oslo" || u.Query().Get("format") != "json" || strings.Count(got, "?") != 1 {
@@ -136,19 +136,28 @@ func TestWaitGivesUpWhenTheContextEnds(t *testing.T) {
 func TestNoOtherPackageHardcodesThePublicServer(t *testing.T) {
 	fsys := os.DirFS(filepath.Join("..", ".."))
 	var strays []string
-	_ = fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+	walkErr := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
 		if path == "internal/nominatim/nominatim.go" {
 			return nil
 		}
 		b, rerr := fs.ReadFile(fsys, path)
-		if rerr == nil && strings.Contains(string(b), "nominatim.openstreetmap.org") {
+		if rerr != nil {
+			return rerr
+		}
+		if strings.Contains(string(b), "nominatim.openstreetmap.org") {
 			strays = append(strays, path)
 		}
 		return nil
 	})
+	if walkErr != nil {
+		t.Fatalf("the source scan could not read the repo: %v", walkErr)
+	}
 	if len(strays) > 0 {
 		t.Fatalf("hardcoded Nominatim address outside internal/nominatim: %v", strays)
 	}
