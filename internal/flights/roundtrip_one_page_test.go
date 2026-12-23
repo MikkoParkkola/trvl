@@ -40,7 +40,7 @@ func roundTripGoogleRows(t *testing.T, base float64) {
 	stubRate(t, 1) // the stand-ins rank in EUR, so at base 40 they push Google rows out
 	usdStandIn(t, 12, base)
 
-	res, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(ts.URL), "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
+	res, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), batchexec.NewTestClient(ts.URL), "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
 	if err != nil {
 		t.Fatalf("round trip: %v", err)
 	}
@@ -104,7 +104,7 @@ func TestRoundTripSavingsPassAsksGoogleNothing(t *testing.T) {
 		_, _ = SearchFlightsWithClient(ctx, client, req.Origin, req.Destination, "2027-04-09", SearchOptions{afklmNewProvider: noAFKLM})
 		return nil
 	}
-	_, _ = SearchFlightsWithClient(t.Context(), client, "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
+	_, _ = SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
 	if !ran.Load() {
 		t.Fatal("the savings pass did not run, so the test checks nothing")
 	}
@@ -142,7 +142,7 @@ func TestRoundTripSendsOneGooglePage(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	res, err := SearchFlightsWithClient(t.Context(), batchexec.NewTestClient(ts.URL), "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
+	res, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), batchexec.NewTestClient(ts.URL), "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
 	if n := pages.Load(); n != 1 {
 		t.Fatalf("round trip sent %d Google page requests, want 1", n)
 	}

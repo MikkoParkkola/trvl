@@ -148,7 +148,7 @@ func TestRoundTripStopsAfterARefusedOutboundPage(t *testing.T) {
 	for _, status := range []int{http.StatusForbidden, http.StatusTooManyRequests} {
 		g := &googleStub{status: status}
 		opts := SearchOptions{ReturnDate: "2026-05-22", afklmNewProvider: noAFKLM}
-		_, _ = SearchFlightsWithClient(context.Background(), g.start(t), "AMS", "PRG", "2026-05-15", opts)
+		_, _ = SearchFlightsWithClient(WithGoogleGrant(context.Background()), g.start(t), "AMS", "PRG", "2026-05-15", opts)
 		if p, r := g.pages.Load(), g.rpc.Load(); p != 1 || r != 0 {
 			t.Fatalf("HTTP %d: page requests %d, RPC requests %d; want 1 and 0", status, p, r)
 		}
@@ -205,7 +205,7 @@ func (g *seqGoogle) start(t *testing.T) *batchexec.Client {
 func TestRoundTripAsksOnlyTheNativePage(t *testing.T) {
 	page, _ := livePage(t)
 	g := &seqGoogle{statuses: []int{200, 200, 500}, body: page, bodies: []string{liveRoundTripPage(t)}}
-	res, _ := SearchFlightsWithClient(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", SearchOptions{ReturnDate: "2026-08-25", afklmNewProvider: noAFKLM})
+	res, _ := SearchFlightsWithClient(WithGoogleGrant(context.Background()), g.start(t), "BER", "BCN", "2026-08-18", SearchOptions{ReturnDate: "2026-08-25", afklmNewProvider: noAFKLM})
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if len(g.tfs) != 1 || g.rpc.Load() != 0 {
@@ -334,7 +334,7 @@ func TestUnsupportedFiltersAreStatedOnTheGoogleStatus(t *testing.T) {
 	page, _ := livePage(t)
 	g := &googleStub{status: http.StatusOK, body: page}
 	opts := SearchOptions{LessEmissions: true, CheckedBags: 1, ExcludeBasic: true}
-	res, _ := SearchFlightsWithClient(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", opts)
+	res, _ := SearchFlightsWithClient(WithGoogleGrant(context.Background()), g.start(t), "BER", "BCN", "2026-08-18", opts)
 	var google *models.ProviderStatus
 	for i := range res.ProviderStatuses {
 		if res.ProviderStatuses[i].ID == "google_flights" {
@@ -375,11 +375,11 @@ func TestNativeRoundTripFaresAreFilteredLocally(t *testing.T) {
 	page := liveRoundTripPage(t)
 	g := &googleStub{status: http.StatusOK, body: page}
 	opts := SearchOptions{MaxPrice: 1}
-	native, _ := searchGoogleNativeRoundTrip(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", "2026-08-25", opts, "")
+	native, _ := searchGoogleNativeRoundTrip(WithGoogleGrant(context.Background()), g.start(t), "BER", "BCN", "2026-08-18", "2026-08-25", opts, "")
 	if len(native) != 0 {
 		t.Fatalf("%d native fares passed a price ceiling of 1", len(native))
 	}
-	if all, _ := searchGoogleNativeRoundTrip(context.Background(), g.start(t), "BER", "BCN", "2026-08-18", "2026-08-25", SearchOptions{}, ""); len(all) == 0 {
+	if all, _ := searchGoogleNativeRoundTrip(WithGoogleGrant(context.Background()), g.start(t), "BER", "BCN", "2026-08-18", "2026-08-25", SearchOptions{}, ""); len(all) == 0 {
 		t.Fatal("no native fares without a filter; the test proves nothing")
 	}
 }
@@ -414,7 +414,7 @@ func TestPrefetchWarmSkipsGoogleAndTheRealSearchStillAsks(t *testing.T) {
 	if got := g.pages.Load(); got != 0 {
 		t.Fatalf("a prefetch warm sent %d Google page requests, want 0", got)
 	}
-	res, _ := SearchFlightsWithClient(context.Background(), c, "BER", "BCN", "2026-08-18", SearchOptions{NoHacks: true, afklmNewProvider: noAFKLM})
+	res, _ := SearchFlightsWithClient(WithGoogleGrant(context.Background()), c, "BER", "BCN", "2026-08-18", SearchOptions{NoHacks: true, afklmNewProvider: noAFKLM})
 	var google int
 	for _, f := range res.Flights {
 		if f.Provider == "google_flights" || slices.ContainsFunc(f.Sources, func(s models.PriceSource) bool { return s.Provider == "google_flights" }) {
@@ -445,7 +445,7 @@ func TestOverlappingWarmAndForegroundSearchDoNotShare(t *testing.T) {
 		defer wg.Done()
 		_, _ = SearchFlightsWithClient(warmCtx, c, "BER", "BCN", "2026-08-18", opts)
 	}()
-	res, _ := SearchFlightsWithClient(context.Background(), c, "BER", "BCN", "2026-08-18", opts)
+	res, _ := SearchFlightsWithClient(WithGoogleGrant(context.Background()), c, "BER", "BCN", "2026-08-18", opts)
 	wg.Wait()
 	var google int
 	for _, f := range res.Flights {

@@ -69,14 +69,14 @@ func TestMIK11533_DefaultSearchBudgetNote(t *testing.T) {
 	defer ts.Close()
 	client := batchexec.NewTestClient(ts.URL)
 
-	result, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 100})
+	result, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if result.BudgetNote != "1 fare above the 100 EUR limit; the cheapest is 350 EUR" {
 		t.Errorf("note = %q, want the 350 EUR fare named", result.BudgetNote)
 	}
-	other, err := SearchFlightsWithClient(t.Context(), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 100, Airlines: []string{"LH"}})
+	other, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 100, Airlines: []string{"LH"}})
 	if err != nil {
 		t.Fatal(err)
 	}
