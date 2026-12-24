@@ -60,6 +60,22 @@ func InSavingsPass(ctx context.Context) bool {
 	return pass != nil
 }
 
+type savingsWantedKey struct{}
+
+// WantSavings marks ctx as a flight search whose caller shows the saving a
+// pass finds. A flight search starts a savings pass only when asked this
+// way: elsewhere the saving is dropped unseen, while the pass's own searches
+// still spend the providers' quota (MIK-11544).
+func WantSavings(ctx context.Context) context.Context {
+	return context.WithValue(ctx, savingsWantedKey{}, true)
+}
+
+// SavingsWanted reports whether ctx asked for a savings pass (WantSavings).
+func SavingsWanted(ctx context.Context) bool {
+	wanted, _ := ctx.Value(savingsWantedKey{}).(bool)
+	return wanted
+}
+
 // SavingsOff reports whether a search attaches no savings: opted out
 // (noHacks), or inside or suppressed by a savings pass. Result caches and
 // shared in-flight calls key on it, so a result without a saving never reaches

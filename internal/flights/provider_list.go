@@ -35,10 +35,6 @@ func buildProviderAliases() map[string]string {
 var defaultMergeNames = []string{"default", "google", "google_flights", "kiwi"}
 
 // ParseProviderList parses a --provider value into canonical provider names.
-// Empty, or a single default-search spelling (google, kiwi, default), means the
-// default search and returns nil. Anything else is validated, so a result of
-// one name is a list of one. Naming google or kiwi alongside others is refused:
-// they run together as the default search.
 func ParseProviderList(raw string) ([]string, error) {
 	var parts []string
 	for _, p := range strings.Split(raw, ",") {
@@ -52,7 +48,7 @@ func ParseProviderList(raw string) ([]string, error) {
 		}
 		return nil, nil
 	}
-	if len(parts) == 1 && slices.Contains(defaultMergeNames, parts[0]) {
+	if len(parts) == 1 && parts[0] == "default" {
 		return nil, nil
 	}
 	var out []string

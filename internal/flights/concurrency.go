@@ -167,7 +167,7 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 				}
 			}
 			if outcomeLive(outcomes[i]) {
-				stops.note(ctx, outcomes[i].status)
+				stops.note(outcomes[i].status)
 			}
 			// When the answer and the slice's deadline are both ready by the
 			// time the select runs, either may win. Both outcomes are honest

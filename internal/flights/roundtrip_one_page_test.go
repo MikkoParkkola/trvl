@@ -104,7 +104,7 @@ func TestRoundTripSavingsPassAsksGoogleNothing(t *testing.T) {
 		_, _ = SearchFlightsWithClient(ctx, client, req.Origin, req.Destination, "2027-04-09", SearchOptions{afklmNewProvider: noAFKLM})
 		return nil
 	}
-	_, _ = SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
+	_, _ = SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "AMS", "BCN", "2027-04-08", SearchOptions{ReturnDate: "2027-04-15", afklmNewProvider: noAFKLM})
 	if !ran.Load() {
 		t.Fatal("the savings pass did not run, so the test checks nothing")
 	}
