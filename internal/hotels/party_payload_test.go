@@ -44,7 +44,7 @@ func TestGooglePriceCallSendsAdultsAndChildrenOnce(t *testing.T) {
 	}
 }
 
-func TestGoogleRoomDetailRequestSendsAdultsAndChildren(t *testing.T) {
+func TestGoogleRoomDetailRequestSendsTheWholePartyAsAdults(t *testing.T) {
 	queries := make(chan map[string][]string, 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		queries <- r.URL.Query()
@@ -72,8 +72,10 @@ func TestGoogleRoomDetailRequestSendsAdultsAndChildren(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("requests = %d, want 2", len(got))
 	}
-	if q := got[0]; q["adults"][0] != "2" || q["children"][0] != "2" || q["childAges"][0] != "7,10" {
-		t.Errorf("family request = %v, want adults 2, children 2, childAges 7,10", q)
+	// The relay's fields are undocumented, so the whole party goes as "adults"
+	// and no child fields are sent.
+	if q := got[0]; q["adults"][0] != "4" || len(q["children"]) != 0 || len(q["childAges"]) != 0 {
+		t.Errorf("family request = %v, want the whole party (4) as adults and no child fields", q)
 	}
 	if q := got[1]; q["adults"][0] != "3" || len(q["children"]) != 0 || len(q["childAges"]) != 0 {
 		t.Errorf("adults-only request = %v, want adults 3 and no children", q)

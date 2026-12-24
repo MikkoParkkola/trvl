@@ -155,12 +155,10 @@ func tryGoogleRoomDetail(ctx context.Context, opts RoomSearchOptions) (rooms []R
 	q.Set("checkIn", opts.CheckIn)
 	q.Set("checkOut", opts.CheckOut)
 	q.Set("currency", currency)
-	adults, children := models.PartyOf(opts.Guests, opts.ChildrenAges)
-	q.Set("adults", fmt.Sprintf("%d", adults))
-	if children > 0 {
-		q.Set("children", fmt.Sprintf("%d", children))
-		q.Set("childAges", joinInts(opts.ChildrenAges, ","))
-	}
+	// The relay's schema is not documented, so no child fields are guessed at:
+	// the whole party goes as "adults", as for Expedia. Whoever runs the relay
+	// reads the count as the number of people to price.
+	q.Set("adults", fmt.Sprintf("%d", max(opts.Guests, 1)))
 	reqURL := strings.TrimRight(base, "/") + "/rooms/query?" + q.Encode()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)

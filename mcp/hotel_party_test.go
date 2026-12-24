@@ -27,6 +27,8 @@ func TestHotelSearchRequestPartyFromGuestsAndAges(t *testing.T) {
 		{"ages only", map[string]any{"children_ages": []any{float64(7), float64(10)}}, 2, 2},
 		{"guests and ages", map[string]any{"guests": float64(4), "children_ages": []any{float64(7), float64(10)}}, 2, 2},
 		{"guests only", map[string]any{"guests": float64(3)}, 3, 0},
+		// The caller's number is the whole party; ages are never added to it.
+		{"caller's guests are not increased", map[string]any{"guests": float64(2), "children_ages": []any{float64(7), float64(10)}}, 1, 2},
 		{"nothing given", nil, 2, 0},
 	}
 	for _, c := range cases {
