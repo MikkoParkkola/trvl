@@ -63,7 +63,8 @@ func launchProvider(wg *sync.WaitGroup, results chan<- providerResult, name stri
 		// that still carries routes is an answer; neither pushes the breaker
 		// toward tripping. Timeouts and every other error do.
 		var notice *models.ProviderNotice
-		healthy := err == nil || isProviderNotApplicable(err) ||
+		var noData *baolauNoData
+		healthy := err == nil || isProviderNotApplicable(err) || errors.As(err, &noData) ||
 			(errors.As(err, &notice) && len(routes) > 0)
 		if healthy {
 			groundBreaker.RecordSuccess(name)
@@ -88,7 +89,13 @@ func collectGroundResults(results <-chan providerResult) ([]models.GroundRoute, 
 	for r := range results {
 		row := models.ProviderStatus{ID: r.name, Name: r.name}
 		var notice *models.ProviderNotice
+		var noData *baolauNoData
 		switch {
+		case errors.As(r.err, &noData):
+			// Sold, but nothing on file for this date: checked, no hit, with the
+			// page link. Not a failure and not "not served".
+			row.Status, row.FixHint = models.StatusCheckedNoHit, noData.hint
+			statuses = append(statuses, row)
 		case r.err == nil && len(r.routes) == 0:
 			// A valid answer with nothing on this date: checked, no hit.
 			row.Status = models.StatusCheckedNoHit

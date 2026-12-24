@@ -1,5 +1,7 @@
 package models
 
+import "time"
+
 // GroundSearchResult holds the results from searching bus/train providers.
 type GroundSearchResult struct {
 	Success bool          `json:"success"`
@@ -46,6 +48,9 @@ type GroundRoute struct {
 	Currency  string  `json:"currency"`
 	// PriceProvenance classifies Price: live, estimated or unavailable.
 	PriceProvenance PriceProvenance `json:"price_provenance,omitempty"`
+	// PriceCheckedAt is when the provider last checked an estimated price
+	// (RFC 3339, as the provider sent it); empty when it gave no check time.
+	PriceCheckedAt string `json:"price_checked_at,omitempty"`
 	// ComparablePrice is the price converted to a common target currency for
 	// cross-currency ranking and MaxPrice filtering (and for PriceForRanking).
 	// Set by the normalize pass in ground search when conversion succeeds.
@@ -78,6 +83,17 @@ type GroundRoute struct {
 	// the route is a ferry and the lookup succeeded — it is never blocking and
 	// never fabricated.
 	SeaState *SeaState `json:"sea_state,omitempty"`
+}
+
+// PriceCheckedNote is the label suffix for an estimated price with a check
+// time, ", checked 2026-12-22", or "" without one. The CLI table and the MCP
+// summary both use it, so every such price shows how old it is.
+func (r GroundRoute) PriceCheckedNote() string {
+	t, err := time.Parse(time.RFC3339, r.PriceCheckedAt)
+	if err != nil {
+		return ""
+	}
+	return ", checked " + t.Format("2006-01-02")
 }
 
 // SeaState is a coarse sea-state forecast for a ferry leg, sourced from the
