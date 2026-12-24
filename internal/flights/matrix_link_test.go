@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
 
 // MIK-11550: the ITA Matrix link of a fixed-date round trip. The format
@@ -156,7 +157,7 @@ func TestMatrixSearchURLNeedsOneRoundTripBetweenTwoAirports(t *testing.T) {
 
 func TestAttachMatrixLinkSetsTheResultFields(t *testing.T) {
 	res := &models.FlightSearchResult{Success: true}
-	AttachMatrixLink(res, []string{"AMS"}, []string{"BCN"}, "2027-02-10", matrixBase())
+	AttachMatrixLink(res, []string{"AMS"}, []string{"BCN"}, "2027-02-10", matrixBase(), nil)
 	if res.MatrixURL != matrixClickedURL {
 		t.Errorf("MatrixURL = %q", res.MatrixURL)
 	}
@@ -170,11 +171,54 @@ func TestAttachMatrixLinkSetsTheResultFields(t *testing.T) {
 	}
 
 	skipped := &models.FlightSearchResult{Success: true}
-	AttachMatrixLink(skipped, []string{"AMS"}, []string{"BCN"}, "2027-02-10", SearchOptions{}) // one-way
+	AttachMatrixLink(skipped, []string{"AMS"}, []string{"BCN"}, "2027-02-10", SearchOptions{}, nil) // one-way
 	if skipped.MatrixURL != "" || skipped.MatrixNote != "" {
 		t.Errorf("a one-way search got a link: %+v", skipped)
 	}
-	AttachMatrixLink(nil, []string{"AMS"}, []string{"BCN"}, "2027-02-10", matrixBase()) // must not panic
+	AttachMatrixLink(nil, []string{"AMS"}, []string{"BCN"}, "2027-02-10", matrixBase(), nil) // must not panic
+
+	limited := &models.FlightSearchResult{Success: true}
+	AttachMatrixLink(limited, []string{"AMS"}, []string{"BCN"}, "2027-02-10", matrixBase(), []string{"saved flight budget"})
+	if limited.MatrixURL != "" || limited.MatrixNote != "" {
+		t.Errorf("a search under a limit Matrix cannot carry got a link: %+v", limited)
+	}
+}
+
+func TestSavedLimitNames(t *testing.T) {
+	if got := SavedLimitNames(nil, false); len(got) != 0 {
+		t.Errorf("no preferences named %v", got)
+	}
+	if got := SavedLimitNames(&preferences.Preferences{}, false); len(got) != 0 {
+		t.Errorf("empty preferences named %v", got)
+	}
+	budget := &preferences.Preferences{BudgetFlightMax: 400}
+	if got := SavedLimitNames(budget, false); len(got) != 1 || !strings.Contains(got[0], "budget") {
+		t.Errorf("a saved budget named %v", got)
+	}
+	if got := SavedLimitNames(budget, true); len(got) != 0 {
+		t.Errorf("an explicit price limit replaces the saved budget, named %v", got)
+	}
+	window := &preferences.Preferences{FlightTimeEarliest: "06:00"}
+	if got := SavedLimitNames(window, true); len(got) != 1 || !strings.Contains(got[0], "time window") {
+		t.Errorf("a saved time window named %v", got)
+	}
+}
+
+// An address with base64 padding keeps its "=" and "+" escaped and its "/".
+func TestMatrixSearchURLEscapesPaddingLikeMatrix(t *testing.T) {
+	got, _ := MatrixSearchURL([]string{"HEL"}, []string{"CDG"}, "2027-03-01", SearchOptions{ReturnDate: "2027-03-05"})
+	query := strings.TrimPrefix(got, "https://matrix.itasoftware.com/flights?search=")
+	if strings.ContainsAny(query, "+=") {
+		t.Errorf("query %q has an unescaped + or =", query)
+	}
+	raw, err := url.QueryUnescape(query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(raw)
+	if err != nil || !strings.Contains(string(decoded), `"origin":["HEL"]`) {
+		t.Errorf("the address does not decode to the search: %v %s", err, decoded)
+	}
 }
 
 // The link is built from the request alone: it makes no connection.
@@ -188,7 +232,7 @@ func TestMatrixLinkMakesNoConnection(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = orig })
 
 	res := &models.FlightSearchResult{Success: true}
-	AttachMatrixLink(res, []string{"AMS"}, []string{"BCN"}, "2027-02-10", matrixBase())
+	AttachMatrixLink(res, []string{"AMS"}, []string{"BCN"}, "2027-02-10", matrixBase(), nil)
 	if res.MatrixURL == "" {
 		t.Fatal("no link was built")
 	}

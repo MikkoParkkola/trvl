@@ -76,6 +76,10 @@ func TestFlightSearchWithAnUncarriedSettingHasNoMatrixLink(t *testing.T) {
 		"free bag":     {"checked_bags": 1},
 		"one-way":      {"return_date": ""},
 		"airport list": {"origin": "HEL,TKU"},
+		"layover time": {"min_layover_minutes": 60},
+		"layover at":   {"layover_at": []any{"AMS"}},
+		"lounge":       {"lounge_required": true},
+		"early connex": {"no_early_connection": true},
 	} {
 		result := matrixSearch(t, extra)
 		if _, ok := result["matrix_url"]; ok {

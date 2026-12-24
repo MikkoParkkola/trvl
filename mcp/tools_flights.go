@@ -146,6 +146,10 @@ type enrichedFlightSearchResult struct {
 	PricePosition  *pricesignal.Position   `json:"price_position,omitempty"`
 	Savings        []counterfactual.Saving `json:"savings,omitempty"`
 	Destination    *models.DestinationInfo `json:"destination,omitempty"`
+	// MatrixURL and MatrixNote: the same search on ITA Matrix, for the user's
+	// own browser, and the sentence that goes with it (MIK-11550).
+	MatrixURL  string `json:"matrix_url,omitempty"`
+	MatrixNote string `json:"matrix_note,omitempty"`
 	// Kept so a partial search shows which providers failed and why
 	// (MIK-7989); dropping them made failed providers invisible.
 	ProviderStatuses []models.ProviderStatus `json:"provider_statuses,omitempty"`
@@ -280,8 +284,6 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	// below via FilterFlightsByBudget).
 
 	result, err := dispatchFlightSearchFunc(ctx, args, origin, dest, date, opts)
-	// The ITA Matrix link of the final request (MIK-11550), on every result.
-	flights.AttachMatrixLink(result, airportList(origin), airportList(dest), date, opts)
 	if err != nil {
 		if result != nil {
 			return nil, nil, withProviderFailures(err, result.ProviderStatuses)
@@ -297,6 +299,21 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	prefs, _ := preferences.Load()
 	_, explicitMaxPrice := args["max_price"]
 	flights.ApplySharedFlightPolicy(ctx, result, prefs, explicitMaxPrice)
+
+	// The ITA Matrix link of the final request (MIK-11550). It is left out
+	// under any limit Matrix cannot carry: the layover and lounge filters and
+	// the saved budget or time window.
+	matrixLimits := flights.SavedLimitNames(prefs, explicitMaxPrice)
+	if argInt(args, "min_layover_minutes", 0) > 0 || len(argStringSlice(args, "layover_at")) > 0 {
+		matrixLimits = append(matrixLimits, "layover filter")
+	}
+	if argBool(args, "lounge_required", false) {
+		matrixLimits = append(matrixLimits, "lounge access")
+	}
+	if argBool(args, "no_early_connection", false) {
+		matrixLimits = append(matrixLimits, "early connections")
+	}
+	flights.AttachMatrixLink(result, flights.ParseAirports(origin), flights.ParseAirports(dest), date, opts, matrixLimits)
 
 	// Apply Mikko-mental-model filters when the caller set them. Parity with
 	// plan_flight_bundle — lets agents stick with search_flights and still
@@ -496,6 +513,8 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		Savings:          cfSavings,
 		ProviderStatuses: result.ProviderStatuses,
 		Completeness:     result.Completeness,
+		MatrixURL:        result.MatrixURL,
+		MatrixNote:       result.MatrixNote,
 	}
 	// Best-effort destination intelligence for the arrival on the default flight
 	// search path: weather, safety, holidays, currency, country facts inline,

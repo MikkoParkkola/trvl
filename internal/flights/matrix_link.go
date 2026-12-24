@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
 
 // The ITA Matrix link (MIK-11550). trvl only BUILDS an address for the user to
@@ -157,11 +158,31 @@ func matrixDate(s string) bool {
 	return err == nil
 }
 
+// SavedLimitNames names the saved preferences that ApplySharedFlightPolicy
+// applies to this search's fares and that Matrix cannot carry: the flight
+// budget (unless an explicit price limit replaced it) and the time-of-day
+// window. A search under either is not "the same search" on Matrix.
+func SavedLimitNames(prefs *preferences.Preferences, explicitMaxPrice bool) []string {
+	if prefs == nil {
+		return nil
+	}
+	var names []string
+	if prefs.BudgetFlightMax > 0 && !explicitMaxPrice {
+		names = append(names, "saved flight budget")
+	}
+	if prefs.FlightTimeEarliest != "" || prefs.FlightTimeLatest != "" {
+		names = append(names, "saved time window")
+	}
+	return names
+}
+
 // AttachMatrixLink sets the ITA Matrix link and its sentence on a search
 // result when the search is the proven case. It is built from the final
-// request alone and leaves everything else in the result as it is.
-func AttachMatrixLink(result *models.FlightSearchResult, origins, dests []string, date string, opts SearchOptions) {
-	if result == nil {
+// request alone and leaves everything else in the result as it is. otherLimits
+// names limits the caller applies to the result that Matrix cannot carry (the
+// MCP layover filters, the saved preferences): any of them suppresses the link.
+func AttachMatrixLink(result *models.FlightSearchResult, origins, dests []string, date string, opts SearchOptions, otherLimits []string) {
+	if result == nil || len(otherLimits) > 0 {
 		return
 	}
 	if link, _ := MatrixSearchURL(origins, dests, date, opts); link != "" {

@@ -209,12 +209,16 @@ Examples:
 				}
 			}
 			result, err = searchFlightsCommand(cmd.Context(), providerList, origins, destinations, date, opts)
-			// The link is built from the final request and set on every path
-			// that returns a result, a provider error included.
-			flights.AttachMatrixLink(result, origins, destinations, date, opts)
+			// The ITA Matrix link is built from the final request, and it is
+			// left out under a saved limit Matrix cannot carry. It is set on
+			// every path that returns a result, a failure's result included.
+			matrixLimits := flights.SavedLimitNames(prefs, cmd.Flags().Changed("max-price"))
 			if err != nil {
-				return reportFlightFailure(os.Stdout, format, soloFailureResult(result, provider, err), err)
+				failed := soloFailureResult(result, provider, err)
+				flights.AttachMatrixLink(failed, origins, destinations, date, opts, matrixLimits)
+				return reportFlightFailure(os.Stdout, format, failed, err)
 			}
+			flights.AttachMatrixLink(result, origins, destinations, date, opts, matrixLimits)
 
 			// Apply the traveller's saved preferences as post-search filters via
 			// the SINGLE shared policy function (flights.ApplySharedFlightPolicy),
@@ -679,14 +683,14 @@ func reportFlightFailure(w io.Writer, format string, result *models.FlightSearch
 		if writeErr := models.FormatJSON(w, result); writeErr != nil {
 			return errors.Join(searchErr, fmt.Errorf("write JSON: %w", writeErr))
 		}
+	} else if format != "json" {
+		// The terminal gets the Matrix link under the same rule as a search
+		// that returned rows: only beside a Google row without fares.
+		printMatrixNote(w, result)
 	}
 	return searchErr
 }
 
-// soloFailureResult gives a failed search a result to report. The
-// single-provider searches return no result on error, which left
-// --format json empty; their error becomes that provider's status
-// (MIK-8041). An existing result is returned unchanged.
 // printMatrixNote prints the ITA Matrix link on the terminal, only where trvl
 // already prints a browser link: the Google Flights row that got no fares. It
 // reads the link from the result when it prints, so the stored hint (which
@@ -703,6 +707,10 @@ func printMatrixNote(w io.Writer, result *models.FlightSearchResult) {
 	}
 }
 
+// soloFailureResult gives a failed search a result to report. The
+// single-provider searches return no result on error, which left
+// --format json empty; their error becomes that provider's status
+// (MIK-8041). An existing result is returned unchanged.
 func soloFailureResult(result *models.FlightSearchResult, provider string, err error) *models.FlightSearchResult {
 	if result != nil {
 		return result
