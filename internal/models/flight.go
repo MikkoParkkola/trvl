@@ -188,6 +188,13 @@ type FlightSearchResult struct {
 	// It is additive — the naive Flights are never replaced — and is only
 	// populated when a real, lower-priced option exists.
 	HackSaving *HackSaving `json:"hack_saving,omitempty"`
+	// MatrixURL is the ITA Matrix address of this same search, for the user to
+	// open in their own browser; trvl never contacts Matrix. Present only for
+	// a round trip on fixed dates in economy for one adult between two
+	// airports with no other setting (MIK-11550). MatrixNote is the sentence
+	// that goes with it: an assistant should pass it on.
+	MatrixURL  string `json:"matrix_url,omitempty"`
+	MatrixNote string `json:"matrix_note,omitempty"`
 	// Destination carries best-effort destination intelligence (weather, safety,
 	// holidays, currency, country facts) for the arrival city. Additive and
 	// silently degrading — absent when the lookup fails; never blocks the search.

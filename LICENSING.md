@@ -20,3 +20,9 @@ See [COMMERCIAL.md](COMMERCIAL.md) for the complete eligibility, registration,
 scope, duration, optional-support, and custom-payment terms. Contact
 **mikko.parkkola@iki.fi** for licensing questions, invoices, multiple products,
 external hosting/resale, or a separate support agreement.
+
+## Credits
+
+The ITA Matrix link format follows [flight-cli](https://github.com/ak2k/flight-cli)
+(MIT License, Copyright (c) 2026 Adam Kirby). trvl's encoder is its own code;
+no flight-cli code is included.

@@ -1577,6 +1577,8 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - budget_note: string (optional)
 - currency_note: string (optional)
 - hack_saving: object HackSaving (optional)
+- matrix_url: string (optional)
+- matrix_note: string (optional)
 - destination: object DestinationInfo (optional)
 - error: string (optional)
 
