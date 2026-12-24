@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"testing"
 	"time"
@@ -44,9 +45,9 @@ func TestGooglePriceCallSendsAdultsAndChildrenOnce(t *testing.T) {
 }
 
 func TestGoogleRoomDetailRequestSendsAdultsAndChildren(t *testing.T) {
-	var got []map[string][]string
+	queries := make(chan map[string][]string, 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = append(got, r.URL.Query())
+		queries <- r.URL.Query()
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer srv.Close()
@@ -63,6 +64,11 @@ func TestGoogleRoomDetailRequestSendsAdultsAndChildren(t *testing.T) {
 	adultsOnly.Guests = 3
 	tryGoogleRoomDetail(context.Background(), adultsOnly)
 
+	close(queries)
+	var got []map[string][]string
+	for q := range queries {
+		got = append(got, q)
+	}
 	if len(got) != 2 {
 		t.Fatalf("requests = %d, want 2", len(got))
 	}
@@ -126,5 +132,52 @@ func TestSearchHotelsWithAgesOnlyKeepsTwoAdults(t *testing.T) {
 	}
 	if adults, children := models.PartyOf(seen[0].Guests, seen[0].ChildrenAges); adults != 2 || children != 2 {
 		t.Errorf("ages only: party = %d adults, %d children; want 2 and 2 (guests %d)", adults, children, seen[0].Guests)
+	}
+}
+
+func TestSerpAPIPriceFallbackSendsTheRequestedParty(t *testing.T) {
+	const placeID = "0x1111111111111111:0x2222222222222222"
+	origKey, origResolve, origSearch := serpapiAPIKeyFunc, serpapiResolveGoogleMapsPlaceFunc, serpapiSearchHotelsFunc
+	t.Cleanup(func() {
+		serpapiAPIKeyFunc, serpapiResolveGoogleMapsPlaceFunc, serpapiSearchHotelsFunc = origKey, origResolve, origSearch
+	})
+	serpapiAPIKeyFunc = func() string { return "test-key" }
+	serpapiResolveGoogleMapsPlaceFunc = func(context.Context, string) (*serpapi.MapsPlace, error) {
+		return &serpapi.MapsPlace{Title: "Party Test Hotel", Address: "1 Test Street, Ischia, Italy", DataID: placeID}, nil
+	}
+	var seen []serpapi.SearchOptions
+	serpapiSearchHotelsFunc = func(_ context.Context, o serpapi.SearchOptions) (*serpapi.Response, error) {
+		seen = append(seen, o)
+		return &serpapi.Response{}, nil
+	}
+	trySerpAPIPriceFallback(context.Background(), HotelPriceOpts{
+		HotelID: placeID, CheckIn: "2027-04-10", CheckOut: "2027-04-12", Guests: 4, ChildrenAges: []int{7, 10},
+	})
+	if len(seen) == 0 || seen[0].Adults != 2 || !slices.Equal(seen[0].ChildrenAges, []int{7, 10}) {
+		t.Errorf("SerpAPI price search = %+v, want 2 adults and ages [7 10]", seen)
+	}
+}
+
+func TestBookingRoomFetchCarriesTheRequestedParty(t *testing.T) {
+	useTestDefaultClient(t, http.NotFoundHandler())
+	orig := FetchBookingRooms
+	t.Cleanup(func() { FetchBookingRooms = orig })
+	var asked string
+	FetchBookingRooms = func(_ context.Context, rawURL, _, _, _ string) ([]RoomType, error) {
+		asked = rawURL
+		return nil, nil
+	}
+	_, _ = GetRoomAvailabilityWithOpts(context.Background(), RoomSearchOptions{
+		HotelID: "/g/123", CheckIn: "2027-04-10", CheckOut: "2027-04-12", Currency: "EUR",
+		Guests: 4, ChildrenAges: []int{7, 10},
+		BookingURL: "https://www.booking.com/hotel/it/x.html?group_adults=2&group_children=0",
+	})
+	u, err := url.Parse(asked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	if q.Get("group_adults") != "2" || q.Get("group_children") != "2" || len(q["age"]) != 2 {
+		t.Errorf("room fetch address = %q, want 2 adults, 2 children and their ages", asked)
 	}
 }

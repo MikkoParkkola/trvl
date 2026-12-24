@@ -30,13 +30,14 @@ func trySerpAPIPriceFallback(ctx context.Context, opts HotelPriceOpts) *models.H
 		return nil
 	}
 
+	adults, _ := models.PartyOf(opts.Guests, opts.ChildrenAges)
 	searchOpts := serpapiFallbackSearchOptions(
 		query,
 		opts.CheckIn,
 		opts.CheckOut,
 		opts.Currency,
-		2,
-		nil,
+		adults,
+		opts.ChildrenAges,
 	)
 	result, err := serpapiSearchHotelsFunc(ctx, searchOpts)
 	if err != nil || result == nil {

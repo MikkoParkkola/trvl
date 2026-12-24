@@ -193,8 +193,9 @@ func tryPriceFallback(ctx context.Context, opts HotelPriceOpts) (*models.HotelPr
 		searchOpts := HotelSearchOptions{
 			CheckIn:  opts.CheckIn,
 			CheckOut: opts.CheckOut,
-			Guests:   2,
-			Currency: opts.Currency,
+			Guests:       opts.Guests,
+			ChildrenAges: opts.ChildrenAges,
+			Currency:     opts.Currency,
 			MaxPages: 1,
 		}
 
