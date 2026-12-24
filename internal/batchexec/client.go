@@ -400,13 +400,7 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 		if google && readErr != nil {
 			rows := readableRows(body) // the whole rows of a cut-off answer
 			if stopKey, stop := googleStopKey(key, resp.StatusCode, rows); stop {
-				if refused != nil {
-					c.armPageStop(stopKey, resp, rows)
-				} else {
-					wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), rows, time.Now())
-					c.armRefusal(stopKey, wait)
-					slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
-				}
+				c.armGoogleStop(stopKey, refused != nil, resp, rows)
 				// The bytes go back so the caller reads the refusal's reason.
 				return resp.StatusCode, rows, nil
 			}
@@ -441,14 +435,7 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 		// only the Flights one. 5xx and non-Google 429 stay on the retry path.
 		if google {
 			if stopKey, stop := googleStopKey(key, resp.StatusCode, body); stop {
-				if refused != nil {
-					// The results page: its wait and log line (MIK-11488).
-					c.armPageStop(stopKey, resp, body)
-				} else {
-					wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), body, time.Now())
-					c.armRefusal(stopKey, wait)
-					slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
-				}
+				c.armGoogleStop(stopKey, refused != nil, resp, body)
 				return resp.StatusCode, body, nil
 			}
 		}

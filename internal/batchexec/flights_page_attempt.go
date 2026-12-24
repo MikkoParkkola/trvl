@@ -2,6 +2,7 @@ package batchexec
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -27,6 +28,19 @@ func (c *Client) armIfPageRefused(refused pageRefusal, resp *http.Response, body
 	}
 	c.armPageStop(keyFlights, resp, nil)
 	return true
+}
+
+// armGoogleStop arms the pause the shared Google refusal check chose: for
+// the results page with the page's wait and log line (armPageStop), for any
+// other Google call with its bounded wait. Called with the Google lock held.
+func (c *Client) armGoogleStop(key refusalKey, page bool, resp *http.Response, body []byte) {
+	if page {
+		c.armPageStop(key, resp, body)
+		return
+	}
+	wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), body, time.Now())
+	c.armRefusal(key, wait)
+	slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
 }
 
 // armPageStop arms the pause for a refused results page, whichever check
