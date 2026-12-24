@@ -72,6 +72,25 @@ func TestSweepPartial_NamesSourceEmptyEveryDay(t *testing.T) {
 	}
 }
 
+// D: a search that asks for savings and one that does not never share an
+// in-flight call or a memo entry, all else equal.
+func TestSavingsWishSplitsTheSearchKey(t *testing.T) {
+	plain := WithGoogleGrant(context.Background())
+	if flightQueryKey(plain, nil, "LIS", "AMS", "2027-03-01", SearchOptions{}) == flightQueryKey(searchctx.WantSavings(plain), nil, "LIS", "AMS", "2027-03-01", SearchOptions{}) {
+		t.Fatal("a search that shows a saving shares its key with one that does not")
+	}
+}
+
+// A: a day counts once per provider, so two empty rows on one day do not
+// stand in for a day the provider was not in.
+func TestEmptyEveryDayCountsDaysNotRows(t *testing.T) {
+	twice := &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{kiwiEmpty, kiwiEmpty}}
+	without := &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{{ID: "skiplagged", Status: models.StatusOK}}}
+	if got := emptyEveryDay([]sweepDay{{res: twice}, {res: without}}); len(got) != 0 {
+		t.Fatalf("named %v, want none: Kiwi was missing on the second day", got)
+	}
+}
+
 // D: a flight search starts a savings pass only when its caller asked for
 // one; by default it starts none.
 func TestSavingsPassRunsOnlyWhenAsked(t *testing.T) {

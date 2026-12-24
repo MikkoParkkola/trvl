@@ -118,8 +118,7 @@ func TestTwoSweepsNeverShareADay(t *testing.T) {
 	}
 }
 
-// DATES.6: a shared search's pass context keeps the caller's sweep stop list
-// and day, so a refusal it sees stops the caller's sweep, not a copy.
+// DATES.6: a shared search's pass context keeps the caller's sweep stop list, so a refusal it sees stops the caller's sweep, not a copy.
 func TestPassContextKeepsTheSweepStops(t *testing.T) {
 	caller := withDateSweep(context.Background())
 	pass := withCallerFlags(caller, context.Background())

@@ -34,12 +34,15 @@ func pageCounter(t *testing.T, page []byte) (*batchexec.Client, *atomic.Int32) {
 }
 
 // nestedSearches wires a savings engine that, like the real detectors, runs
-// nested flight searches on the pass's context, one per route given.
-func nestedSearches(t *testing.T, client *batchexec.Client, routes ...[2]string) {
+// nested flight searches on the pass's context, one per route given. It
+// returns how many passes ran, so a test can show it checked a pass.
+func nestedSearches(t *testing.T, client *batchexec.Client, routes ...[2]string) *atomic.Int32 {
 	t.Helper()
+	var passes atomic.Int32
 	before := composeHackSaving
 	t.Cleanup(func() { composeHackSaving = before })
 	composeHackSaving = func(passCtx context.Context, req HackComposeRequest) *models.HackSaving {
+		passes.Add(1)
 		for i, r := range routes {
 			order := models.SortCheapest
 			if i%2 == 1 {
@@ -49,6 +52,7 @@ func nestedSearches(t *testing.T, client *batchexec.Client, routes ...[2]string)
 		}
 		return nil
 	}
+	return &passes
 }
 
 func oneWayPage(t *testing.T) []byte {
@@ -60,9 +64,12 @@ func oneWayPage(t *testing.T) []byte {
 // nested searches, for nearby origins or the same route, ask Google nothing.
 func TestOneWayWithSavingsPassSendsOnePage(t *testing.T) {
 	client, pages := pageCounter(t, oneWayPage(t))
-	nestedSearches(t, client, [2]string{"TKU", "NRT"}, [2]string{"HEL", "HND"}, [2]string{"TMP", "NRT"})
-	if _, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil {
+	passes := nestedSearches(t, client, [2]string{"TKU", "NRT"}, [2]string{"HEL", "HND"}, [2]string{"TMP", "NRT"})
+	if _, err := SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil {
 		t.Fatal(err)
+	}
+	if passes.Load() == 0 {
+		t.Fatal("the savings pass did not run, so the test checks nothing")
 	}
 	if got := pages.Load(); got != 1 {
 		t.Fatalf("one one-way search sent %d Google pages, want 1", got)
@@ -73,9 +80,12 @@ func TestOneWayWithSavingsPassSendsOnePage(t *testing.T) {
 // only in options the page ignores send no second, identical page.
 func TestOneURLOneRequest(t *testing.T) {
 	client, pages := pageCounter(t, oneWayPage(t))
-	nestedSearches(t, client, [2]string{"HEL", "NRT"}, [2]string{"HEL", "NRT"})
-	if _, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil {
+	passes := nestedSearches(t, client, [2]string{"HEL", "NRT"}, [2]string{"HEL", "NRT"})
+	if _, err := SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "HEL", "NRT", "2026-06-15", SearchOptions{}); err != nil {
 		t.Fatal(err)
+	}
+	if passes.Load() == 0 {
+		t.Fatal("the savings pass did not run, so the test checks nothing")
 	}
 	if got := pages.Load(); got != 1 {
 		t.Fatalf("the same page was requested %d times, want 1", got)
@@ -95,9 +105,12 @@ func TestRoundTripSendsOnePageCounted(t *testing.T) {
 	}))
 	t.Cleanup(count.Close)
 	client := batchexec.NewTestClient(count.URL)
-	nestedSearches(t, client, [2]string{"HEL", "NRT"}, [2]string{"TKU", "NRT"})
-	if _, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{ReturnDate: "2026-06-22"}); err != nil {
+	passes := nestedSearches(t, client, [2]string{"HEL", "NRT"}, [2]string{"TKU", "NRT"})
+	if _, err := SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "HEL", "NRT", "2026-06-15", SearchOptions{ReturnDate: "2026-06-22"}); err != nil {
 		t.Fatal(err)
+	}
+	if passes.Load() == 0 {
+		t.Fatal("the savings pass did not run, so the test checks nothing")
 	}
 	if got := pages.Load(); got != 1 {
 		t.Fatalf("one round trip sent %d Google pages, want 1", got)
@@ -128,7 +141,7 @@ func TestARefusalSpendsThePage(t *testing.T) {
 	t.Cleanup(refuse.Close)
 	client := batchexec.NewTestClient(refuse.URL)
 	nestedSearches(t, client, [2]string{"HEL", "NRT"}, [2]string{"TKU", "NRT"})
-	_, _ = SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	_, _ = SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if got := pages.Load(); got != 1 {
 		t.Fatalf("a refused search sent %d Google pages, want 1", got)
 	}
@@ -165,10 +178,13 @@ func TestCrossShopSaysUpFrontItDidNotRun(t *testing.T) {
 // the completeness count. With the pass off, no such line.
 func TestSavingsPassSaysGoogleWasNotAskedForAlternatives(t *testing.T) {
 	client, _ := pageCounter(t, oneWayPage(t))
-	nestedSearches(t, client, [2]string{"TKU", "NRT"})
+	passes := nestedSearches(t, client, [2]string{"TKU", "NRT"})
 	res, err := SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if passes.Load() == 0 {
+		t.Fatal("the savings pass did not run, so the test checks nothing")
 	}
 	want := "Alternatives: " + alternativesNotAskedNote
 	if lines := models.ProviderNoteLines(res.ProviderStatuses); !strings.Contains(lines, want) {

@@ -140,11 +140,13 @@ func emptyEveryDay(days []sweepDay) []string {
 		if d.res == nil {
 			return nil
 		}
+		today := map[string]bool{} // a day counts once per provider
 		for _, st := range d.res.ProviderStatuses {
-			if st.Status != models.StatusCheckedNoHit || st.Error != "" {
+			key := stopKey(st)
+			if st.Status != models.StatusCheckedNoHit || st.Error != "" || today[key] {
 				continue
 			}
-			key := stopKey(st)
+			today[key] = true
 			if count[key] == 0 {
 				keys = append(keys, key)
 				name[key] = cmp.Or(st.Name, key)

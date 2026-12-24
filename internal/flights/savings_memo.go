@@ -35,7 +35,7 @@ func withCallerFlags(caller, passCtx context.Context) context.Context {
 		passCtx = context.WithValue(passCtx, prefetchCtxKey{}, struct{}{})
 	}
 	if inDateSweep(caller) {
-		// The caller's own stop list and day, not a fresh sweep: a refusal
+		// The caller's own stop list, not a fresh sweep: a refusal
 		// the shared search sees must stop the sweep that asked for it.
 		passCtx = context.WithValue(passCtx, dateSweepCtxKey{}, struct{}{})
 		if s := stopsOf(caller); s != nil {
