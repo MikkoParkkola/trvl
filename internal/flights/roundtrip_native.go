@@ -96,17 +96,23 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 // round-trip to composition-only discarded these real fares.
 func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin, destination, date, returnDate string, opts SearchOptions, target string) ([]models.FlightResult, []models.ProviderStatus) {
 	listRes, fromList, listErr := listPageFor(ctx, origin, destination, date, returnDate)
+	rtOpts := opts
+	rtOpts.ReturnDate = returnDate // request the native round-trip fare in one call
+	rtOpts.FirstResult = false     // keep the full list so the cheapest can win
+	// A row without fares says when Google can be asked again and links the
+	// exact round-trip page (MIK-11488).
+	miss := func(st models.ProviderStatus, err error) []models.ProviderStatus {
+		noteGoogleMiss(ctx, &st, client, err, origin, destination, date, rtOpts)
+		return []models.ProviderStatus{st}
+	}
 	if !fromList && !googleEligible(ctx) {
-		return nil, []models.ProviderStatus{{
+		return nil, miss(models.ProviderStatus{
 			ID:     "native_roundtrip:google_flights",
 			Name:   "Google Flights (native round-trip)",
 			Status: models.StatusSkipped,
 			Error:  googleSkipNote(ctx, nil),
-		}}
+		}, nil)
 	}
-	rtOpts := opts
-	rtOpts.ReturnDate = returnDate // request the native round-trip fare in one call
-	rtOpts.FirstResult = false     // keep the full list so the cheapest can win
 
 	result, err := listRes, listErr
 	if !fromList {
@@ -116,16 +122,16 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 		// This action's one page already went to another search.
 		st := models.ProviderStatus{ID: "native_roundtrip:google_flights", Name: "Google Flights (native round-trip)"}
 		st.Status, st.Error = models.StatusSkipped, err.Error()
-		return nil, []models.ProviderStatus{st}
+		return nil, miss(st, err)
 	}
 	if err != nil {
-		return nil, []models.ProviderStatus{{
+		return nil, miss(models.ProviderStatus{
 			ID:     "native_roundtrip:google_flights",
 			Name:   "Google Flights (native round-trip)",
 			Status: models.ClassifyProviderError(err),
 			Error:  err.Error(),
 			Reason: models.ReasonOf(err),
-		}}
+		}, err)
 	}
 
 	var native []models.FlightResult

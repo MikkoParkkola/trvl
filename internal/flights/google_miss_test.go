@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // MIK-11488 parts 1 and 5: a Google row without fares says when Google can be
@@ -29,6 +31,20 @@ func TestGoogleMissNote(t *testing.T) {
 	hint, retry = googleMissNote(time.Time{}, false, link, time.UTC)
 	if retry != "" || strings.Contains(hint, "asked again") || !strings.Contains(hint, link) {
 		t.Errorf("no pause: hint %q retry %q; want the link only", hint, retry)
+	}
+}
+
+// The native round-trip Google row carries the same note, with the link to
+// the round-trip page; a search that did not ask Google sends nothing.
+func TestNativeRoundTripMissRowLinksTheRoundTripPage(t *testing.T) {
+	_, statuses := searchGoogleNativeRoundTrip(context.Background(), nil, "HEL", "NRT", "2027-03-01", "2027-03-10", SearchOptions{}, "EUR")
+	if len(statuses) != 1 {
+		t.Fatalf("statuses = %+v", statuses)
+	}
+	st := statuses[0]
+	want := GooglePageURL("HEL", "NRT", "2027-03-01", SearchOptions{ReturnDate: "2027-03-10"})
+	if st.FixHintCode != models.FixHintGoogleRetryLink || !strings.Contains(st.FixHint, want) {
+		t.Errorf("round-trip row = %+v, want the retry note with %q", st, want)
 	}
 }
 

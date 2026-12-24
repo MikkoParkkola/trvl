@@ -111,7 +111,10 @@ func (c *Client) peekDeadline(key refusalKey, now time.Time) time.Time {
 	if !now.Before(d) {
 		d = time.Time{}
 		if disk, ok := c.readRefusalDeadline(key); ok && now.Before(disk) {
-			d = min(disk, now.Add(googleRefusalCap))
+			d = disk
+			if limit := now.Add(googleRefusalCap); d.After(limit) {
+				d = limit
+			}
 		}
 	}
 	if key == keyFlights {
