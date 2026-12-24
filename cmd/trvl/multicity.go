@@ -13,6 +13,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// optimizeMultiCity is the optimiser behind `trvl multi-city`; tests replace it.
+var optimizeMultiCity = trip.OptimizeMultiCity
+
 func multiCityCmd() *cobra.Command {
 	var (
 		visit          []string
@@ -84,7 +87,7 @@ Examples:
 				Currency:   targetCurrency,
 			}
 
-			result, err := trip.OptimizeMultiCity(ctx, home, cities, opts)
+			result, err := optimizeMultiCity(ctx, home, cities, opts)
 			if err != nil {
 				return err
 			}
