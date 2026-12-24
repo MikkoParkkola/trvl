@@ -97,7 +97,7 @@ func TestSearchBooking_OverrideInTest(t *testing.T) {
 }
 
 func TestBuildBookingSearchURL(t *testing.T) {
-	got := buildBookingSearchURL("Berlin", "2026-08-10", "2026-08-12", "eur", 2, 25)
+	got := buildBookingSearchURL("Berlin", "2026-08-10", "2026-08-12", "eur", 2, nil, 25)
 	for _, want := range []string{
 		"ss=Berlin", "checkin=2026-08-10", "checkout=2026-08-12",
 		"group_adults=2", "selected_currency=EUR", "offset=25",

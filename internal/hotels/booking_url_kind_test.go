@@ -14,7 +14,7 @@ import (
 // A Booking.com property link only reproduces the result at its price when it
 // carries the stay dates (MIK-11197).
 func TestWithBookingStay(t *testing.T) {
-	got := withBookingStay("https://www.booking.com/hotel/it/x.html", "2027-03-01", "2027-03-03", 2)
+	got := withBookingStay("https://www.booking.com/hotel/it/x.html", "2027-03-01", "2027-03-03", 2, nil)
 	u, err := url.Parse(got)
 	if err != nil {
 		t.Fatal(err)
@@ -26,14 +26,41 @@ func TestWithBookingStay(t *testing.T) {
 	if models.ClassifyBookingURL("booking", got) != models.BookingURLOffer {
 		t.Fatalf("a dated property link must classify as offer: %s", got)
 	}
-	if again := withBookingStay(got, "2027-03-01", "2027-03-03", 2); again != got {
+	if again := withBookingStay(got, "2027-03-01", "2027-03-03", 2, nil); again != got {
 		t.Fatalf("not idempotent: %s", again)
 	}
-	if bare := withBookingStay("https://www.booking.com/hotel/it/x.html", "", "", 0); bare != "https://www.booking.com/hotel/it/x.html" {
+	if bare := withBookingStay("https://www.booking.com/hotel/it/x.html", "", "", 0, nil); bare != "https://www.booking.com/hotel/it/x.html" {
 		t.Fatalf("without dates the link must stay as it is, got %s", bare)
 	}
-	if empty := withBookingStay("", "2027-03-01", "2027-03-03", 2); empty != "" {
+	if empty := withBookingStay("", "2027-03-01", "2027-03-03", 2, nil); empty != "" {
 		t.Fatalf("an empty link stays empty, got %q", empty)
+	}
+}
+
+// MIK-11564: guests is the whole party, so a family of four with two children
+// asks Booking.com for two adults and two children with their ages.
+func TestBookingAddressesCarryTheRealParty(t *testing.T) {
+	ages := []int{7, 10}
+	search, err := url.Parse(buildBookingSearchURL("Berlin", "2026-08-10", "2026-08-12", "EUR", 2, ages, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stay, err := url.Parse(withBookingStay("https://www.booking.com/hotel/it/x.html", "2027-03-01", "2027-03-03", 4, ages))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, u := range map[string]*url.URL{"search": search, "property": stay} {
+		q := u.Query()
+		if q.Get("group_adults") != "2" || q.Get("group_children") != "2" {
+			t.Errorf("%s: adults/children = %q/%q, want 2/2", name, q.Get("group_adults"), q.Get("group_children"))
+		}
+		if got := q["age"]; len(got) != 2 || got[0] != "7" || got[1] != "10" {
+			t.Errorf("%s: age = %v, want [7 10]", name, got)
+		}
+	}
+	plain, _ := url.Parse(buildBookingSearchURL("Berlin", "2026-08-10", "2026-08-12", "EUR", 2, nil, 0))
+	if q := plain.Query(); q.Get("group_children") != "0" || len(q["age"]) != 0 {
+		t.Errorf("no ages must leave the request as before, got %v", q)
 	}
 }
 
@@ -52,7 +79,7 @@ func TestSearchHotels_BookingURLKinds(t *testing.T) {
 	SearchBooking = func(_ context.Context, _ string, _ HotelSearchOptions) ([]models.HotelResult, error) {
 		return []models.HotelResult{{
 			Name: "Direct Booking Hotel", Price: 90, Currency: "EUR", Lat: 41.95, Lon: 12.55,
-			BookingURL: withBookingStay("https://www.booking.com/hotel/it/direct.html", "2027-03-01", "2027-03-03", 2),
+			BookingURL: withBookingStay("https://www.booking.com/hotel/it/direct.html", "2027-03-01", "2027-03-03", 2, nil),
 		}}, nil
 	}
 	res, err := SearchHotels(context.Background(), "Rome kinds", HotelSearchOptions{

@@ -126,6 +126,7 @@ func buildHotelSearchRequestCtx(ctx context.Context, args map[string]any) (hotel
 
 	// Determine guest count: use the caller's explicit value, or fall back to
 	// DefaultCompanions + 1 (companions + the user), or the tool default (2).
+	childAges := argIntSlice(args, "children_ages")
 	guests := argInt(args, "guests", 0)
 	if guests == 0 {
 		// Caller did not provide guests explicitly.
@@ -134,6 +135,7 @@ func buildHotelSearchRequestCtx(ctx context.Context, args map[string]any) (hotel
 		} else {
 			guests = 2 // tool default
 		}
+		guests += len(childAges) // ages given without guests: the children come on top
 	}
 
 	unverified, err := hotels.ParseUnverified(argString(args, "unverified"))
@@ -157,7 +159,7 @@ func buildHotelSearchRequestCtx(ctx context.Context, args map[string]any) (hotel
 		StayTerm:           hotels.StayAuto, // a month or more also lists monthly rentals (#802)
 		CheckOut:           checkOut,
 		Guests:             guests,
-		ChildrenAges:       argIntSlice(args, "children_ages"),
+		ChildrenAges:       childAges,
 		Rooms:              argInt(args, "rooms", 0),
 		Currency:           currency,
 		Stars:              argInt(args, "stars", 0),
@@ -223,11 +225,12 @@ func buildHotelSearchRequestCtx(ctx context.Context, args map[string]any) (hotel
 	if _, explicit := args["property_type"]; !explicit && opts.PropertyType == "" && hints.PropertyType != "" {
 		opts.PropertyType = hints.PropertyType // steers the sources only; PropertyTypeFilter stays empty
 	}
-	if _, explicit := args["guests"]; !explicit && opts.Guests == 2 && hints.Guests > 0 {
-		// Only override the generic fallback (2), not an explicit value or
-		// a preference-derived one.
+	if _, explicit := args["guests"]; !explicit && opts.Guests == 2+len(opts.ChildrenAges) && hints.Guests > 0 {
+		// Only a defaulted count (2 adults plus the children) yields to the
+		// profile hint; a number the caller gave never does, and the children
+		// are added to the hint only, never to the caller's count.
 		if prefs == nil || prefs.DefaultCompanions == 0 {
-			opts.Guests = hints.Guests
+			opts.Guests = hints.Guests + len(opts.ChildrenAges)
 		}
 	}
 

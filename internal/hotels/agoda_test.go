@@ -290,7 +290,7 @@ func TestBuildAgodaSearchBody(t *testing.T) {
 	body, err := buildAgodaSearchBody(9999, HotelSearchOptions{
 		CheckIn:      "2026-09-01",
 		CheckOut:     "2026-09-04",
-		Guests:       3,
+		Guests:       4,
 		Rooms:        2,
 		ChildrenAges: []int{5, 8},
 		Currency:     "gbp",
@@ -317,8 +317,14 @@ func TestBuildAgodaSearchBody(t *testing.T) {
 	if int(sc["los"].(float64)) != 3 {
 		t.Errorf("los = %v, want 3", sc["los"])
 	}
-	if int(sc["adults"].(float64)) != 3 {
-		t.Errorf("adults = %v, want 3", sc["adults"])
+	// MIK-11564: guests is the whole party, so 4 guests with two children
+	// are 2 adults and 2 children, in the search and in the pricing block.
+	if int(sc["adults"].(float64)) != 2 {
+		t.Errorf("adults = %v, want 2", sc["adults"])
+	}
+	occ := vars["PricingSummaryRequest"].(map[string]any)["pricing"].(map[string]any)["occupancy"].(map[string]any)
+	if int(occ["adults"].(float64)) != 2 || int(occ["children"].(float64)) != 2 {
+		t.Errorf("pricing occupancy = %v, want 2 adults and 2 children", occ)
 	}
 	if int(sc["rooms"].(float64)) != 2 {
 		t.Errorf("rooms = %v, want 2", sc["rooms"])

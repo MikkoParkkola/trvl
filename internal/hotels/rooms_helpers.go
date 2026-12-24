@@ -490,7 +490,7 @@ func googlePriced(h models.HotelResult) bool {
 func roomFallbackSearchOptions(opts RoomSearchOptions) HotelSearchOptions {
 	guests := opts.Guests
 	if guests <= 0 {
-		guests = 2
+		guests = 2 + len(opts.ChildrenAges)
 	}
 	return HotelSearchOptions{
 		CheckIn:      opts.CheckIn,

@@ -241,6 +241,21 @@ func TestBuildTravelURL_SpecialChars(t *testing.T) {
 	}
 }
 
+// MIK-11564: guests is the whole party; the children are asked for once, not
+// again as adults.
+func TestBuildTravelURL_PartySplit(t *testing.T) {
+	got := buildTravelURL("Vienna", HotelSearchOptions{
+		CheckIn: "2027-04-10", CheckOut: "2027-04-12", Guests: 4, ChildrenAges: []int{7, 10},
+	})
+	if !strings.Contains(got, "adults=2") || !strings.Contains(got, "children=2") {
+		t.Errorf("guests 4 with two ages must ask for 2 adults and 2 children: %s", got)
+	}
+	plain := buildTravelURL("Vienna", HotelSearchOptions{CheckIn: "2027-04-10", CheckOut: "2027-04-12", Guests: 3})
+	if !strings.Contains(plain, "adults=3") || strings.Contains(plain, "children") {
+		t.Errorf("no ages must leave the request as it was: %s", plain)
+	}
+}
+
 // --- filterByStars ---
 
 func TestFilterByStars_All(t *testing.T) {
