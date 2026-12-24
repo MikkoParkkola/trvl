@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- When a flight search gets no Google Flights fares (Google refused the page, or it was not asked), the Google row says when Google can be asked again, as a date and clock time, and whether Google named that time or it is trvl's own pause, and it gives the exact Google Flights page for the search to open in your browser (one-way, round trip or airport list). JSON and the MCP flight tools carry the time as `retry_after`. A wait Google names on a refused page is now honoured in full, up to 7 days; before, it was cut to 15 minutes. With `TRVL_LOG_LEVEL=info`, every results page logs the seconds since the last page on this machine, IPv4 or IPv6, and what came back, and a refusal logs Google's wait (or none) and the names of the response headers, never their values (MIK-11488).
-
 ## [1.34.0] - 2026-12-24
 
 ### Added
