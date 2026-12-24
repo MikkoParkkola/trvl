@@ -61,14 +61,15 @@ func hotelPricesTool() ToolDef {
 	return ToolDef{
 		Name:        "hotel_prices",
 		Title:       "Hotel Prices Comparison",
-		Description: "Get exposed booking-provider prices for a specific Google Hotels property. Use as a provider comparison, not a rate guarantee; for booking decisions prefer room-level totals from hotel_rooms or search_hotels_with_details when available. EXTRA SIGNALS (use them when present): `price_position` shows where this price sits in the property's own history (only trust the verdict when `confident` is true); `booking_readiness` is a composite verdict (ready, caution, unverified) for the selected lowest-price seller — anything below `ready` means verify before booking, and `booking_readiness_reasons` explains why. This endpoint can reach `ready` when that seller supplies cancellation terms; otherwise it reports a conditional caution ceiling. Signals are never borrowed from another seller.",
+		Description: "Get exposed booking-provider prices for a specific Google Hotels property. Works with Google hotel ids only; for a hotel from another source call hotel_rooms with hotel_name. Use as a provider comparison, not a rate guarantee; for booking decisions prefer room-level totals from hotel_rooms or search_hotels_with_details when available. EXTRA SIGNALS (use them when present): `price_position` shows where this price sits in the property's own history (only trust the verdict when `confident` is true); `booking_readiness` is a composite verdict (ready, caution, unverified) for the selected lowest-price seller — anything below `ready` means verify before booking, and `booking_readiness_reasons` explains why. This endpoint can reach `ready` when that seller supplies cancellation terms; otherwise it reports a conditional caution ceiling. Signals are never borrowed from another seller.",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
-				"hotel_id":  {Type: "string", Description: "Google Hotels property ID (from search_hotels results)"},
+				"hotel_id":  {Type: "string", Description: "Google Hotels property ID (/g/…, ChIJ… or 0x…:0x…) from a search_hotels row; ids from other sources are refused"},
 				"check_in":  {Type: "string", Description: "Check-in date in YYYY-MM-DD format"},
 				"check_out": {Type: "string", Description: "Check-out date in YYYY-MM-DD format"},
 				"currency":  {Type: "string", Description: "Currency code (e.g. USD, EUR). Default: USD"},
+				"location":  {Type: "string", Description: "Optional: the hotel's name or its city (for example the name of the search row). Give it so Google's search page can supply the lead-in price when the price call answers without partner prices"},
 			},
 			Required: []string{"hotel_id", "check_in", "check_out"},
 		},
@@ -325,6 +326,9 @@ func highestRatedHotel(list []models.HotelResult) *models.HotelResult {
 	return best
 }
 
+// getHotelPricesWithOptsFunc is the price lookup; tests replace it.
+var getHotelPricesWithOptsFunc = hotels.GetHotelPricesWithOpts
+
 func handleHotelPrices(ctx context.Context, args map[string]any, elicit ElicitFunc, sampling SamplingFunc, progress ProgressFunc) ([]ContentBlock, interface{}, error) {
 	hotelID := argString(args, "hotel_id")
 	checkIn := argString(args, "check_in")
@@ -343,7 +347,13 @@ func handleHotelPrices(ctx context.Context, args map[string]any, elicit ElicitFu
 		return nil, nil, err
 	}
 
-	result, err := hotels.GetHotelPrices(ctx, hotelID, checkIn, checkOut, currency)
+	if !models.IsGoogleHotelID(hotelID) {
+		return nil, nil, fmt.Errorf("hotel_id %q is not a Google hotel ID, so hotel_prices cannot price it. Use hotel_rooms with hotel_name for this hotel, or run search_hotels again and take a row whose id starts with /g/, ChIJ or 0x", hotelID)
+	}
+	result, err := getHotelPricesWithOptsFunc(ctx, hotels.HotelPriceOpts{
+		HotelID: hotelID, CheckIn: checkIn, CheckOut: checkOut, Currency: currency,
+		Location: argString(args, "location"),
+	})
 	if err != nil {
 		return nil, nil, err
 	}

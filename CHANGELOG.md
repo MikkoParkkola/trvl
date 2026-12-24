@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The MCP `hotel_prices` tool takes an optional `location` (hotel name or city), so its search-page fallback runs as it does in `trvl prices`, and it refuses a hotel id that is not a Google id (a Booking or Airbnb row) before any request, with an error that points to `hotel_rooms` with `hotel_name`. The tool description, the hotel comparison prompt and the next-step suggestions after a hotel search now point only at rows with a Google id (MIK-11564).
+
 ## [1.34.0] - 2026-12-24
 
 ### Added

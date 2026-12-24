@@ -210,7 +210,7 @@ Follow these steps:
 
 2. **Rank by priorities**: Re-rank the results according to the priorities: %s. Create a weighted ranking if multiple priorities are given.
 
-3. **Get detailed pricing**: For the top 3 hotels, use hotel_prices with their hotel_id to compare booking provider prices. Note which provider offers the best deal for each.
+3. **Get detailed pricing**: For the top 3 hotels that have a Google hotel_id (/g/…, ChIJ… or 0x…:0x…), use hotel_prices with that hotel_id and the hotel's name as location to compare booking provider prices. Note which provider offers the best deal for each; when only a lead-in price comes back, call it an estimate, not a provider quote.
 
 4. **Create comparison table**:
    | Hotel | Stars | Rating | Price/Night | Best Provider | Total Cost |

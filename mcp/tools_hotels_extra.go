@@ -292,11 +292,11 @@ func hotelSuggestions(result *models.HotelSearchResult, opts hotels.HotelSearchO
 
 	// If a great-rated hotel is found, suggest getting detailed pricing.
 	for _, h := range result.Hotels {
-		if h.Rating >= 9.0 && h.HotelID != "" {
+		if h.Rating >= 9.0 && models.IsGoogleHotelID(h.HotelID) {
 			suggestions = append(suggestions, Suggestion{
 				Action:      "hotel_prices",
 				Description: fmt.Sprintf("Get detailed pricing for %s (%.1f rating)", h.Name, h.Rating),
-				Params:      map[string]any{"hotel_id": h.HotelID, "check_in": opts.CheckIn, "check_out": opts.CheckOut},
+				Params:      map[string]any{"hotel_id": h.HotelID, "check_in": opts.CheckIn, "check_out": opts.CheckOut, "location": h.Name},
 			})
 			break // Only suggest the top one.
 		}
@@ -304,7 +304,7 @@ func hotelSuggestions(result *models.HotelSearchResult, opts hotels.HotelSearchO
 
 	// If a hotel has many reviews, suggest reading them.
 	for _, h := range result.Hotels {
-		if h.ReviewCount >= 100 && h.HotelID != "" {
+		if h.ReviewCount >= 100 && models.IsGoogleHotelID(h.HotelID) {
 			suggestions = append(suggestions, Suggestion{
 				Action:      "hotel_reviews",
 				Description: fmt.Sprintf("Read guest reviews for %s (%d reviews)", h.Name, h.ReviewCount),

@@ -14,7 +14,7 @@ Dates in the compact examples are illustrative; use future dates for live provid
 | **search_accommodations** | Traveller-first room/apartment search; verifies matched offers before ranking | Paris, Jul 1-5, apartment with kitchen, refundable |
 | **search_hotels** | Discover hotel candidates in any city; prices are lead-in until verified | Tokyo, June 15-18, 4+ stars |
 | **search_hotels_with_details** | Search hotels and verify top picks with rooms, rates, cancellation, board, fees, and amenities | Paris, Jul 1-5, top 3 detailed |
-| **hotel_prices** | Compare exposed Google booking-provider prices for a hotel; use room/detail totals for final booking decisions |
+| **hotel_prices** | Compare exposed Google booking-provider prices for a hotel with a Google hotel id (other sources' ids are refused; use hotel_rooms with hotel_name); optional `location` (hotel name or city) lets the search-page fallback run; use room/detail totals for final booking decisions |
 | **hotel_reviews** | Get reviews for a specific hotel | Top reviews, sorted by rating or recency |
 | **hotel_rooms** | Fetch room-level availability, board, and cancellation details | Hotel place ID, Jul 1-5 |
 | **destination_info** | Travel intelligence for any city | Tokyo: weather, safety, holidays, currency |
