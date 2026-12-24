@@ -200,6 +200,14 @@ func failedPageSearch(err error) (*models.FlightSearchResult, error) {
 	return &models.FlightSearchResult{Error: err.Error()}, err
 }
 
+// flightsBlockProblem: placeholder until the reasons are named.
+func flightsBlockProblem(data any) string {
+	if wellFormedFlightsBlock(data) {
+		return ""
+	}
+	return "not named"
+}
+
 func wellFormedFlightsBlock(data any) bool {
 	arr, ok := data.([]any)
 	if !ok || len(arr) < 4 {
