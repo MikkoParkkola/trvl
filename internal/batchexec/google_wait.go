@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/logredact"
 )
 
 // MIK-11488 part 1 and the part 3 measurement: what Google says when it
@@ -139,7 +141,7 @@ func (c *Client) recordNamedFlightsPause(deadline time.Time) {
 	}
 	path := filepath.Join(c.refusalDir, googleFlightsPauseSourceFilename)
 	if err := os.WriteFile(path, []byte(deadline.Format(time.RFC3339Nano)), 0o600); err != nil {
-		slog.Debug("google pause source persist", "error", err)
+		slog.Debug("google pause source persist", "error", logredact.Err(err))
 	}
 }
 
