@@ -75,6 +75,18 @@ func TestBaolauFreshFareIsEstimatedNeverLive(t *testing.T) {
 	}
 }
 
+func TestBaolauDirectTripKeepsItsOperatorOnTheLeg(t *testing.T) {
+	// The convention of the other ground sources (European Sleeper, FlixBus):
+	// a direct trip has one leg, and the leg's provider is the operator.
+	r := baolauByTime(baolauBuild(baolauParseInvented(t), baolauTestNow), "2027-02-10T05:30:00")
+	if r == nil || len(r.Legs) != 1 || r.Legs[0].Provider != "Riverside Coaches" || r.Legs[0].Type != "bus" {
+		t.Fatalf("direct route legs = %+v, want one bus leg operated by Riverside Coaches", r)
+	}
+	if r.Provider != "baolau" {
+		t.Errorf("route provider = %q, want baolau", r.Provider)
+	}
+}
+
 func TestBaolauTwoLegTripIsMixedWithOneTransfer(t *testing.T) {
 	r := baolauByTime(baolauBuild(baolauParseInvented(t), baolauTestNow), "2027-02-10T12:00:00")
 	if r == nil || r.Type != "mixed" || r.Transfers != 1 || len(r.Legs) != 2 || r.Price != 9 {

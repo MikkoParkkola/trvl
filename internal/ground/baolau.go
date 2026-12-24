@@ -41,18 +41,18 @@ const baolauMaxPriceAge = 30 * 24 * time.Hour
 
 // baolauAnswer is the structured result of search_routes.
 type baolauAnswer struct {
-	Currency   string             `json:"currency"`
+	Currency   string                  `json:"currency"`
 	Departures []baolauDepartureAnswer `json:"departures"`
-	PageURL    string             `json:"page_url"`
-	Note       string             `json:"note"`
+	PageURL    string                  `json:"page_url"`
+	Note       string                  `json:"note"`
 }
 
 type baolauDepartureAnswer struct {
-	Departs         string      `json:"departs"` // local "2006-01-02 15:04", no offset
-	Arrives         string      `json:"arrives"`
-	DurationMinutes int         `json:"duration_minutes"`
-	PriceFrom       float64     `json:"price_from"` // per passenger, all legs; absent when nothing is on sale
-	PricesCheckedAt string      `json:"prices_checked_at"`
+	Departs         string            `json:"departs"` // local "2006-01-02 15:04", no offset
+	Arrives         string            `json:"arrives"`
+	DurationMinutes int               `json:"duration_minutes"`
+	PriceFrom       float64           `json:"price_from"` // per passenger, all legs; absent when nothing is on sale
+	PricesCheckedAt string            `json:"prices_checked_at"`
 	Legs            []baolauLegAnswer `json:"legs"`
 }
 
@@ -135,22 +135,19 @@ func baolauRoute(d baolauDepartureAnswer, currency, link string, now time.Time) 
 		Departure: models.GroundStop{City: first.From, Station: first.From, Time: baolauNaiveTime(d.Departs)},
 		Arrival:   models.GroundStop{City: last.To, Station: last.To, Time: baolauNaiveTime(d.Arrives)},
 		Transfers: len(d.Legs) - 1, BookingURL: link,
+		// Every trip keeps its legs, a direct one too: the leg's provider
+		// names the operator, as in the other ground sources.
+		Legs: legs,
 	}
 	if len(types) > 1 {
 		r.Type = "mixed"
 	}
-	if len(legs) > 1 {
-		r.Legs = legs
-	}
 	if link != "" {
 		r.BookingURLKind = models.BookingURLSearch
 	}
-	if checked, fresh := baolauPriceFresh(d.PricesCheckedAt, now); fresh && d.PriceFrom > 0 && currency != "" {
+	if _, fresh := baolauPriceFresh(d.PricesCheckedAt, now); fresh && d.PriceFrom > 0 && currency != "" {
 		r.Price, r.PriceProvenance = d.PriceFrom, models.PriceEstimated
-		r.Amenities = []string{"Price checked " + checked.Format("2006-01-02") + ", not a live quote"}
-	}
-	if len(d.Legs) == 1 && first.Operator != "" {
-		r.Amenities = append(r.Amenities, "Operator: "+baolauText(first.Operator))
+		r.PriceCheckedAt = d.PricesCheckedAt
 	}
 	return r, true
 }
@@ -166,14 +163,14 @@ func (e *baolauNoData) Error() string { return "baolau: no departures on file fo
 // answer carries the page link; a shortened list ("25 of 51") says so.
 func baolauNotice(a *baolauAnswer, routes int) error {
 	note := baolauText(a.Note)
-	if routes == 0 && len(a.Departures) == 0 {
-		hint := "Baolau has no departures on file for this date"
+	if routes == 0 {
+		hint := "Baolau has no train, bus or ferry departures on file for this date"
 		if link := baolauSanitizeURL(a.PageURL); link != "" {
 			hint += "; its page shows what is on sale: " + link
 		}
 		return &baolauNoData{hint: hint}
 	}
-	if routes == 0 || note == "" {
+	if note == "" {
 		return nil
 	}
 	return &models.ProviderNotice{Reason: models.ReasonOther, FixHint: note, Err: errors.New("baolau: " + note)}
