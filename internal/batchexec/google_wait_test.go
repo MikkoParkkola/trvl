@@ -1,0 +1,145 @@
+package batchexec
+
+import (
+	"bytes"
+	"context"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// MIK-11488 part 1: what Google says on a refused page, and when to ask again.
+
+func TestNamedRetryAfter(t *testing.T) {
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	for in, want := range map[string]time.Duration{
+		"120":  2 * time.Minute,
+		"2400": 40 * time.Minute,
+		now.Add(50 * time.Minute).Format(http.TimeFormat): 50 * time.Minute,
+		"999999999999999": googleNamedWaitMax, // saturates, never wraps small
+	} {
+		got, ok := namedRetryAfter(in, now)
+		if !ok || got != want {
+			t.Errorf("namedRetryAfter(%q) = %v, %v; want %v, true", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"", "0", "-5", "soon", now.Add(-time.Minute).Format(http.TimeFormat)} {
+		if got, ok := namedRetryAfter(in, now); ok {
+			t.Errorf("namedRetryAfter(%q) = %v, true; want no named wait", in, got)
+		}
+	}
+}
+
+// googleWaitServer answers the results page with a bot check carrying the
+// given headers, and counts the pages.
+func googleWaitServer(t *testing.T, headers map[string]string) *httptest.Server {
+	t.Helper()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != flightsPagePath {
+			_, _ = w.Write([]byte("ok"))
+			return
+		}
+		for k, v := range headers {
+			w.Header().Set(k, v)
+		}
+		w.Header().Set("Location", "/sgsync?continue=SECRET-QUERY")
+		w.WriteHeader(http.StatusFound)
+	}))
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+func captureGoogleLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := googleLogger
+	googleLogger = func() *slog.Logger {
+		return slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	}
+	t.Cleanup(func() { googleLogger = prev })
+	return &buf
+}
+
+// A wait Google names is honoured in full, past the old 15-minute cap, also
+// by another client that reads the pause from disk; with no named wait the
+// pause is trvl's default and says so.
+func TestRefusedPageHonoursANamedWaitInFull(t *testing.T) {
+	dir := t.TempDir()
+	ts := googleWaitServer(t, map[string]string{"Retry-After": "2400"})
+	c := NewTestClient(ts.URL)
+	c.refusalDir = dir
+	before := time.Now()
+	_, _ = c.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=x")
+	until, named := c.FlightsPause(time.Now())
+	if !named || until.Before(before.Add(39*time.Minute)) {
+		t.Fatalf("pause until %v named %v; want Google's 40 minutes, named", until, named)
+	}
+	other := NewTestClient(ts.URL)
+	other.refusalDir = dir
+	if u, n := other.FlightsPause(time.Now()); !n || u.Before(before.Add(39*time.Minute)) {
+		t.Fatalf("another client reads %v named %v; a named wait is not cut to 15 minutes", u, n)
+	}
+
+	plain := googleWaitServer(t, nil)
+	d := NewTestClient(plain.URL)
+	d.refusalDir = t.TempDir()
+	_, _ = d.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=x")
+	if u, n := d.FlightsPause(time.Now()); n || u.After(time.Now().Add(googleRefusalLong+time.Minute)) || u.IsZero() {
+		t.Fatalf("no named wait: pause %v named %v; want trvl's default, not named", u, n)
+	}
+}
+
+// The refusal log line names the wait and the response header names, never a
+// header value or the redirect's query.
+func TestRefusalLogNamesTheWaitAndHeaderNamesOnly(t *testing.T) {
+	buf := captureGoogleLog(t)
+	ts := googleWaitServer(t, map[string]string{"Retry-After": "120", "Set-Cookie": "NID=SECRET-COOKIE"})
+	c := NewTestClient(ts.URL)
+	c.refusalDir = t.TempDir()
+	_, _ = c.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=x")
+	out := buf.String()
+	for _, want := range []string{"google_refused", "named_wait=120", "Retry-After", "Set-Cookie", "location_path=/sgsync"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log lacks %q:\n%s", want, out)
+		}
+	}
+	for _, secret := range []string{"SECRET-COOKIE", "SECRET-QUERY"} {
+		if strings.Contains(out, secret) {
+			t.Errorf("log holds a header value or query (%s):\n%s", secret, out)
+		}
+	}
+
+	buf.Reset()
+	plain := googleWaitServer(t, nil)
+	d := NewTestClient(plain.URL)
+	d.refusalDir = t.TempDir()
+	_, _ = d.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=x")
+	if !strings.Contains(buf.String(), "named_wait=none") {
+		t.Errorf("a refusal with no wait must log named_wait=none:\n%s", buf.String())
+	}
+}
+
+// Every page logs the gap since the last page on this machine, the address
+// family and the outcome; the first page has no gap.
+func TestPageLogLineHasGapFamilyAndOutcome(t *testing.T) {
+	buf := captureGoogleLog(t)
+	ts, _ := pageServer(t, http.StatusOK, "", pageWithRows)
+	dir := t.TempDir()
+	c := NewTestClient(ts.URL)
+	c.refusalDir = dir
+	_, _ = c.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=x")
+	first := buf.String()
+	if !strings.Contains(first, "google_page") || !strings.Contains(first, "gap_s=none") || !strings.Contains(first, "ip=v4") || !strings.Contains(first, "outcome=results") {
+		t.Fatalf("first page log:\n%s", first)
+	}
+	buf.Reset()
+	other := NewTestClient(ts.URL)
+	other.refusalDir = dir
+	_, _ = other.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=x")
+	if !strings.Contains(buf.String(), "gap_s=0") {
+		t.Fatalf("a second page from another client must log its gap from the first:\n%s", buf.String())
+	}
+}
