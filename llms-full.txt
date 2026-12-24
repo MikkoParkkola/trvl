@@ -439,13 +439,13 @@ Flags:
 - --brand string: Filter by hotel brand/chain name (e.g. hilton, marriott)
 - --checkin string: Check-in date (YYYY-MM-DD, required)
 - --checkout string: Check-out date (YYYY-MM-DD, required)
-- --children int: Number of children in the party (excludes adults-only properties when > 0)
+- --children-ages string: Comma-separated child ages, e.g. 7,10; the children are part of --guests (without --guests: 2 adults plus the children)
 - --currency string: Target currency (e.g. EUR, USD). Empty = API default. Passed to Google if supported, otherwise converted
 - --eco-certified bool: Only show eco-certified/sustainable hotels
 - --enrich-rooms bool (default true): Drill into top results for real room-level prices (Google/Booking/SerpAPI/Agoda); verified room rates lead the ranking. Use --enrich-rooms=false for a faster headline-only search.
 - --explain bool: Show per-factor profile match breakdown for each result
 - --free-cancellation bool: Only show hotels with free cancellation
-- --guests int (default 2): Number of guests
+- --guests int (default 2): Number of guests in the whole party, children included
 - --include-sold-out bool: Include sold-out properties (Booking)
 - --instant-book bool: Only show instant-bookable listings (Airbnb)
 - --max-distance float64 (default 25): Maximum distance from city center in km (0 = no limit)
@@ -461,6 +461,7 @@ Flags:
 - --provider string: Restrict to sources, comma-separated ids (e.g. google_hotels,booking,trivago,agoda; an unknown id lists the valid ones). Empty = every source
 - --provider-timeout duration: Time budget per source (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT if set, else 10s for the other sources with Google Hotels unbounded. A set timeout also bounds Google Hotels. A --provider list skips room enrichment
 - --room-type string: Room type: entire_home, private_room, shared_room, hotel_room (Airbnb)
+- --rooms int: Number of rooms (default: 1)
 - --sort string (default cheapest): Sort by: cheapest, rating, distance, stars
 - --stars int: Minimum star rating (0=any, 2-5)
 - --stealth bool: Opt in to authorized first-party stealth access (Chrome HTTP/2 fingerprint) for the hotel fetch. Default off. Scope-fenced: activates ONLY for hosts on the operator allowlist TRVL_STEALTH_ALLOWLIST (comma-separated; empty = never). Fail-safe: a non-allowlisted host runs the normal path. Using stealth against sites that prohibit automated access is the operator's responsibility.
@@ -758,8 +759,11 @@ Status: current (not deprecated).
 Flags:
 - --checkin string: Check-in date (YYYY-MM-DD, required)
 - --checkout string: Check-out date (YYYY-MM-DD, required)
+- --children-ages string: Comma-separated child ages, e.g. 7,10; the children are part of --guests (without --guests: 2 adults plus the children)
 - --currency string: Currency code (e.g. EUR, USD). Empty = API default
+- --guests int (default 2): Number of guests in the whole party, children included
 - --location string: City or hotel name hint for fallback when no booking partner prices found
+- --rooms int: Number of rooms (default: 1)
 
 ### trvl prices hold
 
@@ -966,8 +970,11 @@ Status: current (not deprecated).
 Flags:
 - --checkin string: Check-in date (YYYY-MM-DD, required)
 - --checkout string: Check-out date (YYYY-MM-DD, required)
+- --children-ages string: Comma-separated child ages, e.g. 7,10; the children are part of --guests (without --guests: 2 adults plus the children)
 - --currency string (default USD): Currency code (e.g. EUR, USD)
+- --guests int (default 2): Number of guests in the whole party, children included
 - --location string: City or area hint for raw hotel ID lookups (e.g. Paris)
+- --rooms int: Number of rooms (default: 1)
 
 ### trvl route
 
