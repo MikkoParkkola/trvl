@@ -80,8 +80,9 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 		switch {
 		case token == "":
 			err = errors.New("CLOUDFLARE_API_TOKEN is not set (a token with Account Analytics Read)")
-		case first.Before(now.AddDate(0, 0, -aeRetentionDays)):
-			err = fmt.Errorf("the window starts more than %d days ago: the Analytics Engine may have dropped points", aeRetentionDays)
+		case first.AddDate(0, 0, -samplingSlackDays).Before(now.AddDate(0, 0, -aeRetentionDays)):
+			// The sampling check reads from samplingSlackDays before the window.
+			err = fmt.Errorf("the window's sampling check starts more than %d days ago: the Analytics Engine may have dropped points", aeRetentionDays)
 		default:
 			rows, err = readAnalyticsEngine(context.Background(), token, first.Format(time.DateOnly), *end)
 		}
@@ -102,6 +103,12 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 	}
 	var text strings.Builder
 	printReadout(&text, res)
+	if *file == "" {
+		// Only the Analytics Engine is sampled; say which write days were
+		// checked and what that check cannot see (see samplingSlackDays).
+		_, _ = fmt.Fprintf(&text, "sampling checked for write days %s to %s\n", samplingSpanStart(first.Format(time.DateOnly)), today)
+		text.WriteString("Cloudflare may drop points without a trace, so these counts may understate usage by an unknown amount.\n")
+	}
 	if _, err := io.WriteString(stdout, text.String()); err != nil {
 		_, _ = fmt.Fprintln(stderr, "trvl-readout: writing the readout failed:", err)
 		return 1

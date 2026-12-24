@@ -158,6 +158,8 @@ trvl searches 22 ground transport providers in parallel, covering most of Europe
 | **DFDS** | REST API | North Sea + Baltic (Kiel, Amsterdam, Newcastle, Copenhagen, …) | EUR 49+ | None |
 | **Ferryhopper** | REST API | Mediterranean ferries (Greece, Italy, Spain, Croatia, …) | EUR 10+ | None |
 
+**Baolau** (MCP endpoint, trains, buses and ferries in Japan, China, Vietnam, Thailand, Laos, Malaysia, Cambodia and Myanmar; currency per fare, no key) runs only when a search names it (`--provider baolau`) and is not counted above. Its prices come from its last check of the operator, so they show as estimates with the check date, and a check older than 30 days shows as a schedule only.
+
 Two providers (NS, Digitransit/VR) use public API keys that are embedded in the binary — no signup or personal key is required from the user.
 
 

@@ -157,6 +157,7 @@ func SearchByName(ctx context.Context, from, to, date string, opts SearchOptions
 				if err := json.Unmarshal(data, &cached); err == nil {
 					slog.Debug("ground cache hit", "from", from, "to", to, "date", date)
 					maybePrefetchGround(ctx, from, to, date, opts)
+					baolauMarkCredit(ctx, &cached)
 					return &cached, nil
 				}
 			}
@@ -181,6 +182,7 @@ func SearchByName(ctx context.Context, from, to, date string, opts SearchOptions
 		// Speculative prefetch: warm the cache for the likely next query. Best-effort
 		// and non-blocking.
 		maybePrefetchGround(ctx, from, to, date, opts)
+		baolauMarkCredit(ctx, result)
 
 		return result, err
 	}
@@ -612,6 +614,15 @@ func searchByNameCore(ctx context.Context, from, to, date string, opts SearchOpt
 		} else {
 			notServed("snalltaget")
 		}
+	}
+
+	// Baolau — trains, buses and ferries in Asia (public MCP endpoint, no key).
+	// Off by default: only a search naming it, never a prefetch (baolauLaunch).
+	// SearchBaolau runs its own region gate; a miss is a route_not_served row.
+	if baolauLaunch(ctx, opts) {
+		launchProvider(&wg, results, "baolau", func() ([]models.GroundRoute, error) {
+			return SearchBaolau(ctx, from, to, date, opts)
+		})
 	}
 
 	// Transitous — coordinate-based, always available as a fallback.
