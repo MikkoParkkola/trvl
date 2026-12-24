@@ -14,7 +14,7 @@ func TestTouristTaxNote(t *testing.T) {
 		Name:      "Hotel Villa Maria",
 		Providers: []models.ProviderPrice{{Provider: "Booking.com", Price: 620, Currency: "EUR"}},
 	}
-	applyLinkDurability(withPrices)
+	applyLinkDurability(withPrices, 0, nil)
 	if withPrices.TouristTaxNote == "" {
 		t.Error("result with providers must carry a tourist-tax note")
 	}
@@ -25,7 +25,7 @@ func TestTouristTaxNote(t *testing.T) {
 	}
 
 	empty := &models.HotelPriceResult{Name: "Hotel Villa Maria"}
-	applyLinkDurability(empty)
+	applyLinkDurability(empty, 0, nil)
 	if empty.TouristTaxNote != "" {
 		t.Errorf("result with no providers must not carry a tourist-tax note, got %q", empty.TouristTaxNote)
 	}

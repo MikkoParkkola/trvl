@@ -69,8 +69,10 @@ func ClassifyLinkDurability(rawURL string) string {
 // durableBookingURL builds a Booking.com search deep-link for a property and
 // date range. It lands on a bookable page for the right property and never
 // 404s, unlike an expiring ad-click redirect. Returns "" when there is not
-// enough information to build a useful link.
-func durableBookingURL(propertyName, checkIn, checkOut string) string {
+// enough information to build a useful link. guests is the whole party and
+// childrenAges the children in it (0 and none: two adults), written into the
+// address so it opens for the party the prices were asked for.
+func durableBookingURL(propertyName, checkIn, checkOut string, guests int, childrenAges []int) string {
 	name := strings.TrimSpace(propertyName)
 	if name == "" {
 		return ""
@@ -83,7 +85,8 @@ func durableBookingURL(propertyName, checkIn, checkOut string) string {
 	if checkOut != "" {
 		q.Set("checkout", checkOut)
 	}
-	q.Set("group_adults", "2")
+	adults, _ := models.PartyOf(guests, childrenAges)
+	setBookingParty(q, adults, childrenAges)
 	return "https://www.booking.com/searchresults.html?" + q.Encode()
 }
 
@@ -96,8 +99,9 @@ func pricesEqual(a, b float64) bool {
 // applyLinkDurability triages every provider link on a price result: it strips
 // dead vacation-rental redirects, tags the remaining links as "stable" or
 // "expiring", and attaches a durable Booking.com fallback. Safe to call on any
-// HotelPriceResult, including one with no providers.
-func applyLinkDurability(result *models.HotelPriceResult) {
+// HotelPriceResult, including one with no providers. guests and childrenAges
+// are the party the prices were asked for; the fallback link opens for it.
+func applyLinkDurability(result *models.HotelPriceResult, guests int, childrenAges []int) {
 	if result == nil {
 		return
 	}
@@ -117,7 +121,7 @@ func applyLinkDurability(result *models.HotelPriceResult) {
 		}
 	}
 	if result.BookingFallbackURL == "" {
-		result.BookingFallbackURL = durableBookingURL(result.Name, result.CheckIn, result.CheckOut)
+		result.BookingFallbackURL = durableBookingURL(result.Name, result.CheckIn, result.CheckOut, guests, childrenAges)
 	}
 	// #169: surface the local tourist/city tax as a separate cash caveat when
 	// there are bookable prices. Descriptive only — never an estimate, never

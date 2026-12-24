@@ -2,6 +2,23 @@ package models
 
 import "testing"
 
+func TestPartyIsNamedInOnePlainLine(t *testing.T) {
+	cases := []struct {
+		party Party
+		want  string
+	}{
+		{NewParty(0, nil, 0), "2 adults, 1 room"},
+		{NewParty(1, nil, 1), "1 adult, 1 room"},
+		{NewParty(4, []int{7, 10}, 2), "2 adults, 2 children (ages 7, 10), 2 rooms"},
+		{NewParty(2, []int{7, 10}, 1), "1 adult, 2 children (ages 7, 10), 1 room"},
+	}
+	for _, c := range cases {
+		if got := c.party.String(); got != c.want {
+			t.Errorf("party %+v reads %q, want %q", c.party, got, c.want)
+		}
+	}
+}
+
 func TestPartyOf(t *testing.T) {
 	cases := []struct {
 		name         string

@@ -53,6 +53,7 @@ type HotelPriceOpts struct {
 	Currency     string // e.g. "EUR", "USD"
 	Guests       int    // the whole party, children included; 0 means 2 adults
 	ChildrenAges []int  // one age per child; the adults are Guests minus these (see models.PartyOf)
+	Rooms        int    // rooms asked for; Google's partner prices are for one room (named in the reply)
 	Location     string // optional city/hotel name hint for search-page fallback
 }
 
@@ -82,6 +83,19 @@ func GetHotelPrices(ctx context.Context, hotelID string, checkIn, checkOut strin
 // GetHotelPricesWithOpts is like GetHotelPrices but accepts a full
 // HotelPriceOpts struct including an optional Location for fallback.
 func GetHotelPricesWithOpts(ctx context.Context, opts HotelPriceOpts) (*models.HotelPriceResult, error) {
+	res, err := getHotelPricesWithOpts(ctx, opts)
+	if res != nil {
+		party := models.NewParty(opts.Guests, opts.ChildrenAges, opts.Rooms)
+		res.Party = &party
+		if opts.Rooms > 1 && len(res.Providers) > 0 {
+			// Google's partner prices carry no room count.
+			res.Notice = appendNotice(res.Notice, fmt.Sprintf("Prices are for one room; %d rooms were asked for.", opts.Rooms))
+		}
+	}
+	return res, err
+}
+
+func getHotelPricesWithOpts(ctx context.Context, opts HotelPriceOpts) (*models.HotelPriceResult, error) {
 	if opts.Currency == "" {
 		opts.Currency = "USD"
 	}
@@ -92,7 +106,7 @@ func GetHotelPricesWithOpts(ctx context.Context, opts HotelPriceOpts) (*models.H
 	if isNoProviderPricesError(err) {
 		fallback, refusal := priceFallback(ctx, opts)
 		if fallback != nil {
-			applyLinkDurability(fallback)
+			applyLinkDurability(fallback, opts.Guests, opts.ChildrenAges)
 			return fallback, nil
 		}
 		if refusal != nil {
@@ -173,7 +187,7 @@ func hotelPricesRPC(ctx context.Context, opts HotelPriceOpts) (*models.HotelPric
 		CheckOut:  opts.CheckOut,
 		Providers: providers,
 	}
-	applyLinkDurability(result)
+	applyLinkDurability(result, opts.Guests, opts.ChildrenAges)
 	return result, nil
 }
 

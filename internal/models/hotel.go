@@ -254,12 +254,15 @@ type HotelPriceResult struct {
 	CheckIn   string          `json:"check_in"`
 	CheckOut  string          `json:"check_out"`
 	Providers []ProviderPrice `json:"providers"`
-	// Notice carries a human-readable, non-error explanation when the
+	// Notice carries a human-readable, non-error explanation: when the
 	// upstream returned a structurally valid response that simply contains
-	// no booking partner prices. Distinct from Error, which signals a hard
+	// no booking partner prices, or an advisory that accompanies returned
+	// prices (for example that they are for one room). Distinct from Error, which signals a hard
 	// failure (HTTP/decode/parse). When Notice is set Success is still true.
 	Notice string `json:"notice,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Party is the group the prices were asked for.
+	Party *Party `json:"party,omitempty"`
 	// BookingFallbackURL is a durable Booking.com property+date deep-link that
 	// never 404s, attached alongside provider links that may expire. See #168.
 	BookingFallbackURL string `json:"booking_fallback_url,omitempty"`

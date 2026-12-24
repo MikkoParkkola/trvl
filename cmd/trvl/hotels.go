@@ -38,8 +38,10 @@ Examples:
 
 	cmd.Flags().String("checkin", "", "Check-in date (YYYY-MM-DD, required)")
 	cmd.Flags().String("checkout", "", "Check-out date (YYYY-MM-DD, required)")
-	cmd.Flags().Int("guests", 2, "Number of guests")
+	cmd.Flags().Int("guests", 2, "Number of guests in the whole party, children included")
 	cmd.Flags().Int("children", 0, "Number of children in the party (excludes adults-only properties when > 0)")
+	_ = cmd.Flags().MarkHidden("children") // --children-ages says the same and carries the ages
+	addPartyFlags(cmd)
 	cmd.Flags().Int("stars", 0, "Minimum star rating (0=any, 2-5)")
 	cmd.Flags().String("sort", "cheapest", "Sort by: cheapest, rating, distance, stars")
 	cmd.Flags().String("currency", "", "Target currency (e.g. EUR, USD). Empty = API default. Passed to Google if supported, otherwise converted")
@@ -114,8 +116,15 @@ func runHotels(cmd *cobra.Command, args []string) error {
 
 	checkin, _ := cmd.Flags().GetString("checkin")
 	checkout, _ := cmd.Flags().GetString("checkout")
-	guests, _ := cmd.Flags().GetInt("guests")
+	party, err := readPartyFlags(cmd)
+	if err != nil {
+		return err
+	}
+	guests := party.Guests
 	children, _ := cmd.Flags().GetInt("children")
+	if len(party.ChildrenAges) > 0 && children == 0 {
+		children = len(party.ChildrenAges)
+	}
 	stars, _ := cmd.Flags().GetInt("stars")
 	sortBy, _ := cmd.Flags().GetString("sort")
 	currency, _ := cmd.Flags().GetString("currency")
@@ -181,6 +190,8 @@ func runHotels(cmd *cobra.Command, args []string) error {
 		StayTerm:           hotels.StayAuto, // a month or more also lists monthly rentals (#802)
 		CheckOut:           checkout,
 		Guests:             guests,
+		ChildrenAges:       party.ChildrenAges,
+		Rooms:              party.Rooms,
 		Stars:              stars,
 		Sort:               sortBy,
 		Currency:           currency,
@@ -249,7 +260,13 @@ func runHotels(cmd *cobra.Command, args []string) error {
 			if hidden != 1 {
 				plural = "properties"
 			}
-			fmt.Printf("Note: %d adults-only %s hidden (party includes children).\n", hidden, plural)
+			note := fmt.Sprintf("Note: %d adults-only %s hidden (party includes children).\n", hidden, plural)
+			if format == "json" {
+				// stdout carries the JSON document alone.
+				fmt.Fprint(os.Stderr, note)
+			} else {
+				fmt.Print(note)
+			}
 		}
 	}
 
