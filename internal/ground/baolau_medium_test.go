@@ -80,12 +80,43 @@ func TestBaolauUnreadableLegTimeDropsTheDeparture(t *testing.T) {
 }
 
 // Invisible direction and format characters (Unicode Cf) never reach output:
-// a link holding one is refused, and labels lose them.
+// a link holding one is refused, and labels lose them. A link with raw
+// whitespace (which could carry a second, unchecked link) is refused too.
 func TestBaolauRefusesInvisibleFormatCharacters(t *testing.T) {
 	if got := baolauSanitizeURL("https://www.baolau.com/en/s/‮gnirt"); got != "" {
 		t.Errorf("link with U+202E kept: %q", got)
 	}
+	if got := baolauSanitizeURL("https://www.baolau.com/x https://evil.example/"); got != "" {
+		t.Errorf("link with a space kept: %q", got)
+	}
 	if got := baolauText("Hue‮ Station​"); strings.ContainsAny(got, "‮​") {
 		t.Errorf("label kept a format character: %q", got)
+	}
+}
+
+// A departure without legs is unreadable, so an answer of only such rows is a
+// failed check, not an empty day.
+func TestBaolauDepartureWithoutLegsCountsAsUnreadable(t *testing.T) {
+	d := baolauTestDate
+	a := baolauAnswerFrom(t, bm{"currency": "USD", "departures": []bm{
+		baolauDeparture("no-legs", d+" 09:00", d+" 11:00", 120, 7, "2026-12-22T10:00:00+07:00", ""),
+	}})
+	baolauClean(a, baolauTestNow)
+	if a.dropped != 1 {
+		t.Errorf("dropped = %d, want the leg-less departure counted", a.dropped)
+	}
+}
+
+// The partial-list check reads the whole note, before it is shortened for
+// display, and the partial case's error text does not claim an empty day.
+func TestBaolauPartialListReadsTheWholeNote(t *testing.T) {
+	a := &baolauAnswer{Departures: []baolauDepartureAnswer{}, Note: strings.Repeat("x", 300) + " Showing 25\nof 51 departures"}
+	var nd *baolauNoData
+	err := baolauNotice(a, 0)
+	if !errors.As(err, &nd) || !strings.Contains(nd.hint, "only part") {
+		t.Fatalf("notice = %v, want the partial-list hint", err)
+	}
+	if strings.Contains(err.Error(), "no departures on file") {
+		t.Errorf("partial-list error text %q claims an empty day", err.Error())
 	}
 }

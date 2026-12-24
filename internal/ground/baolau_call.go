@@ -198,10 +198,11 @@ func baolauCall(ctx context.Context, args map[string]any) (*baolauAnswer, error)
 		msg = sb.String()
 	}
 	if rpc.Error != nil || rpc.Result.IsError {
-		// Judge the whole text, then shorten it for display. A Retry-After on
-		// an error answer is a refusal whatever the wording.
+		// Judge the whole text, then shorten it for display. Any Retry-After on
+		// an error answer is a refusal, whatever the wording or the value; the
+		// value can only lengthen the pause.
 		retryAfter := resp.Header.Get("Retry-After")
-		refused := baolauRefusalText(msg) || baolauRetryAfter(retryAfter, baolauNow()) > 0
+		refused := baolauRefusalText(msg) || strings.TrimSpace(retryAfter) != ""
 		msg = baolauText(msg)
 		if refused {
 			baolauStartPause(baolauNow(), retryAfter)
@@ -242,7 +243,7 @@ func baolauClean(a *baolauAnswer, now time.Time) {
 	}
 	kept := a.Departures[:0]
 	for _, d := range a.Departures {
-		ok := baolauNaiveTime(d.Departs) != "" && baolauNaiveTime(d.Arrives) != ""
+		ok := len(d.Legs) > 0 && baolauNaiveTime(d.Departs) != "" && baolauNaiveTime(d.Arrives) != ""
 		if t, err := time.Parse(time.RFC3339, d.PricesCheckedAt); err != nil || t.After(now) {
 			d.PricesCheckedAt = ""
 		}

@@ -67,8 +67,9 @@ func TestBaolauAnswerWithoutADeparturesListIsAnError(t *testing.T) {
 // without limit words that carries Retry-After. Both start the pause.
 func TestBaolauRefusalWordsAcrossALineBreakAndARetryAfterStartThePause(t *testing.T) {
 	for name, f := range map[string]*baolauFake{
-		"line break":  {toolErr: "Too\nmany requests"},
-		"retry-after": {toolErr: "Please wait", retry: "600"},
+		"line break":    {toolErr: "Too\nmany requests"},
+		"retry-after":   {toolErr: "Please wait", retry: "600"},
+		"retry-after 0": {toolErr: "Please wait", retry: "0"},
 	} {
 		useBaolauFake(t, f)
 		if _, err := baolauSearch(context.Background(), ""); !errors.Is(err, models.ErrRateLimited) {

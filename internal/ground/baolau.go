@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -83,10 +84,11 @@ func baolauNaiveTime(s string) string {
 }
 
 // baolauSanitizeURL keeps a link only if it is https on baolau.com or one of
-// its subdomains and holds no control or invisible format character (Unicode
-// Cf, such as a direction override), which could disguise the link on screen.
+// its subdomains and holds no whitespace (which could carry a second link) and
+// no control or invisible format character (Unicode Cf, such as a direction
+// override), which could disguise the link on screen.
 func baolauSanitizeURL(raw string) string {
-	if strings.IndexFunc(raw, baolauHiddenRune) >= 0 {
+	if strings.IndexFunc(raw, func(r rune) bool { return baolauHiddenRune(r) || unicode.IsSpace(r) }) >= 0 {
 		return ""
 	}
 	u, err := url.Parse(raw)
@@ -165,17 +167,26 @@ func baolauRoute(d baolauDepartureAnswer, currency, link string, now time.Time) 
 // baolauNoData is an empty answer: Baolau sells the route but has nothing on
 // file for this date. It is a healthy answer (checked, no hit), never "not
 // served", so it never reaches the negative cache or the breaker.
-type baolauNoData struct{ hint string }
+type baolauNoData struct {
+	hint    string
+	partial bool // only part of the list came back
+}
 
-func (e *baolauNoData) Error() string { return "baolau: no departures on file for this date" }
+func (e *baolauNoData) Error() string {
+	if e.partial {
+		return "baolau: only part of the list was returned, with no train, bus or ferry departure in it"
+	}
+	return "baolau: no departures on file for this date"
+}
 
 // baolauShowingPart matches Baolau's note for a shortened list, "Showing 25 of
 // 51 departures".
 var baolauShowingPart = regexp.MustCompile(`(?i)showing (\d+) of (\d+)`)
 
-// baolauPartial reports whether the note says only part of the list came back.
+// baolauPartial reports whether the note says only part of the list came
+// back. It reads the whole note, with whitespace joined, before any shortening.
 func baolauPartial(note string) bool {
-	m := baolauShowingPart.FindStringSubmatch(note)
+	m := baolauShowingPart.FindStringSubmatch(strings.Join(strings.Fields(note), " "))
 	if m == nil {
 		return false
 	}
@@ -206,8 +217,8 @@ func baolauNotice(a *baolauAnswer, routes int) error {
 				FixHint: withLink("Baolau answered, but trvl could not read its departures"),
 				Err:     fmt.Errorf("baolau: answered, but trvl could not read %d of its departures", a.dropped),
 			}
-		case baolauPartial(note):
-			return &baolauNoData{hint: withLink("Baolau returned only part of its list for this date, and none of it was a train, bus or ferry departure")}
+		case baolauPartial(a.Note):
+			return &baolauNoData{partial: true, hint: withLink("Baolau returned only part of its list for this date, and none of it was a train, bus or ferry departure")}
 		}
 		return &baolauNoData{hint: withLink("Baolau has no train, bus or ferry departures on file for this date")}
 	}
