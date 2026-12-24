@@ -106,7 +106,7 @@ func getHotelPricesWithOpts(ctx context.Context, opts HotelPriceOpts) (*models.H
 	if isNoProviderPricesError(err) {
 		fallback, refusal := priceFallback(ctx, opts)
 		if fallback != nil {
-			applyLinkDurability(fallback)
+			applyLinkDurability(fallback, opts.Guests, opts.ChildrenAges)
 			return fallback, nil
 		}
 		if refusal != nil {
@@ -187,7 +187,7 @@ func hotelPricesRPC(ctx context.Context, opts HotelPriceOpts) (*models.HotelPric
 		CheckOut:  opts.CheckOut,
 		Providers: providers,
 	}
-	applyLinkDurability(result)
+	applyLinkDurability(result, opts.Guests, opts.ChildrenAges)
 	return result, nil
 }
 

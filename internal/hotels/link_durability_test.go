@@ -1,6 +1,7 @@
 package hotels
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 
@@ -29,7 +30,7 @@ func TestLinkClassification(t *testing.T) {
 }
 
 func TestDurableBookingURL(t *testing.T) {
-	u := durableBookingURL("Hotel Villa Maria", "2026-07-30", "2026-08-04")
+	u := durableBookingURL("Hotel Villa Maria", "2026-07-30", "2026-08-04", 0, nil)
 	if !strings.HasPrefix(u, "https://www.booking.com/searchresults.html?") {
 		t.Fatalf("durable URL = %q, want booking.com searchresults", u)
 	}
@@ -38,8 +39,27 @@ func TestDurableBookingURL(t *testing.T) {
 			t.Errorf("durable URL %q missing %q", u, want)
 		}
 	}
-	if durableBookingURL("", "2026-07-30", "2026-08-04") != "" {
+	if durableBookingURL("", "2026-07-30", "2026-08-04", 0, nil) != "" {
 		t.Error("durable URL with empty name should be empty")
+	}
+}
+
+// MIK-11564: the fallback link opens for the party the prices were asked for.
+func TestDurableBookingURLCarriesTheParty(t *testing.T) {
+	family, err := url.Parse(durableBookingURL("Hotel Villa Maria", "2026-07-30", "2026-08-04", 4, []int{7, 10}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := family.Query()
+	if q.Get("group_adults") != "2" || q.Get("group_children") != "2" || len(q["age"]) != 2 || q["age"][0] != "7" || q["age"][1] != "10" {
+		t.Errorf("family link = %v, want 2 adults, 2 children aged 7 and 10", q)
+	}
+	plain, err := url.Parse(durableBookingURL("Hotel Villa Maria", "2026-07-30", "2026-08-04", 0, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pq := plain.Query(); pq.Get("group_adults") != "2" || pq.Get("group_children") != "0" || len(pq["age"]) != 0 {
+		t.Errorf("no party = %v, want 2 adults and no children", pq)
 	}
 }
 
@@ -58,7 +78,7 @@ func TestApplyLinkDurability(t *testing.T) {
 			{Provider: "NoLink", ProviderURL: ""},
 		},
 	}
-	applyLinkDurability(result)
+	applyLinkDurability(result, 0, nil)
 
 	if result.Providers[0].ProviderURL != "" || result.Providers[0].LinkDurability != "" {
 		t.Errorf("dead rental redirect must be stripped, got url=%q dur=%q",

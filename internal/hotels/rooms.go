@@ -144,12 +144,10 @@ func roomAvailabilityFor(ctx context.Context, opts RoomSearchOptions) (*RoomAvai
 	var bookingRooms []RoomType
 	var bookingNotice string
 	if opts.BookingURL != "" {
-		bookingURL := opts.BookingURL
-		if opts.Guests > 0 || len(opts.ChildrenAges) > 0 {
-			// The room page prices the party in its address: write the party
-			// asked for there, so a link made for other travellers is not used.
-			bookingURL = withBookingStay(bookingURL, opts.CheckIn, opts.CheckOut, opts.Guests, opts.ChildrenAges)
-		}
+		// The room page prices the party in its address: always write the party
+		// asked for there (2 adults when none was named), so a link made for
+		// other travellers is never used under this party's label.
+		bookingURL := withBookingStay(opts.BookingURL, opts.CheckIn, opts.CheckOut, opts.Guests, opts.ChildrenAges)
 		br, brErr := FetchBookingRooms(ctx, bookingURL, opts.CheckIn, opts.CheckOut, opts.Currency)
 		if brErr != nil {
 			// The destination pin refused this URL: the caller asked for a
@@ -222,7 +220,13 @@ func roomAvailabilityFor(ctx context.Context, opts RoomSearchOptions) (*RoomAvai
 	// only when the free Google paths have not already produced a verified room,
 	// and merge so any existing lead-ins stay while the bookability sort leads
 	// with the real room rate.
+	var relayNote string
 	if googleRoomDetailConfigured() && (len(rooms) == 0 || !hasVerifiedRoom(rooms)) {
+		if len(opts.ChildrenAges) > 0 {
+			// The relay's request has no field for children: it is not asked,
+			// and the reply says so rather than leaving a silent gap.
+			relayNote = "The configured Google room-detail relay was not asked: its request cannot carry the children's ages."
+		}
 		detailRooms, detailName, detailCall := tryGoogleRoomDetail(ctx, opts)
 		// Relay rates are Google's data.
 		google.merge(detailCall, len(detailRooms) > 0)
@@ -239,7 +243,7 @@ func roomAvailabilityFor(ctx context.Context, opts RoomSearchOptions) (*RoomAvai
 	}
 	// One Google clause, decided after every Google call, worded as for Agoda
 	// and Booking.com.
-	notice := providerRateLimitNotice("Google Hotels", google.Err())
+	notice := appendNotice(providerRateLimitNotice("Google Hotels", google.Err()), relayNote)
 
 	// The Booking.com rooms fetched above are merged only at the end, but a
 	// verified one already answers what SerpAPI and Agoda would be asked for,

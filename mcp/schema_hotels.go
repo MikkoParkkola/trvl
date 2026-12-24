@@ -124,7 +124,7 @@ func hotelPricesOutputSchema() interface{} {
 			"booking_fallback_url": schemaStringDesc("Durable Booking.com property+date deep-link that never 404s, used when a provider link expires."),
 			"party":                hotelPartySchema(),
 			"tourist_tax_note":     schemaStringDesc("Descriptive caveat that a local tourist or city tax may be payable in cash at the property and is not in any online total. Never a numeric estimate; never affects ranking."),
-			"notice":               schemaStringDesc("Plain advisory that can accompany prices, for example that they are for one room when several were asked for."), schemaStringDesc("Descriptive caveat that a local tourist or city tax may be payable in cash at the property and is not in any online total. Never a numeric estimate; never affects ranking."),
+			"notice":               schemaStringDesc("Plain advisory that can accompany prices, for example that they are for one room when several were asked for."),
 			"price_position": map[string]interface{}{
 				"type":        "object",
 				"description": "Where this stay's cheapest price sits in its own history (MIK-6229). Only assert a verdict when confident=true.",

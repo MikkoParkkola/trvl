@@ -38,11 +38,9 @@ func hotelPartyArgs(args map[string]any, prefs *preferences.Preferences) (guests
 	return guests, childAges, argInt(args, "rooms", 0)
 }
 
-// givenHotelParty is the party for the room and price tools. A call that names
-// no party leaves it zero, so the lookup keeps its default (two adults, one
-// room) and a Booking.com link keeps the party it was made for; the default is
-// two adults, never the saved companion count. Ages outside 0 to 17 are
-// refused, as on the command line.
+// givenHotelParty reads the party of the room and price tools. Naming none
+// leaves it zero: two adults in one room, which the reply states. Ages must be
+// 0 to 17.
 func givenHotelParty(args map[string]any) (guests int, childAges []int, rooms int, err error) {
 	_, hasGuests := args["guests"]
 	_, hasAges := args["children_ages"]
