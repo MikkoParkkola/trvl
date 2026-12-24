@@ -10,8 +10,9 @@ import (
 // MIK-11564: guests is the whole party. Child ages given without guests keep
 // the default two adults; they must not shrink them to one.
 func TestHotelSearchRequestPartyFromGuestsAndAges(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("USERPROFILE", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	base := func(extra map[string]any) map[string]any {
 		args := map[string]any{"location": "Vienna", "check_in": "2027-04-10", "check_out": "2027-04-12"}
 		for k, v := range extra {
