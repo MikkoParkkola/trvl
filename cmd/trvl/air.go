@@ -94,15 +94,31 @@ Examples:
 	return cmd
 }
 
-// printSunTimes writes the sun times table.
+// printSunTimes writes the sun times table. An event that does not happen that
+// day prints "none", and the polar night and the midnight sun each get one
+// plain line (#1080).
 func printSunTimes(w io.Writer, res *weather.SunTimesResult) {
+	orNone := func(t string) string {
+		if t == "" {
+			return "none"
+		}
+		return t
+	}
 	models.Banner(w, "🌅", fmt.Sprintf("Sun times · %s (UTC)", res.City))
 	_, _ = fmt.Fprintln(w)
-	_, _ = fmt.Fprintf(w, "  Dawn (civil) : %s\n", res.CivilTwilightBegin)
-	_, _ = fmt.Fprintf(w, "  Sunrise      : %s\n", res.Sunrise)
-	_, _ = fmt.Fprintf(w, "  Solar noon   : %s\n", res.SolarNoon)
-	_, _ = fmt.Fprintf(w, "  Sunset       : %s\n", res.Sunset)
-	_, _ = fmt.Fprintf(w, "  Dusk (civil) : %s\n", res.CivilTwilightEnd)
+	switch res.SunStatus {
+	case "polar_night":
+		_, _ = fmt.Fprintln(w, "  The sun does not rise on this day (polar night).")
+		_, _ = fmt.Fprintln(w)
+	case "midnight_sun":
+		_, _ = fmt.Fprintln(w, "  The sun does not set on this day (midnight sun).")
+		_, _ = fmt.Fprintln(w)
+	}
+	_, _ = fmt.Fprintf(w, "  Dawn (civil) : %s\n", orNone(res.CivilTwilightBegin))
+	_, _ = fmt.Fprintf(w, "  Sunrise      : %s\n", orNone(res.Sunrise))
+	_, _ = fmt.Fprintf(w, "  Solar noon   : %s\n", orNone(res.SolarNoon))
+	_, _ = fmt.Fprintf(w, "  Sunset       : %s\n", orNone(res.Sunset))
+	_, _ = fmt.Fprintf(w, "  Dusk (civil) : %s\n", orNone(res.CivilTwilightEnd))
 	_, _ = fmt.Fprintf(w, "  Day length   : %dh %02dm\n", res.DayLength/3600, (res.DayLength%3600)/60)
 	_, _ = fmt.Fprintln(w)
 	_, _ = fmt.Fprintln(w, "  "+res.Attribution)

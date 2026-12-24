@@ -8,24 +8,28 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/credits"
 )
 
 // SunTimes holds sunrise/sunset and twilight times for a city on a given day.
-// All times are UTC ISO-8601 (the API is queried with formatted=0).
+// All times are UTC ISO-8601 (the v2 API is queried with tz=UTC). An event that
+// does not happen that day (no sunrise in the polar night, no twilight in the
+// midnight sun) is an empty string; SunStatus says which kind of day it is:
+// normal, polar_night or midnight_sun.
 //
 // Data source: sunrise-sunset.org (free, no API key). Attribution required —
 // callers MUST surface the "sunrise-sunset.org" credit in user-facing output.
 type SunTimes struct {
 	City               string `json:"city"`
-	Sunrise            string `json:"sunrise"`              // UTC ISO8601
-	Sunset             string `json:"sunset"`               // UTC ISO8601
+	Sunrise            string `json:"sunrise"`              // UTC ISO8601; "" when the sun does not rise
+	Sunset             string `json:"sunset"`               // UTC ISO8601; "" when the sun does not set
 	SolarNoon          string `json:"solar_noon"`           // UTC ISO8601
-	DayLength          int    `json:"day_length"`           // seconds
-	CivilTwilightBegin string `json:"civil_twilight_begin"` // UTC ISO8601 (dawn)
-	CivilTwilightEnd   string `json:"civil_twilight_end"`   // UTC ISO8601 (dusk)
-	SunStatus          string `json:"sun_status"`
+	DayLength          int    `json:"day_length"`           // seconds; 86400 in the midnight sun
+	CivilTwilightBegin string `json:"civil_twilight_begin"` // UTC ISO8601 (dawn); "" when there is none
+	CivilTwilightEnd   string `json:"civil_twilight_end"`   // UTC ISO8601 (dusk); "" when there is none
+	SunStatus          string `json:"sun_status"`           // normal, polar_night or midnight_sun
 }
 
 // SunTimesResult is the output of a sun-times lookup.
@@ -40,17 +44,20 @@ type SunTimesResult struct {
 // SunAttribution is the credit line sunrise-sunset.org asks for next to its data.
 var SunAttribution = credits.Line(credits.SunriseSunset)
 
+// sunResponse is the v2 answer: flat, no wrapper and no status field; an
+// event that does not happen is null, which decodes to "".
 type sunResponse struct {
-	Results struct {
-		Sunrise            string `json:"sunrise"`
-		Sunset             string `json:"sunset"`
-		SolarNoon          string `json:"solar_noon"`
-		DayLength          int    `json:"day_length"`
-		CivilTwilightBegin string `json:"civil_twilight_begin"`
-		CivilTwilightEnd   string `json:"civil_twilight_end"`
-	} `json:"results"`
-	Status string `json:"status"`
+	Sunrise            string `json:"sunrise"`
+	Sunset             string `json:"sunset"`
+	SolarNoon          string `json:"solar_noon"`
+	DayLength          int    `json:"day_length"`
+	SunStatus          string `json:"sun_status"`
+	CivilTwilightBegin string `json:"civil_twilight_begin"`
+	CivilTwilightEnd   string `json:"civil_twilight_end"`
 }
+
+// sunStatuses are the kinds of day v2 names.
+var sunStatuses = map[string]bool{"normal": true, "polar_night": true, "midnight_sun": true}
 
 // GetSunTimes fetches sunrise/sunset for a city on the given date (YYYY-MM-DD;
 // empty = today) via sunrise-sunset.org (free, no API key). Attribution required.
@@ -77,35 +84,54 @@ func GetSunTimes(ctx context.Context, city, date string) (*SunTimesResult, error
 	return sunResult(city, resp.StatusCode, body)
 }
 
-// sunTimesURL is the request for one place and day (date "" = today).
+// sunTimesURL is the v2 request for one place and day (date "" = today), with
+// every time in UTC.
 func sunTimesURL(lat, lon float64, date string) string {
 	params := url.Values{
-		"lat":       {strconv.FormatFloat(lat, 'f', 6, 64)},
-		"lng":       {strconv.FormatFloat(lon, 'f', 6, 64)},
-		"formatted": {"0"},
+		"lat": {strconv.FormatFloat(lat, 'f', 6, 64)},
+		"lng": {strconv.FormatFloat(lon, 'f', 6, 64)},
+		"tz":  {"UTC"},
 	}
 	if date != "" {
 		params.Set("date", date)
 	}
-	return "https://api.sunrise-sunset.org/json?" + params.Encode()
+	return "https://api.sunrise-sunset.org/v2?" + params.Encode()
 }
 
-// sunResult reads one answer: its HTTP status and body.
+// maxSunErrorMessage caps the service's own message in an error.
+const maxSunErrorMessage = 200
+
+// sunResult reads one answer: its HTTP status and body. A refused request
+// (HTTP 400 for a bad date or place) names the service's message.
 func sunResult(city string, status int, body []byte) (*SunTimesResult, error) {
 	if status != http.StatusOK {
-		return &SunTimesResult{Success: false, City: city, Error: fmt.Sprintf("sunrise-sunset: HTTP %d", status)}, nil
+		msg := fmt.Sprintf("sunrise-sunset: HTTP %d", status)
+		var refusal struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(body, &refusal) == nil && strings.TrimSpace(refusal.Message) != "" {
+			m := strings.TrimSpace(refusal.Message)
+			if len(m) > maxSunErrorMessage {
+				m = m[:maxSunErrorMessage] + "…"
+			}
+			msg += ": " + m
+		}
+		return &SunTimesResult{Success: false, City: city, Error: msg}, nil
 	}
 	return parseSunTimes(city, body)
 }
 
-// parseSunTimes decodes the sunrise-sunset.org response body.
+// parseSunTimes decodes a v2 answer body. An answer without a known sun status
+// or a solar noon is no sun-times answer (an old v1 body, say): it fails,
+// never a success with empty times.
 func parseSunTimes(city string, body []byte) (*SunTimesResult, error) {
 	var raw sunResponse
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return nil, fmt.Errorf("decode sun-times response: %w", err)
 	}
-	if raw.Status != "OK" {
-		return &SunTimesResult{Success: false, City: city, Error: fmt.Sprintf("sunrise-sunset: status %q", raw.Status)}, nil
+	if !sunStatuses[raw.SunStatus] || raw.SolarNoon == "" {
+		return &SunTimesResult{Success: false, City: city,
+			Error: fmt.Sprintf("sunrise-sunset: unexpected answer (sun_status %q, solar_noon %q)", raw.SunStatus, raw.SolarNoon)}, nil
 	}
 	return &SunTimesResult{
 		Success:     true,
@@ -113,12 +139,13 @@ func parseSunTimes(city string, body []byte) (*SunTimesResult, error) {
 		Attribution: SunAttribution,
 		SunTimes: SunTimes{
 			City:               city,
-			Sunrise:            raw.Results.Sunrise,
-			Sunset:             raw.Results.Sunset,
-			SolarNoon:          raw.Results.SolarNoon,
-			DayLength:          raw.Results.DayLength,
-			CivilTwilightBegin: raw.Results.CivilTwilightBegin,
-			CivilTwilightEnd:   raw.Results.CivilTwilightEnd,
+			Sunrise:            raw.Sunrise,
+			Sunset:             raw.Sunset,
+			SolarNoon:          raw.SolarNoon,
+			DayLength:          raw.DayLength,
+			CivilTwilightBegin: raw.CivilTwilightBegin,
+			CivilTwilightEnd:   raw.CivilTwilightEnd,
+			SunStatus:          raw.SunStatus,
 		},
 	}, nil
 }
