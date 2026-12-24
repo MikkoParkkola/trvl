@@ -25,6 +25,7 @@ type SunTimes struct {
 	DayLength          int    `json:"day_length"`           // seconds
 	CivilTwilightBegin string `json:"civil_twilight_begin"` // UTC ISO8601 (dawn)
 	CivilTwilightEnd   string `json:"civil_twilight_end"`   // UTC ISO8601 (dusk)
+	SunStatus          string `json:"sun_status"`
 }
 
 // SunTimesResult is the output of a sun-times lookup.
@@ -59,17 +60,7 @@ func GetSunTimes(ctx context.Context, city, date string) (*SunTimesResult, error
 		return &SunTimesResult{Success: false, City: city, Error: fmt.Sprintf("geocode: %v", err)}, nil
 	}
 
-	params := url.Values{
-		"lat":       {strconv.FormatFloat(coord.lat, 'f', 6, 64)},
-		"lng":       {strconv.FormatFloat(coord.lon, 'f', 6, 64)},
-		"formatted": {"0"},
-	}
-	if date != "" {
-		params.Set("date", date)
-	}
-	apiURL := "https://api.sunrise-sunset.org/json?" + params.Encode()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, sunTimesURL(coord.lat, coord.lon, date), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -79,15 +70,31 @@ func GetSunTimes(ctx context.Context, city, date string) (*SunTimesResult, error
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode != http.StatusOK {
-		return &SunTimesResult{Success: false, City: city, Error: fmt.Sprintf("sunrise-sunset: HTTP %d", resp.StatusCode)}, nil
-	}
-
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024))
 	if err != nil {
 		return nil, fmt.Errorf("read response: %w", err)
 	}
+	return sunResult(city, resp.StatusCode, body)
+}
 
+// sunTimesURL is the request for one place and day (date "" = today).
+func sunTimesURL(lat, lon float64, date string) string {
+	params := url.Values{
+		"lat":       {strconv.FormatFloat(lat, 'f', 6, 64)},
+		"lng":       {strconv.FormatFloat(lon, 'f', 6, 64)},
+		"formatted": {"0"},
+	}
+	if date != "" {
+		params.Set("date", date)
+	}
+	return "https://api.sunrise-sunset.org/json?" + params.Encode()
+}
+
+// sunResult reads one answer: its HTTP status and body.
+func sunResult(city string, status int, body []byte) (*SunTimesResult, error) {
+	if status != http.StatusOK {
+		return &SunTimesResult{Success: false, City: city, Error: fmt.Sprintf("sunrise-sunset: HTTP %d", status)}, nil
+	}
 	return parseSunTimes(city, body)
 }
 

@@ -8,14 +8,14 @@ import (
 
 func TestSunTimesCarryTheirCredit(t *testing.T) {
 	t.Parallel()
-	res, err := parseSunTimes("Helsinki", []byte(`{"status":"OK","results":{"sunrise":"05:00","sunset":"20:00"}}`))
+	res, err := parseSunTimes("Helsinki", []byte(`{"sunrise":"05:00","sunset":"20:00","solar_noon":"12:30","sun_status":"normal"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.Attribution != credits.Line(credits.SunriseSunset) {
 		t.Errorf("sun credit = %q", res.Attribution)
 	}
-	bad, _ := parseSunTimes("Nowhere", []byte(`{"status":"INVALID_REQUEST","results":{}}`))
+	bad, _ := parseSunTimes("Nowhere", []byte(`{"sunrise":"05:00","solar_noon":"12:30"}`))
 	if bad.Attribution != "" {
 		t.Errorf("a failed answer shows no credit, got %q", bad.Attribution)
 	}
