@@ -29,12 +29,6 @@ func (c *Client) armIfPageRefused(refused pageRefusal, resp *http.Response, body
 	return true
 }
 
-// flightsPageDefaultPause, when set, replaces trvl's default pause after a
-// refused results page that named no wait. Zero (trvl's normal default) in
-// every release build; only the T2 test build (google_pause_t2.go, build tag
-// trvl_t2pause) sets it.
-var flightsPageDefaultPause time.Duration
-
 // armPageStop arms the pause for a refused results page, whichever check
 // caught it (the page shape here, or the shared 403/429 check), and writes
 // its log line. key keeps the scope the shared check chose: a 429 pauses
@@ -48,8 +42,6 @@ func (c *Client) armPageStop(key refusalKey, resp *http.Response, body []byte) {
 	switch {
 	case key == keyFlights && ok && named > 0:
 		pause = named
-	case key == keyFlights && flightsPageDefaultPause > 0:
-		pause = flightsPageDefaultPause // a T2 test build only
 	case key == keyFlights:
 		pause = googleRefusalWait(resp.StatusCode, "", body, now)
 	default:
