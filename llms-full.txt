@@ -366,7 +366,7 @@ Flags:
 - --allow-browser-fallbacks bool: Allow browser/curl/cookie-assisted provider fallbacks
 - --currency string: Convert prices to this currency (e.g. EUR). Empty = provider default
 - --max-price float64: Maximum price filter
-- --provider string: Restrict to providers, comma-separated: db, dfds, digitransit, distribusion, eckeroline, european_sleeper, eurostar, eurostar snap, ferryhopper, finnlines, flixbus, italo, ns, oebb, regiojet, renfe, rome2rio, snalltaget, sncf, stenaline, swiss_transport, tallink, trainline, transitous, trenitalia, vikingline, vr
+- --provider string: Restrict to providers, comma-separated: baolau, db, dfds, digitransit, distribusion, eckeroline, european_sleeper, eurostar, eurostar snap, ferryhopper, finnlines, flixbus, italo, ns, oebb, regiojet, renfe, rome2rio, snalltaget, sncf, stenaline, swiss_transport, tallink, trainline, transitous, trenitalia, vikingline, vr
 - --return string: Return date (YYYY-MM-DD) for a round-trip / return leg
 - --type string: Filter by type (bus, train, ferry)
 
@@ -1591,6 +1591,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - price_max: number (optional)
 - currency: string
 - price_provenance: string (optional)
+- price_checked_at: string (optional)
 - comparable_price: number (optional)
 - duration_minutes: number
 - departure: object GroundStop
