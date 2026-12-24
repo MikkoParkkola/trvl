@@ -37,6 +37,7 @@ Examples:
 	cmd.Flags().String("checkout", "", "Check-out date (YYYY-MM-DD, required)")
 	cmd.Flags().String("currency", "", "Currency code (e.g. EUR, USD). Empty = API default")
 	cmd.Flags().String("location", "", "City or hotel name hint for fallback when no booking partner prices found")
+	addPartyFlags(cmd)
 
 	_ = cmd.MarkFlagRequired("checkin")
 	_ = cmd.MarkFlagRequired("checkout")
@@ -58,12 +59,20 @@ func runPrices(cmd *cobra.Command, args []string) error {
 	ctx, cancel := context.WithTimeout(cmd.Context(), 45*time.Second)
 	defer cancel()
 
+	party, err := readPartyFlags(cmd)
+	if err != nil {
+		return err
+	}
+
 	result, err := hotels.GetHotelPricesWithOpts(ctx, hotels.HotelPriceOpts{
-		HotelID:  hotelID,
-		CheckIn:  checkin,
-		CheckOut: checkout,
-		Currency: currency,
-		Location: location,
+		HotelID:      hotelID,
+		CheckIn:      checkin,
+		CheckOut:     checkout,
+		Currency:     currency,
+		Location:     location,
+		Guests:       party.Guests,
+		ChildrenAges: party.ChildrenAges,
+		Rooms:        party.Rooms,
 	})
 	if err != nil {
 		return fmt.Errorf("hotel prices: %w", err)
@@ -146,6 +155,9 @@ func formatPricesTable(result *models.HotelPriceResult) error {
 	}
 
 	fmt.Printf("Prices for hotel %s (%s to %s):\n\n", result.HotelID, result.CheckIn, result.CheckOut)
+	if result.Party != nil {
+		fmt.Printf("Priced for: %s\n\n", result.Party)
+	}
 	if result.Notice != "" {
 		fmt.Printf("Notice: %s\n\n", result.Notice)
 	}

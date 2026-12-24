@@ -57,6 +57,8 @@ type RoomAvailability struct {
 	Rooms    []RoomType `json:"rooms"`
 	Notice   string     `json:"notice,omitempty"`
 	Error    string     `json:"error,omitempty"`
+	// Party is the group the rooms were asked for.
+	Party *models.Party `json:"party,omitempty"`
 }
 
 // RoomSearchOptions configures a room availability search.
@@ -102,6 +104,19 @@ func GetRoomAvailability(ctx context.Context, hotelID, checkIn, checkOut, curren
 // Google Hotels search page (which still embeds data inline) and constructs
 // room entries from the search result price data.
 func GetRoomAvailabilityWithOpts(ctx context.Context, opts RoomSearchOptions) (*RoomAvailability, error) {
+	av, err := roomAvailabilityFor(ctx, opts)
+	if av != nil {
+		party := models.NewParty(opts.Guests, opts.ChildrenAges, opts.Rooms)
+		av.Party = &party
+		if opts.Rooms > 1 && len(av.Rooms) > 0 {
+			// Room rates are per room type; none is multiplied by the room count.
+			av.Notice = appendNotice(av.Notice, fmt.Sprintf("Room prices are for one room; %d rooms were asked for.", opts.Rooms))
+		}
+	}
+	return av, err
+}
+
+func roomAvailabilityFor(ctx context.Context, opts RoomSearchOptions) (*RoomAvailability, error) {
 	if opts.HotelID == "" {
 		return nil, fmt.Errorf("hotel ID is required")
 	}

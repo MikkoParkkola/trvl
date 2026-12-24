@@ -142,6 +142,11 @@ func tryGoogleRoomDetail(ctx context.Context, opts RoomSearchOptions) (rooms []R
 	if strings.TrimSpace(opts.HotelID) == "" {
 		return nil, "", call
 	}
+	// The relay's request has no documented field for children, so a party with
+	// children is not sent to it: its rates would be for the wrong people.
+	if len(opts.ChildrenAges) > 0 {
+		return nil, "", call
+	}
 	currency := strings.TrimSpace(opts.Currency)
 	if currency == "" {
 		currency = "USD"
@@ -155,9 +160,8 @@ func tryGoogleRoomDetail(ctx context.Context, opts RoomSearchOptions) (rooms []R
 	q.Set("checkIn", opts.CheckIn)
 	q.Set("checkOut", opts.CheckOut)
 	q.Set("currency", currency)
-	// The relay's schema is not documented, so no child fields are guessed at:
-	// the whole party goes as "adults", as for Expedia. Whoever runs the relay
-	// reads the count as the number of people to price.
+	// The relay's schema is not documented: the whole party goes as "adults"
+	// (a party with children never reaches this point).
 	q.Set("adults", fmt.Sprintf("%d", max(opts.Guests, 1)))
 	reqURL := strings.TrimRight(base, "/") + "/rooms/query?" + q.Encode()
 

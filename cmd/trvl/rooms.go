@@ -34,6 +34,7 @@ Examples:
 	cmd.Flags().String("checkout", "", "Check-out date (YYYY-MM-DD, required)")
 	cmd.Flags().String("currency", "USD", "Currency code (e.g. EUR, USD)")
 	cmd.Flags().String("location", "", "City or area hint for raw hotel ID lookups (e.g. Paris)")
+	addPartyFlags(cmd)
 
 	_ = cmd.MarkFlagRequired("checkin")
 	_ = cmd.MarkFlagRequired("checkout")
@@ -57,7 +58,12 @@ func runRooms(cmd *cobra.Command, args []string) error {
 	ctx, cancel := context.WithTimeout(cmd.Context(), 90*time.Second)
 	defer cancel()
 
-	result, err := resolveRoomAvailability(ctx, hotelQuery, checkIn, checkOut, currency, location)
+	party, err := readPartyFlags(cmd)
+	if err != nil {
+		return err
+	}
+
+	result, err := resolveRoomAvailabilityFor(ctx, hotelQuery, checkIn, checkOut, currency, location, party)
 	if err != nil {
 		// A Google refusal says nothing about the hotel: report it as it is,
 		// with the same text the MCP tool returns (it says when to retry).
@@ -110,17 +116,26 @@ var (
 )
 
 func resolveRoomAvailability(ctx context.Context, hotelQuery, checkIn, checkOut, currency, location string) (*hotels.RoomAvailability, error) {
+	return resolveRoomAvailabilityFor(ctx, hotelQuery, checkIn, checkOut, currency, location, cliParty{})
+}
+
+// resolveRoomAvailabilityFor is resolveRoomAvailability for a named party;
+// the zero party means the default of two adults in one room.
+func resolveRoomAvailabilityFor(ctx context.Context, hotelQuery, checkIn, checkOut, currency, location string, party cliParty) (*hotels.RoomAvailability, error) {
 	if looksLikeGoogleHotelID(hotelQuery) {
 		// Direct ID lookup. Pass any caller-provided location hint so the
 		// search-page fallback can fire when the entity page has deferred data.
 		// If no hint is provided, tryEntityPage will attempt to extract one from
 		// the page itself before falling back.
 		opts := hotels.RoomSearchOptions{
-			HotelID:  hotelQuery,
-			CheckIn:  checkIn,
-			CheckOut: checkOut,
-			Currency: currency,
-			Location: location,
+			HotelID:      hotelQuery,
+			CheckIn:      checkIn,
+			CheckOut:     checkOut,
+			Currency:     currency,
+			Location:     location,
+			Guests:       party.Guests,
+			ChildrenAges: party.ChildrenAges,
+			Rooms:        party.Rooms,
 		}
 		return getRoomAvailabilityWithOpts(ctx, opts)
 	}
@@ -164,6 +179,9 @@ func resolveRoomAvailability(ctx context.Context, hotelQuery, checkIn, checkOut,
 		Location:     hint,
 		LocationKind: hotels.LocationHotelQuery,
 		BookingURL:   hotels.BookingSourceURL(*hotel),
+		Guests:       party.Guests,
+		ChildrenAges: party.ChildrenAges,
+		Rooms:        party.Rooms,
 	}
 	result, err := getRoomAvailabilityWithOpts(ctx, opts)
 	if err != nil {
@@ -198,6 +216,9 @@ func formatRoomsTable(result *hotels.RoomAvailability) error {
 
 	models.Banner(os.Stdout, "🛏️", "Rooms", fmt.Sprintf("%s · %s to %s", name, result.CheckIn, result.CheckOut))
 	fmt.Println()
+	if result.Party != nil {
+		fmt.Printf("Priced for: %s\n\n", result.Party)
+	}
 	if result.Notice != "" {
 		fmt.Printf("Notice: %s\n\n", result.Notice)
 	}

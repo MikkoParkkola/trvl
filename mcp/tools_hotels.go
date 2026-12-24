@@ -57,7 +57,7 @@ func searchHotelsTool() ToolDef {
 	}
 }
 
-func hotelPricesTool() ToolDef {
+func hotelPricesToolBase() ToolDef {
 	return ToolDef{
 		Name:        "hotel_prices",
 		Title:       "Hotel Prices Comparison",
@@ -124,19 +124,7 @@ func buildHotelSearchRequestCtx(ctx context.Context, args map[string]any) (hotel
 		currency = strings.ToUpper(prefs.DisplayCurrency)
 	}
 
-	// Determine guest count: use the caller's explicit value, or fall back to
-	// DefaultCompanions + 1 (companions + the user), or the tool default (2).
-	childAges := argIntSlice(args, "children_ages")
-	guests := argInt(args, "guests", 0)
-	if guests == 0 {
-		// Caller did not provide guests explicitly.
-		if prefs != nil && prefs.DefaultCompanions > 0 {
-			guests = prefs.DefaultCompanions + 1
-		} else {
-			guests = 2 // tool default
-		}
-		guests += len(childAges) // ages given without guests: the children come on top
-	}
+	guests, childAges, _ := hotelPartyArgs(args, prefs)
 
 	unverified, err := hotels.ParseUnverified(argString(args, "unverified"))
 	if err != nil {
@@ -353,9 +341,14 @@ func handleHotelPrices(ctx context.Context, args map[string]any, elicit ElicitFu
 	if !models.IsGoogleHotelID(hotelID) {
 		return nil, nil, fmt.Errorf("hotel_id %q is not a Google hotel ID, so hotel_prices cannot price it. Use hotel_rooms with hotel_name for this hotel, or run search_hotels again and take a row whose id starts with /g/, ChIJ or 0x", hotelID)
 	}
+	guests, childAges, rooms, err := givenHotelParty(args)
+	if err != nil {
+		return nil, nil, err
+	}
 	result, err := getHotelPricesWithOptsFunc(ctx, hotels.HotelPriceOpts{
 		HotelID: hotelID, CheckIn: checkIn, CheckOut: checkOut, Currency: currency,
 		Location: argString(args, "location"),
+		Guests:   guests, ChildrenAges: childAges, Rooms: rooms,
 	})
 	if err != nil {
 		return nil, nil, err
@@ -587,7 +580,7 @@ type hotelReviewsResponse struct {
 
 // --- Hotel rooms ---
 
-func hotelRoomsTool() ToolDef {
+func hotelRoomsToolBase() ToolDef {
 	return ToolDef{
 		Name:  "hotel_rooms",
 		Title: "Hotel Room Availability",
@@ -680,6 +673,10 @@ func handleHotelRooms(ctx context.Context, args map[string]any, elicit ElicitFun
 	if hotelName != "" {
 		locationKind = hotels.LocationHotelQuery
 	}
+	guests, childAges, rooms, err := givenHotelParty(args)
+	if err != nil {
+		return nil, nil, err
+	}
 	availability, err := getRoomAvailabilityWithOptsFunc(ctx, hotels.RoomSearchOptions{
 		HotelID:      resolvedID,
 		CheckIn:      checkIn,
@@ -688,6 +685,9 @@ func handleHotelRooms(ctx context.Context, args map[string]any, elicit ElicitFun
 		BookingURL:   bookingURL,
 		Location:     hotelName,
 		LocationKind: locationKind,
+		Guests:       guests,
+		ChildrenAges: childAges,
+		Rooms:        rooms,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("room availability for %s: %w", resolvedName, err)

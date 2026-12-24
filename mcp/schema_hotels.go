@@ -122,7 +122,9 @@ func hotelPricesOutputSchema() interface{} {
 				"required": []string{"provider", "price", "currency"},
 			}),
 			"booking_fallback_url": schemaStringDesc("Durable Booking.com property+date deep-link that never 404s, used when a provider link expires."),
+			"party":                hotelPartySchema(),
 			"tourist_tax_note":     schemaStringDesc("Descriptive caveat that a local tourist or city tax may be payable in cash at the property and is not in any online total. Never a numeric estimate; never affects ranking."),
+			"notice":               schemaStringDesc("Plain advisory that can accompany prices, for example that they are for one room when several were asked for."), schemaStringDesc("Descriptive caveat that a local tourist or city tax may be payable in cash at the property and is not in any online total. Never a numeric estimate; never affects ranking."),
 			"price_position": map[string]interface{}{
 				"type":        "object",
 				"description": "Where this stay's cheapest price sits in its own history (MIK-6229). Only assert a verdict when confident=true.",
@@ -236,8 +238,23 @@ func hotelRoomsOutputSchema() interface{} {
 			"booking_readiness":         schemaStringDesc("Composite booking-readiness verdict (MIK-6232), one of: ready, caution, unverified. Reachable to 'ready' when one concrete room offer carries every required signal; signals are never combined across rooms. Anything below ready means verify before booking."),
 			"booking_readiness_reasons": schemaStringArrayDesc("Which signals drove the readiness verdict down."),
 			"budget_omitted":            budgetOmittedSchema(),
+			"party":                     hotelPartySchema(),
+			"notice":                    schemaStringDesc("Plain advisory, for example that room prices are for one room when several were asked for, or why no room price was returned."),
 			"error":                     schemaString(),
 		},
 		"required": []string{"success"},
+	}
+}
+
+// hotelPartySchema describes the party a room or price reply was priced for.
+func hotelPartySchema() map[string]interface{} {
+	return map[string]interface{}{
+		"type":        "object",
+		"description": "The group the prices were asked for: adults, the ages of the children and the number of rooms.",
+		"properties": map[string]interface{}{
+			"adults":        schemaInt(),
+			"children_ages": schemaArray(schemaInt()),
+			"rooms":         schemaInt(),
+		},
 	}
 }

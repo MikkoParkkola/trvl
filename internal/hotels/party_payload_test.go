@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,7 +45,7 @@ func TestGooglePriceCallSendsAdultsAndChildrenOnce(t *testing.T) {
 	}
 }
 
-func TestGoogleRoomDetailRequestSendsTheWholePartyAsAdults(t *testing.T) {
+func TestGoogleRoomDetailSkipsPartiesWithChildren(t *testing.T) {
 	queries := make(chan map[string][]string, 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		queries <- r.URL.Query()
@@ -69,15 +70,10 @@ func TestGoogleRoomDetailRequestSendsTheWholePartyAsAdults(t *testing.T) {
 	for q := range queries {
 		got = append(got, q)
 	}
-	if len(got) != 2 {
-		t.Fatalf("requests = %d, want 2", len(got))
+	if len(got) != 1 {
+		t.Fatalf("requests = %d, want 1 (a party with children is not sent to the relay)", len(got))
 	}
-	// The relay's fields are undocumented, so the whole party goes as "adults"
-	// and no child fields are sent.
-	if q := got[0]; q["adults"][0] != "4" || len(q["children"]) != 0 || len(q["childAges"]) != 0 {
-		t.Errorf("family request = %v, want the whole party (4) as adults and no child fields", q)
-	}
-	if q := got[1]; q["adults"][0] != "3" || len(q["children"]) != 0 || len(q["childAges"]) != 0 {
+	if q := got[0]; q["adults"][0] != "3" || len(q["children"]) != 0 || len(q["childAges"]) != 0 {
 		t.Errorf("adults-only request = %v, want adults 3 and no children", q)
 	}
 }
@@ -181,5 +177,39 @@ func TestBookingRoomFetchCarriesTheRequestedParty(t *testing.T) {
 	q := u.Query()
 	if q.Get("group_adults") != "2" || q.Get("group_children") != "2" || len(q["age"]) != 2 {
 		t.Errorf("room fetch address = %q, want 2 adults, 2 children and their ages", asked)
+	}
+}
+
+// The reply names the party it was priced for; extra rooms get one plain note.
+func TestRoomReplyNamesThePartyAndExtraRooms(t *testing.T) {
+	useTestDefaultClient(t, http.NotFoundHandler())
+	orig := FetchBookingRooms
+	t.Cleanup(func() { FetchBookingRooms = orig })
+	FetchBookingRooms = func(context.Context, string, string, string, string) ([]RoomType, error) {
+		return []RoomType{{Name: "Double Room", Price: 120, Currency: "EUR", Provider: "Booking.com", Source: "booking.com"}}, nil
+	}
+	av, err := GetRoomAvailabilityWithOpts(context.Background(), RoomSearchOptions{
+		HotelID: "/g/123", CheckIn: "2027-04-10", CheckOut: "2027-04-12", Currency: "EUR",
+		Guests: 4, ChildrenAges: []int{7, 10}, Rooms: 2,
+		BookingURL: "https://www.booking.com/hotel/it/x.html",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if av.Party == nil || av.Party.Adults != 2 || !slices.Equal(av.Party.ChildrenAges, []int{7, 10}) || av.Party.Rooms != 2 {
+		t.Errorf("party = %+v, want 2 adults, ages [7 10], 2 rooms", av.Party)
+	}
+	if !strings.Contains(av.Notice, "one room") {
+		t.Errorf("notice = %q, want the one-room note for 2 rooms", av.Notice)
+	}
+	one, err := GetRoomAvailabilityWithOpts(context.Background(), RoomSearchOptions{
+		HotelID: "/g/123", CheckIn: "2027-04-10", CheckOut: "2027-04-12", Currency: "EUR",
+		BookingURL: "https://www.booking.com/hotel/it/x.html",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if one.Party == nil || one.Party.Adults != 2 || one.Party.Rooms != 1 || strings.Contains(one.Notice, "one room") {
+		t.Errorf("default party = %+v notice %q, want 2 adults, 1 room and no room note", one.Party, one.Notice)
 	}
 }
