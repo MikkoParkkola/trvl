@@ -6,9 +6,17 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 )
 
 // MIK-11488 parts 1 and 5: what a Google row without fares tells the user.
+
+// partOfAnotherSearch reports a search that runs as part of a search the user
+// asked for, the cases googleEligible excludes apart from a missing grant.
+func partOfAnotherSearch(ctx context.Context) bool {
+	return prefetchDisabled(ctx) || inDateSweep(ctx) || inRoundTripLeg(ctx) ||
+		searchctx.InSavingsPass(ctx) || ctx.Value(notPrimaryKey{}) != nil
+}
 
 // googleMissLink is the exact Google Flights page trvl asks for this search:
 // the action's list page for a pair searched from an airport list, else the
@@ -43,11 +51,15 @@ func googleMissNote(until time.Time, named bool, link string, loc *time.Location
 }
 
 // noteGoogleMiss fills the fix hint and retry_after of a Google row whose
-// search got no Google fares: refused, failed, or not asked (also on
-// purpose, by a search that does not ask Google). A pair the list page
+// search got no Google fares: refused, failed, or not asked. The note belongs
+// on the search the user asked for, once, so there is none for a search that
+// is only a part of it (a round-trip leg, a savings-pass search, a date-sweep
+// day, a prefetch, any search marked not primary) or whose page went to
+// another search of the same action (that one carries it). A search with no
+// grant at all keeps it: the link is its way to Google. A pair the list page
 // answered without a row for it is not a miss: Google was asked and served.
 func noteGoogleMiss(ctx context.Context, st *models.ProviderStatus, client *batchexec.Client, googleErr error, origin, dest, date string, opts SearchOptions) {
-	if isListSkip(googleErr) || st.FixHint != "" {
+	if partOfAnotherSearch(ctx) || pageAllowanceSpent(googleErr) || isListSkip(googleErr) || st.FixHint != "" {
 		return
 	}
 	var until time.Time

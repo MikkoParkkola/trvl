@@ -304,19 +304,17 @@ func (c *Client) armGoogleRefusal(wait time.Duration) {
 	c.armRefusal(keyGoogle, wait)
 }
 
-// armRefusal is armGoogleRefusal for the given key's deadline and file. It
-// returns the deadline now in force and whether it is this refusal's own
-// (false when a later one was already set).
-func (c *Client) armRefusal(key refusalKey, wait time.Duration) (time.Time, bool) {
+// armRefusal is armGoogleRefusal for the given key's deadline and file.
+func (c *Client) armRefusal(key refusalKey, wait time.Duration) {
 	if wait <= 0 {
 		wait = googleRefusalFloor
 	}
-	return c.armRefusalUntil(key, time.Now().Add(wait))
+	c.armRefusalUntil(key, time.Now().Add(wait))
 }
 
-// armRefusalUntil is armRefusal for an exact deadline.
-func (c *Client) armRefusalUntil(key refusalKey, own time.Time) (time.Time, bool) {
-	until := own
+// armRefusalUntil is armRefusal for an exact deadline; a later deadline
+// already set is kept.
+func (c *Client) armRefusalUntil(key refusalKey, until time.Time) {
 	if disk, ok := c.readRefusalDeadline(key); ok && disk.After(until) {
 		until = disk
 	}
@@ -327,7 +325,6 @@ func (c *Client) armRefusalUntil(key refusalKey, own time.Time) (time.Time, bool
 	if err := c.writeRefusalDeadline(key, *mem); err != nil {
 		slog.Debug("google refusal persist", "error", logredact.Err(err))
 	}
-	return *mem, mem.Equal(own)
 }
 
 func defaultRefusalDir() string {
