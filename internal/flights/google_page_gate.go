@@ -34,9 +34,11 @@ var (
 
 // fetchGooglePage is the only way to Google's results page. An identical page
 // already in flight (same client, URL and transport mode) is shared, so it is
-// one request. Joining follows the rule for sending: a search of the action
-// that started the request may join; a search of another action joins only
-// when it could have sent the page itself, and spends its own grant to do so
+// one request. Joining follows the rule for sending: only a caller that is
+// eligible (googleEligible: not a savings pass, a sweep day, a leg or a marked
+// secondary search) may join. A search of the action that started the
+// request joins on that grant; a search of another action joins only when it
+// could have sent the page itself, and spends its own grant to do so
 // (claimGooglePage). Every other caller is not asked, in flight or not; a
 // context without a grant sends nothing. This is where a minimum interval
 // between separate actions' pages would sit.
@@ -45,7 +47,13 @@ func fetchGooglePage(ctx context.Context, client *batchexec.Client, url string, 
 	pagesMu.Lock()
 	call, inFlight := pagesInFlight[key]
 	switch {
-	case inFlight && (grantOf(ctx) == call.grant || claimGooglePage(ctx)):
+	case ctx.Err() != nil:
+		// Already cancelled, checked under the lock so a caller cancelled
+		// while waiting for it neither starts nor joins a page: the request
+		// runs detached and would go out for nobody (MIK-11488 RT.7).
+		pagesMu.Unlock()
+		return batchexec.FlightsPage{}, ctx.Err()
+	case inFlight && googleEligible(ctx) && (grantOf(ctx) == call.grant || claimGooglePage(ctx)):
 		pageJoined() // under the lock: no sibling can claim in between
 	case !inFlight && claimGooglePage(ctx):
 		call = &pageInFlight{done: make(chan struct{}), grant: grantOf(ctx)}

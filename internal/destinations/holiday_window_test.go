@@ -78,8 +78,8 @@ func TestFetchTripHolidays_WindowAcrossNewYear(t *testing.T) {
 	var mu sync.Mutex
 	var paths []string
 	byYear := map[string][]nagerHoliday{
-		"/2026/FI": {{Date: "2026-12-25", Name: "Christmas Day"}, {Date: "2026-12-31", Name: "New Year's Eve"}},
-		"/2027/FI": {{Date: "2027-01-01", Name: "New Year's Day"}, {Date: "2027-01-06", Name: "Epiphany"}, {Date: "2027-01-20", Name: "Past the window"}},
+		"/FI/2026": {{Date: "2026-12-25", Name: "Christmas Day"}, {Date: "2026-12-31", Name: "New Year's Eve"}},
+		"/FI/2027": {{Date: "2027-01-01", Name: "New Year's Day"}, {Date: "2027-01-06", Name: "Epiphany"}, {Date: "2027-01-20", Name: "Past the window"}},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -91,9 +91,7 @@ func TestFetchTripHolidays_WindowAcrossNewYear(t *testing.T) {
 	prevURL := nagerDateAPIURL
 	nagerDateAPIURL = srv.URL
 	t.Cleanup(func() { nagerDateAPIURL = prevURL })
-	holidayCache.Lock()
-	holidayCache.entries = make(map[string]holidayCacheEntry)
-	holidayCache.Unlock()
+	resetHolidayCache()
 
 	got, err := FetchTripHolidays(context.Background(), "FI", "2026-12-28", "")
 	if err != nil {

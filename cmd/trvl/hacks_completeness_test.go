@@ -33,7 +33,7 @@ func TestHacksCmd_SurfacesPartialSweep(t *testing.T) {
 	if !strings.Contains(src, "results below are partial") {
 		t.Error("no human-readable warning on a truncated sweep; a person reading the table sees a short list and no reason for it")
 	}
-	if !strings.Contains(src, "hacks.DetectAll(ctx, input)") {
+	if !strings.Contains(src, "hacks.DetectAll(detectorCtx, input)") {
 		t.Error("expected the command to call DetectAll directly; if that changed, the assertions above no longer describe the live path")
 	}
 }

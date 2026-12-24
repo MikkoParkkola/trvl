@@ -203,7 +203,7 @@ func expandCandidates(input OptimizeInput) []*candidate {
 		dest:       dest,
 		departDate: input.DepartDate,
 		returnDate: input.ReturnDate,
-		strategy:   "Direct booking",
+		strategy:   baselineStrategy,
 	})
 
 	// 2. Alternative origins (positioning).
@@ -387,7 +387,7 @@ func shiftDate(date string, days int) string {
 //
 // Date-flex candidates are priced first (resolveFlexDatesViaCalendar).
 func searchCandidates(ctx context.Context, candidates []*candidate, client *batchexec.Client, input OptimizeInput) string {
-	budget := int64(input.MaxAPICalls)
+	budget, action := int64(input.MaxAPICalls), flights.WithGoogleGrant(ctx) // one page per run: see searchCtx
 	var used atomic.Int64
 
 	// Flex-date hint first, with at most half of the time left, so the
@@ -446,7 +446,7 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 				opts.ReturnDate = c.returnDate
 			}
 
-			result, err := flights.SearchFlightsWithClient(searchCtx(c, ctx, sweep), client, c.origin, c.dest, c.departDate, opts)
+			result, err := candidateSearch(searchCtx(c, action, sweep), client, c.origin, c.dest, c.departDate, opts)
 			if err != nil || result == nil || !result.Success || len(result.Flights) == 0 {
 				return
 			}

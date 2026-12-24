@@ -51,7 +51,6 @@ func TestGetAirQuality_EndToEnd(t *testing.T) {
 	defer srv.Close()
 	restore := replaceHTTPClient(&http.Client{Transport: &hostRewriter{base: http.DefaultTransport, target: srv.URL}})
 	defer restore()
-	clearGeoCache()
 
 	res, err := GetAirQuality(context.Background(), "TestVille")
 	if err != nil {
@@ -63,17 +62,18 @@ func TestGetAirQuality_EndToEnd(t *testing.T) {
 }
 
 func TestParseSunTimes(t *testing.T) {
-	body := []byte(`{"results":{"sunrise":"2026-06-21T05:00:00+00:00","sunset":"2026-06-21T20:00:00+00:00","solar_noon":"2026-06-21T12:30:00+00:00","day_length":54000,"civil_twilight_begin":"2026-06-21T04:30:00+00:00","civil_twilight_end":"2026-06-21T20:30:00+00:00"},"status":"OK"}`)
+	body := []byte(`{"sunrise":"2026-06-21T05:00:00+00:00","sunset":"2026-06-21T20:00:00+00:00","solar_noon":"2026-06-21T12:30:00+00:00","day_length":54000,"civil_twilight_begin":"2026-06-21T04:30:00+00:00","civil_twilight_end":"2026-06-21T20:30:00+00:00","sun_status":"normal"}`)
 	res, err := parseSunTimes("Helsinki", body)
 	if err != nil {
 		t.Fatalf("parseSunTimes: %v", err)
 	}
-	if !res.Success || res.Sunrise != "2026-06-21T05:00:00+00:00" || res.DayLength != 54000 {
+	if !res.Success || res.Sunrise != "2026-06-21T05:00:00+00:00" || res.DayLength != 54000 || res.SunStatus != "normal" {
 		t.Errorf("unexpected: %+v", res.SunTimes)
 	}
 }
 
 func TestParseSunTimes_BadStatus(t *testing.T) {
+	// v1's answer: no sun_status and no solar_noon at the top level.
 	body := []byte(`{"results":{},"status":"INVALID_REQUEST"}`)
 	res, err := parseSunTimes("Nowhere", body)
 	if err != nil {

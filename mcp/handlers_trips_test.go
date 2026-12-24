@@ -134,6 +134,18 @@ func TestHandleSearchRoute_NilArgs(t *testing.T) {
 // buildRouteSummary
 // ============================================================
 
+// The route answer's notes (Google Flights not asked, MIK-11488 RT.7) reach
+// the text whether or not a route was found.
+func TestRouteTextCarriesTheNotes(t *testing.T) {
+	t.Parallel()
+	for _, ok := range []bool{true, false} {
+		result := &models.RouteSearchResult{Success: ok, Origin: "Helsinki", Destination: "Dubrovnik", Date: "2026-07-01", Notes: []string{"note one"}}
+		if got := routeText(result); !strings.Contains(got, "note one") {
+			t.Errorf("success=%v: route text %q lacks the note", ok, got)
+		}
+	}
+}
+
 func TestBuildRouteSummary_NoItineraries(t *testing.T) {
 	t.Parallel()
 	result := &models.RouteSearchResult{

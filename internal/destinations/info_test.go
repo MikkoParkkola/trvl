@@ -59,8 +59,8 @@ func mockAPIs(t *testing.T) func() {
 	// --- Nager.Date mock ---
 	nager := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]nagerHoliday{
-			{Date: "2026-06-15", Name: "Test Holiday", Types: []string{"Public"}},
-			{Date: "2026-06-20", Name: "Outside Range", Types: []string{"Public"}},
+			{Date: "2026-06-15", Name: "Test Holiday", HolidayTypes: []string{"Public"}},
+			{Date: "2026-06-20", Name: "Outside Range", HolidayTypes: []string{"Public"}},
 		})
 	}))
 

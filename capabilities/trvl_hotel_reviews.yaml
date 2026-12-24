@@ -66,13 +66,11 @@ providers:
       command: trvl
       args:
         - reviews
+        - "--format=json"
+        - {arg: "--limit={limit}", if: limit}
+        - {arg: "--sort={sort}", if: sort}
+        - "--"
         - "{hotel_id}"
-        - "--limit"
-        - "{limit}"
-        - "--sort"
-        - "{sort}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

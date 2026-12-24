@@ -544,7 +544,7 @@ Status: current (not deprecated).
 
 Flags:
 - --currency string: Currency every leg is searched and priced in (e.g. EUR, USD); default: display currency preference, else EUR
-- --dates string: Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD): every leg on start, the flight home on end
+- --dates stringSlice: Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); every leg on START, the flight home on END (or START when no END)
 - --format string (default table): Output format: table, json
 - --visit stringSlice: Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)
 
@@ -1512,6 +1512,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - safety: object SafetyInfo
 - currency: object CurrencyInfo
 - timezone: string
+- note: string (optional)
 
 ### FlightLeg
 
@@ -1887,6 +1888,12 @@ Excerpts from docs/integrating.md; each decodes into the type named. Never claim
   ],
   "completeness": {"state": "complete", "queried": 3, "succeeded": 3}
 }
+```
+
+### HotelSearchResult example
+
+```json
+{"success": true, "destination": {"location": "Oslo", "note": "Destination info unavailable right now."}}
 ```
 
 ## Names that do not exist

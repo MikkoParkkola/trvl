@@ -237,7 +237,7 @@ func flightSuggestions(result *models.FlightSearchResult, origin, dest, date str
 func rowsLeftOutText(result *models.FlightSearchResult) string {
 	var s string
 	for _, st := range result.ProviderStatuses {
-		if st.FixHintCode == models.FixHintRowsLeftOut {
+		if st.FixHintCode == models.FixHintRowsLeftOut || st.FixHintCode == models.FixHintGoogleNotAsked {
 			s += " " + st.Name + ": " + st.FixHint + "."
 		}
 	}

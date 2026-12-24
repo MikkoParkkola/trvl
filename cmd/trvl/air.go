@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -85,19 +86,40 @@ Examples:
 				_, _ = fmt.Fprintf(os.Stderr, "Sun-times lookup failed: %s\n", res.Error)
 				return nil
 			}
-			models.Banner(os.Stdout, "🌅", fmt.Sprintf("Sun times · %s (UTC)", res.City))
-			fmt.Println()
-			fmt.Printf("  Dawn (civil) : %s\n", res.CivilTwilightBegin)
-			fmt.Printf("  Sunrise      : %s\n", res.Sunrise)
-			fmt.Printf("  Solar noon   : %s\n", res.SolarNoon)
-			fmt.Printf("  Sunset       : %s\n", res.Sunset)
-			fmt.Printf("  Dusk (civil) : %s\n", res.CivilTwilightEnd)
-			fmt.Printf("  Day length   : %dh %02dm\n", res.DayLength/3600, (res.DayLength%3600)/60)
-			fmt.Println()
-			fmt.Println("  " + res.Attribution)
+			printSunTimes(os.Stdout, res)
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&date, "date", "", "Date (YYYY-MM-DD); default today")
 	return cmd
+}
+
+// printSunTimes writes the sun times table. An event that does not happen that
+// day prints "none", and the polar night and the midnight sun each get one
+// plain line (#1080).
+func printSunTimes(w io.Writer, res *weather.SunTimesResult) {
+	orNone := func(t string) string {
+		if t == "" {
+			return "none"
+		}
+		return t
+	}
+	models.Banner(w, "🌅", fmt.Sprintf("Sun times · %s (UTC)", res.City))
+	_, _ = fmt.Fprintln(w)
+	switch res.SunStatus {
+	case "polar_night":
+		_, _ = fmt.Fprintln(w, "  The sun does not rise on this day (polar night).")
+		_, _ = fmt.Fprintln(w)
+	case "midnight_sun":
+		_, _ = fmt.Fprintln(w, "  The sun does not set on this day (midnight sun).")
+		_, _ = fmt.Fprintln(w)
+	}
+	_, _ = fmt.Fprintf(w, "  Dawn (civil) : %s\n", orNone(res.CivilTwilightBegin))
+	_, _ = fmt.Fprintf(w, "  Sunrise      : %s\n", orNone(res.Sunrise))
+	_, _ = fmt.Fprintf(w, "  Solar noon   : %s\n", orNone(res.SolarNoon))
+	_, _ = fmt.Fprintf(w, "  Sunset       : %s\n", orNone(res.Sunset))
+	_, _ = fmt.Fprintf(w, "  Dusk (civil) : %s\n", orNone(res.CivilTwilightEnd))
+	_, _ = fmt.Fprintf(w, "  Day length   : %dh %02dm\n", res.DayLength/3600, (res.DayLength%3600)/60)
+	_, _ = fmt.Fprintln(w)
+	_, _ = fmt.Fprintln(w, "  "+res.Attribution)
 }

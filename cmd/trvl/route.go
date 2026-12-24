@@ -111,6 +111,10 @@ Examples:
 }
 
 func printRouteTable(_ context.Context, targetCurrency string, result *models.RouteSearchResult) error {
+	// Stated limitations first, found or not (MIK-11488 RT.7).
+	for _, n := range result.Notes {
+		fmt.Println(n)
+	}
 	if !result.Success {
 		if result.Error != "" {
 			_, _ = fmt.Fprintf(os.Stderr, "No routes found: %s\n", result.Error)

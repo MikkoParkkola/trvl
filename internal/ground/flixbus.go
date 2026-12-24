@@ -87,6 +87,19 @@ type flixbusDuration struct {
 type flixbusPrice struct {
 	Total    float64 `json:"total"`
 	Original float64 `json:"original"`
+	// TotalWithFee adds FlixBus's service fee, charged once per online
+	// booking (FlixBus terms, section 6).
+	TotalWithFee float64 `json:"total_with_platform_fee"`
+}
+
+// bookable is what one online booking of the fare costs: the total with the
+// service fee when FlixBus sends one above the fare, else the fare. A fare
+// of 0 means no price and stays 0, never the bare fee.
+func (p flixbusPrice) bookable() float64 {
+	if p.Total > 0 && p.TotalWithFee > p.Total {
+		return p.TotalWithFee
+	}
+	return p.Total
 }
 
 type flixbusRemaining struct {
@@ -297,11 +310,12 @@ func SearchFlixBus(ctx context.Context, fromCity, toCity, date string, opts Sear
 				}
 			}
 
+			price := r.Price.bookable()
 			route := models.GroundRoute{
 				Provider:        "flixbus",
 				Type:            routeType,
-				Price:           r.Price.Total,
-				PriceProvenance: livePrice(r.Price.Total),
+				Price:           price,
+				PriceProvenance: livePrice(price),
 				Currency:        strings.ToUpper(currency),
 				Duration:        dur,
 				Transfers:       transfers,

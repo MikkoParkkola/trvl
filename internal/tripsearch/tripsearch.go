@@ -236,6 +236,10 @@ func Search(ctx context.Context, req Request, search SearchFunc, progress Progre
 		return nil, err
 	}
 	origins = AddRailFlyOrigins(origins)
+	// One Search is one user action: the user's own origin goes first, so the
+	// multi-airport search gives it the action's Google page (MIK-11488 RT.7).
+	ctx = flights.WithGoogleGrant(ctx)
+	origins = userOriginFirst(origins, req.Origin, prefs)
 
 	destinations := flights.ParseAirports(req.Destination)
 	if len(destinations) == 0 {
@@ -298,7 +302,7 @@ func Search(ctx context.Context, req Request, search SearchFunc, progress Progre
 			pair := func(c context.Context, o, d, dt string) (*models.FlightSearchResult, error) {
 				return search(c, []string{o}, []string{d}, dt, opts)
 			}
-			if cands, cerr := flights.DetectHiddenCity(ctx, origins[0], hub, req.Date, pair, req.HiddenCityMinSavings); cerr == nil {
+			if cands, cerr := flights.DetectHiddenCity(flights.WithoutGooglePage(ctx), origins[0], hub, req.Date, pair, req.HiddenCityMinSavings); cerr == nil {
 				hcCandidates = cands
 			}
 		}

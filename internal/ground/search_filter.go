@@ -2,21 +2,19 @@ package ground
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
-	"net/http"
-	"net/url"
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/fareintel"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/nominatim"
+	"github.com/MikkoParkkola/trvl/internal/preferences"
+	"golang.org/x/text/unicode/norm"
 )
 
 // groundProviderKey returns the canonical provider-set component of the cache
@@ -259,49 +257,68 @@ func splitCountry(query string) (name, country string) {
 // pickCity returns the index of the autocomplete hit that best answers query,
 // and false when there is none.
 //
-// With no country in the query it trusts FlixBus's ranking: the first exact
-// (case-insensitive) name match, else the first hit. With a country ("Berlin,
+// With no country in the query, first match wins: the name as typed (case
+// and accent composition ignored), then the name with accents ignored,
+// then FlixBus's own first hit. With a country ("Berlin,
 // DE", see splitCityQuery) only that country's hits are candidates, and a
 // candidate must carry the asked-for name (exactly, or followed by a comma or
-// space, as in "Cambridge,ON" or "Paris Beauvais"); an exact name wins. No
+// space, as in "Cambridge,ON" or "Paris Beauvais"). Tiers there: full name as
+// typed, full name without accents, leading word as typed, leading word
+// without accents. No
 // candidate in the country means the pair is not served, never another
 // country's city: autocomplete pads weak queries with unrelated towns.
 func pickCity(cities []FlixBusCity, query string) (int, bool) {
 	name, country := splitCityQuery(query)
 	if country == "" {
-		for i, c := range cities {
-			if strings.EqualFold(c.Name, name) {
-				return i, true
+		for _, same := range []func(a, b string) bool{sameSpelling, sameLetters} {
+			for i, c := range cities {
+				if same(c.Name, name) {
+					return i, true
+				}
 			}
 		}
 		return 0, len(cities) > 0
 	}
-	first := -1
-	for i, c := range cities {
-		if !strings.EqualFold(c.Country, country) {
-			continue
-		}
-		if strings.EqualFold(c.Name, name) {
-			return i, true
-		}
-		if first < 0 && hasNamePrefix(c.Name, name) {
-			first = i
+	tiers := []func(c FlixBusCity) bool{
+		func(c FlixBusCity) bool { return sameSpelling(c.Name, name) },
+		func(c FlixBusCity) bool { return sameLetters(c.Name, name) },
+		func(c FlixBusCity) bool { return hasNamePrefix(c.Name, name, sameSpelling) },
+		func(c FlixBusCity) bool { return hasNamePrefix(c.Name, name, sameLetters) },
+	}
+	for _, match := range tiers {
+		for i, c := range cities {
+			if strings.EqualFold(c.Country, country) && match(c) {
+				return i, true
+			}
 		}
 	}
-	return max(first, 0), first >= 0
+	return 0, false
+}
+
+// sameSpelling compares two names case-insensitively after composing their
+// accents (NFC), so a decomposed "Querétaro" is the same spelling as a
+// precomposed one.
+func sameSpelling(a, b string) bool {
+	return strings.EqualFold(norm.NFC.String(a), norm.NFC.String(b))
+}
+
+// sameLetters is sameSpelling with accents ignored (preferences.Fold), so
+// "Queretaro" meets "Querétaro" and "Lodz" meets "Łódź".
+func sameLetters(a, b string) bool {
+	return strings.EqualFold(preferences.Fold(a), preferences.Fold(b))
 }
 
 // hasNamePrefix reports whether name starts with prefix and the prefix ends a
 // word (before a comma or space): "Cambridge,ON" and "Paris Beauvais" qualify
-// for "Cambridge" and "Paris"; "Parisot" does not. The compare is
-// strings.EqualFold, the same as an exact name match, so both accept the same
-// Unicode case variants.
-func hasNamePrefix(name, prefix string) bool {
+// for "Cambridge" and "Paris"; "Parisot" does not. same decides whether the
+// leading word equals prefix: sameSpelling keeps accents, sameLetters drops
+// them.
+func hasNamePrefix(name, prefix string, same func(a, b string) bool) bool {
 	if prefix == "" {
 		return false
 	}
 	for j := 0; j < len(name); j++ {
-		if (name[j] == ',' || name[j] == ' ') && strings.EqualFold(name[:j], prefix) {
+		if (name[j] == ',' || name[j] == ' ') && same(name[:j], prefix) {
 			return true
 		}
 	}
@@ -376,11 +393,11 @@ func searchRegioJetByName(ctx context.Context, from, to, date string, opts Searc
 func searchTransitousByName(ctx context.Context, from, to, date string) ([]models.GroundRoute, error) {
 	fromGeo, err := geocodeCity(ctx, from)
 	if err != nil {
-		return nil, fmt.Errorf("geocode from city: %w", err)
+		return nil, fmt.Errorf("%w: from city: %w", errPlaceLookup, err)
 	}
 	toGeo, err := geocodeCity(ctx, to)
 	if err != nil {
-		return nil, fmt.Errorf("geocode to city: %w", err)
+		return nil, fmt.Errorf("%w: to city: %w", errPlaceLookup, err)
 	}
 	routes, err := SearchTransitous(ctx, fromGeo.lat, fromGeo.lon, toGeo.lat, toGeo.lon, date)
 	// MOTIS names coordinate endpoints with placeholders (START/END), so the
@@ -397,76 +414,13 @@ type geoCoord struct {
 	lon float64
 }
 
-// geoCityCache caches city name to coordinate lookups.
-var geoCityCache = struct {
-	sync.RWMutex
-	entries map[string]geoCoord
-}{entries: make(map[string]geoCoord)}
-
-// geocodeCity resolves a city name to coordinates using Nominatim.
+// geocodeCity resolves a city name to coordinates through the shared place lookup.
 func geocodeCity(ctx context.Context, city string) (geoCoord, error) {
-	key := strings.ToLower(strings.TrimSpace(city))
-
-	geoCityCache.RLock()
-	if entry, ok := geoCityCache.entries[key]; ok {
-		geoCityCache.RUnlock()
-		return entry, nil
-	}
-	geoCityCache.RUnlock()
-
-	params := url.Values{
-		"q":      {city},
-		"format": {"json"},
-		"limit":  {"1"},
-	}
-	apiURL := "https://nominatim.openstreetmap.org/search?" + params.Encode()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	p, err := nominatim.Lookup(ctx, city)
 	if err != nil {
 		return geoCoord{}, err
 	}
-	req.Header.Set("User-Agent", "trvl/1.0 (travel agent; github.com/MikkoParkkola/trvl)")
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return geoCoord{}, fmt.Errorf("nominatim: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return geoCoord{}, fmt.Errorf("nominatim: HTTP %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8192))
-	if err != nil {
-		return geoCoord{}, fmt.Errorf("nominatim read: %w", err)
-	}
-
-	var results []struct {
-		Lat string `json:"lat"`
-		Lon string `json:"lon"`
-	}
-	if err := json.Unmarshal(body, &results); err != nil {
-		return geoCoord{}, fmt.Errorf("nominatim decode: %w", err)
-	}
-	if len(results) == 0 {
-		return geoCoord{}, fmt.Errorf("no geocoding results for %q", city)
-	}
-
-	var lat, lon float64
-	if _, err := fmt.Sscanf(results[0].Lat, "%f", &lat); err != nil {
-		return geoCoord{}, fmt.Errorf("parse lat %q: %w", results[0].Lat, err)
-	}
-	if _, err := fmt.Sscanf(results[0].Lon, "%f", &lon); err != nil {
-		return geoCoord{}, fmt.Errorf("parse lon %q: %w", results[0].Lon, err)
-	}
-
-	coord := geoCoord{lat: lat, lon: lon}
-	geoCityCache.Lock()
-	geoCityCache.entries[key] = coord
-	geoCityCache.Unlock()
-
-	return coord, nil
+	return geoCoord{lat: p.Lat, lon: p.Lon}, nil
 }
 
 // currencyConverter converts amount from->to, returning the converted amount

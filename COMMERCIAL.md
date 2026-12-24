@@ -70,6 +70,15 @@ Existing sponsors retain the benefits promised for their existing tier, and
 existing written commercial agreements continue to govern. These offers do
 not remove those commitments or earlier license rights.
 
+## Data sources with their own terms
+
+trvl's weather and public-holiday information comes from Open-Meteo and
+Nager.Date. Their free services allow non-commercial use only, and a trvl
+license does not change that. If you use trvl commercially, arrange your own
+permission with them first: a paid Open-Meteo plan, and sponsorship of
+Nager.Date. Other data sources have their own terms too; [LEGAL.md](LEGAL.md)
+lists them.
+
 ## Free use and optional support
 
 Noncommercial use and the nonprofit, educational, public-research, government,

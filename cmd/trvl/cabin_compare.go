@@ -44,11 +44,18 @@ func runCabinComparison(ctx context.Context, origins, destinations []string, dat
 	results := make([]cabinResult, len(cabinClasses))
 	errs := make([]error, len(cabinClasses))
 	var wg sync.WaitGroup
+	// One user action: the first cabin (economy) asks Google its page, the
+	// other cabins are priced by the other providers (MIK-11488 RT.7).
+	action := flights.WithGoogleGrant(ctx)
 
 	for i, cs := range cabinClasses {
 		wg.Add(1)
 		go func(idx int, spec cabinSpec) {
 			defer wg.Done()
+			ctx := action
+			if idx > 0 {
+				ctx = flights.WithoutGooglePage(action)
+			}
 
 			opts := baseOpts
 			opts.CabinClass = spec.Class

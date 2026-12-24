@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -56,7 +57,23 @@ const dateLayoutAnnotation = "trvl.date-layout"
 // are rewritten; a city called today is not a date.
 func resolveCLIDates(cmd *cobra.Command, args []string, now time.Time) {
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
-		if f.Value.Type() != "string" || !strings.Contains(f.Usage, isoDateText) {
+		if !strings.Contains(f.Usage, isoDateText) {
+			return
+		}
+		// A list flag (multi-city --dates, given once as START,END or twice)
+		// resolves each of its dates.
+		if list, ok := f.Value.(pflag.SliceValue); ok && f.Changed {
+			cur := list.GetSlice()
+			resolved := make([]string, len(cur))
+			for i, d := range cur {
+				resolved[i] = models.ResolveDate(d, now)
+			}
+			if !slices.Equal(resolved, cur) {
+				_ = list.Replace(resolved)
+			}
+			return
+		}
+		if f.Value.Type() != "string" {
 			return
 		}
 		cur := f.Value.String()

@@ -557,7 +557,14 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	// never alters the existing merge/booking flow. A segment that cannot be
 	// priced yields a non-definitive status -> completeness goes partial below
 	// (no fabricated total). Only runs when Google succeeded (it is the pricer).
-	if crossShopEnabled() && googleSucceeded {
+	// While crossShopCanRun is false (one Google page per search), switching it
+	// on says up front that it did not run instead of failing every segment.
+	if crossShopEnabled() && !crossShopCanRun {
+		statuses = append(statuses, models.ProviderStatus{
+			ID: crossShopProviderID, Name: crossShopProviderName,
+			Status: models.StatusSkipped, Error: crossShopNotRunNote,
+		})
+	} else if crossShopEnabled() && googleSucceeded {
 		alts, xshopStatus := enrichCrossShop(ctx, mergedFlights, googleSegmentPricer(intake.cur), crossShopDefaultWindow, opts)
 		statuses = append(statuses, xshopStatus)
 		if len(alts) > 0 {

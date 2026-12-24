@@ -272,9 +272,10 @@ func TestAnIneligibleSearchDoesNotJoinAPageInFlight(t *testing.T) {
 	pageJoined = func() { joins <- struct{}{} }
 	client := batchexec.NewTestClient(held.URL)
 	starterDone := make(chan struct{})
+	starter := WithGoogleGrant(t.Context())
 	go func() {
 		defer close(starterDone)
-		_, _ = SearchGooglePage(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+		_, _ = SearchGooglePage(starter, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	}()
 	// The body ends with the starter released and returned, so the hook is
 	// restored with no search left that could read it.
@@ -294,6 +295,10 @@ func TestAnIneligibleSearchDoesNotJoinAPageInFlight(t *testing.T) {
 		{"non-primary", withNotPrimary(WithGoogleGrant(t.Context()))},
 		{"spent grant", spent},
 		{"another action's savings pass", searchctx.StartSavingsPass(WithGoogleGrant(t.Context()))},
+		// The starting action's own marked searches are not asked either:
+		// sharing its grant does not make them eligible.
+		{"the same action's savings pass", searchctx.StartSavingsPass(starter)},
+		{"the same action's non-primary search", withNotPrimary(starter)},
 	} {
 		answer := make(chan error, 1)
 		go func() {
@@ -317,6 +322,22 @@ func TestASavingsPassSearchSaysGoogleWasNotAsked(t *testing.T) {
 	pass := searchctx.StartSavingsPass(WithGoogleGrant(t.Context()))
 	if got := googleSkipNote(pass, nil); got != errGoogleNotAsked.Error() {
 		t.Fatalf("savings-pass Google note %q, want %q", got, errGoogleNotAsked)
+	}
+}
+
+// A search whose caller has already given up sends no page and keeps its
+// grant: the request would run detached, for nobody.
+func TestACancelledSearchSendsNoPage(t *testing.T) {
+	client, pages := pageCounter(t, oneWayPage(t))
+	action := WithGoogleGrant(t.Context())
+	gone, cancel := context.WithCancel(action)
+	cancel()
+	_, _ = SearchGooglePage(gone, client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	if n := pages.Load(); n != 0 {
+		t.Fatalf("a cancelled search sent %d Google pages, want 0", n)
+	}
+	if !claimGooglePage(action) {
+		t.Fatal("the cancelled search spent the action's grant")
 	}
 }
 

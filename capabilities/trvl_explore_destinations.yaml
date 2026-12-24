@@ -23,8 +23,9 @@ schema:
         type: string
         description: "Trip type: round-trip or one-way (default: round-trip)"
       max_stops:
-        type: integer
-        description: "Maximum stops: -1 for any, 0 for nonstop (default: -1)"
+        type: string
+        enum: [any, nonstop]
+        description: "Stops: any or nonstop (default: any)"
     required: [origin]
   output:
     type: object
@@ -66,9 +67,13 @@ providers:
       command: trvl
       args:
         - explore
+        - "--format=json"
+        - {arg: "--from={start_date}", if: start_date}
+        - {arg: "--to={end_date}", if: end_date}
+        - {arg: "--type={trip_type}", if: trip_type}
+        - {arg: "--stops={max_stops}", if: max_stops}
+        - "--"
         - "{origin}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

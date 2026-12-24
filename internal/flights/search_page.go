@@ -166,15 +166,15 @@ func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, des
 // empty answer. A block of any other shape is a failure that names a possible
 // layout change.
 func DecodeGooglePage(page batchexec.FlightsPage, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
-	if !wellFormedFlightsBlock(page.Data) {
-		return failedPageSearch(errors.New("google flights results page has an unexpected data shape (layout changed?)"))
+	if problem := flightsBlockProblem(page.Data); problem != "" {
+		return failedPageSearch(errors.New("google flights results page has an unexpected data shape: " + problem + " (layout changed?)"))
 	}
 	if err := pageEchoMatches(page.Query, origin, destination, date, opts.ReturnDate); err != nil {
 		return failedPageSearch(err)
 	}
 	rows, err := batchexec.ExtractFlightData(page.Data)
 	if err != nil {
-		// For a block that passed wellFormedFlightsBlock, the only error
+		// For a block that passed flightsBlockProblem, the only error
 		// ExtractFlightData can return is "no flight data" (batchexec
 		// decode.go:179): its other error needs a non-array, which the shape
 		// check refused. So this is Google listing no flights: an answer.
@@ -200,25 +200,55 @@ func failedPageSearch(err error) (*models.FlightSearchResult, error) {
 	return &models.FlightSearchResult{Error: err.Error()}, err
 }
 
-func wellFormedFlightsBlock(data any) bool {
-	arr, ok := data.([]any)
-	if !ok || len(arr) < 4 {
-		return false
+// flightsBlockProblem says what is wrong with the shape of a page's flight
+// data, or "" when it is well-formed: an array of at least four entries whose
+// entries 2 and 3 (the two flight buckets) are each null or a list, a list
+// that is not empty starting with null or the row list. The reason names
+// JSON types and lengths only, never page content (MIK-11547).
+func flightsBlockProblem(data any) string {
+	arr, isArray := data.([]any)
+	if !isArray {
+		return "the flight data is " + jsonKindPhrase(data) + ", want an array"
 	}
-	for _, bucket := range arr[2:4] {
+	if len(arr) < 4 {
+		return fmt.Sprintf("the flight data is an array of %d entries, want at least 4", len(arr))
+	}
+	for i := 2; i <= 3; i++ {
+		bucket := arr[i]
+		if bucket == nil {
+			continue
+		}
 		list, isList := bucket.([]any)
-		if bucket != nil && !isList {
-			return false
+		if !isList {
+			return fmt.Sprintf("entry %d is %s, want a list or null", i, jsonKindPhrase(bucket))
 		}
-		// A bucket that holds anything holds its rows as a list in [0]; any
-		// other first entry is a layout change, not an empty answer.
-		if len(list) > 0 {
-			if _, rowsList := list[0].([]any); list[0] != nil && !rowsList {
-				return false
-			}
+		if len(list) == 0 || list[0] == nil {
+			continue
+		}
+		if _, rowList := list[0].([]any); !rowList {
+			return fmt.Sprintf("entry %d starts with %s, want a row list", i, jsonKindPhrase(list[0]))
 		}
 	}
-	return true
+	return ""
+}
+
+// jsonKindPhrase names a decoded JSON value's type with its article.
+func jsonKindPhrase(v any) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case string:
+		return "a string"
+	case float64:
+		return "a number"
+	case bool:
+		return "a boolean"
+	case map[string]any:
+		return "an object"
+	case []any:
+		return "an array"
+	}
+	return "an unknown value"
 }
 
 // pageError names why the page served no results. A bot check, a consent page

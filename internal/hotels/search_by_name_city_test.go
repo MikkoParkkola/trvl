@@ -3,9 +3,11 @@ package hotels
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/nominatim"
 )
 
 // sacherPair is the H1 evidence in miniature: Google names the Vienna hotel in
@@ -85,17 +87,22 @@ func TestSearchHotelByName_StrippedNameRefusesOtherTown(t *testing.T) {
 	}
 }
 
-// seedGeoAt pins the geocode cache entry for query to the given point.
+// seedGeoAt makes the place lookup answer query with the given point in this test, and resolves it once
+// so the answer is cached for code that only peeks. Each test has its own server and so its own cache.
 func seedGeoAt(t *testing.T, query string, lat, lon float64) {
 	t.Helper()
-	geoCache.Lock()
-	geoCache.entries[query] = geoEntry{lat: lat, lon: lon}
-	geoCache.Unlock()
-	t.Cleanup(func() {
-		geoCache.Lock()
-		delete(geoCache.entries, query)
-		geoCache.Unlock()
-	})
+	g := geoTableFor(t)
+	k := strings.ToLower(strings.Join(strings.Fields(query), " "))
+	g.Lock()
+	old, had := g.m[k]
+	g.m[k] = [2]float64{lat, lon}
+	g.Unlock()
+	if had && old != [2]float64{lat, lon} {
+		g.repoint(t) // a place moved inside one test: start cold on a new server
+	}
+	if p, err := nominatim.Lookup(context.Background(), query); err != nil || p.Lat != lat || p.Lon != lon {
+		t.Fatalf("seeding %q gave %+v, %v", query, p, err)
+	}
 }
 
 // TestNameMatch_RefusesCandidateBeyondCityRadius: a Google row has no

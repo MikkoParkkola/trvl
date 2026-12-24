@@ -10,20 +10,12 @@ package destinations
 
 // Mutable URL variables (package-level constants replaced with vars for testability).
 var (
-	nominatimAPIURL      = nominatimURL
 	openMeteoAPIURL      = openMeteoURL
 	restCountriesAPIURL  = restCountriesURL
 	nagerDateAPIURL      = nagerDateURL
 	travelAdvisoryAPIURL = travelAdvisoryURL
 	exchangeRateAPIURL   = exchangeRateURL
 )
-
-// setTestNominatimURL overrides the Nominatim URL and returns the previous value.
-func setTestNominatimURL(url string) string {
-	prev := nominatimAPIURL
-	nominatimAPIURL = url
-	return prev
-}
 
 // setTestOpenMeteoURL overrides the Open-Meteo URL and returns the previous value.
 func setTestOpenMeteoURL(url string) string {
@@ -104,10 +96,6 @@ func setTestOpenTripMapURL(url string) string {
 
 // clearAllCaches resets all in-memory caches for test isolation.
 func clearAllCaches() {
-	geoCache.Lock()
-	geoCache.entries = make(map[string]GeoResult)
-	geoCache.Unlock()
-
 	weatherCache.Lock()
 	weatherCache.entries = make(map[string]weatherCacheEntry)
 	weatherCache.Unlock()

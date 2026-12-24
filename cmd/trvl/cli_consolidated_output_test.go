@@ -34,6 +34,18 @@ func TestPrintWhenTable_WithPreferredAndHotelV14(t *testing.T) {
 	}
 }
 
+// `trvl when` says, with or without windows, that Google Flights was not
+// asked (MIK-11488 RT.7).
+func TestPrintWhenTable_SaysGoogleWasNotAsked(t *testing.T) {
+	one := []tripwindow.Candidate{{Start: "2026-07-01", End: "2026-07-08", Nights: 7, EstimatedCost: 549, Currency: "EUR"}}
+	for _, c := range [][]tripwindow.Candidate{nil, one} {
+		out := captureStdout(t, func() { _ = printWhenTable(c, "HEL", "BCN") })
+		if !strings.Contains(out, tripwindow.GoogleNote) {
+			t.Errorf("output for %d windows lacks the Google note: %q", len(c), out)
+		}
+	}
+}
+
 func TestPrintSuggestTable_WithInsightsV14(t *testing.T) {
 	result := &trip.SmartDateResult{
 		Success:      true,

@@ -435,6 +435,17 @@ func TestTripCostSummary_NoFlightsNoHotels(t *testing.T) {
 
 // --- buildTripWindowSummary edge cases ---
 
+// The summary says, with or without windows, that Google Flights was not
+// asked: a reader cannot tell otherwise (MIK-11488 RT.7).
+func TestBuildTripWindowSummary_SaysGoogleWasNotAsked(t *testing.T) {
+	one := []tripwindow.Candidate{{Start: "2026-06-10", End: "2026-06-14", Nights: 4, EstimatedCost: 500, Currency: "EUR"}}
+	for _, c := range [][]tripwindow.Candidate{nil, one} {
+		if s := buildTripWindowSummary(c, "HEL", "BCN", 0); !contains(s, tripwindow.GoogleNote) {
+			t.Errorf("summary for %d windows lacks the Google note: %q", len(c), s)
+		}
+	}
+}
+
 func TestBuildTripWindowSummary_WithPreferredAndCost(t *testing.T) {
 	candidates := []tripwindow.Candidate{
 		{Start: "2026-06-10", End: "2026-06-14", Nights: 4, EstimatedCost: 500, Currency: "EUR", OverlapsPreferred: true},

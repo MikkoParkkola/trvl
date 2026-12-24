@@ -29,6 +29,11 @@ var (
 	convertCurrencyFunc    = destinations.ConvertCurrency
 )
 
+// GoogleNote is what a route answer says about Google Flights: its flight
+// legs are many searches, and trvl loads one Google page per command
+// (MIK-11488 RT.7).
+const GoogleNote = "Google Flights was not asked: a route search prices many legs, and trvl loads one Google page per command."
+
 // Options configures a multi-modal route search.
 type Options struct {
 	DepartAfter           string  // ISO date or datetime
@@ -130,6 +135,7 @@ func SearchRoute(ctx context.Context, origin, destination, date string, opts Opt
 		Date:        date,
 		Count:       len(itineraries),
 		Itineraries: itineraries,
+		Notes:       []string{GoogleNote},
 	}
 	result.ProviderStatuses = mergeRouteStatuses(statuses)
 	result.Completeness = models.ComputeCompleteness(result.ProviderStatuses)
@@ -294,7 +300,7 @@ func searchFlightLeg(ctx context.Context, from, to Hub, date string, opts Option
 	origin := from.Airports[0]
 	dest := to.Airports[0]
 
-	result, err := searchFlightsFunc(ctx, origin, dest, date, flights.SearchOptions{})
+	result, err := searchFlightsFunc(flights.WithoutGooglePage(ctx), origin, dest, date, flights.SearchOptions{})
 	if err != nil {
 		slog.Debug("route flight search failed", "err", logredact.Err(err))
 		if result != nil {

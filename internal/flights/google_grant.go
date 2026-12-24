@@ -50,6 +50,11 @@ func withNotPrimary(ctx context.Context) context.Context {
 	return context.WithValue(ctx, notPrimaryKey{}, struct{}{})
 }
 
+// WithoutGooglePage marks a search of a composite command that is not the
+// user's own: it asks Google Flights no page, and its Google status says so.
+// The command's own search keeps the action's one page (MIK-11488 RT.7).
+func WithoutGooglePage(ctx context.Context) context.Context { return withNotPrimary(ctx) }
+
 // googleEligible is the one rule for who may ask Google's results page: a
 // context with a grant, and none of the nested marks (prefetch, a date-sweep
 // day, a round-trip leg, the savings pass, or a non-primary search).
@@ -77,6 +82,10 @@ func grantID(ctx context.Context) string {
 	}
 	return ""
 }
+
+// alternativesNotAskedNote is the stated limitation of a search whose savings
+// pass ran: its alternatives were priced without Google (MIK-11488 RT.7).
+const alternativesNotAskedNote = "Google Flights was not asked"
 
 // errGoogleNotAsked is a page the action's one-page allowance did not send.
 var errGoogleNotAsked = errors.New("not asked: one Google page per search")
