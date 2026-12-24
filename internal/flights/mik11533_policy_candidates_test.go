@@ -134,13 +134,13 @@ func TestMIK11533_SavingsEngineSeesOnlyFaresWithinTheExplicitLimit(t *testing.T)
 	defer ts.Close()
 	client := batchexec.NewTestClient(ts.URL)
 
-	if _, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 200}); err != nil {
+	if _, err := SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 200}); err != nil {
 		t.Fatal(err)
 	}
 	if len(asked) != 0 {
 		t.Errorf("engine asked with naive prices %v under a 200 limit, want it not asked: the one fare is 350", asked)
 	}
-	if _, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 400}); err != nil {
+	if _, err := SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "HEL", "NRT", "2026-06-15", SearchOptions{MaxPrice: 400}); err != nil {
 		t.Fatal(err)
 	}
 	if len(asked) != 1 || asked[0] != 350 {

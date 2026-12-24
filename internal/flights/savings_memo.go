@@ -69,5 +69,5 @@ func flightQueryKey(ctx context.Context, client *batchexec.Client, origin, desti
 // own provider stops.
 func callerFlagsKey(ctx context.Context, opts SearchOptions) string {
 	return fmt.Sprintf("|savingsoff=%v|skip1w=%v|prefetch=%v|sweep=%v|rtleg=%v|stops=%p|google=%v|grant=%s",
-		searchctx.SavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx), inDateSweep(ctx), inRoundTripLeg(ctx), stopsOf(ctx), googleEligible(ctx), grantID(ctx))
+		flightSavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx), inDateSweep(ctx), inRoundTripLeg(ctx), stopsOf(ctx), googleEligible(ctx), grantID(ctx))
 }

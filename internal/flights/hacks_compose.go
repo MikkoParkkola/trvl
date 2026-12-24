@@ -68,19 +68,28 @@ func flightHackCurrency(flights []models.FlightResult, optCurrency string) strin
 	return "EUR"
 }
 
+// flightSavingsOff reports whether a flight search attaches no saving: its
+// caller did not ask for one, or savings are off (searchctx.SavingsOff).
+// In-flight sharing and the memo key on it, so a result without a saving
+// never reaches a search that shows one.
+func flightSavingsOff(ctx context.Context, noHacks bool) bool {
+	return !searchctx.SavingsWanted(ctx) || searchctx.SavingsOff(ctx, noHacks)
+}
+
 // attachFlightHackSaving runs the savings engine against a completed naive
 // search and, when a genuinely cheaper synthesized option exists, attaches the
 // single best one to result.HackSaving. The naive Flights are never modified.
 //
 // It is a no-op when the engine is unwired (composeHackSaving == nil), when
-// hacks are opted out (opts.NoHacks), when the search is a nested
+// the caller did not ask for savings (searchctx.WantSavings), when hacks are
+// opted out (opts.NoHacks), when the search is a nested
 // detector-initiated search (re-entrancy guard), when the result is not a
 // successful priced search, or when the naive cheapest price is unknown.
 func attachFlightHackSaving(ctx context.Context, result *models.FlightSearchResult, origin, destination, date string, opts SearchOptions) {
 	if composeHackSaving == nil || result == nil || !result.Success {
 		return
 	}
-	if searchctx.SavingsOff(ctx, opts.NoHacks) {
+	if flightSavingsOff(ctx, opts.NoHacks) {
 		return
 	}
 	naive := cheapestFlightPrice(result.Flights)

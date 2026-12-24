@@ -72,23 +72,44 @@ func TestSweepPartial_NamesSourceEmptyEveryDay(t *testing.T) {
 	}
 }
 
-// D: a sweep keeps only each day's cheapest fare, so no day starts a savings
-// pass whose result nothing shows.
+// D: a flight search starts a savings pass only when its caller asked for
+// one; by default it starts none.
+func TestSavingsPassRunsOnlyWhenAsked(t *testing.T) {
+	var passes atomic.Int32
+	withStubComposer(t, func(context.Context, HackComposeRequest) *models.HackSaving {
+		passes.Add(1)
+		return nil
+	})
+	attachFlightHackSaving(context.Background(), okFlightResult(), "LIS", "AMS", "2027-03-01", SearchOptions{})
+	if n := passes.Load(); n != 0 {
+		t.Fatalf("a search nobody asked savings for ran %d savings passes, want 0", n)
+	}
+	attachFlightHackSaving(searchctx.WantSavings(context.Background()), okFlightResult(), "LIS", "AMS", "2027-03-01", SearchOptions{})
+	if n := passes.Load(); n != 1 {
+		t.Fatalf("a search that asked for savings ran %d savings passes, want 1", n)
+	}
+}
+
+// D: a sweep of several days, whose days each run the real savings gate,
+// makes no savings searches.
 func TestSearchDates_DaysRunNoSavingsPass(t *testing.T) {
-	var days, suppressed atomic.Int32
+	var days, passes atomic.Int32
+	withStubComposer(t, func(context.Context, HackComposeRequest) *models.HackSaving {
+		passes.Add(1)
+		return nil
+	})
 	prev := searchDateFlights
 	t.Cleanup(func() { searchDateFlights = prev })
-	searchDateFlights = func(ctx context.Context, _ *batchexec.Client, _, _, _ string, _ SearchOptions) (*models.FlightSearchResult, error) {
+	searchDateFlights = func(ctx context.Context, _ *batchexec.Client, o, d, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
 		days.Add(1)
-		if searchctx.SavingsPassSuppressed(ctx) {
-			suppressed.Add(1)
-		}
-		return &models.FlightSearchResult{Success: true}, nil
+		res := okFlightResult()
+		attachFlightHackSaving(ctx, res, o, d, date, opts)
+		return res, nil
 	}
 	if _, err := SearchDates(context.Background(), "LIS", "AMS", DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-03"}); err != nil {
 		t.Fatalf("err = %v", err)
 	}
-	if days.Load() != 3 || suppressed.Load() != 3 {
-		t.Fatalf("%d of %d days ran with the savings pass off, want all 3", suppressed.Load(), days.Load())
+	if days.Load() != 3 || passes.Load() != 0 {
+		t.Fatalf("%d days ran %d savings passes, want 3 days and none", days.Load(), passes.Load())
 	}
 }

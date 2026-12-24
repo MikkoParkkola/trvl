@@ -14,6 +14,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/ground"
 	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 )
 
 func baseParams() Params {
@@ -147,6 +148,20 @@ func TestPlanConcurrentFanOut(t *testing.T) {
 
 // TestPlanCombinedAssembly proves all three domains are assembled into one plan
 // with the cheapest pick per domain and a summed floor estimate.
+// The plan carries the whole flight result, hack_saving included, so its
+// flight search asks for a savings pass (MIK-11544).
+func TestPlanFlightSearchAsksForSavings(t *testing.T) {
+	var wanted atomic.Bool
+	f := func(ctx context.Context, o, d, day string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
+		wanted.Store(searchctx.SavingsWanted(ctx))
+		return okFlights()(ctx, o, d, day, opts)
+	}
+	newTestCoalescer(f, okHotels(), okGround()).Plan(context.Background(), baseParams())
+	if !wanted.Load() {
+		t.Fatal("the plan's flight search did not ask for a savings pass")
+	}
+}
+
 func TestPlanCombinedAssembly(t *testing.T) {
 	c := newTestCoalescer(okFlights(), okHotels(), okGround())
 	plan := c.Plan(context.Background(), baseParams())

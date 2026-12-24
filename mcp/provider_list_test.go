@@ -9,6 +9,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 )
 
 // MIK-11192: the MCP tools take the same provider list and per-provider
@@ -81,6 +82,20 @@ func TestFlightToolLetsTheUserRouteAskGoogle(t *testing.T) {
 	_, _ = dispatchFlightSearch(t.Context(), map[string]any{}, "HEL", "NRT", "2026-06-15", flights.SearchOptions{SearchOverride: probe})
 	if route != "HEL-NRT" || answer == "" || strings.HasPrefix(answer, "not asked") {
 		t.Fatalf("route %q, page answer %q; want HEL-NRT let out to Google", route, answer)
+	}
+}
+
+// The flight search reply carries hack_saving, so the search asks for a
+// savings pass (MIK-11544).
+func TestFlightSearchToolAsksForSavings(t *testing.T) {
+	wanted := false
+	probe := func(ctx context.Context, _, _, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
+		wanted = searchctx.SavingsWanted(ctx)
+		return &models.FlightSearchResult{}, nil
+	}
+	_, _ = dispatchFlightSearch(t.Context(), map[string]any{}, "HEL", "NRT", "2026-06-15", flights.SearchOptions{SearchOverride: probe})
+	if !wanted {
+		t.Fatal("the MCP flight search did not ask for a savings pass")
 	}
 }
 

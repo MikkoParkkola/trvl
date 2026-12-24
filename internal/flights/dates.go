@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
-	"github.com/MikkoParkkola/trvl/internal/searchctx"
 )
 
 // maxConcurrentDateSearches limits the number of parallel flight searches
@@ -61,11 +60,8 @@ func (o *DateSearchOptions) defaults() {
 func SearchDates(ctx context.Context, origin, destination string, opts DateSearchOptions) (*models.DateSearchResult, error) {
 	opts.defaults()
 	// Every day of the sweep, and every route into it (--legacy, the calendar
-	// fallback, the trip optimizer, smart dates), skips Google Flights. A sweep
-	// keeps only each day's cheapest fare, so no day starts a savings pass:
-	// its result would never be shown, and its searches spend the quota the
-	// other days need (MIK-11544).
-	ctx = searchctx.SuppressSavingsPass(withDateSweep(ctx))
+	// fallback, the trip optimizer, smart dates), skips Google Flights.
+	ctx = withDateSweep(ctx)
 
 	if origin == "" || destination == "" {
 		return &models.DateSearchResult{

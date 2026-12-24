@@ -166,7 +166,7 @@ func TestCrossShopSaysUpFrontItDidNotRun(t *testing.T) {
 func TestSavingsPassSaysGoogleWasNotAskedForAlternatives(t *testing.T) {
 	client, _ := pageCounter(t, oneWayPage(t))
 	nestedSearches(t, client, [2]string{"TKU", "NRT"})
-	res, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	res, err := SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestSavingsPassSaysGoogleWasNotAskedForAlternatives(t *testing.T) {
 	if got := models.ComputeCompleteness(res.ProviderStatuses); got.Queried != before.Queried || got.State != before.State {
 		t.Fatalf("the disclosure changed completeness: %+v, want %+v", got, before)
 	}
-	off, _ := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-16", SearchOptions{NoHacks: true})
+	off, _ := SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "HEL", "NRT", "2026-06-16", SearchOptions{NoHacks: true})
 	if lines := models.ProviderNoteLines(off.ProviderStatuses); strings.Contains(lines, "Alternatives") {
 		t.Fatalf("no savings pass, yet the note lines say %q", lines)
 	}
