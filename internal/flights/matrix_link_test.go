@@ -284,6 +284,33 @@ func TestMatrixLinkMakesNoConnection(t *testing.T) {
 	}
 }
 
+// matrixCheckedOptions are the SearchOptions fields MatrixSearchURL reads: a
+// value it cannot carry suppresses the link. matrixIgnoredOptions are the ones
+// it leaves alone, each with the reason the search Matrix would show does not
+// depend on it.
+var matrixCheckedOptions = []string{
+	"ReturnDate", "CabinClass", "MaxStops", "Airlines", "Adults",
+	"DepartureFlexDays", "ReturnFlexDays", "Currency", "MaxPrice", "MaxDuration",
+	"CarryOnBags", "CheckedBags", "ExcludeBasic", "Alliances", "DepartAfter",
+	"DepartBefore", "LessEmissions", "RequireCheckedBag",
+}
+
+var matrixIgnoredOptions = map[string]string{
+	"SortBy":           "only orders trvl's own list",
+	"RankingCurrency":  "only converts the fares trvl shows; Matrix prices in its own currency",
+	"FirstResult":      "only cuts trvl's list to its first fare",
+	"NoHacks":          "switches trvl's own savings engine off or on",
+	"SuppressedHacks":  "names trvl's own savings categories to leave out",
+	"Stealth":          "the transport trvl uses for Google, not the search",
+	"ProviderTimeout":  "how long trvl waits for each provider",
+	"SearchOverride":   "a test seam",
+	"suppressAFKLM":    "internal: skips one provider inside trvl's round trip",
+	"afklmNewProvider": "internal test seam",
+	"afklmTestFlights": "internal test seam",
+	"wizzHost":         "internal test seam",
+	"transaviaHost":    "internal test seam",
+}
+
 // A field added to SearchOptions later must be decided: either the link reads
 // it, or it is listed with the reason it cannot change the search on Matrix.
 func TestEverySearchOptionIsDecidedForTheMatrixLink(t *testing.T) {
