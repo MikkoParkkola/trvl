@@ -44,6 +44,9 @@ func (c *Client) armPageStop(key refusalKey, resp *http.Response, body []byte) {
 	pause := googleRefusalWait(resp.StatusCode, header, body, now)
 	if key == keyFlights {
 		pause = googleRefusalWait(resp.StatusCode, "", body, now)
+		if flightsPageDefaultPause > 0 {
+			pause = flightsPageDefaultPause // the T2 test build only
+		}
 	}
 	if ok && named > 0 {
 		deadline := now.Add(named)

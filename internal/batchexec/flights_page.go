@@ -94,8 +94,12 @@ func (c *Client) FetchFlightsPage(ctx context.Context, pageURL string) (FlightsP
 func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, stealthRequested bool) (FlightsPage, error) {
 	var page FlightsPage
 	base, stealthy := c.transportForStealth(stealthRequested, pageURL)
+	transport := base.Transport
+	if pageTransportHook != nil {
+		transport = pageTransportHook(transport) // the T3 test build only
+	}
 	noFollow := &http.Client{
-		Transport: base.Transport,
+		Transport: transport,
 		Timeout:   base.Timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
