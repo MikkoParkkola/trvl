@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/MikkoParkkola/trvl/internal/credits"
@@ -79,7 +80,9 @@ func GetSunTimes(ctx context.Context, city, date string) (*SunTimesResult, error
 	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 16*1024))
-	if err != nil {
+	if err != nil && resp.StatusCode != http.StatusOK {
+		body = nil // the status still names the refusal; its message is optional
+	} else if err != nil {
 		return nil, fmt.Errorf("read response: %w", err)
 	}
 	return sunResult(city, resp.StatusCode, body)
@@ -111,7 +114,13 @@ func sunResult(city string, status int, body []byte) (*SunTimesResult, error) {
 			Message string `json:"message"`
 		}
 		if json.Unmarshal(body, &refusal) == nil && strings.TrimSpace(refusal.Message) != "" {
-			m := strings.TrimSpace(refusal.Message)
+			// The service's text goes to a terminal: no control characters.
+			m := strings.TrimSpace(strings.Map(func(r rune) rune {
+				if unicode.IsControl(r) {
+					return ' '
+				}
+				return r
+			}, refusal.Message))
 			if len(m) > maxSunErrorMessage {
 				m = m[:maxSunErrorMessage]
 				for !utf8.ValidString(m) { // never end on half a character
@@ -134,7 +143,8 @@ func parseSunTimes(city string, body []byte) (*SunTimesResult, error) {
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return nil, fmt.Errorf("decode sun-times response: %w", err)
 	}
-	if !sunStatuses[raw.SunStatus] || raw.SolarNoon == "" {
+	if !sunStatuses[raw.SunStatus] || raw.SolarNoon == "" ||
+		(raw.SunStatus == "normal" && (raw.Sunrise == "" || raw.Sunset == "")) {
 		return &SunTimesResult{Success: false, City: city,
 			Error: fmt.Sprintf("sunrise-sunset: unexpected answer (sun_status %q, solar_noon %q)", raw.SunStatus, raw.SolarNoon)}, nil
 	}

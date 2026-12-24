@@ -80,6 +80,8 @@ func TestSunAnswerWithoutStatusOrNoonFails(t *testing.T) {
 		`{"solar_noon":"2026-12-21T10:42:00+00:00","day_length":0}`,
 		`{"solar_noon":"2026-12-21T10:42:00+00:00","sun_status":"eclipse"}`,
 		`{"sunrise":null,"day_length":0,"sun_status":"polar_night"}`,
+		// A normal day has a sunrise and a sunset.
+		`{"sunrise":null,"sunset":null,"solar_noon":"2026-03-20T12:00:00+00:00","day_length":0,"sun_status":"normal"}`,
 	} {
 		res, err := sunResult("Tromsø", http.StatusOK, []byte(body))
 		if err != nil {
@@ -113,6 +115,11 @@ func TestSunBadRequestNamesTheMessage(t *testing.T) {
 	res, _ = sunResult("Tromsø", http.StatusBadGateway, []byte("<html>"))
 	if res.Success || res.Error != "sunrise-sunset: HTTP 502" {
 		t.Errorf("error = %q", res.Error)
+	}
+	// A control character in the message cannot reach the terminal.
+	res, _ = sunResult("Tromsø", http.StatusBadRequest, []byte(`{"message":"bad\u001b[2Jdate\r\nnext"}`))
+	if strings.ContainsAny(res.Error, "\x1b\r\n") || !strings.Contains(res.Error, "bad") || !strings.Contains(res.Error, "date") {
+		t.Errorf("error = %q, want the control characters replaced", res.Error)
 	}
 }
 
