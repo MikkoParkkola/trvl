@@ -120,7 +120,8 @@ func TestCapabilityManifestsFollowTheRunnerRules(t *testing.T) {
 					t.Errorf("%s: %q passes optional input %q always; want {arg, if: %s}", file, a.Text, p, p)
 				}
 				prefix := a.Text[:strings.Index(a.Text, n[0])]
-				if !operands && !(strings.HasPrefix(prefix, "-") && strings.Contains(prefix, "=")) {
+				bound := strings.HasPrefix(prefix, "-") && strings.Contains(prefix, "=")
+				if !operands && !bound {
 					t.Errorf("%s: %q puts input %q before \"--\" outside a bound option value", file, a.Text, p)
 				}
 			}
