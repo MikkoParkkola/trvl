@@ -191,12 +191,12 @@ func tryPriceFallback(ctx context.Context, opts HotelPriceOpts) (*models.HotelPr
 	var google googleOutcome
 	if opts.Location != "" {
 		searchOpts := HotelSearchOptions{
-			CheckIn:  opts.CheckIn,
-			CheckOut: opts.CheckOut,
+			CheckIn:      opts.CheckIn,
+			CheckOut:     opts.CheckOut,
 			Guests:       opts.Guests,
 			ChildrenAges: opts.ChildrenAges,
 			Currency:     opts.Currency,
-			MaxPages: 1,
+			MaxPages:     1,
 		}
 
 		client := DefaultClient()
