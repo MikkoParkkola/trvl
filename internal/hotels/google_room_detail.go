@@ -155,6 +155,9 @@ func tryGoogleRoomDetail(ctx context.Context, opts RoomSearchOptions) (rooms []R
 	q.Set("checkIn", opts.CheckIn)
 	q.Set("checkOut", opts.CheckOut)
 	q.Set("currency", currency)
+	// The relay's schema is not documented, so no child fields are guessed at:
+	// the whole party goes as "adults", as for Expedia. Whoever runs the relay
+	// reads the count as the number of people to price.
 	q.Set("adults", fmt.Sprintf("%d", max(opts.Guests, 1)))
 	reqURL := strings.TrimRight(base, "/") + "/rooms/query?" + q.Encode()
 

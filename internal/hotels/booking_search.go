@@ -37,11 +37,8 @@ func defaultSearchBooking(ctx context.Context, location string, opts HotelSearch
 		return nil, fmt.Errorf("booking rate limiter: %w", err)
 	}
 
-	adults := opts.Guests
-	if adults <= 0 {
-		adults = 2
-	}
-	searchURL := buildBookingSearchURL(location, opts.CheckIn, opts.CheckOut, opts.Currency, adults, 0)
+	adults, _ := models.PartyOf(opts.Guests, opts.ChildrenAges)
+	searchURL := buildBookingSearchURL(location, opts.CheckIn, opts.CheckOut, opts.Currency, adults, opts.ChildrenAges, 0)
 
 	body, err := fetchBookingSearch(ctx, searchURL)
 	if err != nil {
@@ -58,7 +55,7 @@ func defaultSearchBooking(ctx context.Context, location string, opts HotelSearch
 	}
 	// A property page reproduces the quote only with the stay it was priced for.
 	for i := range hotels {
-		hotels[i].BookingURL = withBookingStay(hotels[i].BookingURL, opts.CheckIn, opts.CheckOut, opts.Guests)
+		hotels[i].BookingURL = withBookingStay(hotels[i].BookingURL, opts.CheckIn, opts.CheckOut, opts.Guests, opts.ChildrenAges)
 	}
 
 	// Apply client-side filters.
@@ -80,9 +77,20 @@ func defaultSearchBooking(ctx context.Context, location string, opts HotelSearch
 	return filtered, nil
 }
 
+// setBookingParty writes the party into a Booking.com address: adults, the
+// number of children and one age parameter per child.
+func setBookingParty(q url.Values, adults int, childrenAges []int) {
+	q.Set("group_adults", strconv.Itoa(adults))
+	q.Set("group_children", strconv.Itoa(len(childrenAges)))
+	q.Del("age")
+	for _, a := range childrenAges {
+		q.Add("age", strconv.Itoa(a))
+	}
+}
+
 // buildBookingSearchURL builds a Booking.com searchresults.html URL. offset is
 // the pagination offset (rowsPerPage 25); pass 0 for the first page.
-func buildBookingSearchURL(location, checkIn, checkOut, currency string, adults, offset int) string {
+func buildBookingSearchURL(location, checkIn, checkOut, currency string, adults int, childrenAges []int, offset int) string {
 	q := url.Values{}
 	q.Set("ss", location)
 	if checkIn != "" {
@@ -94,8 +102,7 @@ func buildBookingSearchURL(location, checkIn, checkOut, currency string, adults,
 	if adults <= 0 {
 		adults = 2
 	}
-	q.Set("group_adults", strconv.Itoa(adults))
-	q.Set("group_children", "0")
+	setBookingParty(q, adults, childrenAges)
 	q.Set("no_rooms", "1")
 	if currency != "" {
 		q.Set("selected_currency", strings.ToUpper(currency))
@@ -246,7 +253,7 @@ func extractBookingApolloBlob(page string) string {
 // withBookingStay puts the stay dates (and guests) on a Booking.com property
 // link, so it opens that hotel for the priced stay. A link without a URL or
 // without both dates is returned unchanged.
-func withBookingStay(rawURL, checkIn, checkOut string, guests int) string {
+func withBookingStay(rawURL, checkIn, checkOut string, guests int, childrenAges []int) string {
 	if rawURL == "" || checkIn == "" || checkOut == "" || !models.IsBookingPropertyURL(rawURL) {
 		return rawURL
 	}
@@ -257,8 +264,9 @@ func withBookingStay(rawURL, checkIn, checkOut string, guests int) string {
 	q := u.Query()
 	q.Set("checkin", checkIn)
 	q.Set("checkout", checkOut)
-	if guests > 0 {
-		q.Set("group_adults", strconv.Itoa(guests))
+	if guests > 0 || len(childrenAges) > 0 {
+		adults, _ := models.PartyOf(guests, childrenAges)
+		setBookingParty(q, adults, childrenAges)
 	}
 	u.RawQuery = q.Encode()
 	return u.String()

@@ -425,6 +425,30 @@ func extractTrivagoContent(rpc trivagoRPCResponse) (json.RawMessage, error) {
 
 // ---- Public API ----
 
+// trivagoAccommodationArgs builds the accommodation-search arguments. guests is
+// the whole party, so the children are not also counted as adults; the number
+// of rooms is the one asked for, at least one.
+func trivagoAccommodationArgs(location string, opts HotelSearchOptions, currency string) map[string]any {
+	adults, _ := models.PartyOf(opts.Guests, opts.ChildrenAges)
+	args := map[string]any{
+		"query":     location,
+		"arrival":   opts.CheckIn,
+		"departure": opts.CheckOut,
+		"adults":    adults,
+		"rooms":     max(opts.Rooms, 1),
+		"currency":  strings.ToUpper(currency),
+	}
+	if len(opts.ChildrenAges) > 0 {
+		args["children"] = len(opts.ChildrenAges)
+		ages := make([]string, 0, len(opts.ChildrenAges))
+		for _, a := range opts.ChildrenAges {
+			ages = append(ages, strconv.Itoa(a))
+		}
+		args["children_ages"] = strings.Join(ages, "-")
+	}
+	return args
+}
+
 // SearchTrivago searches for hotels using the Trivago MCP API.
 //
 // Trivago's MCP server dropped the old two-step (suggestions → ns/id → search)
@@ -442,9 +466,6 @@ func SearchTrivago(ctx context.Context, location string, opts HotelSearchOptions
 	}
 	if opts.CheckIn == "" || opts.CheckOut == "" {
 		return nil, fmt.Errorf("trivago: check-in and check-out dates are required")
-	}
-	if opts.Guests <= 0 {
-		opts.Guests = 2
 	}
 	currency := opts.Currency
 	if currency == "" {
@@ -480,22 +501,7 @@ func SearchTrivago(ctx context.Context, location string, opts HotelSearchOptions
 	// Only the resolved tool name is kept: it is the thing that varies between
 	// runs and the only field this line was ever diagnosed from.
 	slog.Debug("trivago accommodation search", "tool", toolName)
-	accomArgs := map[string]any{
-		"query":     location,
-		"arrival":   opts.CheckIn,
-		"departure": opts.CheckOut,
-		"adults":    opts.Guests,
-		"rooms":     1,
-		"currency":  strings.ToUpper(currency),
-	}
-	if len(opts.ChildrenAges) > 0 {
-		accomArgs["children"] = len(opts.ChildrenAges)
-		ages := make([]string, 0, len(opts.ChildrenAges))
-		for _, a := range opts.ChildrenAges {
-			ages = append(ages, strconv.Itoa(a))
-		}
-		accomArgs["children_ages"] = strings.Join(ages, "-")
-	}
+	accomArgs := trivagoAccommodationArgs(location, opts, currency)
 	accomRaw, err := trivagoMCPCall(ctx, sessionID, toolName, accomArgs)
 	if err != nil {
 		return nil, fmt.Errorf("trivago accommodation search: %w", err)

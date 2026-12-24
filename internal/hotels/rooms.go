@@ -65,8 +65,8 @@ type RoomSearchOptions struct {
 	CheckIn      string // YYYY-MM-DD
 	CheckOut     string // YYYY-MM-DD
 	Currency     string // e.g. "USD", "EUR"
-	Guests       int    // searched guest count; defaults to 2
-	ChildrenAges []int  // requested child ages
+	Guests       int    // the whole party, children included; defaults to 2 adults
+	ChildrenAges []int  // one age per child; the adults are Guests minus these
 	Rooms        int    // requested room count
 	BookingURL   string // optional Booking.com hotel URL for rich room data
 	Location     string // optional city/area hint for search-based fallback
@@ -129,7 +129,13 @@ func GetRoomAvailabilityWithOpts(ctx context.Context, opts RoomSearchOptions) (*
 	var bookingRooms []RoomType
 	var bookingNotice string
 	if opts.BookingURL != "" {
-		br, brErr := FetchBookingRooms(ctx, opts.BookingURL, opts.CheckIn, opts.CheckOut, opts.Currency)
+		bookingURL := opts.BookingURL
+		if opts.Guests > 0 || len(opts.ChildrenAges) > 0 {
+			// The room page prices the party in its address: write the party
+			// asked for there, so a link made for other travellers is not used.
+			bookingURL = withBookingStay(bookingURL, opts.CheckIn, opts.CheckOut, opts.Guests, opts.ChildrenAges)
+		}
+		br, brErr := FetchBookingRooms(ctx, bookingURL, opts.CheckIn, opts.CheckOut, opts.Currency)
 		if brErr != nil {
 			// The destination pin refused this URL: the caller asked for a
 			// host that is not an https booking.com page, so no request was

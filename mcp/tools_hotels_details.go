@@ -418,11 +418,12 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 
 func accommodationNeedFromHotelSearchRequest(req hotelSearchRequest) models.AccommodationNeed {
 	opts := req.Options
+	adults, _ := models.PartyOf(opts.Guests, opts.ChildrenAges)
 	return models.AccommodationNeed{
 		Location:                 req.Location,
 		CheckIn:                  req.CheckIn,
 		CheckOut:                 req.CheckOut,
-		Adults:                   adultsFromGuests(opts.Guests, opts.ChildrenAges),
+		Adults:                   adults,
 		ChildrenAges:             append([]int(nil), opts.ChildrenAges...),
 		Rooms:                    opts.Rooms,
 		AccommodationType:        accommodationTypeFromHotelOptions(opts),

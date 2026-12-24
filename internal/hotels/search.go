@@ -86,8 +86,8 @@ func DefaultClient() *batchexec.Client {
 type HotelSearchOptions struct {
 	CheckIn      string // YYYY-MM-DD
 	CheckOut     string // YYYY-MM-DD
-	Guests       int
-	ChildrenAges []int
+	Guests       int    // the whole party, children included; 0 means 2 adults plus the children
+	ChildrenAges []int  // one age per child; the adults are Guests minus these (see models.PartyOf)
 	Rooms        int
 	Stars        int    // 0 = any, 2-5 filter
 	Sort         string // "cheapest", "rating", "distance", "stars"
