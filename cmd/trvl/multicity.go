@@ -60,12 +60,19 @@ Examples:
 				}
 			}
 
-			// Parse dates: "start,end" or the flag twice; exactly two.
+			// Parse dates: the departure, then the return if given, as
+			// "start,end" or the flag twice. A departure alone (or "start,")
+			// prices the flight home on it.
 			var departDate, returnDate string
-			if len(dates) != 2 || strings.TrimSpace(dates[0]) == "" || strings.TrimSpace(dates[1]) == "" {
-				return fmt.Errorf("--dates takes two dates, the departure and the return: --dates START,END or --dates START --dates END (got %d)", len(dates))
+			if len(dates) > 0 {
+				departDate = strings.TrimSpace(dates[0])
 			}
-			departDate, returnDate = strings.TrimSpace(dates[0]), strings.TrimSpace(dates[1])
+			if len(dates) > 1 {
+				returnDate = strings.TrimSpace(dates[1])
+			}
+			if departDate == "" || len(dates) > 2 {
+				return fmt.Errorf("--dates takes the departure date and, optionally, the return date: --dates START, --dates START,END or --dates START --dates END (got %d values)", len(dates))
+			}
 
 			ctx, cancel := context.WithTimeout(cmd.Context(), 120*time.Second)
 			defer cancel()
@@ -111,7 +118,7 @@ Examples:
 	}
 
 	cmd.Flags().StringSliceVar(&visit, "visit", nil, "Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)")
-	cmd.Flags().StringSliceVar(&dates, "dates", nil, "Travel dates as YYYY-MM-DD: START,END, or the flag twice (--dates START --dates END); every leg on START, the flight home on END")
+	cmd.Flags().StringSliceVar(&dates, "dates", nil, "Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); every leg on START, the flight home on END (or START when no END)")
 	cmd.Flags().StringVar(&formatOut, "format", "table", "Output format: table, json")
 	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every leg is searched and priced in (e.g. EUR, USD); default: display currency preference, else EUR")
 
