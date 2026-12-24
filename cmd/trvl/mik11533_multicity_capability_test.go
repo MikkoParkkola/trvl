@@ -47,7 +47,7 @@ func runCapability(c multiCityCapability, params map[string]string) ([]string, b
 }
 
 // The multi-city capability passes the return date to the CLI as the second
-// --dates value, and a call without one is refused by the schema rather than
+// --dates argument, and a call without one is refused by the schema rather than
 // reaching the CLI with an unfilled placeholder.
 func TestMIK11533_MultiCityCapabilityPassesTheReturnDate(t *testing.T) {
 	raw, err := os.ReadFile("../../capabilities/trvl_optimize_multi_city.yaml")
@@ -61,9 +61,8 @@ func TestMIK11533_MultiCityCapabilityPassesTheReturnDate(t *testing.T) {
 	call := map[string]string{"home_airport": "HEL", "cities": "BCN", "depart_date": "2027-07-01", "return_date": "2027-07-21"}
 
 	args, ok := runCapability(c, call)
-	i := slices.Index(args, "--dates")
-	if !ok || i < 0 || i+1 >= len(args) || args[i+1] != "2027-07-01,2027-07-21" {
-		t.Fatalf("args = %v (accepted %v), want --dates 2027-07-01,2027-07-21", args, ok)
+	if !ok || !slices.Contains(args, "--dates=2027-07-01") || !slices.Contains(args, "--dates=2027-07-21") {
+		t.Fatalf("args = %v (accepted %v), want --dates=2027-07-01 and --dates=2027-07-21", args, ok)
 	}
 	for _, a := range args {
 		if placeholder.MatchString(a) {
