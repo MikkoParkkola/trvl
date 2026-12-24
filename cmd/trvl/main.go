@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 
@@ -69,6 +70,11 @@ func executeReportingJSON(root *cobra.Command, w io.Writer) bool {
 // are covered because the flag is read from the command that ran.
 func reportFailureAsJSON(cmd *cobra.Command, err error, w io.Writer) {
 	if f, ferr := cmd.Flags().GetString("format"); ferr != nil || f != "json" {
+		return
+	}
+	// A command that printed its own JSON before failing has said it all.
+	var own ownJSONError
+	if errors.As(err, &own) {
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": err.Error()})

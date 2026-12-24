@@ -112,7 +112,7 @@ func runCabinComparison(ctx context.Context, origins, destinations []string, dat
 		if err := models.FormatJSON(os.Stdout, results); err != nil {
 			return err
 		}
-		return failure
+		return afterOwnJSON(failure)
 	}
 
 	printCabinTable(fmt.Sprintf("%s → %s", strings.Join(origins, ","), strings.Join(destinations, ",")), date, results)
