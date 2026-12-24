@@ -24,7 +24,42 @@ const (
 	aeRetentionDays = 90
 	// aeMaxBody bounds one answer; a larger one is refused, never cut.
 	aeMaxBody = 64 << 20
+	// samplingSlackDays widens the sampling check before the window.
+	//
+	// Why the check covers only write days from the window's first day minus
+	// this slack up to today, not the whole retention: Analytics Engine
+	// samples when points are written, per index (each install has its own),
+	// keeping "an equal amount of data ... for each index within a specific
+	// time frame" and marking every kept row with its _sample_interval
+	// (Cloudflare's sampling page, read 2026-12-24). A dropped point therefore
+	// leaves kept points with an interval above 1 from about its own write
+	// time; a sampled point written long before the window says nothing about
+	// it. The window's usage rows are written from its first day minus one
+	// on (the Worker accepts a usage day up to one day after its write).
+	//
+	// What is not known: the page gives no length for that "time frame", so
+	// three days of slack beyond the one needed cover it being up to about
+	// three days; and the page does not promise that a dropped point leaves
+	// any trace ("There is no guarantee you can retrieve any one individual
+	// record"), so the readout says its counts can be slightly low.
+	// Query-time sampling (a long or complex query may read sampled data) is
+	// caught where it matters by decodeAE, which refuses any counted usage row
+	// whose interval is not 1.
+	samplingSlackDays = 4
 )
+
+// samplingSpanStart is the first UTC write day the sampling check covers for
+// a window starting on start (YYYY-MM-DD, already validated by run).
+func samplingSpanStart(start string) string {
+	d, _ := time.Parse(time.DateOnly, start)
+	return d.AddDate(0, 0, -samplingSlackDays).Format(time.DateOnly)
+}
+
+// samplingSpanSQL is the write-time condition of the sampling queries: from
+// the span's first day on, up to now.
+func samplingSpanSQL(start string) string {
+	return "timestamp >= toDateTime('" + samplingSpanStart(start) + " 00:00:00')"
+}
 
 type aeRow struct {
 	Install string      `json:"install"`
@@ -121,9 +156,9 @@ func decodeAE(rows, counts []byte) ([]Row, error) {
 	return out, nil
 }
 
-// decodeMaxSample reads the window-wide `SELECT max(_sample_interval)` answer.
-// It covers heartbeats too, so a sampled install whose usage rows were dropped
-// is still seen. An empty or missing answer is refused.
+// decodeMaxSample reads the `SELECT max(_sample_interval)` answer over the
+// sampling span. It covers heartbeats too, so a sampled install whose usage
+// rows were dropped is still seen. An empty or missing answer is refused.
 func decodeMaxSample(body []byte) error {
 	var m struct {
 		Max json.Number `json:"m"`
@@ -145,9 +180,9 @@ var aeSend = aeQuery
 // kinds and intervals are sampled, counts only. It only explains: the gate has
 // already refused, and the refusal stands whatever this query answers. The
 // kind is a fixed label, because a heartbeat's event name is client text.
-func sampledDetail(ctx context.Context, token string, gate error) error {
+func sampledDetail(ctx context.Context, token, start string, gate error) error {
 	body, err := aeSend(ctx, token, "SELECT toDate(timestamp) AS day, blob2 AS kind, blob7 AS layout, _sample_interval AS si, count() AS n FROM "+aeDataset+
-		" WHERE _sample_interval > 1 AND timestamp > NOW() - INTERVAL '120' DAY GROUP BY day, kind, layout, si FORMAT JSONEachRow")
+		" WHERE _sample_interval > 1 AND "+samplingSpanSQL(start)+" GROUP BY day, kind, layout, si FORMAT JSONEachRow")
 	var lines []string
 	if err == nil {
 		lines, err = decodeSampledDays(body)
@@ -196,12 +231,12 @@ func decodeSampledDays(body []byte) ([]string, error) {
 
 // readAnalyticsEngine reads the usage points of a window, SELECT only.
 func readAnalyticsEngine(ctx context.Context, token, start, end string) ([]Row, error) {
-	sample, err := aeSend(ctx, token, "SELECT max(_sample_interval) AS m FROM "+aeDataset+" WHERE timestamp > NOW() - INTERVAL '120' DAY FORMAT JSONEachRow")
+	sample, err := aeSend(ctx, token, "SELECT max(_sample_interval) AS m FROM "+aeDataset+" WHERE "+samplingSpanSQL(start)+" FORMAT JSONEachRow")
 	if err != nil {
 		return nil, err
 	}
 	if err := decodeMaxSample(sample); err != nil {
-		return nil, sampledDetail(ctx, token, err)
+		return nil, sampledDetail(ctx, token, start, err)
 	}
 	where := fmt.Sprintf("FROM %s WHERE blob2 = 'usage' AND blob7 = 'usage-layout-1' AND blob4 >= '%s' AND blob4 <= '%s'", aeDataset, start, end)
 	rows, err := aeSend(ctx, token, "SELECT blob3 AS install, blob4 AS day, blob5 AS nonce, blob6 AS usage, _sample_interval AS si "+where+" FORMAT JSONEachRow")
