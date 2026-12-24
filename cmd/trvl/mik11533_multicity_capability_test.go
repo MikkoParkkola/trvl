@@ -61,8 +61,9 @@ func TestMIK11533_MultiCityCapabilityPassesTheReturnDate(t *testing.T) {
 	call := map[string]string{"home_airport": "HEL", "cities": "BCN", "depart_date": "2027-07-01", "return_date": "2027-07-21"}
 
 	args, ok := runCapability(c, call)
-	if !ok || !slices.Contains(args, "--dates=2027-07-01") || !slices.Contains(args, "--dates=2027-07-21") {
-		t.Fatalf("args = %v (accepted %v), want --dates=2027-07-01 and --dates=2027-07-21", args, ok)
+	dep, ret := slices.Index(args, "--dates=2027-07-01"), slices.Index(args, "--dates=2027-07-21")
+	if !ok || dep < 0 || ret < 0 || dep > ret {
+		t.Fatalf("args = %v (accepted %v), want --dates=2027-07-01 before --dates=2027-07-21", args, ok)
 	}
 	for _, a := range args {
 		if placeholder.MatchString(a) {

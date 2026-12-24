@@ -16,10 +16,26 @@ import (
 // optimizeMultiCity is the optimiser behind `trvl multi-city`; tests replace it.
 var optimizeMultiCity = trip.OptimizeMultiCity
 
+// datesValue is multi-city's --dates: every date as given, from one
+// START,END value or from the flag given twice, blank ones kept. pflag's own
+// list flag drops a blank value, so "--dates= --dates=END" would make END the
+// departure; here the blank departure stays and is refused.
+type datesValue []string
+
+func (d *datesValue) String() string { return "[" + strings.Join(*d, ",") + "]" }
+func (d *datesValue) Type() string   { return "stringSlice" }
+func (d *datesValue) Set(s string) error {
+	*d = append(*d, strings.Split(s, ",")...)
+	return nil
+}
+func (d *datesValue) Append(s string) error    { *d = append(*d, s); return nil }
+func (d *datesValue) Replace(v []string) error { *d = append((*d)[:0], v...); return nil }
+func (d *datesValue) GetSlice() []string       { return *d }
+
 func multiCityCmd() *cobra.Command {
 	var (
 		visit          []string
-		dates          []string
+		dates          datesValue
 		formatOut      string
 		targetCurrency string
 	)
@@ -118,7 +134,7 @@ Examples:
 	}
 
 	cmd.Flags().StringSliceVar(&visit, "visit", nil, "Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)")
-	cmd.Flags().StringSliceVar(&dates, "dates", nil, "Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); every leg on START, the flight home on END (or START when no END)")
+	cmd.Flags().Var(&dates, "dates", "Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); every leg on START, the flight home on END (or START when no END)")
 	cmd.Flags().StringVar(&formatOut, "format", "table", "Output format: table, json")
 	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every leg is searched and priced in (e.g. EUR, USD); default: display currency preference, else EUR")
 
