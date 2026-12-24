@@ -18,17 +18,20 @@ import (
 func TestNamedRetryAfter(t *testing.T) {
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	for in, want := range map[string]time.Duration{
+		"0":    0,
 		"120":  2 * time.Minute,
 		"2400": 40 * time.Minute,
 		now.Add(50 * time.Minute).Format(http.TimeFormat): 50 * time.Minute,
-		"999999999999999": googleNamedWaitMax, // saturates, never wraps small
+		now.Add(-time.Minute).Format(http.TimeFormat):     0,
+		"999999999999999":      googleNamedWaitMax, // saturates, never wraps small
+		"99999999999999999999": googleNamedWaitMax,
 	} {
 		got, ok := namedRetryAfter(in, now)
 		if !ok || got != want {
 			t.Errorf("namedRetryAfter(%q) = %v, %v; want %v, true", in, got, ok, want)
 		}
 	}
-	for _, in := range []string{"", "0", "-5", "soon", now.Add(-time.Minute).Format(http.TimeFormat)} {
+	for _, in := range []string{"", "-5", "soon", "99999999999999999999x", "12 s"} {
 		if got, ok := namedRetryAfter(in, now); ok {
 			t.Errorf("namedRetryAfter(%q) = %v, true; want no named wait", in, got)
 		}
@@ -103,7 +106,7 @@ func TestRefusalLogNamesTheWaitAndHeaderNamesOnly(t *testing.T) {
 	c.refusalDir = t.TempDir()
 	_, _ = c.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=x")
 	out := buf.String()
-	for _, want := range []string{"google_refused", "named_wait=120", "Retry-After", "Set-Cookie", "location_path=/sgsync"} {
+	for _, want := range []string{"google_refused", "named_wait=120", "Retry-After", "Set-Cookie", "Location"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log lacks %q:\n%s", want, out)
 		}
@@ -124,8 +127,8 @@ func TestRefusalLogNamesTheWaitAndHeaderNamesOnly(t *testing.T) {
 	}
 }
 
-// A stale "named" file, written for another deadline, claims nothing: the
-// pause on disk then counts as trvl's default and is bounded as before.
+// An expired "named" note claims nothing: the pause on disk then counts as
+// trvl's default and keeps the 15-minute bound.
 func TestStaleNamedFileClaimsNothing(t *testing.T) {
 	dir := t.TempDir()
 	c := NewTestClient("http://127.0.0.1:1")
@@ -134,13 +137,37 @@ func TestStaleNamedFileClaimsNothing(t *testing.T) {
 	if err := c.writeRefusalDeadline(keyFlights, long); err != nil {
 		t.Fatal(err)
 	}
-	other := long.Add(-time.Minute)
-	if err := os.WriteFile(filepath.Join(dir, googleFlightsPauseSourceFilename), []byte(other.Format(time.RFC3339Nano)), 0o600); err != nil {
+	expired := time.Now().Add(-time.Minute)
+	if err := os.WriteFile(filepath.Join(dir, googleFlightsPauseSourceFilename), []byte(expired.Format(time.RFC3339Nano)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	until, named := c.FlightsPause(time.Now())
 	if named || until.After(time.Now().Add(googleRefusalCap+time.Minute)) {
-		t.Fatalf("pause %v named %v; a stale file must neither name the pause nor lift the cap", until, named)
+		t.Fatalf("pause %v named %v; an expired note must neither name the pause nor lift the cap", until, named)
+	}
+}
+
+// An older trvl bounds the pause file to 15 minutes and writes the bound back;
+// the wait Google named, kept beside it, still binds the new version's gate.
+func TestNamedWaitSurvivesAnOlderVersionShorteningThePauseFile(t *testing.T) {
+	dir := t.TempDir()
+	c := NewTestClient("http://127.0.0.1:1")
+	c.refusalDir = dir
+	named := time.Now().Add(40 * time.Minute)
+	if err := c.writeRefusalDeadline(keyFlights, time.Now().Add(15*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, googleFlightsPauseSourceFilename), []byte(named.Format(time.RFC3339Nano)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.googleMu.Lock()
+	gate := c.activeDeadline(keyFlights, time.Now())
+	c.googleMu.Unlock()
+	if !gate.Equal(named) {
+		t.Fatalf("gate deadline %v, want Google's %v", gate, named)
+	}
+	if until, isNamed := c.FlightsPause(time.Now()); !isNamed || !until.Equal(named) {
+		t.Fatalf("pause %v named %v; want Google's deadline, named", until, isNamed)
 	}
 }
 

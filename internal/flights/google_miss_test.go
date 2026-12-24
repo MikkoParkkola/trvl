@@ -11,19 +11,19 @@ import (
 // asked again, who set that time, and carries the exact page to open.
 
 func TestGoogleMissNote(t *testing.T) {
-	until := time.Date(2026, 12, 24, 14, 32, 0, 0, time.UTC)
+	until := time.Date(2026, 12, 24, 14, 32, 0, 400_000_000, time.UTC)
 	link := "https://www.google.com/travel/flights?tfs=abc"
 	hint, retry := googleMissNote(until, true, link, time.UTC)
-	if retry != "2026-12-24T14:32:00Z" {
-		t.Errorf("retry_after = %q", retry)
+	if retry != "2026-12-24T14:32:01Z" {
+		t.Errorf("retry_after = %q, want the deadline rounded up to the second", retry)
 	}
-	for _, want := range []string{"Google can be asked again after 14:32 UTC", "the time Google named", "open this search in your browser: " + link} {
+	for _, want := range []string{"Google can be asked again after 2026-12-24 14:32:01 UTC", "the time Google named", "open this search in your browser: " + link} {
 		if !strings.Contains(hint, want) {
 			t.Errorf("hint %q lacks %q", hint, want)
 		}
 	}
 	hint, _ = googleMissNote(until, false, link, time.UTC)
-	if !strings.Contains(hint, "trvl's default pause") || strings.Contains(hint, "Google named") {
+	if !strings.Contains(hint, "trvl's default pause") || strings.Contains(hint, "the time Google named") {
 		t.Errorf("a default pause must say so: %q", hint)
 	}
 	hint, retry = googleMissNote(time.Time{}, false, link, time.UTC)

@@ -21,27 +21,33 @@ func googleMissLink(ctx context.Context, origin, dest, date string, opts SearchO
 }
 
 // googleMissNote is the fix hint and retry_after of a Google row without
-// fares: when Google can be asked again (as a clock time in loc), whether
-// Google named that time or it is trvl's default pause, and the page to open
-// in a browser. A zero until means no pause holds: only the link.
+// fares: when Google can be asked again (date and clock time in loc, and
+// retry_after in UTC, both rounded up to the whole second so nobody asks
+// early), whether Google named that time or it is trvl's default pause, and
+// the page to open in a browser. A zero until means no pause holds: only the
+// link.
 func googleMissNote(until time.Time, named bool, link string, loc *time.Location) (hint, retryAfter string) {
 	open := "open this search in your browser: " + link
 	if until.IsZero() {
 		return open, ""
 	}
+	if f := until.Truncate(time.Second); f.Before(until) {
+		until = f.Add(time.Second)
+	}
 	who := "trvl's default pause; Google named no time"
 	if named {
 		who = "the time Google named"
 	}
-	return "Google can be asked again after " + until.In(loc).Format("15:04 MST") + " (" + who + "); " + open,
+	return "Google can be asked again after " + until.In(loc).Format("2006-01-02 15:04:05 MST") + " (" + who + "); " + open,
 		until.UTC().Format(time.RFC3339)
 }
 
 // noteGoogleMiss fills the fix hint and retry_after of a Google row whose
-// search got no fares because Google refused it, failed, or was not asked.
-// A pair the list page answered without a row for it is not a miss.
+// search got no Google fares: refused, failed, or not asked (also on
+// purpose, by a search that does not ask Google). A pair the list page
+// answered without a row for it is not a miss: Google was asked and served.
 func noteGoogleMiss(ctx context.Context, st *models.ProviderStatus, client *batchexec.Client, googleErr error, origin, dest, date string, opts SearchOptions) {
-	if googleErr == nil || isListSkip(googleErr) || st.FixHint != "" {
+	if isListSkip(googleErr) || st.FixHint != "" {
 		return
 	}
 	var until time.Time

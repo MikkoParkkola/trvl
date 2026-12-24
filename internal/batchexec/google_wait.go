@@ -35,33 +35,31 @@ const googleFlightsLastPageFilename = "google-flights-last-page"
 // googleLogger is the logger of the Google page lines; tests replace it.
 var googleLogger = slog.Default
 
-// namedRetryAfter reads a Retry-After value as a wait Google named:
-// delta-seconds or an HTTP date in the future. A value too large saturates
-// at googleNamedWaitMax; empty, zero, past or unreadable means no named wait.
+// namedRetryAfter reads a Retry-After value as the wait Google named:
+// delta-seconds (digits only) or an HTTP date. ok means the value was valid;
+// a valid 0 or a date already past is a named wait of 0, after which trvl's
+// own default pause still applies. A value too large saturates at
+// googleNamedWaitMax. Empty or malformed means no named wait.
 func namedRetryAfter(value string, now time.Time) (time.Duration, bool) {
 	v := strings.TrimSpace(value)
 	if v == "" {
 		return 0, false
 	}
-	if secs, err := strconv.ParseInt(v, 10, 64); err == nil || isOverflow(err) {
+	if strings.IndexFunc(v, func(r rune) bool { return r < '0' || r > '9' }) < 0 {
+		secs, err := strconv.ParseInt(v, 10, 64)
 		if err != nil || secs >= int64(googleNamedWaitMax/time.Second) {
-			return googleNamedWaitMax, true
-		}
-		if secs <= 0 {
-			return 0, false
+			return googleNamedWaitMax, true // only an all-digits value overflows
 		}
 		return time.Duration(secs) * time.Second, true
 	}
 	when, err := http.ParseTime(v)
-	if err != nil || !when.After(now) {
+	if err != nil {
 		return 0, false
 	}
+	if !when.After(now) {
+		return 0, true
+	}
 	return min(when.Sub(now), googleNamedWaitMax), true
-}
-
-func isOverflow(err error) bool {
-	ne, ok := err.(*strconv.NumError)
-	return ok && ne.Err == strconv.ErrRange && !strings.HasPrefix(ne.Num, "-")
 }
 
 // FlightsPause reports until when the Google Flights results page is paused
@@ -69,28 +67,59 @@ func isOverflow(err error) bool {
 // default). The zero time means no pause.
 func (c *Client) FlightsPause(now time.Time) (time.Time, bool) {
 	c.googleMu.Lock()
-	until := c.activeDeadline(keyFlights, now)
-	named := !until.IsZero() && c.flightsPauseNamed(until)
-	c.googleMu.Unlock()
+	defer c.googleMu.Unlock()
+	// Read-only: the page gate reads the shared Google pause and the Flights
+	// one, so the later of the two is when a page can go out.
+	until := c.peekDeadline(keyGoogle, now)
+	if f := c.peekDeadline(keyFlights, now); f.After(until) {
+		until = f
+	}
+	named := !until.IsZero() && until.Equal(c.namedFlightsDeadline(now))
 	return until, named
 }
 
-// flightsPauseNamed reports whether Google named the Flights pause ending at
-// deadline: this process's own record first, then the file beside the pause.
-// Either counts only for that exact deadline.
-func (c *Client) flightsPauseNamed(deadline time.Time) bool {
-	if !c.flightsNamedUntil.IsZero() && c.flightsNamedUntil.Equal(deadline) {
-		return true
+// namedFlightsDeadline is the end of the wait Google named for the Flights
+// page, while it is still ahead (zero otherwise): this process's own record
+// first, then the file beside the pause. The file holds only a deadline
+// Google named, so it binds even when an older trvl shortened the pause file;
+// one implausibly far ahead (a damaged file) is ignored.
+func (c *Client) namedFlightsDeadline(now time.Time) time.Time {
+	valid := func(t time.Time) bool {
+		return now.Before(t) && !t.After(now.Add(googleNamedWaitMax+time.Minute))
+	}
+	if valid(c.flightsNamedUntil) {
+		return c.flightsNamedUntil
 	}
 	if c.refusalDir == "" {
-		return false
+		return time.Time{}
 	}
 	b, err := os.ReadFile(filepath.Join(c.refusalDir, googleFlightsPauseSourceFilename))
 	if err != nil {
-		return false
+		return time.Time{}
 	}
 	t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(b)))
-	return err == nil && t.Equal(deadline)
+	if err != nil || !valid(t) {
+		return time.Time{}
+	}
+	return t
+}
+
+// peekDeadline is activeDeadline without writing anything: the deadline in
+// force for key, bounded as activeDeadline bounds it, for display.
+func (c *Client) peekDeadline(key refusalKey, now time.Time) time.Time {
+	d := *c.deadlineField(key)
+	if !now.Before(d) {
+		d = time.Time{}
+		if disk, ok := c.readRefusalDeadline(key); ok && now.Before(disk) {
+			d = min(disk, now.Add(googleRefusalCap))
+		}
+	}
+	if key == keyFlights {
+		if n := c.namedFlightsDeadline(now); n.After(d) {
+			d = n
+		}
+	}
+	return d
 }
 
 // recordFlightsPauseSource notes that Google named the Flights pause ending
@@ -114,18 +143,14 @@ func (c *Client) recordFlightsPauseSource(named bool, deadline time.Time) {
 	}
 }
 
-// logPageRefusal writes the google_refused line: the status, the redirect's
-// path without its query (which can carry the search), Google's named wait
-// or "none", and the response header names, sorted and bounded. Never a
-// header value: values can carry cookies.
+// logPageRefusal writes the google_refused line: the status, Google's named
+// wait in seconds ("none" when it named none), the pause armed, and the
+// response header names, sorted and bounded. Never a header value, not even
+// part of Location: values can carry cookies or the search.
 func logPageRefusal(resp *http.Response, named time.Duration, ok bool, pause time.Duration) {
 	wait := "none"
 	if ok {
 		wait = strconv.FormatInt(int64(named/time.Second), 10)
-	}
-	path := ""
-	if loc := resp.Header.Get("Location"); loc != "" {
-		path, _, _ = strings.Cut(loc, "?")
 	}
 	names := make([]string, 0, len(resp.Header))
 	for k := range resp.Header {
@@ -135,32 +160,45 @@ func logPageRefusal(resp *http.Response, named time.Duration, ok bool, pause tim
 	if len(names) > 40 {
 		names = names[:40]
 	}
-	googleLogger().Warn("google_refused", "status", resp.StatusCode, "location_path", path,
+	googleLogger().Warn("google_refused", "status", resp.StatusCode,
 		"named_wait", wait, "header_names", strings.Join(names, ","), "cooldown_s", pause.Seconds())
 }
 
-// withAddressFamily records the address family of the connection a request
-// used into *family: "v4", "v6", or "unknown" when no connection was seen or
-// it was not a TCP address. A proxy's address is the proxy's family.
-func withAddressFamily(ctx context.Context, family *string) context.Context {
-	*family = "unknown"
+// pageTrace records, for one results-page request, the address family of the
+// connection it used ("v4", "v6", or "unknown" when it was not a TCP address;
+// a proxy's address is the proxy's family) and when the request was written.
+// A zero sent time means the request never went out.
+type pageTrace struct {
+	family string
+	sent   time.Time
+}
+
+func withPageTrace(ctx context.Context, tr *pageTrace) context.Context {
+	tr.family = "unknown"
 	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
 		GotConn: func(info httptrace.GotConnInfo) {
 			if a, ok := info.Conn.RemoteAddr().(*net.TCPAddr); ok {
-				*family = "v6"
+				tr.family = "v6"
 				if a.IP.To4() != nil {
-					*family = "v4"
+					tr.family = "v4"
 				}
 			}
 		},
+		WroteRequest: func(httptrace.WroteRequestInfo) { tr.sent = time.Now() },
 	})
 }
 
-// logPage writes the google_page line for one results page: the seconds since
-// the last page from this machine ("none" for the first one seen), the
-// address family, and the outcome. It then records this page's time. A
-// failed read or write only affects the gap shown, never the search.
-func (c *Client) logPage(now time.Time, family, outcome string) {
+// logPage writes the google_page line for one results page that went out:
+// the seconds from the last page sent from this machine to this one ("none"
+// for the first seen), the address family, and the outcome; then records
+// this page's send time. A page that never went out logs nothing. A failed
+// read or write only affects the gap shown, never the search. Two processes
+// can race on the shared time; it is a measurement, not a gate.
+func (c *Client) logPage(tr pageTrace, outcome string) {
+	if tr.sent.IsZero() {
+		return
+	}
+	now := tr.sent
 	gap := "none"
 	var last time.Time
 	path := ""
@@ -180,7 +218,7 @@ func (c *Client) logPage(now time.Time, family, outcome string) {
 	if !last.IsZero() && !now.Before(last) {
 		gap = strconv.FormatInt(int64(now.Sub(last)/time.Second), 10)
 	}
-	googleLogger().Info("google_page", "gap_s", gap, "ip", family, "outcome", outcome)
+	googleLogger().Info("google_page", "gap_s", gap, "ip", tr.family, "outcome", outcome)
 	c.googleMu.Lock()
 	c.lastPage = now
 	c.googleMu.Unlock()

@@ -222,6 +222,20 @@ func (c *Client) beginGoogleFor(ctx context.Context, key refusalKey) (release fu
 // activeDeadline returns key's deadline while it is still in the future
 // (memory first, then the shared file), else the zero time.
 func (c *Client) activeDeadline(key refusalKey, now time.Time) time.Time {
+	d := c.storedDeadline(key, now)
+	// A wait Google named for the Flights page binds in full, even when the
+	// pause file holds less (an older trvl bounds it to 15 min) (MIK-11488).
+	if key == keyFlights {
+		if n := c.namedFlightsDeadline(now); n.After(d) {
+			d = n
+			*c.deadlineField(key) = n
+		}
+	}
+	return d
+}
+
+// storedDeadline is key's deadline from memory or the shared pause file.
+func (c *Client) storedDeadline(key refusalKey, now time.Time) time.Time {
 	mem := c.deadlineField(key)
 	if now.Before(*mem) {
 		return *mem
@@ -231,14 +245,9 @@ func (c *Client) activeDeadline(key refusalKey, now time.Time) time.Time {
 		return time.Time{}
 	}
 	// A deadline further out than the cap can only come from a clock that
-	// moved backwards or a damaged file; bound it and store the bound. A
-	// Flights pause that Google named is honoured in full, up to
-	// googleNamedWaitMax (MIK-11488).
-	bound := googleRefusalCap
-	if key == keyFlights && c.flightsPauseNamed(deadline) {
-		bound = googleNamedWaitMax
-	}
-	if limit := now.Add(bound); deadline.After(limit) {
+	// moved backwards or a damaged file; bound it and store the bound. (A
+	// Flights wait Google named is kept beside it, see activeDeadline.)
+	if limit := now.Add(googleRefusalCap); deadline.After(limit) {
 		deadline = limit
 		if err := c.writeRefusalDeadline(key, deadline); err != nil {
 			slog.Debug("google refusal persist", "error", logredact.Err(err))

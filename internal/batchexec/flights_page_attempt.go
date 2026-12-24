@@ -25,20 +25,33 @@ func (c *Client) armIfPageRefused(refused pageRefusal, resp *http.Response, body
 	if !refused(resp.StatusCode, resp.Header.Get("Location"), body) {
 		return false
 	}
-	// A wait Google names is honoured in full (MIK-11488); with none, trvl's
-	// default pause applies.
-	now := time.Now()
-	named, ok := namedRetryAfter(resp.Header.Get("Retry-After"), now)
-	pause := named
-	if !ok {
-		pause = googleRefusalWait(resp.StatusCode, "", nil, now)
-	}
-	deadline, own := c.armRefusal(keyFlights, pause)
-	// The note is tied to the deadline actually in force: when a later one
-	// was already set, Google's wait is not the one that ends the pause.
-	c.recordFlightsPauseSource(ok && own, deadline)
-	logPageRefusal(resp, named, ok, pause)
+	c.armPageStop(keyFlights, resp, nil)
 	return true
+}
+
+// armPageStop arms the pause for a refused results page, whichever check
+// caught it (the page shape here, or the shared 403/429 check), and writes
+// its log line. key keeps the scope the shared check chose: a 429 pauses
+// every Google call. Only the Flights pause honours a wait Google named in
+// full (MIK-11488); the shared pause keeps its bounded wait.
+func (c *Client) armPageStop(key refusalKey, resp *http.Response, body []byte) {
+	now := time.Now()
+	header := resp.Header.Get("Retry-After")
+	named, ok := namedRetryAfter(header, now)
+	var pause time.Duration
+	switch {
+	case key == keyFlights && ok && named > 0:
+		pause = named
+	case key == keyFlights:
+		pause = googleRefusalWait(resp.StatusCode, "", body, now)
+	default:
+		pause = googleRefusalWait(resp.StatusCode, header, body, now)
+	}
+	deadline, own := c.armRefusal(key, pause)
+	if key == keyFlights {
+		c.recordFlightsPauseSource(ok && named > 0 && own, deadline)
+	}
+	logPageRefusal(resp, named, ok, pause)
 }
 
 // singleAttemptKey tags a request context: the request may reach the wire at
