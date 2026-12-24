@@ -159,6 +159,7 @@ func flightProviderStatusSchema() map[string]interface{} {
 			"fix_hint":      schemaString(),
 			"fix_hint_code": schemaString(),
 			"reason":        schemaString(),
+			"retry_after":   schemaStringDesc("When Google can be asked again (RFC 3339, UTC); present only while it is paused after a refusal."),
 		},
 	}
 }

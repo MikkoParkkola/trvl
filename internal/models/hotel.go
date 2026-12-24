@@ -171,6 +171,9 @@ type ProviderStatus struct {
 	// empty it is derived from Error at serialization, so no provider has to
 	// set it; see EffectiveReason.
 	Reason string `json:"reason,omitempty"`
+	// RetryAfter is when the provider can be asked again (RFC 3339, UTC), set
+	// when it is paused after a refusal; empty otherwise (MIK-11488).
+	RetryAfter string `json:"retry_after,omitempty"`
 }
 
 // HotelSearchResult is the top-level response for a hotel search.

@@ -81,6 +81,11 @@ type Client struct {
 	// flightsRPCRefuseUntil is the deadline a refused gated Flights RPC arms;
 	// only those RPCs read it (see refusalKey).
 	flightsRPCRefuseUntil time.Time
+	// flightsNamedUntil is the deadline of a Flights pause this process armed
+	// with a wait Google named (zero otherwise); lastPage is when this process
+	// last sent a results page. Both are guarded by googleMu (MIK-11488).
+	flightsNamedUntil time.Time
+	lastPage          time.Time
 
 	// stealthHTTP is the opt-in, operator-authorized stealth transport. It is
 	// the full Chrome 146 HTTP/2 fingerprint client (ChromeHTTPClient), which
@@ -395,9 +400,7 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 		if google && readErr != nil {
 			rows := readableRows(body) // the whole rows of a cut-off answer
 			if stopKey, stop := googleStopKey(key, resp.StatusCode, rows); stop {
-				wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), rows, time.Now())
-				c.armRefusal(stopKey, wait)
-				slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
+				c.armGoogleStop(stopKey, refused != nil, resp, rows)
 				// The bytes go back so the caller reads the refusal's reason.
 				return resp.StatusCode, rows, nil
 			}
@@ -432,9 +435,7 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 		// only the Flights one. 5xx and non-Google 429 stay on the retry path.
 		if google {
 			if stopKey, stop := googleStopKey(key, resp.StatusCode, body); stop {
-				wait := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), body, time.Now())
-				c.armRefusal(stopKey, wait)
-				slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", wait.Seconds())
+				c.armGoogleStop(stopKey, refused != nil, resp, body)
 				return resp.StatusCode, body, nil
 			}
 		}
