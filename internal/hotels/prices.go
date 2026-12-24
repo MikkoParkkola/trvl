@@ -51,8 +51,8 @@ type HotelPriceOpts struct {
 	CheckIn      string // YYYY-MM-DD
 	CheckOut     string // YYYY-MM-DD
 	Currency     string // e.g. "EUR", "USD"
-	Guests       int    // requested adult count; defaults to 2
-	ChildrenAges []int  // requested child ages
+	Guests       int    // the whole party, children included; 0 means 2 adults
+	ChildrenAges []int  // one age per child; the adults are Guests minus these (see models.PartyOf)
 	Location     string // optional city/hotel name hint for search-page fallback
 }
 
@@ -128,7 +128,8 @@ func hotelPricesRPC(ctx context.Context, opts HotelPriceOpts) (*models.HotelPric
 	}
 
 	client := DefaultClient()
-	encoded := batchexec.BuildHotelPricePayloadWithOccupancy(opts.HotelID, checkInArr, checkOutArr, opts.Currency, opts.Guests, opts.ChildrenAges)
+	adults, _ := models.PartyOf(opts.Guests, opts.ChildrenAges)
+	encoded := batchexec.BuildHotelPricePayloadWithOccupancy(opts.HotelID, checkInArr, checkOutArr, opts.Currency, adults, opts.ChildrenAges)
 
 	status, body, err := client.BatchExecute(ctx, encoded)
 	if err != nil {

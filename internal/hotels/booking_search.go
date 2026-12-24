@@ -77,8 +77,6 @@ func defaultSearchBooking(ctx context.Context, location string, opts HotelSearch
 	return filtered, nil
 }
 
-// buildBookingSearchURL builds a Booking.com searchresults.html URL. offset is
-// the pagination offset (rowsPerPage 25); pass 0 for the first page.
 // setBookingParty writes the party into a Booking.com address: adults, the
 // number of children and one age parameter per child.
 func setBookingParty(q url.Values, adults int, childrenAges []int) {
@@ -90,6 +88,8 @@ func setBookingParty(q url.Values, adults int, childrenAges []int) {
 	}
 }
 
+// buildBookingSearchURL builds a Booking.com searchresults.html URL. offset is
+// the pagination offset (rowsPerPage 25); pass 0 for the first page.
 func buildBookingSearchURL(location, checkIn, checkOut, currency string, adults int, childrenAges []int, offset int) string {
 	q := url.Values{}
 	q.Set("ss", location)

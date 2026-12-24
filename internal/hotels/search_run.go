@@ -27,7 +27,7 @@ func searchHotelsCall(ctx context.Context, client *batchexec.Client, location st
 		return nil, googleCall{}, fmt.Errorf("check-in and check-out dates are required")
 	}
 	if opts.Guests <= 0 {
-		opts.Guests = 2
+		opts.Guests = 2 + len(opts.ChildrenAges)
 	}
 	if opts.Currency == "" {
 		opts.Currency = "USD" // Google's default when no currency specified

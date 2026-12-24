@@ -65,8 +65,8 @@ type RoomSearchOptions struct {
 	CheckIn      string // YYYY-MM-DD
 	CheckOut     string // YYYY-MM-DD
 	Currency     string // e.g. "USD", "EUR"
-	Guests       int    // searched guest count; defaults to 2
-	ChildrenAges []int  // requested child ages
+	Guests       int    // the whole party, children included; defaults to 2 adults
+	ChildrenAges []int  // one age per child; the adults are Guests minus these
 	Rooms        int    // requested room count
 	BookingURL   string // optional Booking.com hotel URL for rich room data
 	Location     string // optional city/area hint for search-based fallback

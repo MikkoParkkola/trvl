@@ -1,0 +1,130 @@
+package hotels
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/breaker"
+	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/serpapi"
+)
+
+// MIK-11564: guests is the whole party. The price and room requests turn it
+// into adults and children once, so a child is never also an adult.
+
+func TestGooglePriceCallSendsAdultsAndChildrenOnce(t *testing.T) {
+	in, _ := parseDateArray("2027-04-10")
+	out, _ := parseDateArray("2027-04-12")
+	want := "f.req=" + batchexec.BuildHotelPricePayloadWithOccupancy("/g/123", in, out, "USD", 2, []int{7, 10})
+
+	var direct requestLog
+	useTestDefaultClient(t, direct.handler())
+	_, _ = hotelPricesRPC(context.Background(), HotelPriceOpts{
+		HotelID: "/g/123", CheckIn: "2027-04-10", CheckOut: "2027-04-12", Currency: "USD",
+		Guests: 4, ChildrenAges: []int{7, 10},
+	})
+	if !direct.sawBody(want) {
+		t.Errorf("price call for guests 4 with ages 7 and 10 must carry 2 adults and 2 children; bodies %q", direct.bodies)
+	}
+
+	var viaRooms requestLog
+	useTestDefaultClient(t, viaRooms.handler())
+	_, _, _ = tryBatchExecutePrices(context.Background(), RoomSearchOptions{
+		HotelID: "/g/123", CheckIn: "2027-04-10", CheckOut: "2027-04-12", Currency: "USD",
+		Guests: 4, ChildrenAges: []int{7, 10},
+	})
+	if !viaRooms.sawBody(want) {
+		t.Errorf("room-path price call must carry 2 adults and 2 children; bodies %q", viaRooms.bodies)
+	}
+}
+
+func TestGoogleRoomDetailRequestSendsAdultsAndChildren(t *testing.T) {
+	var got []map[string][]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.URL.Query())
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	t.Setenv("GOOGLE_HOTELS_DETAIL_API_BASE", srv.URL)
+	prev := googleRoomDetailEnabled
+	googleRoomDetailEnabled = true
+	defer func() { googleRoomDetailEnabled = prev }()
+
+	base := RoomSearchOptions{HotelID: "0x123:0x456", CheckIn: "2027-04-10", CheckOut: "2027-04-12", Currency: "EUR"}
+	family := base
+	family.Guests, family.ChildrenAges = 4, []int{7, 10}
+	tryGoogleRoomDetail(context.Background(), family)
+	adultsOnly := base
+	adultsOnly.Guests = 3
+	tryGoogleRoomDetail(context.Background(), adultsOnly)
+
+	if len(got) != 2 {
+		t.Fatalf("requests = %d, want 2", len(got))
+	}
+	if q := got[0]; q["adults"][0] != "2" || q["children"][0] != "2" || q["childAges"][0] != "7,10" {
+		t.Errorf("family request = %v, want adults 2, children 2, childAges 7,10", q)
+	}
+	if q := got[1]; q["adults"][0] != "3" || len(q["children"]) != 0 || len(q["childAges"]) != 0 {
+		t.Errorf("adults-only request = %v, want adults 3 and no children", q)
+	}
+}
+
+func TestSerpAPIRoomFallbackSendsAdultsAndChildrenOnce(t *testing.T) {
+	const placeID = "0x1111111111111111:0x2222222222222222"
+	origKey, origResolve, origSearch := serpapiAPIKeyFunc, serpapiResolveGoogleMapsPlaceFunc, serpapiSearchHotelsFunc
+	t.Cleanup(func() {
+		serpapiAPIKeyFunc, serpapiResolveGoogleMapsPlaceFunc, serpapiSearchHotelsFunc = origKey, origResolve, origSearch
+	})
+	serpapiAPIKeyFunc = func() string { return "test-key" }
+	serpapiResolveGoogleMapsPlaceFunc = func(context.Context, string) (*serpapi.MapsPlace, error) {
+		return &serpapi.MapsPlace{Title: "Party Test Hotel", Address: "1 Test Street, Ischia, Italy", DataID: placeID}, nil
+	}
+	var seen []serpapi.SearchOptions
+	serpapiSearchHotelsFunc = func(_ context.Context, o serpapi.SearchOptions) (*serpapi.Response, error) {
+		seen = append(seen, o)
+		return &serpapi.Response{}, nil
+	}
+
+	trySerpAPIRoomFallback(context.Background(), RoomSearchOptions{
+		HotelID: placeID, CheckIn: "2027-04-10", CheckOut: "2027-04-12", Currency: "EUR",
+		Guests: 4, ChildrenAges: []int{7, 10},
+	})
+	if len(seen) == 0 {
+		t.Fatal("no SerpAPI search was made")
+	}
+	if seen[0].Adults != 2 || !slices.Equal(seen[0].ChildrenAges, []int{7, 10}) {
+		t.Errorf("SerpAPI search = adults %d, ages %v; want 2 adults and ages [7 10]", seen[0].Adults, seen[0].ChildrenAges)
+	}
+}
+
+// Ages without guests: the default two adults stay, the children come on top.
+func TestSearchHotelsWithAgesOnlyKeepsTwoAdults(t *testing.T) {
+	origFetch, origBreaker, origTimeout := fetchHotelPageFullFn, hotelBreaker, hotelAuxProviderTimeout
+	t.Cleanup(func() {
+		fetchHotelPageFullFn, hotelBreaker, hotelAuxProviderTimeout = origFetch, origBreaker, origTimeout
+	})
+	hotelBreaker = breaker.NewWithConfig(1, time.Minute)
+	hotelAuxProviderTimeout = 40 * time.Millisecond
+	var seen []HotelSearchOptions
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, o HotelSearchOptions, _ int, _ string) (parseResult, error) {
+		seen = append(seen, o)
+		return parseResult{Hotels: []models.HotelResult{{Name: "Any Hotel", Price: 100, Currency: "EUR"}}}, nil
+	}
+	_, err := SearchHotels(context.Background(), "Rome party", HotelSearchOptions{
+		CheckIn: "2027-03-01", CheckOut: "2027-03-03", Currency: "EUR", MaxPages: 1, ChildrenAges: []int{7, 10},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) == 0 {
+		t.Fatal("no Google fetch was made")
+	}
+	if adults, children := models.PartyOf(seen[0].Guests, seen[0].ChildrenAges); adults != 2 || children != 2 {
+		t.Errorf("ages only: party = %d adults, %d children; want 2 and 2 (guests %d)", adults, children, seen[0].Guests)
+	}
+}

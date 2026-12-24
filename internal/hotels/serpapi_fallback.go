@@ -78,16 +78,13 @@ func trySerpAPIRoomFallback(ctx context.Context, opts RoomSearchOptions) ([]Room
 		return nil, "", ""
 	}
 
-	guests := opts.Guests
-	if guests <= 0 {
-		guests = 2
-	}
+	adults, _ := models.PartyOf(opts.Guests, opts.ChildrenAges)
 	searchOpts := serpapiFallbackSearchOptions(
 		query,
 		opts.CheckIn,
 		opts.CheckOut,
 		opts.Currency,
-		guests,
+		adults,
 		opts.ChildrenAges,
 	)
 	// google_hotels returns ~20 properties per page. A specific requested

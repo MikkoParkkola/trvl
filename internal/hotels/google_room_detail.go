@@ -155,7 +155,12 @@ func tryGoogleRoomDetail(ctx context.Context, opts RoomSearchOptions) (rooms []R
 	q.Set("checkIn", opts.CheckIn)
 	q.Set("checkOut", opts.CheckOut)
 	q.Set("currency", currency)
-	q.Set("adults", fmt.Sprintf("%d", max(opts.Guests, 1)))
+	adults, children := models.PartyOf(opts.Guests, opts.ChildrenAges)
+	q.Set("adults", fmt.Sprintf("%d", adults))
+	if children > 0 {
+		q.Set("children", fmt.Sprintf("%d", children))
+		q.Set("childAges", joinInts(opts.ChildrenAges, ","))
+	}
 	reqURL := strings.TrimRight(base, "/") + "/rooms/query?" + q.Encode()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
