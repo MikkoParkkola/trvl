@@ -62,6 +62,24 @@ func TestBaolauAnswerWithoutADeparturesListIsAnError(t *testing.T) {
 	}
 }
 
+// TestBaolauRefusalWordsAcrossALineBreakAndARetryAfterStartThePause pins two
+// refusal shapes: the limit words split by a line break, and a tool error
+// without limit words that carries Retry-After. Both start the pause.
+func TestBaolauRefusalWordsAcrossALineBreakAndARetryAfterStartThePause(t *testing.T) {
+	for name, f := range map[string]*baolauFake{
+		"line break":  {toolErr: "Too\nmany requests"},
+		"retry-after": {toolErr: "Please wait", retry: "600"},
+	} {
+		useBaolauFake(t, f)
+		if _, err := baolauSearch(context.Background(), ""); !errors.Is(err, models.ErrRateLimited) {
+			t.Errorf("%s: err = %v, want ErrRateLimited", name, err)
+		}
+		if _, _ = baolauSearch(context.Background(), ""); f.count() != 1 {
+			t.Errorf("%s: a request went out during the pause (%d)", name, f.count())
+		}
+	}
+}
+
 func TestBaolauToolErrorRefusalHonoursRetryAfter(t *testing.T) {
 	f := &baolauFake{toolErr: "Too many requests, quota used", retry: "1800"}
 	useBaolauFake(t, f)

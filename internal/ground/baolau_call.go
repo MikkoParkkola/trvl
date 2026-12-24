@@ -89,7 +89,8 @@ func baolauText(s string) string {
 }
 
 func baolauRefusalText(msg string) bool {
-	m := strings.ToLower(msg)
+	// Fields joins words split by line breaks or runs of spaces ("too\nmany").
+	m := strings.ToLower(strings.Join(strings.Fields(msg), " "))
 	return strings.Contains(m, "limit") || strings.Contains(m, "quota") || strings.Contains(m, "too many")
 }
 
@@ -183,17 +184,23 @@ func baolauCall(ctx context.Context, args map[string]any) (*baolauAnswer, error)
 	if rpc.Error != nil {
 		msg = rpc.Error.Message
 	} else if rpc.Result.IsError {
-		msg = "tool error"
+		// A Builder: many small content blocks must not cost quadratic copying.
+		var sb strings.Builder
+		sb.WriteString("tool error")
 		for _, c := range rpc.Result.Content {
-			msg += " " + c.Text
+			sb.WriteString(" ")
+			sb.WriteString(c.Text)
 		}
+		msg = sb.String()
 	}
 	if rpc.Error != nil || rpc.Result.IsError {
-		// Judge the whole text, then shorten it for display.
-		refused := baolauRefusalText(msg)
+		// Judge the whole text, then shorten it for display. A Retry-After on
+		// an error answer is a refusal whatever the wording.
+		retryAfter := resp.Header.Get("Retry-After")
+		refused := baolauRefusalText(msg) || baolauRetryAfter(retryAfter, baolauNow()) > 0
 		msg = baolauText(msg)
 		if refused {
-			baolauStartPause(baolauNow(), resp.Header.Get("Retry-After"))
+			baolauStartPause(baolauNow(), retryAfter)
 			return nil, fmt.Errorf("baolau: refused: %s: %w", msg, models.ErrRateLimited)
 		}
 		return nil, fmt.Errorf("baolau: %s", msg)
