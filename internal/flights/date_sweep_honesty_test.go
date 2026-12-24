@@ -81,6 +81,55 @@ func TestSavingsWishSplitsTheSearchKey(t *testing.T) {
 	}
 }
 
+// C: a round trip's leg statuses carry "outbound:"/"inbound:" ids. A refusal
+// on either leg stops the source itself, for both legs: the next search's
+// task for that source, named without a leg, is not run.
+func TestLegRefusalStopsTheSource(t *testing.T) {
+	ctx := withDateSweep(context.Background())
+	stopsOf(ctx).note(models.ProviderStatus{ID: "outbound:kiwi", Name: "outbound Kiwi", Status: models.StatusRateLimited, Error: "kiwi: HTTP 429"})
+	var ran atomic.Int32
+	tasks := []providerTask{{name: "kiwi", run: func(context.Context) providerOutcome {
+		ran.Add(1)
+		return providerOutcome{succeeded: true, status: models.ProviderStatus{ID: "kiwi", Name: "Kiwi", Status: models.StatusOK}}
+	}}}
+	out := runProviderTasks(ctx, tasks, 1, perProviderTimeout)
+	if ran.Load() != 0 || out[0].status.Error == "" {
+		t.Fatalf("Kiwi asked %d times after its outbound leg refused, status %+v; want 0 and the stop named", ran.Load(), out[0].status)
+	}
+}
+
+// C: a stopped provider's own "not asked" row, seen before any refusal (days
+// finish in any order), is never recorded as a refusal.
+func TestStoppedRowIsNoNewRefusal(t *testing.T) {
+	ctx := withDateSweep(context.Background())
+	row := stoppedOutcome(sweepStop{key: "kiwi", provider: "Kiwi", reason: models.ReasonRateLimited, msg: "kiwi: HTTP 429"}).status
+	stopsOf(ctx).note(row)
+	if got := stopsOf(ctx).list(); len(got) != 0 {
+		t.Fatalf("recorded %+v from a stop row, want nothing", got)
+	}
+}
+
+// C: a round-trip sweep with one refusal names the source once, by its own
+// name, never by a leg.
+func TestRoundTripSweepNamesARefusalOnce(t *testing.T) {
+	refusal := models.ProviderStatus{ID: "kiwi", Name: "Kiwi", Status: models.StatusRateLimited, Error: "kiwi: HTTP 429"}
+	stubSweepDays(t, func(_ context.Context, date string) *models.FlightSearchResult {
+		out, in := refusal, models.ProviderStatus{ID: "kiwi", Name: "Kiwi", Status: models.StatusOK, Results: 1}
+		if date != "2027-03-01" {
+			// What a stopped source reports on the later days, on both legs.
+			out = stoppedOutcome(sweepStop{key: "kiwi", provider: "Kiwi", reason: models.ReasonRateLimited, msg: refusal.Error}).status
+			in = out
+		}
+		statuses := append(prefixLegStatuses("outbound", []models.ProviderStatus{out}), prefixLegStatuses("inbound", []models.ProviderStatus{in})...)
+		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{{Price: 100, Currency: "EUR"}},
+			ProviderStatuses: append(statuses, models.ProviderStatus{ID: "skiplagged", Name: "Skiplagged", Status: models.StatusOK, Results: 1})}
+	})
+	res, _ := SearchDates(context.Background(), "LIS", "AMS", DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-03", RoundTrip: true, Duration: 7})
+	if strings.Count(res.Partial, "refused") != 1 || !strings.Contains(res.Partial, "Kiwi refused (") || strings.Contains(res.Partial, "outbound") || strings.Contains(res.Partial, "inbound") {
+		t.Fatalf("partial %q: want Kiwi named once as refusing, by its own name", res.Partial)
+	}
+}
+
 // A: a day counts once per provider, so two empty rows on one day do not
 // stand in for a day the provider was not in.
 func TestEmptyEveryDayCountsDaysNotRows(t *testing.T) {
@@ -88,6 +137,18 @@ func TestEmptyEveryDayCountsDaysNotRows(t *testing.T) {
 	without := &models.FlightSearchResult{ProviderStatuses: []models.ProviderStatus{{ID: "skiplagged", Status: models.StatusOK}}}
 	if got := emptyEveryDay([]sweepDay{{res: twice}, {res: without}}); len(got) != 0 {
 		t.Fatalf("named %v, want none: Kiwi was missing on the second day", got)
+	}
+	// A round trip's Kiwi with no outbound flight but an inbound one did not
+	// return no flights.
+	legs := &models.FlightSearchResult{ProviderStatuses: append(prefixLegStatuses("outbound", []models.ProviderStatus{kiwiEmpty}),
+		prefixLegStatuses("inbound", []models.ProviderStatus{{ID: "kiwi", Name: "Kiwi", Status: models.StatusOK, Results: 3}})...)}
+	if got := emptyEveryDay([]sweepDay{{res: legs}}); len(got) != 0 {
+		t.Fatalf("named %v, want none: Kiwi had inbound fares", got)
+	}
+	both := &models.FlightSearchResult{ProviderStatuses: append(prefixLegStatuses("outbound", []models.ProviderStatus{kiwiEmpty}),
+		prefixLegStatuses("inbound", []models.ProviderStatus{kiwiEmpty})...)}
+	if got := emptyEveryDay([]sweepDay{{res: both}}); len(got) != 1 || got[0] != "Kiwi" {
+		t.Fatalf("named %v, want [Kiwi] once, by its own name", got)
 	}
 }
 

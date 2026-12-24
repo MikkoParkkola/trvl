@@ -1,7 +1,9 @@
 package flights
 
 import (
+	"cmp"
 	"context"
+	"strings"
 	"sync"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -21,13 +23,27 @@ type sweepStop struct {
 }
 
 // stopKey is the key a status is stopped under: its ID, which is the
-// provider's task name, else its display name.
+// provider's task name, else its display name. A round trip's leg statuses
+// carry the leg ("outbound:kiwi", see prefixLegStatuses); a refusal belongs
+// to the source, so the leg is dropped and the source is stopped for both
+// legs, under the name its own tasks run by.
 func stopKey(st models.ProviderStatus) string {
-	if st.ID != "" {
-		return st.ID
-	}
-	return st.Name
+	return withoutLeg(cmp.Or(st.ID, st.Name), ":")
 }
+
+// withoutLeg drops a round-trip leg prefix (direction, then sep) from s.
+func withoutLeg(s, sep string) string {
+	for _, leg := range []string{"outbound", "inbound"} {
+		if rest, ok := strings.CutPrefix(s, leg+sep); ok {
+			return rest
+		}
+	}
+	return s
+}
+
+// stoppedNote opens the status a stopped provider reports; such a row is the
+// sweep's own record, never a new refusal.
+const stoppedNote = "not asked: refused earlier in this date range: "
 
 // sweepStops is the stop list of one sweep, shared by its concurrent days.
 type sweepStops struct {
@@ -59,13 +75,10 @@ func (s *sweepStops) stopped(provider string) (sweepStop, bool) {
 // read as a block, but it was never sent a request.
 func (s *sweepStops) note(st models.ProviderStatus) {
 	reason := st.EffectiveReason()
-	if s == nil || !dayStatusAsked(st.Status) || (reason != models.ReasonBlocked && reason != models.ReasonRateLimited) {
+	if s == nil || !dayStatusAsked(st.Status) || strings.HasPrefix(st.Error, stoppedNote) || (reason != models.ReasonBlocked && reason != models.ReasonRateLimited) {
 		return
 	}
-	key, name := stopKey(st), st.Name
-	if name == "" {
-		name = key
-	}
+	key, name := stopKey(st), cmp.Or(withoutLeg(st.Name, " "), stopKey(st))
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.by[key]; ok {
@@ -97,6 +110,6 @@ func stoppedOutcome(st sweepStop) providerOutcome {
 		Name:   st.provider,
 		Status: models.StatusRateLimited,
 		Reason: st.reason,
-		Error:  "not asked: refused earlier in this date range: " + st.msg,
+		Error:  stoppedNote + st.msg,
 	}}
 }

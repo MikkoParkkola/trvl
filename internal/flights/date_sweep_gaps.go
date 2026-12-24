@@ -140,18 +140,26 @@ func emptyEveryDay(days []sweepDay) []string {
 		if d.res == nil {
 			return nil
 		}
-		today := map[string]bool{} // a day counts once per provider
+		// A day counts once per provider, and only when every row it has that
+		// day (a round trip has one per leg) answered with no flights.
+		today := map[string]bool{}
 		for _, st := range d.res.ProviderStatuses {
 			key := stopKey(st)
-			if st.Status != models.StatusCheckedNoHit || st.Error != "" || today[key] {
+			empty := st.Status == models.StatusCheckedNoHit && st.Error == ""
+			if was, seen := today[key]; seen {
+				today[key] = was && empty
 				continue
 			}
-			today[key] = true
-			if count[key] == 0 {
+			today[key] = empty
+			if _, named := name[key]; !named {
 				keys = append(keys, key)
-				name[key] = cmp.Or(st.Name, key)
+				name[key] = cmp.Or(withoutLeg(st.Name, " "), key)
 			}
-			count[key]++
+		}
+		for key, empty := range today {
+			if empty {
+				count[key]++
+			}
 		}
 	}
 	var out []string
