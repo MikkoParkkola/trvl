@@ -24,6 +24,27 @@ const (
 	sunV2BadDate = `{"error":"invalid_date","message":"That is not a date the service can read."}`
 )
 
+// A normal day with exactly one event missing is shown as it is: near the
+// start or end of the midnight sun or the polar night the sun can rise
+// without setting on that date, or the reverse. Only a normal day with neither
+// is refused (in TestSunAnswerWithoutStatusOrNoonFails).
+func TestSunNormalDayWithOneEventMissing(t *testing.T) {
+	for _, tc := range []struct{ body, sunrise, sunset string }{
+		{`{"sunrise":"2026-05-18T23:58:00+00:00","sunset":null,"solar_noon":"2026-05-18T10:50:00+00:00","day_length":86100,"sun_status":"normal"}`,
+			"2026-05-18T23:58:00+00:00", ""},
+		{`{"sunrise":null,"sunset":"2026-07-27T00:05:00+00:00","solar_noon":"2026-07-27T10:52:00+00:00","day_length":86200,"sun_status":"normal"}`,
+			"", "2026-07-27T00:05:00+00:00"},
+	} {
+		res, err := sunResult("Tromsø", http.StatusOK, []byte(tc.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Success || res.Sunrise != tc.sunrise || res.Sunset != tc.sunset || res.SunStatus != "normal" {
+			t.Errorf("%s: got %+v (success %v)", tc.body, res.SunTimes, res.Success)
+		}
+	}
+}
+
 func TestSunV2PolarDaysAreRead(t *testing.T) {
 	cases := []struct {
 		name string
@@ -80,7 +101,7 @@ func TestSunAnswerWithoutStatusOrNoonFails(t *testing.T) {
 		`{"solar_noon":"2026-12-21T10:42:00+00:00","day_length":0}`,
 		`{"solar_noon":"2026-12-21T10:42:00+00:00","sun_status":"eclipse"}`,
 		`{"sunrise":null,"day_length":0,"sun_status":"polar_night"}`,
-		// A normal day has a sunrise and a sunset.
+		// A normal day has a sunrise or a sunset.
 		`{"sunrise":null,"sunset":null,"solar_noon":"2026-03-20T12:00:00+00:00","day_length":0,"sun_status":"normal"}`,
 	} {
 		res, err := sunResult("Tromsø", http.StatusOK, []byte(body))

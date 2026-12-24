@@ -143,8 +143,12 @@ func parseSunTimes(city string, body []byte) (*SunTimesResult, error) {
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return nil, fmt.Errorf("decode sun-times response: %w", err)
 	}
+	// A normal day may lack one of sunrise and sunset: near the start or end of
+	// the midnight sun or the polar night the sun can rise without setting on
+	// that date, or the reverse, and the missing one prints "none". A normal
+	// day with neither is no answer.
 	if !sunStatuses[raw.SunStatus] || raw.SolarNoon == "" ||
-		(raw.SunStatus == "normal" && (raw.Sunrise == "" || raw.Sunset == "")) {
+		(raw.SunStatus == "normal" && raw.Sunrise == "" && raw.Sunset == "") {
 		return &SunTimesResult{Success: false, City: city,
 			Error: fmt.Sprintf("sunrise-sunset: unexpected answer (sun_status %q, solar_noon %q)", raw.SunStatus, raw.SolarNoon)}, nil
 	}
