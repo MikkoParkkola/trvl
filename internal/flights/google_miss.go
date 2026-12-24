@@ -23,7 +23,7 @@ func googleMissLink(ctx context.Context, origin, dest, date string, opts SearchO
 // googleMissNote is the fix hint and retry_after of a Google row without
 // fares: when Google can be asked again (date and clock time in loc, and
 // retry_after in UTC, both rounded up to the whole second so nobody asks
-// early), whether Google named that time or it is trvl's default pause, and
+// early), whether Google named that time or it is trvl's own pause, and
 // the page to open in a browser. A zero until means no pause holds: only the
 // link.
 func googleMissNote(until time.Time, named bool, link string, loc *time.Location) (hint, retryAfter string) {
@@ -34,7 +34,7 @@ func googleMissNote(until time.Time, named bool, link string, loc *time.Location
 	if f := until.Truncate(time.Second); f.Before(until) {
 		until = f.Add(time.Second)
 	}
-	who := "trvl's default pause; Google named no time"
+	who := "trvl's own pause"
 	if named {
 		who = "the time Google named"
 	}

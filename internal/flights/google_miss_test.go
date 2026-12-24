@@ -25,8 +25,8 @@ func TestGoogleMissNote(t *testing.T) {
 		}
 	}
 	hint, _ = googleMissNote(until, false, link, time.UTC)
-	if !strings.Contains(hint, "trvl's default pause") || strings.Contains(hint, "the time Google named") {
-		t.Errorf("a default pause must say so: %q", hint)
+	if !strings.Contains(hint, "trvl's own pause") || strings.Contains(hint, "the time Google named") {
+		t.Errorf("a pause Google did not name must say it is trvl's own: %q", hint)
 	}
 	hint, retry = googleMissNote(time.Time{}, false, link, time.UTC)
 	if retry != "" || strings.Contains(hint, "asked again") || !strings.Contains(hint, link) {

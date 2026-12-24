@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // FlightsPageURL is the public Google Flights results page.
@@ -141,7 +142,12 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 		// the shared Google refusal check).
 		page = classifyFlightsPage(status, "", body)
 	}
-	// One google_page line per page that went out (MIK-11488 measurement).
+	// One google_page line per page that went out (MIK-11488 measurement). An
+	// answer came back, so the page was sent even when the transport reported
+	// no connection (a custom transport may not call GotConn).
+	if trace.sent.IsZero() {
+		trace.sent = time.Now()
+	}
 	c.logPage(trace, pageOutcome(page.Shape, nil))
 	page.Body = body
 	if page.Shape == PageResults {

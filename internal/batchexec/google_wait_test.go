@@ -127,6 +127,33 @@ func TestRefusalLogNamesTheWaitAndHeaderNamesOnly(t *testing.T) {
 	}
 }
 
+// A later refusal that names no wait (or a shorter one) never erases a longer
+// wait Google named that is still in force.
+func TestLaterRefusalKeepsALongerNamedWait(t *testing.T) {
+	dir := t.TempDir()
+	c := NewTestClient("http://127.0.0.1:1")
+	c.refusalDir = dir
+	refusal := func(retryAfter string) *http.Response {
+		h := http.Header{}
+		if retryAfter != "" {
+			h.Set("Retry-After", retryAfter)
+		}
+		return &http.Response{StatusCode: http.StatusFound, Header: h}
+	}
+	before := time.Now()
+	c.googleMu.Lock()
+	c.armPageStop(keyFlights, refusal("2400"), nil)
+	c.armPageStop(keyFlights, refusal(""), nil)
+	c.armPageStop(keyFlights, refusal("60"), nil)
+	c.googleMu.Unlock()
+	other := NewTestClient("http://127.0.0.1:1")
+	other.refusalDir = dir
+	until, named := other.FlightsPause(time.Now())
+	if !named || until.Before(before.Add(39*time.Minute)) {
+		t.Fatalf("second client: pause %v named %v; want Google's 40 minutes, named", until, named)
+	}
+}
+
 // An expired "named" note claims nothing: the pause on disk then counts as
 // trvl's default and keeps the 15-minute bound.
 func TestStaleNamedFileClaimsNothing(t *testing.T) {

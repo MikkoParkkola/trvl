@@ -56,8 +56,8 @@ func (c *Client) armPageStop(key refusalKey, resp *http.Response, body []byte) {
 		pause = googleRefusalWait(resp.StatusCode, header, body, now)
 	}
 	deadline, own := c.armRefusal(key, pause)
-	if key == keyFlights {
-		c.recordFlightsPauseSource(ok && named > 0 && own, deadline)
+	if key == keyFlights && ok && named > 0 && own {
+		c.recordNamedFlightsPause(deadline)
 	}
 	logPageRefusal(resp, named, ok, pause)
 }

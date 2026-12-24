@@ -23,9 +23,10 @@ import (
 const googleNamedWaitMax = 7 * 24 * time.Hour
 
 // The Flights pause file keeps only its deadline, so an older trvl on the
-// same machine still reads it. When Google named that deadline, the same
-// deadline is written to this file beside it; it counts only while the two
-// are equal, so a stale file can never claim a wait Google did not name.
+// same machine still reads it. When Google names a wait, its deadline is also
+// written to this file beside it. The note binds the new version's gate on
+// its own, even when an older trvl bounded the pause file to 15 minutes, and
+// is ignored once its time has passed.
 const googleFlightsPauseSourceFilename = googleFlightsRefusalFilename + "-named"
 
 // googleFlightsLastPageFilename holds the time of the last results page sent
@@ -63,8 +64,9 @@ func namedRetryAfter(value string, now time.Time) (time.Duration, bool) {
 }
 
 // FlightsPause reports until when the Google Flights results page is paused
-// on this machine, and whether Google named that time (false: trvl's own
-// default). The zero time means no pause.
+// on this machine, and whether that time is a wait Google named for the page.
+// false covers trvl's own pauses: its default, and a shared pause (a 429)
+// whose wait trvl bounded. The zero time means no pause.
 func (c *Client) FlightsPause(now time.Time) (time.Time, bool) {
 	c.googleMu.Lock()
 	defer c.googleMu.Unlock()
@@ -125,22 +127,17 @@ func (c *Client) peekDeadline(key refusalKey, now time.Time) time.Time {
 	return d
 }
 
-// recordFlightsPauseSource notes that Google named the Flights pause ending
-// at deadline, or, for trvl's default, removes any earlier note. A failed
-// write only loses the label: the pause itself is in its own file.
-func (c *Client) recordFlightsPauseSource(named bool, deadline time.Time) {
-	c.flightsNamedUntil = time.Time{}
-	if named {
-		c.flightsNamedUntil = deadline
-	}
+// recordNamedFlightsPause keeps the deadline of a wait Google named for the
+// Flights page, when that wait is the one in force. It is the only writer of
+// the note: a later refusal with no wait, or a shorter one, leaves it alone,
+// and an expired note is ignored. A failed write only loses the note's copy
+// for other processes; the pause itself is in its own file.
+func (c *Client) recordNamedFlightsPause(deadline time.Time) {
+	c.flightsNamedUntil = deadline
 	if c.refusalDir == "" {
 		return
 	}
 	path := filepath.Join(c.refusalDir, googleFlightsPauseSourceFilename)
-	if !named {
-		_ = os.Remove(path)
-		return
-	}
 	if err := os.WriteFile(path, []byte(deadline.Format(time.RFC3339Nano)), 0o600); err != nil {
 		slog.Debug("google pause source persist", "error", err)
 	}
@@ -169,8 +166,16 @@ func logPageRefusal(resp *http.Response, named time.Duration, ok bool, pause tim
 
 // pageTrace records, for one results-page request, the address family of the
 // connection it used ("v4", "v6", or "unknown" when it was not a TCP address;
-// a proxy's address is the proxy's family) and when the request was written.
-// A zero sent time means the request never went out.
+// a proxy's address is the proxy's family) and when that connection was ready
+// to carry the request. A zero time means no connection was obtained, so the
+// request never went out.
+//
+// Both are taken in GotConn, which net/http's HTTP/1.1 transport and its
+// bundled http2 transport call on the goroutine running RoundTrip, before the
+// request is written. So the fields are set before Do returns on the same
+// goroutine, and reading them afterwards needs no lock. (WroteRequest would be
+// closer to the send, but HTTP/1.1 calls it from its write goroutine, which
+// races with the caller.)
 type pageTrace struct {
 	family string
 	sent   time.Time
@@ -180,6 +185,7 @@ func withPageTrace(ctx context.Context, tr *pageTrace) context.Context {
 	tr.family = "unknown"
 	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
 		GotConn: func(info httptrace.GotConnInfo) {
+			tr.sent = time.Now()
 			if a, ok := info.Conn.RemoteAddr().(*net.TCPAddr); ok {
 				tr.family = "v6"
 				if a.IP.To4() != nil {
@@ -187,7 +193,6 @@ func withPageTrace(ctx context.Context, tr *pageTrace) context.Context {
 				}
 			}
 		},
-		WroteRequest: func(httptrace.WroteRequestInfo) { tr.sent = time.Now() },
 	})
 }
 
