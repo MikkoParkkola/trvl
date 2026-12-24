@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/MikkoParkkola/trvl/internal/credits"
 )
@@ -112,7 +113,11 @@ func sunResult(city string, status int, body []byte) (*SunTimesResult, error) {
 		if json.Unmarshal(body, &refusal) == nil && strings.TrimSpace(refusal.Message) != "" {
 			m := strings.TrimSpace(refusal.Message)
 			if len(m) > maxSunErrorMessage {
-				m = m[:maxSunErrorMessage] + "…"
+				m = m[:maxSunErrorMessage]
+				for !utf8.ValidString(m) { // never end on half a character
+					m = m[:len(m)-1]
+				}
+				m += "…"
 			}
 			msg += ": " + m
 		}

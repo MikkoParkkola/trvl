@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // Hand-written examples of the sunrise-sunset.org v2 answer shape (flat, no
@@ -103,6 +104,11 @@ func TestSunBadRequestNamesTheMessage(t *testing.T) {
 	res, _ = sunResult("Tromsø", http.StatusBadRequest, []byte(long))
 	if len(res.Error) > 400 {
 		t.Errorf("error is %d bytes, want it capped", len(res.Error))
+	}
+	wide := `{"error":"x","message":"a` + strings.Repeat("ø", 300) + `"}` // "a" then two bytes each: the cap falls mid-character
+	res, _ = sunResult("Tromsø", http.StatusBadRequest, []byte(wide))
+	if !utf8.ValidString(res.Error) || len(res.Error) > 400 {
+		t.Errorf("capped error is not whole characters or too long: %q", res.Error)
 	}
 	res, _ = sunResult("Tromsø", http.StatusBadGateway, []byte("<html>"))
 	if res.Success || res.Error != "sunrise-sunset: HTTP 502" {
