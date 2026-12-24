@@ -683,6 +683,8 @@ func reportFlightFailure(w io.Writer, format string, result *models.FlightSearch
 		if writeErr := models.FormatJSON(w, result); writeErr != nil {
 			return errors.Join(searchErr, fmt.Errorf("write JSON: %w", writeErr))
 		}
+		// The result is on stdout: no second, generic JSON object after it.
+		return afterOwnJSON(searchErr)
 	} else if format != "json" {
 		// The terminal gets the Matrix link under the same rule as a search
 		// that returned rows: only beside a Google row without fares.
