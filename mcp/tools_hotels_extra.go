@@ -296,7 +296,7 @@ func hotelSuggestions(result *models.HotelSearchResult, opts hotels.HotelSearchO
 			suggestions = append(suggestions, Suggestion{
 				Action:      "hotel_prices",
 				Description: fmt.Sprintf("Get detailed pricing for %s (%.1f rating)", h.Name, h.Rating),
-				Params:      map[string]any{"hotel_id": h.HotelID, "check_in": opts.CheckIn, "check_out": opts.CheckOut},
+				Params:      map[string]any{"hotel_id": h.HotelID, "check_in": opts.CheckIn, "check_out": opts.CheckOut, "location": h.Name},
 			})
 			break // Only suggest the top one.
 		}

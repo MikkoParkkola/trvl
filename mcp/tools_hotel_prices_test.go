@@ -118,8 +118,11 @@ func TestHotelSuggestionsNameOnlyGoogleIDs(t *testing.T) {
 		{Name: "Google Row", HotelID: "/g/11b6d4_v_4", Rating: 9.2, ReviewCount: 200, Price: 150},
 	}}
 	got := hotelSuggestions(result, hotels.HotelSearchOptions{CheckIn: "2027-04-10", CheckOut: "2027-04-12"})
-	var priced bool
+	var priced, reviewed bool
 	for _, s := range got {
+		if s.Action == "hotel_reviews" && s.Params["hotel_id"] == "/g/11b6d4_v_4" {
+			reviewed = true
+		}
 		if s.Action != "hotel_prices" && s.Action != "hotel_reviews" {
 			continue
 		}
@@ -129,10 +132,16 @@ func TestHotelSuggestionsNameOnlyGoogleIDs(t *testing.T) {
 		}
 		if s.Action == "hotel_prices" && id == "/g/11b6d4_v_4" {
 			priced = true
+			if s.Params["location"] != "Google Row" {
+				t.Errorf("hotel_prices suggestion lacks the hotel name as location: %v", s.Params)
+			}
 		}
 	}
 	if !priced {
 		t.Error("the Google row is not suggested for hotel_prices although it qualifies")
+	}
+	if !reviewed {
+		t.Error("the Google row is not suggested for hotel_reviews although it qualifies")
 	}
 }
 
