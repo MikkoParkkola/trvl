@@ -97,7 +97,7 @@ func (c *Client) namedFlightsDeadline(now time.Time) time.Time {
 	if c.refusalDir == "" {
 		return time.Time{}
 	}
-	b, err := os.ReadFile(filepath.Join(c.refusalDir, googleFlightsPauseSourceFilename))
+	b, err := os.ReadFile(filepath.Join(c.refusalDir, googleFlightsPauseSourceFilename)) // #nosec G304 -- path is the fixed name under the client's own refusal directory
 	if err != nil {
 		return time.Time{}
 	}
@@ -214,7 +214,7 @@ func (c *Client) logPage(tr pageTrace, outcome string) {
 	path := ""
 	if c.refusalDir != "" {
 		path = filepath.Join(c.refusalDir, googleFlightsLastPageFilename)
-		if b, err := os.ReadFile(path); err == nil {
+		if b, err := os.ReadFile(path); err == nil { // #nosec G304 -- path is the fixed name under the client's own refusal directory
 			if t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(b))); err == nil {
 				last = t
 			}

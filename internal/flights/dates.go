@@ -138,12 +138,11 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 				searchOpts.ReturnDate = returnDate.Format("2006-01-02")
 			}
 
-			dayCtx := withSweepDay(ctx, dateStr)
-			result, err := searchDateFlights(dayCtx, client, origin, destination, dateStr, searchOpts)
+			result, err := searchDateFlights(ctx, client, origin, destination, dateStr, searchOpts)
 			results[idx].day = sweepDay{date: dateStr, res: result, err: err}
 			if result != nil {
 				for _, st := range result.ProviderStatuses {
-					stops.note(dayCtx, st)
+					stops.note(st)
 				}
 			}
 			if err != nil {
