@@ -149,7 +149,7 @@ func TestBaolauRefusalStopsEveryCallForFifteenMinutes(t *testing.T) {
 	}
 	now := baolauTestNow.Add(14 * time.Minute)
 	baolauNow = func() time.Time { return now }
-	if _, err = baolauSearch(context.Background(), ""); f.count() != 1 {
+	if _, _ = baolauSearch(context.Background(), ""); f.count() != 1 {
 		t.Fatalf("14 min after a refusal a request went out (%d)", f.count())
 	}
 	now = baolauTestNow.Add(16 * time.Minute)

@@ -83,13 +83,15 @@ func TestBaolauUnreadableLegTimeDropsTheDeparture(t *testing.T) {
 // a link holding one is refused, and labels lose them. A link with raw
 // whitespace (which could carry a second, unchecked link) is refused too.
 func TestBaolauRefusesInvisibleFormatCharacters(t *testing.T) {
-	if got := baolauSanitizeURL("https://www.baolau.com/en/s/‮gnirt"); got != "" {
+	// Built from code points so the source holds no invisible character.
+	rlo, zwsp := string(rune(0x202E)), string(rune(0x200B))
+	if got := baolauSanitizeURL("https://www.baolau.com/en/s/" + rlo + "gnirt"); got != "" {
 		t.Errorf("link with U+202E kept: %q", got)
 	}
 	if got := baolauSanitizeURL("https://www.baolau.com/x https://evil.example/"); got != "" {
 		t.Errorf("link with a space kept: %q", got)
 	}
-	if got := baolauText("Hue‮ Station​"); strings.ContainsAny(got, "‮​") {
+	if got := baolauText("Hue" + rlo + " Station" + zwsp); strings.ContainsAny(got, rlo+zwsp) {
 		t.Errorf("label kept a format character: %q", got)
 	}
 }
