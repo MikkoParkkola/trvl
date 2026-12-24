@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- A hotel search for a family no longer asks for too many people. `guests` is the whole party, children included, but Google Hotels, Agoda and Trivago were told that many adults and the children on top, and Booking.com priced the children as adults. One rule now turns guests and child ages into adults and children (at least one adult): `guests` 4 with ages 7 and 10 asks each of them for 2 adults and 2 children. Booking.com now also gets the children and their ages, and Trivago gets the number of rooms asked for. The room and price lookups (Google's price call, the SerpAPI fallbacks and the Booking.com room fetch) read the same rule, and child ages given without `guests` keep the default two adults. Expedia and the optional Google room-detail relay have no documented child fields, so they still get the whole party as adults. Searches without child ages send the same requests as before, except that Trivago now gets the room count asked for (MIK-11564).
-
 ## [1.34.0] - 2026-12-24
 
 ### Added
