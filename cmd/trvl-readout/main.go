@@ -107,7 +107,7 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 		// Only the Analytics Engine is sampled; say which write days were
 		// checked and what that check cannot see (see samplingSlackDays).
 		_, _ = fmt.Fprintf(&text, "sampling checked for write days %s to %s\n", samplingSpanStart(first.Format(time.DateOnly)), today)
-		text.WriteString("Cloudflare may drop points without a trace; these counts can be slightly low.\n")
+		text.WriteString("Cloudflare may drop points without a trace, so these counts may understate usage by an unknown amount.\n")
 	}
 	if _, err := io.WriteString(stdout, text.String()); err != nil {
 		_, _ = fmt.Fprintln(stderr, "trvl-readout: writing the readout failed:", err)

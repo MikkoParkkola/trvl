@@ -164,7 +164,7 @@ func TestReadoutNamesTheCheckedSpanAndTheCaveat(t *testing.T) {
 	}
 	for _, want := range []string{
 		"sampling checked for write days 2026-12-13 to 2026-12-24",
-		"Cloudflare may drop points without a trace; these counts can be slightly low.",
+		"Cloudflare may drop points without a trace, so these counts may understate usage by an unknown amount.",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("readout lacks %q:\n%s", want, out.String())

@@ -41,7 +41,8 @@ const (
 	// three days of slack beyond the one needed cover it being up to about
 	// three days; and the page does not promise that a dropped point leaves
 	// any trace ("There is no guarantee you can retrieve any one individual
-	// record"), so the readout says its counts can be slightly low.
+	// record"), so the readout says its counts may understate usage by an
+	// unknown amount.
 	// Query-time sampling (a long or complex query may read sampled data) is
 	// caught where it matters by decodeAE, which refuses any counted usage row
 	// whose interval is not 1.
