@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -71,9 +72,13 @@ func (g *geoTable) answer(w http.ResponseWriter, r *http.Request) {
 func (g *geoTable) start(t *testing.T) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(g.answer))
-	t.Setenv("TRVL_NOMINATIM_URL", srv.URL+"/search")
+	t.Setenv("TRVL_NOMINATIM_URL", fmt.Sprintf("%s/%d/search", srv.URL, geoServers.Add(1)))
 	t.Cleanup(srv.Close)
 }
+
+// geoServers gives every server a path of its own. A new server can get a closed one's port, and the
+// place cache is keyed by the full address, so the port alone would bring back the old server's places.
+var geoServers atomic.Int64
 
 // repoint is for a test that moves an already seeded place: the place cache is scoped to the server, so
 // a new server starts cold and every seeded place is resolved again from the updated table.

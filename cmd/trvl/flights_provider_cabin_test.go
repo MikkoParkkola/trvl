@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/preferences"
+	"github.com/MikkoParkkola/trvl/internal/tripsearch"
 )
 
 // MIK-8041: --provider and cabin comparison must not hide why providers failed.
@@ -145,5 +148,86 @@ func TestFlightsCommandLetsTheUserRouteAskGoogle(t *testing.T) {
 	_, _ = searchFlightsCommand(t.Context(), nil, []string{"HEL"}, []string{"NRT"}, "2026-06-15", flights.SearchOptions{SearchOverride: probe})
 	if route != "HEL-NRT" || answer == "" || strings.HasPrefix(answer, "not asked") {
 		t.Fatalf("route %q, page answer %q; want HEL-NRT let out to Google", route, answer)
+	}
+}
+
+// googleLetOut tries a search's Google page against a closed local port and
+// reports whether the request was let out (a refused connection) rather than
+// answered "not asked" by the one-page allowance (MIK-11488 RT.7).
+func googleLetOut(ctx context.Context, from, to, day string, o flights.SearchOptions) bool {
+	o.SearchOverride = nil
+	_, err := flights.SearchGooglePage(ctx, batchexec.NewTestClient("http://127.0.0.1:1"), from, to, day, o)
+	return err != nil && !strings.HasPrefix(err.Error(), "not asked")
+}
+
+// A `trvl find` date sweep asks Google no page on any day: one page per day
+// cannot be sent safely (MIK-11488 RT.7), so every day is priced by the other
+// providers, as in the flights date sweep. The sweep runs under a granted
+// context, so only the sweep's own marking keeps Google out, and every swept
+// day must still be searched.
+func TestFindSweepAsksGoogleNoPage(t *testing.T) {
+	var mu sync.Mutex
+	var asked []string
+	searched := map[string]bool{}
+	before := findSearch
+	t.Cleanup(func() { findSearch = before })
+	findSearch = func(ctx context.Context, origins, dests []string, day string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
+		mu.Lock()
+		searched[day] = true
+		mu.Unlock()
+		if googleLetOut(ctx, origins[0], dests[0], day, o) {
+			mu.Lock()
+			asked = append(asked, day)
+			mu.Unlock()
+		}
+		return &models.FlightSearchResult{Success: true}, nil
+	}
+	base := tripsearch.Request{Origin: "HEL", Destination: "NRT", Date: "2026-06-13", PreferencesOverride: &preferences.Preferences{}}
+	_ = runFindSweep(flights.WithGoogleGrant(t.Context()), base, "json", 21, 0)
+	if len(asked) != 0 {
+		t.Fatalf("the sweep asked Google on %v; want no day", asked)
+	}
+	days := sweepSaturdays(base.Date, 21, 4)
+	if len(days) < 2 {
+		t.Fatalf("sweep dates %v: the test needs a sweep of several days", days)
+	}
+	for _, d := range days {
+		if !searched[d] {
+			t.Errorf("the sweep did not search %s (searched %v); want every day of %v", d, searched, days)
+		}
+	}
+}
+
+// A `trvl hacks` run is one user action: its baseline search asks Google its
+// page, and the detectors' many searches do not, even while the page is
+// still unspent (they are asked first here).
+func TestHacksGivesThePageToTheBaseline(t *testing.T) {
+	base, detectors := hacksContexts(t.Context())
+	if googleLetOut(detectors, "HEL", "PRG", "2026-04-13", flights.SearchOptions{}) {
+		t.Error("a detector search asked Google")
+	}
+	if !googleLetOut(base, "HEL", "PRG", "2026-04-13", flights.SearchOptions{}) {
+		t.Error("the baseline search did not ask Google")
+	}
+}
+
+// --compare-cabins is one user action: only the first cabin (economy) asks
+// Google its page; the other cabins are priced by the other providers.
+func TestCabinComparisonGivesThePageToTheFirstCabin(t *testing.T) {
+	var mu sync.Mutex
+	asked := map[models.CabinClass]bool{}
+	probe := func(ctx context.Context, from, to, day string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
+		out := googleLetOut(ctx, from, to, day, o)
+		mu.Lock()
+		asked[o.CabinClass] = out
+		mu.Unlock()
+		return &models.FlightSearchResult{Success: true}, nil
+	}
+	_ = runCabinComparison(t.Context(), []string{"HEL"}, []string{"NRT"}, "2026-06-15", flights.SearchOptions{SearchOverride: probe}, "json")
+	want := map[models.CabinClass]bool{models.Economy: true, models.PremiumEconomy: false, models.Business: false, models.First: false}
+	for cabin, w := range want {
+		if asked[cabin] != w {
+			t.Errorf("cabin %v asked Google = %v, want %v (all: %v)", cabin, asked[cabin], w, asked)
+		}
 	}
 }

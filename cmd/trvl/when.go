@@ -141,6 +141,7 @@ Examples:
 					"count":       len(candidates),
 					"origin":      origin,
 					"destination": dest,
+					"note":        tripwindow.GoogleNote,
 				})
 			}
 
@@ -168,6 +169,8 @@ Examples:
 }
 
 func printWhenTable(candidates []tripwindow.Candidate, origin, dest string) error {
+	// Said first, with or without windows: Google was not asked (MIK-11488 RT.7).
+	fmt.Println(tripwindow.GoogleNote)
 	if len(candidates) == 0 {
 		fmt.Printf("No open travel windows found from %s to %s.\n", origin, dest)
 		return nil

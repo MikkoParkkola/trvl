@@ -13,12 +13,17 @@ import (
 func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-
-	client := batchexec.NewClient()
-	result, err := flights.SearchFlightsWithClient(ctx, client, "HEL", "BCN", "2026-07-01", flights.SearchOptions{})
-	if err != nil {
+	if err := run(ctx, batchexec.NewClient(), flights.SearchOptions{}); err != nil {
 		fmt.Printf("Error: %v\n", err)
-		return
+	}
+}
+
+// run searches Helsinki to Barcelona and prints the first five flights. The
+// search is one user action, so it may ask Google Flights for one page.
+func run(ctx context.Context, client *batchexec.Client, opts flights.SearchOptions) error {
+	result, err := flights.SearchFlightsWithClient(flights.WithGoogleGrant(ctx), client, "HEL", "BCN", "2026-07-01", opts)
+	if err != nil {
+		return err
 	}
 
 	fmt.Printf("Found %d flights\n", result.Count)
@@ -28,4 +33,5 @@ func main() {
 		}
 		fmt.Printf("  %s %.0f — %s %s (%d stops)\n", f.Currency, f.Price, f.Legs[0].Airline, f.Legs[0].FlightNumber, f.Stops)
 	}
+	return nil
 }

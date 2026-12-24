@@ -116,11 +116,10 @@ providers:
       command: trvl
       args:
         - destination
+        - "--format=json"
+        - {arg: "--dates={travel_dates}", if: travel_dates}
+        - "--"
         - "{location}"
-        - "--dates"
-        - "{travel_dates}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

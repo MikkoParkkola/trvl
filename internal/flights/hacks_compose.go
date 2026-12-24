@@ -109,4 +109,10 @@ func attachFlightHackSaving(ctx context.Context, result *models.FlightSearchResu
 	if saving := composeHackSaving(hctx, req); saving != nil {
 		result.HackSaving = saving
 	}
+	// The pass's searches ask Google nothing (MIK-11488 RT.7): say so, as a
+	// skipped entry that the completeness count leaves alone.
+	result.ProviderStatuses = append(result.ProviderStatuses, models.ProviderStatus{
+		ID: "google_flights_alternatives", Name: "Alternatives", Status: models.StatusSkipped,
+		FixHintCode: models.FixHintGoogleNotAsked, FixHint: alternativesNotAskedNote,
+	})
 }

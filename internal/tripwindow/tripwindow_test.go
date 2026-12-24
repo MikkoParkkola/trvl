@@ -2,9 +2,13 @@ package tripwindow
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/flights"
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
 
@@ -291,5 +295,24 @@ func TestMustParseIntervals_SkipsMalformed(t *testing.T) {
 	parsed := mustParseIntervals(ivs)
 	if len(parsed) != 1 {
 		t.Errorf("expected 1 valid interval, got %d", len(parsed))
+	}
+}
+
+// A trip-window search prices many date pairs, so none of its flight searches
+// asks Google, even inside a user action that holds a page (MIK-11488 RT.7).
+func TestTripWindowAsksGoogleNoPage(t *testing.T) {
+	before := windowSearch
+	t.Cleanup(func() { windowSearch = before })
+	var answer string
+	windowSearch = func(ctx context.Context, from, to, day string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
+		_, err := flights.SearchGooglePage(ctx, batchexec.NewTestClient("http://127.0.0.1:1"), from, to, day, o)
+		if err != nil {
+			answer = err.Error()
+		}
+		return &models.FlightSearchResult{Success: true}, nil
+	}
+	cheapestFlightWithBudget(flights.WithGoogleGrant(t.Context()), "HEL", "BCN", "2026-07-01", "2026-07-08", 0)
+	if !strings.HasPrefix(answer, "not asked") {
+		t.Fatalf("the window's flight search got %q from the page; want not asked", answer)
 	}
 }

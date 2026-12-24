@@ -53,13 +53,11 @@ providers:
       command: trvl
       args:
         - events
+        - "--from={start_date}"
+        - "--to={end_date}"
+        - "--format=json"
+        - "--"
         - "{location}"
-        - "--from"
-        - "{start_date}"
-        - "--to"
-        - "{end_date}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

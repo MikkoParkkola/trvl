@@ -54,4 +54,6 @@ type RouteSearchResult struct {
 	// empty or short result says which sources failed.
 	ProviderStatuses []ProviderStatus `json:"provider_statuses,omitempty"`
 	Completeness     Completeness     `json:"completeness,omitempty"`
+	// Notes are stated limitations of the whole answer, shown with it.
+	Notes []string `json:"notes,omitempty"`
 }

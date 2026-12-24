@@ -75,13 +75,12 @@ providers:
       command: trvl
       args:
         - multi-city
+        - "--visit={cities}"
+        - "--dates={depart_date}"
+        - "--dates={return_date}"
+        - "--format=json"
+        - "--"
         - "{home_airport}"
-        - "--visit"
-        - "{cities}"
-        - "--dates"
-        - "{depart_date},{return_date}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

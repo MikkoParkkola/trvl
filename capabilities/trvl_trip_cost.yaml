@@ -81,14 +81,14 @@ providers:
       command: trvl
       args:
         - trip-cost
+        - "--depart={depart_date}"
+        - "--return={return_date}"
+        - "--format=json"
+        - {arg: "--guests={guests}", if: guests}
+        - {arg: "--currency={currency}", if: currency}
+        - "--"
         - "{origin}"
         - "{destination}"
-        - "--depart"
-        - "{depart_date}"
-        - "--return"
-        - "{return_date}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

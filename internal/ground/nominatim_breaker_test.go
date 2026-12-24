@@ -4,19 +4,22 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/breaker"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-// useNominatim points the shared place lookup at a test server for one test. The place cache is scoped
-// to the server, so each test starts cold.
+// useNominatim points the shared place lookup at a test server for one test. The place cache is keyed by
+// the full address, so each call gets a path of its own: a new server can get a closed one's port.
 func useNominatim(t *testing.T, srvURL string) {
 	t.Helper()
-	t.Setenv("TRVL_NOMINATIM_URL", srvURL+"/search")
+	t.Setenv("TRVL_NOMINATIM_URL", fmt.Sprintf("%s/%d/search", srvURL, nominatimServers.Add(1)))
 	t.Setenv("TRVL_ALLOW_LOCAL_PROVIDERS", "1")
 }
+
+var nominatimServers atomic.Int64
 
 // The provider's own request errors still count toward the breaker; only the lookup step is exempt.
 func TestProviderOwnErrorsStillTripTheBreaker(t *testing.T) {

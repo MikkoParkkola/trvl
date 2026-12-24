@@ -111,6 +111,9 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 	}
 
 	client := newCompoundSearchClient()
+	// One user action: the leg from home to the first city asks Google its
+	// page; the other legs are priced by the other providers (MIK-11488 RT.7).
+	action := flights.WithGoogleGrant(ctx)
 	// One ranking currency for every leg, resolved once: a fare in any other
 	// currency is no price for its leg, so the legs of a route always add up.
 	cur := flights.RankingCurrency(flights.SearchOptions{RankingCurrency: opts.Currency})
@@ -130,7 +133,11 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			result, err := searchLeg(ctx, client, from, to, date, flights.SearchOptions{
+			legCtx := flights.WithoutGooglePage(action)
+			if from == homeAirport && to == cities[0] {
+				legCtx = action
+			}
+			result, err := searchLeg(legCtx, client, from, to, date, flights.SearchOptions{
 				SortBy: models.SortCheapest, Adults: 1, RankingCurrency: cur,
 			})
 			price, why := cheapestLegFare(result, err, cur)

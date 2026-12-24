@@ -28,6 +28,9 @@ type domainResult struct {
 // other domains intact — it never aborts the peers (the group func always
 // returns nil, so errgroup is used purely for bounded concurrency).
 func (c *Coalescer) Plan(ctx context.Context, p Params) *TripPlan {
+	// One user action, one flight search (the user's own round trip): its
+	// one Google page (MIK-11488 RT.7).
+	ctx = flights.WithGoogleGrant(ctx)
 	plan := &TripPlan{
 		Origin:      p.Origin,
 		Destination: p.Destination,

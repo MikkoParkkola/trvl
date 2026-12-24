@@ -93,14 +93,12 @@ providers:
       command: trvl
       args:
         - nearby
+        - "--format=json"
+        - {arg: "--category={category}", if: category}
+        - {arg: "--radius={radius_m}", if: radius_m}
+        - "--"
         - "{lat}"
         - "{lon}"
-        - "--category"
-        - "{category}"
-        - "--radius"
-        - "{radius_m}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

@@ -3,6 +3,8 @@ package optimizer
 import (
 	"context"
 	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/flights"
 )
 
 // A flex day is searched under the sweep's own policy (MIK-11523): the sweep's
@@ -14,14 +16,28 @@ func isFlexDay(c *candidate) bool {
 	return len(c.hackTypes) == 1 && c.hackTypes[0] == "date_flex"
 }
 
+// candidateSearch is the flight search of one candidate; tests replace it.
+var candidateSearch = flights.SearchFlightsWithClient
+
 // searchCtx is the context a candidate's own flight search runs in: the
-// sweep's for a flex day, the caller's for every other candidate.
-func searchCtx(c *candidate, ctx, sweep context.Context) context.Context {
-	if isFlexDay(c) {
+// sweep's for a flex day; the action's, with its one Google page, for the
+// baseline (the direct booking asked about); and for every other alternative
+// the action's without a page (MIK-11488 RT.7).
+func searchCtx(c *candidate, action, sweep context.Context) context.Context {
+	switch {
+	case isFlexDay(c):
 		return sweep
+	case c.strategy == baselineStrategy:
+		return action
 	}
-	return ctx
+	return flights.WithoutGooglePage(action)
 }
+
+// baselineStrategy names the one candidate built as the direct booking the
+// user asked about. searchCtx gives it the action's Google page by this name,
+// set where the candidate is made, so a future candidate kind without hack
+// types can never take the page by accident.
+const baselineStrategy = "Direct booking"
 
 // withUnpriced adds the flex days that ended with no price (the sweep priced
 // none of them, the one-by-one search failed, or the budget did not reach

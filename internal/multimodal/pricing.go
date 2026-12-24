@@ -32,6 +32,25 @@ func NewPlanner(allowBrowser bool) *Planner {
 	}
 }
 
+// GoogleNote is what a plan with a flight leg says about Google Flights: its
+// legs are many searches, and trvl loads one Google page per command
+// (MIK-11488 RT.7).
+const GoogleNote = "Google Flights was not asked: a multimodal plan prices many legs, and trvl loads one Google page per command."
+
+func withoutGooglePage(ctx context.Context) context.Context { return flights.WithoutGooglePage(ctx) }
+
+// hasFlightLeg reports whether any chain to be priced has a flight leg.
+func hasFlightLeg(routes []models.GroundRoute, from, to, date string) bool {
+	for _, r := range routes {
+		for _, spec := range legSpecsForRoute(r, from, to, date) {
+			if normalizeMode(spec.Mode) == "fly" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // productionLegPricer dispatches a leg to the right existing provider by mode:
 // "fly" → flight search (with IATA resolution); everything else → ground search.
 // It returns ok=false whenever a real fare cannot be obtained, so the composer

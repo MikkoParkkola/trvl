@@ -372,6 +372,9 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 	if topN == 0 {
 		topN = 3
 	}
+	// A sweep asks Google no page on any day: one page per day cannot be sent
+	// safely (MIK-11488 RT.7); the other providers price every day.
+	sweepCtx := flights.WithoutGooglePage(ctx)
 	for _, d := range dates {
 		req := base
 		req.Date = d
@@ -387,7 +390,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 			skipped++
 			continue
 		}
-		res, err := tripsearch.Search(ctx, req, findSearch, nil)
+		res, err := tripsearch.Search(sweepCtx, req, findSearch, nil)
 		if err != nil || res == nil {
 			// A failed date still says which providers failed.
 			var serr *tripsearch.SearchError

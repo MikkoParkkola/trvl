@@ -36,9 +36,9 @@ providers:
       command: trvl
       args:
         - guide
+        - "--format=json"
+        - "--"
         - "{location}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

@@ -602,6 +602,21 @@ func TestOfflineOpportunityWatchCommands(t *testing.T) {
 	}
 }
 
+// A route answer's notes (Google Flights not asked, MIK-11488 RT.7) are
+// printed whether or not a route was found.
+func TestPrintRouteTablePrintsTheNotes(t *testing.T) {
+	for _, ok := range []bool{true, false} {
+		r := &models.RouteSearchResult{Success: ok, Origin: "Helsinki", Destination: "Amsterdam", Date: "2026-07-01", Notes: []string{"note one"}}
+		var out string
+		errOut := captureStderrOffline(t, func() {
+			out = captureStdout(t, func() { _ = printRouteTable(context.Background(), "EUR", r) })
+		})
+		if !strings.Contains(out+errOut, "note one") {
+			t.Errorf("success=%v: output %q / %q lacks the note", ok, out, errOut)
+		}
+	}
+}
+
 func TestOfflineRouteAndExplainRenderers(t *testing.T) {
 	breakdown := captureStdout(t, func() {
 		printMatchBreakdown("Option A", 88, map[string]float64{
