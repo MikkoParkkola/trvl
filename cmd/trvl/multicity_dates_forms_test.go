@@ -8,10 +8,11 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/trip"
 )
 
-// `trvl multi-city --dates` takes the departure and the return date, either
-// as one "start,end" value or as the flag given twice; any other count is
-// refused before any search (MIK-11523: the gateway passes one value per
-// argument, so its capability file repeats the flag).
+// `trvl multi-city --dates` takes the departure date, and the return date if
+// there is one, either as one "start,end" value or as the flag given twice; a
+// departure alone prices the flight home on it, as before. No departure, or
+// three or more dates, is refused before any search (MIK-11523: the gateway
+// passes one value per argument, so its capability file repeats the flag).
 func TestMultiCityDatesForms(t *testing.T) {
 	before := optimizeMultiCity
 	t.Cleanup(func() { optimizeMultiCity = before })
@@ -25,7 +26,9 @@ func TestMultiCityDatesForms(t *testing.T) {
 	}{
 		{"one start,end value", []string{"2027-07-01,2027-07-21"}, "2027-07-01", "2027-07-21", false},
 		{"the flag twice", []string{"2027-07-01", "2027-07-21"}, "2027-07-01", "2027-07-21", false},
-		{"one date only", []string{"2027-07-01"}, "", "", true},
+		{"departure only", []string{"2027-07-01"}, "2027-07-01", "", false},
+		{"departure and a trailing comma", []string{"2027-07-01,"}, "2027-07-01", "", false},
+		{"blank departure", []string{",2027-07-21"}, "", "", true},
 		{"three dates", []string{"2027-07-01,2027-07-10,2027-07-21"}, "", "", true},
 	}
 	for _, tc := range cases {
