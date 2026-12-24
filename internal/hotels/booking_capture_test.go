@@ -19,7 +19,7 @@ func TestCaptureBookingFixture(t *testing.T) {
 		t.Skip("set TRVL_CAPTURE_BOOKING=1 to capture a live fixture")
 	}
 
-	searchURL := buildBookingSearchURL("Berlin", "2026-08-10", "2026-08-12", "EUR", 2, 0)
+	searchURL := buildBookingSearchURL("Berlin", "2026-08-10", "2026-08-12", "EUR", 2, nil, 0)
 	t.Logf("search URL: %s", searchURL)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)

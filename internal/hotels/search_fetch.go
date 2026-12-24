@@ -317,7 +317,8 @@ func buildTravelURL(location string, opts HotelSearchOptions) string {
 	query := url.Values{}
 	query.Set("q", location)
 	query.Set("dates", opts.CheckIn+","+opts.CheckOut)
-	query.Set("adults", strconv.Itoa(opts.Guests))
+	adults, _ := models.PartyOf(opts.Guests, opts.ChildrenAges)
+	query.Set("adults", strconv.Itoa(adults))
 	if len(opts.ChildrenAges) > 0 {
 		query.Set("children", strconv.Itoa(len(opts.ChildrenAges)))
 		query.Set("children_ages", joinInts(opts.ChildrenAges, ","))

@@ -417,12 +417,9 @@ func buildAgodaSearchBody(cityID int, opts HotelSearchOptions) ([]byte, error) {
 	}
 	los := agodaNights(checkIn, checkOut)
 
-	adults := opts.Guests
-	if opts.Rooms > 0 && opts.Guests == 0 {
+	adults, _ := models.PartyOf(opts.Guests, opts.ChildrenAges)
+	if opts.Rooms > 0 && opts.Guests == 0 && len(opts.ChildrenAges) == 0 {
 		adults = 2 * opts.Rooms
-	}
-	if adults <= 0 {
-		adults = 2
 	}
 	rooms := opts.Rooms
 	if rooms <= 0 {

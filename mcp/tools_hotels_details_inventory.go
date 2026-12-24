@@ -447,17 +447,6 @@ func roomInventoryQuoteKey(quote models.RoomInventoryQuote) string {
 	}, "|"))
 }
 
-func adultsFromGuests(guests int, childrenAges []int) int {
-	if guests <= 0 {
-		return 0
-	}
-	adults := guests - len(childrenAges)
-	if adults <= 0 {
-		return guests
-	}
-	return adults
-}
-
 func accommodationTypeFromHotelOptions(opts hotels.HotelSearchOptions) string {
 	if opts.RoomType != "" {
 		return accommodationTypeFromString(opts.RoomType)

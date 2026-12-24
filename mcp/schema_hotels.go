@@ -154,7 +154,7 @@ func hotelSearchInputProperties() map[string]Property {
 		"location":            {Type: "string", Description: "Location name or address (e.g., Helsinki, Tokyo, Manhattan New York)"},
 		"check_in":            {Type: "string", Description: "Check-in date in YYYY-MM-DD format"},
 		"check_out":           {Type: "string", Description: "Check-out date in YYYY-MM-DD format"},
-		"guests":              {Type: "integer", Description: "Number of guests (default: 2)"},
+		"guests":              {Type: "integer", Description: "Number of guests in the whole party, children included (default: 2). With children_ages, the adults are guests minus the children, at least one"},
 		"children_ages":       {Type: "array", Description: "Child ages for occupancy-aware room searches, e.g. [7,10]", Items: &Property{Type: "integer"}},
 		"rooms":               {Type: "integer", Description: "Number of rooms or units requested (default: provider default)"},
 		"currency":            {Type: "string", Description: "Currency code (e.g. USD, EUR). Defaults to display_currency preference, then USD"},
