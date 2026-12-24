@@ -4,7 +4,9 @@ description: >-
   Get prices from multiple booking providers for a specific hotel via Google
   Hotels (reverse-engineered API, no key required). Compares prices across
   providers like Booking.com, Hotels.com, Expedia, and the hotel's direct
-  website. Use hotel_id from search_hotels results.
+  website. Use a Google hotel_id (/g/, ChIJ or 0x) from search_hotels results;
+  ids of other sources are refused. Pass location (hotel name or city) so the
+  search-page fallback can run.
   Inspired by fli (github.com/punitarani/fli), extended to hotels.
 
 schema:
