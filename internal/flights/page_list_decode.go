@@ -24,8 +24,8 @@ const listUnconfirmedCurrency = "price not shown: its currency could not be conf
 // their own (first departure, last arrival) pair. Any failed check fails the
 // whole page, so a page that answered something else shows no fare at all.
 func decodeListPage(page batchexec.FlightsPage, origins, dests []string, date string, opts SearchOptions) (map[[2]string][]models.FlightResult, error) {
-	if !wellFormedFlightsBlock(page.Data) {
-		return nil, errors.New("google flights list page: data block of an unknown shape (layout changed?)")
+	if problem := flightsBlockProblem(page.Data); problem != "" {
+		return nil, errors.New("google flights list page: data block of an unknown shape: " + problem + " (layout changed?)")
 	}
 	if err := listEchoMatches(page.Query, origins, dests, date, opts); err != nil {
 		return nil, err
