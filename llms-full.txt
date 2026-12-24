@@ -1674,6 +1674,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - description: string (optional)
 - image_url: string (optional)
 - room_types: array of object Room (optional)
+- rooms_omitted: number (optional)
 - lat: number
 - lon: number
 - neighborhood: string (optional)
