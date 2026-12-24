@@ -15,8 +15,11 @@ package ground
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,6 +48,9 @@ type baolauAnswer struct {
 	Departures []baolauDepartureAnswer `json:"departures"`
 	PageURL    string                  `json:"page_url"`
 	Note       string                  `json:"note"`
+
+	// dropped counts the departures baolauClean could not read.
+	dropped int
 }
 
 type baolauDepartureAnswer struct {
@@ -77,8 +83,12 @@ func baolauNaiveTime(s string) string {
 }
 
 // baolauSanitizeURL keeps a link only if it is https on baolau.com or one of
-// its subdomains.
+// its subdomains and holds no control or invisible format character (Unicode
+// Cf, such as a direction override), which could disguise the link on screen.
 func baolauSanitizeURL(raw string) string {
+	if strings.IndexFunc(raw, baolauHiddenRune) >= 0 {
+		return ""
+	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" {
 		return ""
@@ -159,16 +169,47 @@ type baolauNoData struct{ hint string }
 
 func (e *baolauNoData) Error() string { return "baolau: no departures on file for this date" }
 
-// baolauNotice turns the answer's note into the provider row's hint: an empty
-// answer carries the page link; a shortened list ("25 of 51") says so.
+// baolauShowingPart matches Baolau's note for a shortened list, "Showing 25 of
+// 51 departures".
+var baolauShowingPart = regexp.MustCompile(`(?i)showing (\d+) of (\d+)`)
+
+// baolauPartial reports whether the note says only part of the list came back.
+func baolauPartial(note string) bool {
+	m := baolauShowingPart.FindStringSubmatch(note)
+	if m == nil {
+		return false
+	}
+	shown, _ := strconv.Atoi(m[1])
+	total, _ := strconv.Atoi(m[2])
+	return total > shown
+}
+
+// baolauNotice turns the answer into the provider row's hint when it gave no
+// usable row, and its note into a hint when it did ("25 of 51"):
+//   - departures trvl could not read: a failed check, not an empty day;
+//   - only part of the list returned, none of it a ground departure: says so;
+//   - a complete answer with no ground departure: nothing on file.
 func baolauNotice(a *baolauAnswer, routes int) error {
 	note := baolauText(a.Note)
-	if routes == 0 {
-		hint := "Baolau has no train, bus or ferry departures on file for this date"
-		if link := baolauSanitizeURL(a.PageURL); link != "" {
-			hint += "; its page shows what is on sale: " + link
+	link := baolauSanitizeURL(a.PageURL)
+	withLink := func(s string) string {
+		if link != "" {
+			s += "; its page shows what is on sale: " + link
 		}
-		return &baolauNoData{hint: hint}
+		return s
+	}
+	if routes == 0 {
+		switch {
+		case a.dropped > 0:
+			return &models.ProviderNotice{
+				Reason:  models.ReasonOther,
+				FixHint: withLink("Baolau answered, but trvl could not read its departures"),
+				Err:     fmt.Errorf("baolau: answered, but trvl could not read %d of its departures", a.dropped),
+			}
+		case baolauPartial(note):
+			return &baolauNoData{hint: withLink("Baolau returned only part of its list for this date, and none of it was a train, bus or ferry departure")}
+		}
+		return &baolauNoData{hint: withLink("Baolau has no train, bus or ferry departures on file for this date")}
 	}
 	if note == "" {
 		return nil

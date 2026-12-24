@@ -69,11 +69,15 @@ func baolauRetryAfter(v string, now time.Time) time.Duration {
 	return 0
 }
 
-// baolauText strips control characters from provider text and cuts it at 256
-// bytes on a rune boundary.
+// baolauHiddenRune reports a control character or an invisible format
+// character (Unicode Cf: direction overrides, zero-width spaces).
+func baolauHiddenRune(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }
+
+// baolauText strips control and invisible format characters from provider
+// text and cuts it at 256 bytes on a rune boundary.
 func baolauText(s string) string {
 	s = strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if baolauHiddenRune(r) {
 			return -1
 		}
 		return r
@@ -224,10 +228,11 @@ var baolauModes = map[string]bool{"train": true, "bus": true, "ferry": true, "pl
 
 // baolauClean checks the provider's answer where it enters trvl: a currency
 // must be three capital letters, an overlong link is dropped, every label is
-// stripped of control characters and bounded, a check time in the future is
-// dropped (so that fare reads as schedule-only), and a departure is dropped
-// when its times do not parse or a leg mode is outside train, bus, ferry and
-// plane (an unknown mode could be a flight under another name).
+// stripped of control and format characters and bounded, a check time in the
+// future is dropped (so that fare reads as schedule-only), and a departure is
+// dropped, and counted in a.dropped, when its own or a leg's times do not
+// parse or a leg mode is outside train, bus, ferry and plane (an unknown mode
+// could be a flight under another name).
 func baolauClean(a *baolauAnswer, now time.Time) {
 	if len(a.Currency) != 3 || strings.IndexFunc(a.Currency, func(r rune) bool { return r < 'A' || r > 'Z' }) >= 0 {
 		a.Currency = ""
@@ -244,11 +249,13 @@ func baolauClean(a *baolauAnswer, now time.Time) {
 		for i := range d.Legs {
 			l := &d.Legs[i]
 			l.Mode = strings.ToLower(strings.TrimSpace(l.Mode))
-			ok = ok && baolauModes[l.Mode]
+			ok = ok && baolauModes[l.Mode] && baolauNaiveTime(l.Departs) != "" && baolauNaiveTime(l.Arrives) != ""
 			l.Operator, l.From, l.To = baolauText(l.Operator), baolauText(l.From), baolauText(l.To)
 		}
 		if ok {
 			kept = append(kept, d)
+		} else {
+			a.dropped++
 		}
 	}
 	a.Departures = kept
