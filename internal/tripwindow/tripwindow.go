@@ -374,9 +374,9 @@ func cheapestHotel(ctx context.Context, dest, checkIn, checkOut string, nights i
 var windowSearch = flights.SearchFlights
 
 // GoogleNote is what a trip-window answer says about Google Flights: its
-// searches price many date pairs, and Google answers one page per search
+// searches price many date pairs, and trvl loads one Google page per command
 // (MIK-11488 RT.7).
-const GoogleNote = "Google Flights was not asked: this search prices many date pairs, and Google answers one results page per search."
+const GoogleNote = "Google Flights was not asked: this search prices many date pairs, and trvl loads one Google page per command."
 
 // cheapestFlightWithBudget returns the cheapest round-trip price and currency
 // for the given origin→destination on the given dates. Returns (0, "") on any

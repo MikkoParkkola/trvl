@@ -48,7 +48,7 @@ const (
 	crossShopCanRun = false
 	// crossShopNotRunNote is the status shown, when the engine is switched on,
 	// while crossShopCanRun is false.
-	crossShopNotRunNote = "not run: it prices each segment on Google Flights, and a search asks Google one page"
+	crossShopNotRunNote = "not run: it prices each segment on Google Flights, and trvl loads one Google page per command"
 )
 
 // segmentPricer re-prices one segment (origin->dest on date) and returns the
