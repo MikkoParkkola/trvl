@@ -2,11 +2,13 @@ package main
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // MIK-11198: a date input written as today or tomorrow is rewritten to an ISO
@@ -125,20 +127,38 @@ func TestFindAndHuntOnlyRewriteTheThirdArgument(t *testing.T) {
 // fields sit between other fields. Fields that are not dates stay as typed.
 func TestResolveCLIDatesCompositeInputs(t *testing.T) {
 	now := time.Date(2026, 12, 12, 18, 30, 0, 0, time.UTC)
-	for _, name := range []string{"destination", "multi-city"} {
-		cmd, _, err := rootCmd.Find([]string{name})
-		if err != nil || cmd == rootCmd {
-			t.Fatalf("no %s command: %v", name, err)
-		}
-		if err := cmd.Flags().Set("dates", "today, tomorrow"); err != nil {
-			t.Fatal(err)
-		}
-		resolveCLIDates(cmd, nil, now)
-		if got, _ := cmd.Flags().GetString("dates"); got != "2026-12-12, 2026-12-13" {
-			t.Errorf("%s --dates = %q, want both words resolved", name, got)
-		}
-		_ = cmd.Flags().Set("dates", "")
+	dest, _, err := rootCmd.Find([]string{"destination"})
+	if err != nil || dest == rootCmd {
+		t.Fatalf("no destination command: %v", err)
 	}
+	if err := dest.Flags().Set("dates", "today, tomorrow"); err != nil {
+		t.Fatal(err)
+	}
+	resolveCLIDates(dest, nil, now)
+	if got, _ := dest.Flags().GetString("dates"); got != "2026-12-12, 2026-12-13" {
+		t.Errorf("destination --dates = %q, want both words resolved", got)
+	}
+	_ = dest.Flags().Set("dates", "")
+
+	// multi-city --dates is a list: START,END or the flag given twice.
+	mc, _, err := rootCmd.Find([]string{"multi-city"})
+	if err != nil || mc == rootCmd {
+		t.Fatalf("no multi-city command: %v", err)
+	}
+	// The command is shared by the package's tests; start from an empty list.
+	list, ok := mc.Flags().Lookup("dates").Value.(pflag.SliceValue)
+	if !ok {
+		t.Fatal("multi-city --dates is not a list flag")
+	}
+	_ = list.Replace(nil)
+	if err := mc.Flags().Set("dates", "today,tomorrow"); err != nil {
+		t.Fatal(err)
+	}
+	resolveCLIDates(mc, nil, now)
+	if got, _ := mc.Flags().GetStringSlice("dates"); !slices.Equal(got, []string{"2026-12-12", "2026-12-13"}) {
+		t.Errorf("multi-city --dates = %q, want both words resolved", got)
+	}
+	_ = list.Replace(nil)
 
 	score, _, _ := rootCmd.Find([]string{"opportunity-score"})
 	args := []string{"today:today:tomorrow:90:70:95", "ROM:2026-07-01:2026-07-08:60:80:75"}

@@ -35,45 +35,12 @@ schema:
       sort_by:
         type: string
         description: "Sort order: cheapest, duration, departure, or arrival (default: cheapest)"
-      alliances:
-        type: string
-        description: "Filter by airline alliance (comma-separated): STAR_ALLIANCE, ONEWORLD, SKYTEAM (default: no filter)"
-      depart_after:
-        type: string
-        description: "Earliest departure time HH:MM, e.g. 06:00 (default: no filter). MCP server only."
-      depart_before:
-        type: string
-        description: "Latest departure time HH:MM, e.g. 22:00 (default: no filter). MCP server only."
       max_price:
         type: integer
-        description: "Maximum price in whole units of the ranking currency (the `currency` argument; when not given, your display currency, EUR by default); 0 = no limit. Each fare is converted to that currency first, and a fare that cannot be converted is listed apart, not filtered. MCP server only."
-      max_duration:
-        type: integer
-        description: "Maximum total flight duration in minutes (0 = no limit). Server-side filter. MCP server only."
-      exclude_basic:
-        type: boolean
-        description: "Exclude basic economy fares (default: false). MCP server only."
-      less_emissions:
-        type: boolean
-        description: "Only show flights with lower CO2 emissions (default: false). MCP server only."
-      carry_on_bags:
-        type: integer
-        description: "Require N carry-on bags included in price (0 = no filter, 1 = require carry-on). MCP server only."
-      checked_bags:
-        type: integer
-        description: "Checked bags pricing hint (0 = default, 1+ = recalculate prices including N checked bags). MCP server only."
-      require_checked_bag:
-        type: boolean
-        description: "Only show flights with ≥1 free checked bag included (default: false). MCP server only."
+        description: "Maximum price in whole units of the ranking currency (the `currency` argument; when not given, your display currency, EUR by default); 0 = no limit. Each fare is converted to that currency first, and a fare that cannot be converted is listed apart, not filtered."
       currency:
         type: string
         description: "Currency every fare is converted to, compared and budgeted in (ISO 4217, e.g. USD, EUR, JPY); it is also sent to Google as the market. Empty = your display currency (EUR by default)."
-      first_result:
-        type: boolean
-        description: >-
-          Return only the first result with a valid price after sorting.
-          Use with sort_by to get e.g. the cheapest or shortest priced flight.
-          Default: false.
     required: [origin, destination, departure_date]
   output:
     type: object
@@ -141,21 +108,17 @@ providers:
       command: trvl
       args:
         - flights
+        - "--format=json"
+        - {arg: "--return={return_date}", if: return_date}
+        - {arg: "--cabin={cabin_class}", if: cabin_class}
+        - {arg: "--stops={max_stops}", if: max_stops}
+        - {arg: "--sort={sort_by}", if: sort_by}
+        - {arg: "--max-price={max_price}", if: max_price}
+        - {arg: "--currency={currency}", if: currency}
+        - "--"
         - "{origin}"
         - "{destination}"
         - "{departure_date}"
-        - "--format"
-        - "json"
-        - "--return"
-        - "{return_date}"
-        - "--cabin"
-        - "{cabin_class}"
-        - "--stops"
-        - "{max_stops}"
-        - "--sort"
-        - "{sort_by}"
-        - "--currency"
-        - "{currency}"
 
 cache:
   strategy: exact
@@ -172,9 +135,8 @@ metadata:
   read_only: true
   source: https://github.com/MikkoParkkola/trvl
   notes: >-
-    Inspired by fli (github.com/punitarani/fli) by Punit Arani.
-    Uses Google's internal batchexecute API with Chrome TLS fingerprint impersonation.
-    No API key required. Free and unlimited (subject to Google rate limits).
-    Advanced filters (depart_after, depart_before, carry_on_bags, max_price,
-    max_duration, exclude_basic, less_emissions, require_checked_bag, alliances)
-    are only available via the MCP server (trvl mcp), not the CLI provider.
+    Inspired by fli (github.com/punitarani/fli) by Punit Arani. Reads Google
+    Flights' public results page, one page per command, merged with Kiwi,
+    Skiplagged and the other providers. No API key required. The MCP server
+    (trvl mcp) has more filters than this CLI capability, such as departure
+    times, bags and alliances.

@@ -34,15 +34,6 @@ schema:
       max_results:
         type: integer
         description: "Top N results to return (default: 5)"
-      max_api_calls:
-        type: integer
-        description: "API call budget (default: 15)"
-      need_checked_bag:
-        type: boolean
-        description: Whether a checked bag is needed
-      carry_on_only:
-        type: boolean
-        description: Carry-on only trip
     required: [origin, destination, departure_date]
   output:
     type: object
@@ -117,12 +108,17 @@ providers:
     config:
       command: trvl
       args:
-        - optimize-booking
+        - optimize
+        - "--depart={departure_date}"
+        - "--format=json"
+        - {arg: "--return={return_date}", if: return_date}
+        - {arg: "--flex={flex_days}", if: flex_days}
+        - {arg: "--guests={guests}", if: guests}
+        - {arg: "--currency={currency}", if: currency}
+        - {arg: "--results={max_results}", if: max_results}
+        - "--"
         - "{origin}"
         - "{destination}"
-        - "{departure_date}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

@@ -92,12 +92,14 @@ providers:
       command: trvl
       args:
         - suggest
+        - "--around={target_date}"
+        - "--format=json"
+        - {arg: "--flex={flex_days}", if: flex_days}
+        - {arg: "--round-trip={round_trip}", if: round_trip}
+        - {arg: "--duration={duration}", if: duration}
+        - "--"
         - "{origin}"
         - "{destination}"
-        - "--around"
-        - "{target_date}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

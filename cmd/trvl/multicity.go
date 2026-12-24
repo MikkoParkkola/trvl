@@ -13,10 +13,29 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// optimizeMultiCity is the optimiser behind `trvl multi-city`; tests replace it.
+var optimizeMultiCity = trip.OptimizeMultiCity
+
+// datesValue is multi-city's --dates: every date as given, from one
+// START,END value or from the flag given twice, blank ones kept. pflag's own
+// list flag drops a blank value, so "--dates= --dates=END" would make END the
+// departure; here the blank departure stays and is refused.
+type datesValue []string
+
+func (d *datesValue) String() string { return "[" + strings.Join(*d, ",") + "]" }
+func (d *datesValue) Type() string   { return "stringSlice" }
+func (d *datesValue) Set(s string) error {
+	*d = append(*d, strings.Split(s, ",")...)
+	return nil
+}
+func (d *datesValue) Append(s string) error    { *d = append(*d, s); return nil }
+func (d *datesValue) Replace(v []string) error { *d = append((*d)[:0], v...); return nil }
+func (d *datesValue) GetSlice() []string       { return *d }
+
 func multiCityCmd() *cobra.Command {
 	var (
 		visit          []string
-		dates          string
+		dates          datesValue
 		formatOut      string
 		targetCurrency string
 	)
@@ -57,17 +76,18 @@ Examples:
 				}
 			}
 
-			// Parse dates.
+			// Parse dates: the departure, then the return if given, as
+			// "start,end" or the flag twice. A departure alone (or "start,")
+			// prices the flight home on it.
 			var departDate, returnDate string
-			if dates != "" {
-				parts := strings.SplitN(dates, ",", 2)
-				departDate = strings.TrimSpace(parts[0])
-				if len(parts) > 1 {
-					returnDate = strings.TrimSpace(parts[1])
-				}
+			if len(dates) > 0 {
+				departDate = strings.TrimSpace(dates[0])
 			}
-			if departDate == "" {
-				return fmt.Errorf("--dates is required (format: YYYY-MM-DD,YYYY-MM-DD)")
+			if len(dates) > 1 {
+				returnDate = strings.TrimSpace(dates[1])
+			}
+			if departDate == "" || len(dates) > 2 {
+				return fmt.Errorf("--dates takes the departure date and, optionally, the return date: --dates START, --dates START,END or --dates START --dates END (got %d values)", len(dates))
 			}
 
 			ctx, cancel := context.WithTimeout(cmd.Context(), 120*time.Second)
@@ -84,7 +104,7 @@ Examples:
 				Currency:   targetCurrency,
 			}
 
-			result, err := trip.OptimizeMultiCity(ctx, home, cities, opts)
+			result, err := optimizeMultiCity(ctx, home, cities, opts)
 			if err != nil {
 				return err
 			}
@@ -114,7 +134,7 @@ Examples:
 	}
 
 	cmd.Flags().StringSliceVar(&visit, "visit", nil, "Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)")
-	cmd.Flags().StringVar(&dates, "dates", "", "Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD): every leg on start, the flight home on end")
+	cmd.Flags().Var(&dates, "dates", "Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); every leg on START, the flight home on END (or START when no END)")
 	cmd.Flags().StringVar(&formatOut, "format", "table", "Output format: table, json")
 	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every leg is searched and priced in (e.g. EUR, USD); default: display currency preference, else EUR")
 

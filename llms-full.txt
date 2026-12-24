@@ -544,7 +544,7 @@ Status: current (not deprecated).
 
 Flags:
 - --currency string: Currency every leg is searched and priced in (e.g. EUR, USD); default: display currency preference, else EUR
-- --dates string: Travel dates as start,end (YYYY-MM-DD,YYYY-MM-DD): every leg on start, the flight home on end
+- --dates stringSlice: Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); every leg on START, the flight home on END (or START when no END)
 - --format string (default table): Output format: table, json
 - --visit stringSlice: Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)
 
