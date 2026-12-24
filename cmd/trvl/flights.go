@@ -55,6 +55,11 @@ func flightsCmd() *cobra.Command {
 ORIGIN and DESTINATION are IATA codes, comma-separated for multi-airport.
 DATE is the departure date in YYYY-MM-DD format.
 
+For a round trip on fixed dates in economy for one adult between two airports
+with no other setting, --format json also carries matrix_url: the same search
+on ITA Matrix, to open in your browser (trvl sends nothing to Matrix). The
+terminal shows it only when Google Flights gave no fares.
+
 Examples:
   trvl flights HEL NRT 2026-06-15
   trvl flights AMS,EIN,ANR HEL,TKU,TLL 2026-06-15
@@ -204,6 +209,9 @@ Examples:
 				}
 			}
 			result, err = searchFlightsCommand(cmd.Context(), providerList, origins, destinations, date, opts)
+			// The link is built from the final request and set on every path
+			// that returns a result, a provider error included.
+			flights.AttachMatrixLink(result, origins, destinations, date, opts)
 			if err != nil {
 				return reportFlightFailure(os.Stdout, format, soloFailureResult(result, provider, err), err)
 			}
@@ -421,6 +429,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 		if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {
 			fmt.Println(notes)
 		}
+		printMatrixNote(os.Stdout, result)
 		printUnrankedFares(result.UnrankedFares, result.UnrankedOmitted)
 		return nil
 	}
@@ -446,6 +455,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 		fmt.Println(notes)
 		fmt.Println()
 	}
+	printMatrixNote(os.Stdout, result)
 
 	showProvider := false
 	showNotes := false
@@ -677,6 +687,22 @@ func reportFlightFailure(w io.Writer, format string, result *models.FlightSearch
 // single-provider searches return no result on error, which left
 // --format json empty; their error becomes that provider's status
 // (MIK-8041). An existing result is returned unchanged.
+// printMatrixNote prints the ITA Matrix link on the terminal, only where trvl
+// already prints a browser link: the Google Flights row that got no fares. It
+// reads the link from the result when it prints, so the stored hint (which
+// JSON and MCP carry too) never holds the sentence.
+func printMatrixNote(w io.Writer, result *models.FlightSearchResult) {
+	if result == nil || result.MatrixURL == "" {
+		return
+	}
+	for _, st := range result.ProviderStatuses {
+		if st.FixHintCode == models.FixHintGoogleRetryLink {
+			_, _ = fmt.Fprintf(w, "%s\n%s\n\n", result.MatrixNote, result.MatrixURL)
+			return
+		}
+	}
+}
+
 func soloFailureResult(result *models.FlightSearchResult, provider string, err error) *models.FlightSearchResult {
 	if result != nil {
 		return result

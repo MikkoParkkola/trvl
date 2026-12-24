@@ -116,6 +116,17 @@ func primaryAirport(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// airportList splits a comma-separated airport argument into its codes.
+func airportList(s string) []string {
+	var out []string
+	for _, code := range strings.Split(s, ",") {
+		if code = strings.ToUpper(strings.TrimSpace(code)); code != "" {
+			out = append(out, code)
+		}
+	}
+	return out
+}
+
 // searchCalendar is the date search the dates tool runs; a test seam.
 var searchCalendar = flights.SearchCalendar
 

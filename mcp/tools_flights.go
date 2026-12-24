@@ -280,6 +280,8 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	// below via FilterFlightsByBudget).
 
 	result, err := dispatchFlightSearchFunc(ctx, args, origin, dest, date, opts)
+	// The ITA Matrix link of the final request (MIK-11550), on every result.
+	flights.AttachMatrixLink(result, airportList(origin), airportList(dest), date, opts)
 	if err != nil {
 		if result != nil {
 			return nil, nil, withProviderFailures(err, result.ProviderStatuses)
