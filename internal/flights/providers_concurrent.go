@@ -27,7 +27,7 @@ func runKiwiProvider(ctx context.Context, client *batchexec.Client, origin, dest
 			Name:    "Kiwi",
 			Status:  "skipped",
 			Error:   "options not supported by Kiwi (e.g. round-trip, alliance/airline filters, baggage requirements)",
-			FixHint: "drop unsupported options or call Kiwi directly via provider=kiwi (when supported)",
+			FixHint: "drop the unsupported options to include Kiwi in the search",
 		}}
 	}
 	flights, err := SearchKiwiFlights(ctx, origin, destination, date, currency, opts)

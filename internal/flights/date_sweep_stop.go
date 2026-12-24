@@ -12,10 +12,12 @@ import (
 // more refusals and deepens the block, so the sweep stops asking it. The stop
 // belongs to one sweep; the shared circuit breaker keeps its own rule.
 
-// sweepStop records where and why a provider was stopped. key is the
-// provider's task name (its status ID); provider is the name shown.
+// sweepStop records why a provider was stopped. key is the provider's task
+// name (its status ID); provider is the name shown. No day is kept: days run
+// concurrently, so the day that reported the refusal first need not be the
+// earliest, and every day not yet started skips the provider.
 type sweepStop struct {
-	key, provider, date, reason, msg string
+	key, provider, reason, msg string
 }
 
 // stopKey is the key a status is stopped under: its ID, which is the
@@ -35,13 +37,6 @@ type sweepStops struct {
 }
 
 type sweepStopsKey struct{}
-type sweepDayKey struct{}
-
-// withSweepDay names the day a search inside a sweep is for, so a refusal
-// can be dated.
-func withSweepDay(ctx context.Context, date string) context.Context {
-	return context.WithValue(ctx, sweepDayKey{}, date)
-}
 
 func stopsOf(ctx context.Context) *sweepStops {
 	s, _ := ctx.Value(sweepStopsKey{}).(*sweepStops)
@@ -59,13 +54,14 @@ func (s *sweepStops) stopped(provider string) (sweepStop, bool) {
 	return st, ok
 }
 
-// note records a refusal; the first one for a provider is kept.
-func (s *sweepStops) note(ctx context.Context, st models.ProviderStatus) {
+// note records a refusal; the first one for a provider is kept. Only a
+// provider that was asked can refuse: an unconfigured one's explanation may
+// read as a block, but it was never sent a request.
+func (s *sweepStops) note(st models.ProviderStatus) {
 	reason := st.EffectiveReason()
-	if s == nil || (reason != models.ReasonBlocked && reason != models.ReasonRateLimited) {
+	if s == nil || !dayStatusAsked(st.Status) || (reason != models.ReasonBlocked && reason != models.ReasonRateLimited) {
 		return
 	}
-	date, _ := ctx.Value(sweepDayKey{}).(string)
 	key, name := stopKey(st), st.Name
 	if name == "" {
 		name = key
@@ -75,7 +71,7 @@ func (s *sweepStops) note(ctx context.Context, st models.ProviderStatus) {
 	if _, ok := s.by[key]; ok {
 		return
 	}
-	s.by[key] = sweepStop{key: key, provider: name, date: date, reason: reason, msg: st.Error}
+	s.by[key] = sweepStop{key: key, provider: name, reason: reason, msg: st.Error}
 	s.order = append(s.order, key)
 }
 
@@ -101,6 +97,6 @@ func stoppedOutcome(st sweepStop) providerOutcome {
 		Name:   st.provider,
 		Status: models.StatusRateLimited,
 		Reason: st.reason,
-		Error:  "not asked: refused earlier in this date range (" + st.date + "): " + st.msg,
+		Error:  "not asked: refused earlier in this date range: " + st.msg,
 	}}
 }

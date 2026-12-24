@@ -41,9 +41,6 @@ func withCallerFlags(caller, passCtx context.Context) context.Context {
 		if s := stopsOf(caller); s != nil {
 			passCtx = context.WithValue(passCtx, sweepStopsKey{}, s)
 		}
-		if d, ok := caller.Value(sweepDayKey{}).(string); ok {
-			passCtx = withSweepDay(passCtx, d)
-		}
 	}
 	if inRoundTripLeg(caller) {
 		passCtx = withRoundTripLeg(passCtx)

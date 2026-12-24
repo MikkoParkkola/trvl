@@ -9,6 +9,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 )
 
 // pageLetOut tries a search context's Google page against a closed local
@@ -39,6 +40,18 @@ func TestTripCostGivesThePageToTheOutbound(t *testing.T) {
 	out, ret := costFlightContexts(t.Context())
 	if !pageLetOut(out, "HEL", "BCN", "2026-07-01") || pageLetOut(ret, "BCN", "HEL", "2026-07-08") {
 		t.Error("want the outbound, and only the outbound, to ask Google")
+	}
+}
+
+// Neither a plan nor a cost shows a savings result, so none of their flight
+// searches starts a savings pass (MIK-11544).
+func TestPlanAndCostSearchesRunNoSavingsPass(t *testing.T) {
+	out, ret, rt := planFlightContexts(t.Context(), true)
+	cOut, cRet := costFlightContexts(t.Context())
+	for i, ctx := range []context.Context{out, ret, rt, cOut, cRet} {
+		if !searchctx.SavingsPassSuppressed(ctx) {
+			t.Errorf("context %d (plan out, ret, rt; cost out, ret) may start a savings pass", i)
+		}
 	}
 }
 

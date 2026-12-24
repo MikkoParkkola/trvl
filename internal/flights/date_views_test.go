@@ -57,7 +57,6 @@ func TestSweepStopsARefusingProvider(t *testing.T) {
 	ctx := withDateSweep(context.Background())
 	var kiwiAsked, otherAsked atomic.Int32
 	for day := 1; day <= 31; day++ {
-		date := "2027-03-" + twoDigits(day)
 		tasks := []providerTask{
 			{name: "kiwi-stop-test", run: func(context.Context) providerOutcome {
 				kiwiAsked.Add(1)
@@ -73,7 +72,7 @@ func TestSweepStopsARefusingProvider(t *testing.T) {
 				return providerOutcome{succeeded: true, status: models.ProviderStatus{Name: "other-stop-test", Status: models.StatusOK}}
 			}},
 		}
-		out := runProviderTasks(withSweepDay(ctx, date), tasks, 2, perProviderTimeout)
+		out := runProviderTasks(ctx, tasks, 2, perProviderTimeout)
 		if day > 3 && out[0].status.Error == "" {
 			t.Fatalf("day %d: stopped provider reported %+v, want the stop named", day, out[0].status)
 		}
@@ -86,12 +85,12 @@ func TestSweepStopsARefusingProvider(t *testing.T) {
 // DATES.6: a refusal that arrives while a task waits for its slot stops that
 // task too: the stop is checked where the request starts.
 func TestSweepStopIsCheckedWhereTheRequestStarts(t *testing.T) {
-	ctx := withSweepDay(withDateSweep(context.Background()), "2027-03-02")
+	ctx := withDateSweep(context.Background())
 	var waitingRan atomic.Int32
 	tasks := []providerTask{
 		{name: "first-stop-test", run: func(context.Context) providerOutcome {
 			// Another day's refusal from the waiting provider lands now.
-			stopsOf(ctx).note(withSweepDay(ctx, "2027-03-01"), models.ProviderStatus{ID: "waiting-stop-test", Name: "Waiting", Status: models.StatusRateLimited, Reason: models.ReasonBlocked, Error: "HTTP 403"})
+			stopsOf(ctx).note(models.ProviderStatus{ID: "waiting-stop-test", Name: "Waiting", Status: models.StatusRateLimited, Reason: models.ReasonBlocked, Error: "HTTP 403"})
 			return providerOutcome{succeeded: true, status: models.ProviderStatus{ID: "first-stop-test", Status: models.StatusOK}}
 		}},
 		{name: "waiting-stop-test", run: func(context.Context) providerOutcome {
@@ -122,17 +121,12 @@ func TestTwoSweepsNeverShareADay(t *testing.T) {
 // DATES.6: a shared search's pass context keeps the caller's sweep stop list
 // and day, so a refusal it sees stops the caller's sweep, not a copy.
 func TestPassContextKeepsTheSweepStops(t *testing.T) {
-	caller := withSweepDay(withDateSweep(context.Background()), "2027-03-04")
+	caller := withDateSweep(context.Background())
 	pass := withCallerFlags(caller, context.Background())
 	if stopsOf(pass) != stopsOf(caller) || stopsOf(pass) == nil {
 		t.Fatal("the pass context has a different stop list from the sweep that started it")
 	}
-	if d, _ := pass.Value(sweepDayKey{}).(string); d != "2027-03-04" {
-		t.Fatalf("pass context day %q, want the caller's day", d)
-	}
 }
-
-func twoDigits(n int) string { return string(rune('0'+n/10)) + string(rune('0'+n%10)) }
 
 // DATES.3/4: a range with gaps names the days not searched and the days
 // searched in part, with the failing provider; a gap never reads as "no fare".
@@ -186,7 +180,7 @@ func TestSweepNamesAStoppedProviderOnce(t *testing.T) {
 	stubSweepDays(t, func(_ context.Context, date string) *models.FlightSearchResult {
 		kiwi := models.ProviderStatus{ID: "kiwi", Name: "Kiwi", Status: models.StatusRateLimited, Reason: models.ReasonBlocked, Error: "HTTP 403"}
 		if date != "2027-03-01" {
-			kiwi = stoppedOutcome(sweepStop{key: "kiwi", provider: "Kiwi", date: "2027-03-01", reason: models.ReasonBlocked, msg: "HTTP 403"}).status
+			kiwi = stoppedOutcome(sweepStop{key: "kiwi", provider: "Kiwi", reason: models.ReasonBlocked, msg: "HTTP 403"}).status
 		}
 		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{{Price: 100, Currency: "EUR"}},
 			ProviderStatuses: []models.ProviderStatus{kiwi, {Name: "skiplagged", Status: models.StatusOK, Results: 1}}}
