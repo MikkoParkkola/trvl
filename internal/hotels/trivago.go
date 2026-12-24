@@ -467,9 +467,6 @@ func SearchTrivago(ctx context.Context, location string, opts HotelSearchOptions
 	if opts.CheckIn == "" || opts.CheckOut == "" {
 		return nil, fmt.Errorf("trivago: check-in and check-out dates are required")
 	}
-	if opts.Guests <= 0 {
-		opts.Guests = 2
-	}
 	currency := opts.Currency
 	if currency == "" {
 		currency = "USD"

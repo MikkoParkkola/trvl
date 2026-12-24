@@ -264,7 +264,7 @@ func withBookingStay(rawURL, checkIn, checkOut string, guests int, childrenAges 
 	q := u.Query()
 	q.Set("checkin", checkIn)
 	q.Set("checkout", checkOut)
-	if guests > 0 {
+	if guests > 0 || len(childrenAges) > 0 {
 		adults, _ := models.PartyOf(guests, childrenAges)
 		setBookingParty(q, adults, childrenAges)
 	}
