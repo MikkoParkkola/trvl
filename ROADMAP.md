@@ -4,7 +4,8 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Shipped
 
-- **v1.33.0** (2026-12-14): current release line. Price drops arrive as MCP events; each OAuth subject sees only its own watches; an MCP server counts tool use and sends the counts with the daily heartbeat; `trvl airports` and `trvl capabilities` are new; ground stops carry provider ids and coordinates; flight, hotel and deal results drop entries that cannot be real. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.34.0** (2026-12-24): current release line. Google flight search can return fares again, though Google sometimes answers with a bot check (trvl reads Google's public results page); flight, round-trip, multi-city and find prices rank and add up in one currency; multi-city prices the flight home on the return date; date views price day by day; watch alerts pass their text to the desktop notifier as data.
+- **v1.33.0** (2026-12-14): Price drops arrive as MCP events; each OAuth subject sees only its own watches; an MCP server counts tool use and sends the counts with the daily heartbeat; `trvl airports` and `trvl capabilities` are new; ground stops carry provider ids and coordinates; flight, hotel and deal results drop entries that cannot be real. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.32.0** (2026-12-07): `trvl route` finds itineraries again (each leg search gets 60 s, not 10 s) and marks a trip total unavailable when a leg has no fare or the fares are in different currencies; flights without a fare, euro deal prices and failed `--format json` commands report honestly; the Claude plugin starts trvl from the pinned npm package, so a fresh install works without a separate binary (it needs Node.js for `npx`). See [CHANGELOG.md](CHANGELOG.md).
 - **v1.31.0** (2026-12-05): `trvl forecast` places a quote among the prices recorded for the same trip instead of printing an unfounded drop probability (breaking for scripts: `--trip-date` is required and the JSON shape changed); round-trip searches keep their own price history; when every recorded price is the same, a quote at that price reads as typical, not low. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.30.1** (2026-12-04): Two trvl processes running at once, such as the MCP server and a terminal, no longer overwrite each other's provider settings; after upgrading, restart a running MCP server. See [CHANGELOG.md](CHANGELOG.md).
@@ -41,7 +42,7 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Next
 
-v1.33.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
+v1.34.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
 
 ## Meta
 
