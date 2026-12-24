@@ -18,6 +18,7 @@ const (
 	Wikivoyage    = "wikivoyage"
 	Geoapify      = "geoapify"
 	ExchangeRates = "exchangerate-api"
+	Baolau        = "baolau"
 )
 
 type source struct{ text, url string }
@@ -30,6 +31,7 @@ var sources = map[string]source{
 	Geoapify:      {"Places data: Geoapify", "https://www.geoapify.com"},
 	Wikivoyage:    {"Guide text from Wikivoyage, CC BY-SA 3.0", "https://en.wikivoyage.org"},
 	ExchangeRates: {"Rates By Exchange Rate API", "https://www.exchangerate-api.com"},
+	Baolau:        {"Train, bus and ferry data: Baolau", "https://www.baolau.com"},
 }
 
 // Line is the credit for one source: its wording and its link, or "" for an

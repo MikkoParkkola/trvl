@@ -34,7 +34,7 @@ func searchGroundTool() ToolDef {
 				"currency":                {Type: "string", Description: "Price currency (default: EUR)"},
 				"type":                    {Type: "string", Description: "Filter: bus, train, ferry, or empty for all"},
 				"max_price":               {Type: "number", Description: "Maximum price filter (0 = no limit)"},
-				"provider":                {Type: "string", Description: "Restrict to provider: flixbus, regiojet, trainline, sncf, transitous, db, oebb, ns, vr, tallink, dfds, vikingline, eckeroline, ferryhopper"},
+				"provider":                {Type: "string", Description: "Restrict to provider: flixbus, regiojet, trainline, sncf, transitous, db, oebb, ns, vr, tallink, dfds, vikingline, eckeroline, ferryhopper, baolau (Asia; asked only when named)"},
 				"allow_browser_fallbacks": {Type: "boolean", Description: "Allow browser/curl/cookie-assisted provider fallbacks (default: false)"},
 			},
 			Required: []string{"from", "to", "date"},
@@ -94,6 +94,7 @@ func groundRoutesOutputSchema() interface{} {
 			"price_max":        schemaNum(),
 			"currency":         schemaString(),
 			"price_provenance": groundPriceProvenanceSchema(),
+			"price_checked_at": schemaStringDesc("When the provider last checked an estimated price (RFC 3339); absent when it gave none."),
 			"sources": schemaArrayDesc("Providers that sold this connection; search_ground lists them only when more than one did.", map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
@@ -602,9 +603,9 @@ func groundPriceLabel(r models.GroundRoute) string {
 	}
 	symbols := map[string]string{"EUR": "€", "GBP": "£", "USD": "$"}
 	if sym, ok := symbols[strings.ToUpper(r.Currency)]; ok {
-		return fmt.Sprintf("~%s%.0f (est.)", sym, r.Price)
+		return fmt.Sprintf("~%s%.0f (est.%s)", sym, r.Price, r.PriceCheckedNote())
 	}
-	return fmt.Sprintf("~%s %.0f (est.)", r.Currency, r.Price)
+	return fmt.Sprintf("~%s %.0f (est.%s)", r.Currency, r.Price, r.PriceCheckedNote())
 }
 
 // safeTimeSlice extracts HH:MM from an ISO 8601 timestamp, or returns the raw string.
