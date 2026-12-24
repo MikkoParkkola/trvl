@@ -124,7 +124,6 @@ func hotelPricesOutputSchema() interface{} {
 			"booking_fallback_url": schemaStringDesc("Durable Booking.com property+date deep-link that never 404s, used when a provider link expires."),
 			"party":                hotelPartySchema(),
 			"tourist_tax_note":     schemaStringDesc("Descriptive caveat that a local tourist or city tax may be payable in cash at the property and is not in any online total. Never a numeric estimate; never affects ranking."),
-			"notice":               schemaStringDesc("Plain advisory that can accompany prices, for example that they are for one room when several were asked for."),
 			"price_position": map[string]interface{}{
 				"type":        "object",
 				"description": "Where this stay's cheapest price sits in its own history (MIK-6229). Only assert a verdict when confident=true.",
@@ -144,7 +143,7 @@ func hotelPricesOutputSchema() interface{} {
 			"booking_readiness_reasons":         schemaStringArrayDesc("Which signals drove the readiness verdict down (e.g. 'refundability not known')."),
 			"booking_readiness_ceiling":         schemaStringDesc("Present only when the selected lowest-price seller cannot reach 'ready' because it did not supply cancellation terms. Seller refundability is carried when the provider exposes it, so this ceiling is conditional rather than permanent. IMPORTANT: it explains missing evidence only; booking_readiness_reasons may still report actionable findings such as an expiring link or an unverified price. Use hotel_rooms for richer room-level evidence."),
 			"booking_readiness_ceiling_reasons": schemaStringArrayDesc("Which signals this endpoint cannot supply at all, as distinct from ones it looked for and did not find."),
-			"notice":                            schemaString(),
+			"notice":                            schemaStringDesc("Plain advisory that can accompany prices, for example that they are for one room when several were asked for."),
 			"error":                             schemaString(),
 		},
 		"required": []string{"success"},
