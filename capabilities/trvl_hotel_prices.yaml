@@ -57,13 +57,11 @@ providers:
       command: trvl
       args:
         - prices
+        - "--checkin={check_in}"
+        - "--checkout={check_out}"
+        - "--format=json"
+        - "--"
         - "{hotel_id}"
-        - "--checkin"
-        - "{check_in}"
-        - "--checkout"
-        - "{check_out}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

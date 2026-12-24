@@ -69,11 +69,12 @@ providers:
       command: trvl
       args:
         - weekend
+        - "--month={month}"
+        - "--format=json"
+        - {arg: "--budget={max_budget}", if: max_budget}
+        - {arg: "--nights={nights}", if: nights}
+        - "--"
         - "{origin}"
-        - "--month"
-        - "{month}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact

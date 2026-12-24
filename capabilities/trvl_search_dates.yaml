@@ -65,12 +65,14 @@ providers:
       command: trvl
       args:
         - dates
+        - "--from={start_date}"
+        - "--to={end_date}"
+        - "--format=json"
+        - {arg: "--duration={trip_duration}", if: trip_duration}
+        - {arg: "--round-trip={is_round_trip}", if: is_round_trip}
+        - "--"
         - "{origin}"
         - "{destination}"
-        - "{start_date}"
-        - "{end_date}"
-        - "--format"
-        - "json"
 
 cache:
   strategy: exact
