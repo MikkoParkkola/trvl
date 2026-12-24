@@ -117,11 +117,7 @@ func TestReplyBudgetHotelsPinsCurrencyAwareLeadIn(t *testing.T) {
 	rows[150].Currency, rows[150].Price, rows[150].ComparablePrice = "KWD", 5, 0
 	rows[299].Price, rows[299].ComparablePrice = 25, 25
 	stubHotelSearch(t, rows)
-	got := callGroundTool(t, "search_hotels", mergeArgs(budgetHotelArgs, map[string]any{"sort": "rating"}))
-	if got.isError {
-		t.Fatalf("isError: %s", got.errText)
-	}
-	assertUnderPromise(t, got)
+	got := searchHotelsUnderPromise(t, mergeArgs(budgetHotelArgs, map[string]any{"sort": "rating"}))
 	names := rowNames(got.structured, "hotels", "name")
 	if !slices.Contains(names, "Hotel 299") {
 		t.Errorf("the EUR 25 lead-in hotel was cut; shown %d rows", len(names))

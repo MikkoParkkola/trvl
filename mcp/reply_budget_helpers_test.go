@@ -45,6 +45,18 @@ func assertUnderPromise(t *testing.T, c groundCall) {
 	}
 }
 
+// searchHotelsUnderPromise runs search_hotels, fails on an error reply or on
+// a result over the 50 KB promise, and returns the call.
+func searchHotelsUnderPromise(t *testing.T, args map[string]any) groundCall {
+	t.Helper()
+	c := callGroundTool(t, "search_hotels", args)
+	if c.isError {
+		t.Fatalf("isError: %s", c.errText)
+	}
+	assertUnderPromise(t, c)
+	return c
+}
+
 // assertPointerReply checks an over-budget reply (#825): the assistant gets
 // structuredOnlyNote instead of a JSON copy, a summary is still shown, and the
 // rows are in structuredContent. TestPointerContentBlocksAudiences pins that

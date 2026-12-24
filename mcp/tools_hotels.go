@@ -276,7 +276,7 @@ func handleSearchHotels(ctx context.Context, args map[string]any, elicit ElicitF
 	summary := hotelSummary(result, req.Location)
 	total := len(result.Hotels)
 	pinned := hotelSummaryPins(result.Hotels)
-	content, structured, err := fitReply(result.Hotels, dropTail(func(h models.HotelResult) bool { return pinned[hotelPinKey(h)] }),
+	content, structured, err := fitReply(result.Hotels, hotelRowsDrop(func(h models.HotelResult) bool { return pinned[hotelPinKey(h)] }, req.Options.Currency, stayNights(req.CheckIn, req.CheckOut)),
 		func(shown []models.HotelResult, trimmed bool) (string, any) {
 			view := *result
 			view.Hotels, view.Count = shown, len(shown)
@@ -285,6 +285,9 @@ func handleSearchHotels(ctx context.Context, args map[string]any, elicit ElicitF
 				return summary, resp
 			}
 			resp.BudgetOmitted = total - len(shown)
+			if resp.BudgetOmitted == 0 { // only room lists were shortened
+				return summary + roomsShortenedNote, resp
+			}
 			return summary + budgetNote(len(shown), total, "hotels", "stars, min_rating, max_price or property_type, or change sort"), resp
 		})
 	return withOfferNote(note, content), structured, err
