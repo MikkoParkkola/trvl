@@ -33,8 +33,10 @@ func (c *Client) armIfPageRefused(refused pageRefusal, resp *http.Response, body
 	if !ok {
 		pause = googleRefusalWait(resp.StatusCode, "", nil, now)
 	}
-	c.armRefusal(keyFlights, pause)
-	c.recordFlightsPauseSource(ok)
+	deadline, own := c.armRefusal(keyFlights, pause)
+	// The note is tied to the deadline actually in force: when a later one
+	// was already set, Google's wait is not the one that ends the pause.
+	c.recordFlightsPauseSource(ok && own, deadline)
 	logPageRefusal(resp, named, ok, pause)
 	return true
 }

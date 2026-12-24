@@ -81,11 +81,11 @@ type Client struct {
 	// flightsRPCRefuseUntil is the deadline a refused gated Flights RPC arms;
 	// only those RPCs read it (see refusalKey).
 	flightsRPCRefuseUntil time.Time
-	// flightsNamed records that this process armed the Flights pause with a
-	// wait Google named; lastPage is when this process last sent a results
-	// page. Both are guarded by googleMu (MIK-11488).
-	flightsNamed bool
-	lastPage     time.Time
+	// flightsNamedUntil is the deadline of a Flights pause this process armed
+	// with a wait Google named (zero otherwise); lastPage is when this process
+	// last sent a results page. Both are guarded by googleMu (MIK-11488).
+	flightsNamedUntil time.Time
+	lastPage          time.Time
 
 	// stealthHTTP is the opt-in, operator-authorized stealth transport. It is
 	// the full Chrome 146 HTTP/2 fingerprint client (ChromeHTTPClient), which

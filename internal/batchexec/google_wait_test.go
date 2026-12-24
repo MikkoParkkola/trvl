@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -119,6 +121,26 @@ func TestRefusalLogNamesTheWaitAndHeaderNamesOnly(t *testing.T) {
 	_, _ = d.FetchFlightsPage(context.Background(), FlightsPageURL+"?tfs=x")
 	if !strings.Contains(buf.String(), "named_wait=none") {
 		t.Errorf("a refusal with no wait must log named_wait=none:\n%s", buf.String())
+	}
+}
+
+// A stale "named" file, written for another deadline, claims nothing: the
+// pause on disk then counts as trvl's default and is bounded as before.
+func TestStaleNamedFileClaimsNothing(t *testing.T) {
+	dir := t.TempDir()
+	c := NewTestClient("http://127.0.0.1:1")
+	c.refusalDir = dir
+	long := time.Now().Add(3 * time.Hour)
+	if err := c.writeRefusalDeadline(keyFlights, long); err != nil {
+		t.Fatal(err)
+	}
+	other := long.Add(-time.Minute)
+	if err := os.WriteFile(filepath.Join(dir, googleFlightsPauseSourceFilename), []byte(other.Format(time.RFC3339Nano)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	until, named := c.FlightsPause(time.Now())
+	if named || until.After(time.Now().Add(googleRefusalCap+time.Minute)) {
+		t.Fatalf("pause %v named %v; a stale file must neither name the pause nor lift the cap", until, named)
 	}
 }
 

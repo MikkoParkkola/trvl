@@ -23,9 +23,10 @@ import (
 const googleNamedWaitMax = 7 * 24 * time.Hour
 
 // The Flights pause file keeps only its deadline, so an older trvl on the
-// same machine still reads it. Whether Google named that deadline is kept in
-// this file beside it ("named" or "default").
-const googleFlightsPauseSourceFilename = googleFlightsRefusalFilename + "-source"
+// same machine still reads it. When Google named that deadline, the same
+// deadline is written to this file beside it; it counts only while the two
+// are equal, so a stale file can never claim a wait Google did not name.
+const googleFlightsPauseSourceFilename = googleFlightsRefusalFilename + "-named"
 
 // googleFlightsLastPageFilename holds the time of the last results page sent
 // from this machine, for the gap in the page log line.
@@ -69,36 +70,46 @@ func isOverflow(err error) bool {
 func (c *Client) FlightsPause(now time.Time) (time.Time, bool) {
 	c.googleMu.Lock()
 	until := c.activeDeadline(keyFlights, now)
-	named := !until.IsZero() && c.flightsPauseNamed()
+	named := !until.IsZero() && c.flightsPauseNamed(until)
 	c.googleMu.Unlock()
 	return until, named
 }
 
-// flightsPauseNamed reads whether the current Flights pause was named by
-// Google: this process's own record first, then the file beside the pause.
-func (c *Client) flightsPauseNamed() bool {
-	if c.flightsNamed {
+// flightsPauseNamed reports whether Google named the Flights pause ending at
+// deadline: this process's own record first, then the file beside the pause.
+// Either counts only for that exact deadline.
+func (c *Client) flightsPauseNamed(deadline time.Time) bool {
+	if !c.flightsNamedUntil.IsZero() && c.flightsNamedUntil.Equal(deadline) {
 		return true
 	}
 	if c.refusalDir == "" {
 		return false
 	}
 	b, err := os.ReadFile(filepath.Join(c.refusalDir, googleFlightsPauseSourceFilename))
-	return err == nil && strings.TrimSpace(string(b)) == "named"
+	if err != nil {
+		return false
+	}
+	t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(b)))
+	return err == nil && t.Equal(deadline)
 }
 
-// recordFlightsPauseSource notes who set the Flights pause. A failed write
-// only loses the label; the pause itself is in its own file.
-func (c *Client) recordFlightsPauseSource(named bool) {
-	c.flightsNamed = named
+// recordFlightsPauseSource notes that Google named the Flights pause ending
+// at deadline, or, for trvl's default, removes any earlier note. A failed
+// write only loses the label: the pause itself is in its own file.
+func (c *Client) recordFlightsPauseSource(named bool, deadline time.Time) {
+	c.flightsNamedUntil = time.Time{}
+	if named {
+		c.flightsNamedUntil = deadline
+	}
 	if c.refusalDir == "" {
 		return
 	}
-	source := "default"
-	if named {
-		source = "named"
+	path := filepath.Join(c.refusalDir, googleFlightsPauseSourceFilename)
+	if !named {
+		_ = os.Remove(path)
+		return
 	}
-	if err := os.WriteFile(filepath.Join(c.refusalDir, googleFlightsPauseSourceFilename), []byte(source), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(deadline.Format(time.RFC3339Nano)), 0o600); err != nil {
 		slog.Debug("google pause source persist", "error", err)
 	}
 }
