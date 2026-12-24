@@ -1,0 +1,256 @@
+package optimizer
+
+import (
+	"math"
+	"sort"
+	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/baggage"
+	"github.com/MikkoParkkola/trvl/internal/hacks"
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
+
+// priceCandidate computes all-in cost for a searched candidate.
+func priceCandidate(c *candidate, input OptimizeInput) {
+	// Pre-priced candidates (rail, ferry) already have baseCost set.
+	// No bag fees for ground transport.
+	if c.prePriced {
+		c.allInCost = c.baseCost + c.transferCost
+		return
+	}
+
+	if len(c.flights) == 0 {
+		return
+	}
+
+	bestFlight := c.flights[0]
+	for _, f := range c.flights[1:] {
+		if f.Price > 0 && (bestFlight.Price <= 0 || f.Price < bestFlight.Price) {
+			bestFlight = f
+		}
+	}
+	if bestFlight.Price <= 0 {
+		return
+	}
+
+	c.baseCost = bestFlight.Price
+	c.currency = bestFlight.Currency
+
+	// Check for error fare / flash sale.
+	isRoundTrip := c.returnDate != ""
+	if hackType, ok := hacks.CheckErrorFare(c.origin, c.dest, c.baseCost, isRoundTrip); ok {
+		c.hackTypes = append(c.hackTypes, hackType)
+	}
+
+	// Compute baggage costs via AllInCost.
+	ffStatuses := convertFFStatuses(input.FFStatuses)
+	airlineCode := ""
+	if len(bestFlight.Legs) > 0 {
+		airlineCode = bestFlight.Legs[0].AirlineCode
+	}
+
+	allIn, _ := baggage.AllInCost(
+		bestFlight.Price,
+		airlineCode,
+		input.NeedCheckedBag,
+		!input.CarryOnOnly, // needCarryOn = opposite of carryOnOnly
+		ffStatuses,
+	)
+
+	c.bagCost = allIn - bestFlight.Price
+	if c.bagCost < 0 {
+		c.bagCost = 0
+	}
+
+	// FF savings: difference between cost without FF and cost with FF.
+	allInNoFF, _ := baggage.AllInCost(
+		bestFlight.Price,
+		airlineCode,
+		input.NeedCheckedBag,
+		!input.CarryOnOnly,
+		nil, // no FF statuses
+	)
+	c.ffSavings = allInNoFF - allIn
+	if c.ffSavings < 0 {
+		c.ffSavings = 0
+	}
+
+	// All-in = base + bags - FF savings + transfer cost
+	c.allInCost = allIn + c.transferCost
+}
+
+// rankCandidates sorts by all-in cost and returns the top N options.
+func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResult {
+	// Filter to only searched + priced candidates.
+	var priced []*candidate
+	for _, c := range candidates {
+		if c.searched && c.allInCost > 0 {
+			priced = append(priced, c)
+		}
+	}
+
+	if len(priced) == 0 {
+		return &OptimizeResult{
+			Error: "no results found for any candidate strategy",
+		}
+	}
+
+	// Identify baseline (the direct booking candidate) to determine the
+	// reference currency for cross-candidate comparison.
+	var baseline *candidate
+	for _, c := range priced {
+		if len(c.hackTypes) == 0 {
+			baseline = c
+			break
+		}
+	}
+
+	// Determine the reference currency from the baseline (or the most common
+	// currency). Candidates in a different currency can't be compared by raw
+	// cost, so they sort after same-currency candidates.
+	refCurrency := input.Currency
+	if baseline != nil && baseline.currency != "" {
+		refCurrency = baseline.currency
+	}
+
+	// Sort: same-currency candidates by all-in cost first, then cross-currency.
+	sort.SliceStable(priced, func(i, j int) bool {
+		iMatch := strings.EqualFold(priced[i].currency, refCurrency)
+		jMatch := strings.EqualFold(priced[j].currency, refCurrency)
+		if iMatch != jMatch {
+			return iMatch // same-currency sorts before cross-currency
+		}
+		return priced[i].allInCost < priced[j].allInCost
+	})
+
+	n := input.MaxResults
+	if n > len(priced) {
+		n = len(priced)
+	}
+
+	result := &OptimizeResult{
+		Success: true,
+		Options: make([]BookingOption, n),
+	}
+
+	for i := 0; i < n; i++ {
+		c := priced[i]
+		opt := candidateToOption(c, i+1, input)
+
+		// Compute savings vs baseline (only when currencies match).
+		if baseline != nil && baseline.allInCost > 0 &&
+			strings.EqualFold(c.currency, baseline.currency) {
+			opt.SavingsVsBaseline = math.Round(baseline.allInCost - opt.AllInCost)
+		}
+
+		result.Options[i] = opt
+	}
+
+	// Set baseline if it was found and priced.
+	if baseline != nil {
+		bl := candidateToOption(baseline, 0, input)
+		result.Baseline = &bl
+	}
+
+	return result
+}
+
+// candidateToOption converts an internal candidate to the public BookingOption.
+func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOption {
+	var legs []Leg
+
+	// Add transfer leg if there is a positioning cost.
+	if c.transferCost > 0 {
+		legs = append(legs, Leg{
+			Type:     "ground",
+			From:     strings.ToUpper(input.Origin),
+			To:       c.origin,
+			Date:     c.departDate,
+			Price:    c.transferCost,
+			Currency: c.currency,
+			Notes:    "Ground transfer",
+		})
+	}
+
+	// Add outbound leg: ground for pre-priced, flight otherwise.
+	if c.prePriced {
+		legs = append(legs, Leg{
+			Type:     "ground",
+			From:     c.origin,
+			To:       c.dest,
+			Date:     c.departDate,
+			Price:    c.baseCost,
+			Currency: c.currency,
+			Notes:    c.strategy,
+		})
+	} else if len(c.flights) > 0 {
+		best := cheapestFlight(c.flights)
+		airline := ""
+		duration := best.Duration
+		if len(best.Legs) > 0 {
+			airline = best.Legs[0].Airline
+		}
+		legs = append(legs, Leg{
+			Type:     "flight",
+			From:     c.origin,
+			To:       c.dest,
+			Date:     c.departDate,
+			Price:    best.Price,
+			Currency: best.Currency,
+			Airline:  airline,
+			Duration: duration,
+		})
+	}
+
+	// Add destination transfer leg if it's an alternative destination.
+	for _, h := range c.hackTypes {
+		if h == "destination_airport" && c.transferCost > 0 {
+			legs = append(legs, Leg{
+				Type:     "ground",
+				From:     c.dest,
+				To:       strings.ToUpper(input.Destination),
+				Date:     c.departDate,
+				Price:    c.transferCost,
+				Currency: c.currency,
+				Notes:    "Ground transfer to final destination",
+			})
+			break
+		}
+	}
+
+	return BookingOption{
+		Rank:         rank,
+		Strategy:     c.strategy,
+		Legs:         legs,
+		BaseCost:     math.Round(c.baseCost),
+		BagCost:      math.Round(c.bagCost),
+		FFSavings:    math.Round(c.ffSavings),
+		TransferCost: math.Round(c.transferCost),
+		AllInCost:    math.Round(c.allInCost),
+		Currency:     c.currency,
+		HacksApplied: append([]string(nil), c.hackTypes...),
+	}
+}
+
+// cheapestFlight returns the flight with the lowest positive price.
+func cheapestFlight(flts []models.FlightResult) models.FlightResult {
+	best := flts[0]
+	for _, f := range flts[1:] {
+		if f.Price > 0 && (best.Price <= 0 || f.Price < best.Price) {
+			best = f
+		}
+	}
+	return best
+}
+
+// convertFFStatuses converts optimizer FFStatus to baggage.FFStatus.
+func convertFFStatuses(statuses []FFStatus) []baggage.FFStatus {
+	out := make([]baggage.FFStatus, len(statuses))
+	for i, s := range statuses {
+		out[i] = baggage.FFStatus{
+			Alliance: s.Alliance,
+			Tier:     s.Tier,
+		}
+	}
+	return out
+}
