@@ -139,6 +139,7 @@ These providers are part of trvl's source code and are active by default, apart 
 | European Sleeper | Booking site's public JSON API (europeansleeperprod-api.azurewebsites.net, used by booking.europeansleeper.eu) | Night trains Brussels↔Amsterdam↔Berlin↔Prague, Paris↔Berlin, Brussels↔Milan |
 | Snälltåget | Booking-app API (apiv2.snalltaget.se) with the site's anonymous guest token | Trains Stockholm↔Malmö↔Copenhagen↔Hamburg↔Berlin and the Stockholm↔Åre night train |
 | Ferry operators | Various APIs (DFDS, Viking Line, Tallink, Stena, Eckerö, FerryHopper) | No API key required |
+| Baolau | Public MCP endpoint `www.baolau.com/mcp`, `search_routes` only, asked only when a search names it | Terms: personal, non-commercial use only (read 2026-12-23); an hourly allowance of unpublished size for other clients, so trvl sends one request at a time, at most one per 3 s, and pauses 15 min after a refusal; `register_fare_alert` (takes an email address) is never called; results show "Train, bus and ferry data: Baolau" |
 | (Booking.com was moved to optional providers in v0.4.0) | — | — |
 | Distribusion | Partner API | Requires `DISTRIBUSION_API_KEY` |
 | Open-Meteo | Weather API | CC-BY 4.0 data; the free API is for non-commercial use only ([terms](https://open-meteo.com/en/terms), read 2026-12-23) |
