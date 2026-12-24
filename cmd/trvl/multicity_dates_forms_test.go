@@ -29,6 +29,7 @@ func TestMultiCityDatesForms(t *testing.T) {
 		{"departure only", []string{"2027-07-01"}, "2027-07-01", "", false},
 		{"departure and a trailing comma", []string{"2027-07-01,"}, "2027-07-01", "", false},
 		{"blank departure", []string{",2027-07-21"}, "", "", true},
+		{"blank departure, flag twice", []string{"", "2027-07-21"}, "", "", true},
 		{"three dates", []string{"2027-07-01,2027-07-10,2027-07-21"}, "", "", true},
 	}
 	for _, tc := range cases {
