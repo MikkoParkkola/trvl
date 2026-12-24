@@ -35,14 +35,11 @@ func withCallerFlags(caller, passCtx context.Context) context.Context {
 		passCtx = context.WithValue(passCtx, prefetchCtxKey{}, struct{}{})
 	}
 	if inDateSweep(caller) {
-		// The caller's own stop list and day, not a fresh sweep: a refusal
+		// The caller's own stop list, not a fresh sweep: a refusal
 		// the shared search sees must stop the sweep that asked for it.
 		passCtx = context.WithValue(passCtx, dateSweepCtxKey{}, struct{}{})
 		if s := stopsOf(caller); s != nil {
 			passCtx = context.WithValue(passCtx, sweepStopsKey{}, s)
-		}
-		if d, ok := caller.Value(sweepDayKey{}).(string); ok {
-			passCtx = withSweepDay(passCtx, d)
 		}
 	}
 	if inRoundTripLeg(caller) {
@@ -72,5 +69,5 @@ func flightQueryKey(ctx context.Context, client *batchexec.Client, origin, desti
 // own provider stops.
 func callerFlagsKey(ctx context.Context, opts SearchOptions) string {
 	return fmt.Sprintf("|savingsoff=%v|skip1w=%v|prefetch=%v|sweep=%v|rtleg=%v|stops=%p|google=%v|grant=%s",
-		searchctx.SavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx), inDateSweep(ctx), inRoundTripLeg(ctx), stopsOf(ctx), googleEligible(ctx), grantID(ctx))
+		flightSavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx), inDateSweep(ctx), inRoundTripLeg(ctx), stopsOf(ctx), googleEligible(ctx), grantID(ctx))
 }

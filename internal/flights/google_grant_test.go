@@ -54,10 +54,13 @@ func TestNoGrantSendsNothing(t *testing.T) {
 // The one request is the user's own route, and its fare reaches the result.
 func TestThePrimaryRouteGetsThePage(t *testing.T) {
 	client, pages := pageCounter(t, oneWayPage(t))
-	nestedSearches(t, client, [2]string{"TKU", "NRT"}, [2]string{"HEL", "NRT"})
-	res, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	passes := nestedSearches(t, client, [2]string{"TKU", "NRT"}, [2]string{"HEL", "NRT"})
+	res, err := SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if passes.Load() == 0 {
+		t.Fatal("the savings pass did not run, so the test checks nothing")
 	}
 	if pages.Load() != 1 || googleRows(res) == 0 {
 		t.Fatalf("pages %d, Google rows %d; want 1 page and the fixture's rows in the result", pages.Load(), googleRows(res))

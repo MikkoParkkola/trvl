@@ -16,6 +16,7 @@ func TestEverySourceHasItsWordingAndLink(t *testing.T) {
 		Geoapify:      {"Geoapify", "https://www.geoapify.com"},
 		Wikivoyage:    {"Wikivoyage", "CC BY-SA 3.0", "https://en.wikivoyage.org"},
 		ExchangeRates: {"Rates By Exchange Rate API", "https://www.exchangerate-api.com"},
+		Baolau:        {"Baolau", "https://www.baolau.com"},
 	}
 	for id, parts := range want {
 		line := Line(id)
