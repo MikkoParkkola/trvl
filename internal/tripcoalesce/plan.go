@@ -9,6 +9,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/ground"
 	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -104,7 +105,9 @@ func (c *Coalescer) Plan(ctx context.Context, p Params) *TripPlan {
 }
 
 func (c *Coalescer) runFlights(ctx context.Context, p Params) domainResult {
-	res, err := c.FlightSearch(ctx, p.Origin, p.Destination, p.DepartDate, flights.SearchOptions{
+	// The plan carries the whole flight result, hack_saving included, so the
+	// search asks for a savings pass (MIK-11544).
+	res, err := c.FlightSearch(searchctx.WantSavings(ctx), p.Origin, p.Destination, p.DepartDate, flights.SearchOptions{
 		ReturnDate: p.ReturnDate,
 		Adults:     p.travelers(),
 		Currency:   p.currency(),

@@ -162,3 +162,19 @@ func TestSeed_OutsideOrAcrossPasses(t *testing.T) {
 		t.Fatalf("pass b saw %q, want its own result: passes must not share entries", got)
 	}
 }
+
+// A savings pass is opt-in: only a context marked by WantSavings asks for one,
+// and the mark neither starts nor suppresses a pass (MIK-11544).
+func TestWantSavings_IsOptIn(t *testing.T) {
+	bg := context.Background()
+	if SavingsWanted(bg) {
+		t.Error("a plain context asks for savings")
+	}
+	wanted := WantSavings(bg)
+	if !SavingsWanted(wanted) {
+		t.Error("WantSavings does not mark the context")
+	}
+	if InSavingsPass(wanted) || SavingsPassSuppressed(wanted) {
+		t.Error("WantSavings must only ask for a pass, not start or suppress one")
+	}
+}

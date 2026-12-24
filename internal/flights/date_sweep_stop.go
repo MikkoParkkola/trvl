@@ -1,7 +1,9 @@
 package flights
 
 import (
+	"cmp"
 	"context"
+	"strings"
 	"sync"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -12,20 +14,36 @@ import (
 // more refusals and deepens the block, so the sweep stops asking it. The stop
 // belongs to one sweep; the shared circuit breaker keeps its own rule.
 
-// sweepStop records where and why a provider was stopped. key is the
-// provider's task name (its status ID); provider is the name shown.
+// sweepStop records why a provider was stopped. key is the provider's task
+// name (its status ID); provider is the name shown. No day is kept: days run
+// concurrently, so the day that reported the refusal first need not be the
+// earliest, and every day not yet started skips the provider.
 type sweepStop struct {
-	key, provider, date, reason, msg string
+	key, provider, reason, msg string
 }
 
 // stopKey is the key a status is stopped under: its ID, which is the
-// provider's task name, else its display name.
+// provider's task name, else its display name. A round trip's leg statuses
+// carry the leg ("outbound:kiwi", see prefixLegStatuses); a refusal belongs
+// to the source, so the leg is dropped and the source is stopped for both
+// legs, under the name its own tasks run by.
 func stopKey(st models.ProviderStatus) string {
-	if st.ID != "" {
-		return st.ID
-	}
-	return st.Name
+	return withoutLeg(cmp.Or(st.ID, st.Name), ":")
 }
+
+// withoutLeg drops a round-trip leg prefix (direction, then sep) from s.
+func withoutLeg(s, sep string) string {
+	for _, leg := range []string{"outbound", "inbound"} {
+		if rest, ok := strings.CutPrefix(s, leg+sep); ok {
+			return rest
+		}
+	}
+	return s
+}
+
+// stoppedNote opens the status a stopped provider reports; such a row is the
+// sweep's own record, never a new refusal.
+const stoppedNote = "not asked: refused earlier in this date range: "
 
 // sweepStops is the stop list of one sweep, shared by its concurrent days.
 type sweepStops struct {
@@ -35,13 +53,6 @@ type sweepStops struct {
 }
 
 type sweepStopsKey struct{}
-type sweepDayKey struct{}
-
-// withSweepDay names the day a search inside a sweep is for, so a refusal
-// can be dated.
-func withSweepDay(ctx context.Context, date string) context.Context {
-	return context.WithValue(ctx, sweepDayKey{}, date)
-}
 
 func stopsOf(ctx context.Context) *sweepStops {
 	s, _ := ctx.Value(sweepStopsKey{}).(*sweepStops)
@@ -59,23 +70,21 @@ func (s *sweepStops) stopped(provider string) (sweepStop, bool) {
 	return st, ok
 }
 
-// note records a refusal; the first one for a provider is kept.
-func (s *sweepStops) note(ctx context.Context, st models.ProviderStatus) {
+// note records a refusal; the first one for a provider is kept. Only a
+// provider that was asked can refuse: an unconfigured one's explanation may
+// read as a block, but it was never sent a request.
+func (s *sweepStops) note(st models.ProviderStatus) {
 	reason := st.EffectiveReason()
-	if s == nil || (reason != models.ReasonBlocked && reason != models.ReasonRateLimited) {
+	if s == nil || !dayStatusAsked(st.Status) || strings.HasPrefix(st.Error, stoppedNote) || (reason != models.ReasonBlocked && reason != models.ReasonRateLimited) {
 		return
 	}
-	date, _ := ctx.Value(sweepDayKey{}).(string)
-	key, name := stopKey(st), st.Name
-	if name == "" {
-		name = key
-	}
+	key, name := stopKey(st), cmp.Or(withoutLeg(st.Name, " "), stopKey(st))
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.by[key]; ok {
 		return
 	}
-	s.by[key] = sweepStop{key: key, provider: name, date: date, reason: reason, msg: st.Error}
+	s.by[key] = sweepStop{key: key, provider: name, reason: reason, msg: st.Error}
 	s.order = append(s.order, key)
 }
 
@@ -101,6 +110,6 @@ func stoppedOutcome(st sweepStop) providerOutcome {
 		Name:   st.provider,
 		Status: models.StatusRateLimited,
 		Reason: st.reason,
-		Error:  "not asked: refused earlier in this date range (" + st.date + "): " + st.msg,
+		Error:  stoppedNote + st.msg,
 	}}
 }

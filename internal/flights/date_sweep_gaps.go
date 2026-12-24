@@ -1,6 +1,7 @@
 package flights
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -116,8 +117,56 @@ func sweepPartial(days []sweepDay, stops *sweepStops) string {
 	if len(reasons) > 0 {
 		out += " " + strings.Join(reasons, "; ") + "."
 	}
+	for _, name := range emptyEveryDay(days) {
+		if len(days) == 1 {
+			out += fmt.Sprintf(" %s returned no flights on %s.", name, days[0].date)
+			continue
+		}
+		out += fmt.Sprintf(" %s returned no flights on any of the %d days.", name, len(days))
+	}
 	for _, st := range stops.list() {
-		out += fmt.Sprintf(" %s refused on %s (%s: %s) and was not asked for the later days.", st.provider, st.date, st.reason, st.msg)
+		out += fmt.Sprintf(" %s refused (%s: %s) and was not asked again in this range.", st.provider, st.reason, st.msg)
+	}
+	return out
+}
+
+// emptyEveryDay names, in status order, each provider that was asked on
+// every day and answered each day with no flights. Its silence is otherwise
+// read as one more empty answer among the day's sources.
+func emptyEveryDay(days []sweepDay) []string {
+	var keys []string
+	count, name := map[string]int{}, map[string]string{}
+	for _, d := range days {
+		if d.res == nil {
+			return nil
+		}
+		// A day counts once per provider, and only when every row it has that
+		// day (a round trip has one per leg) answered with no flights.
+		today := map[string]bool{}
+		for _, st := range d.res.ProviderStatuses {
+			key := stopKey(st)
+			empty := st.Status == models.StatusCheckedNoHit && st.Error == ""
+			if was, seen := today[key]; seen {
+				today[key] = was && empty
+				continue
+			}
+			today[key] = empty
+			if _, named := name[key]; !named {
+				keys = append(keys, key)
+				name[key] = cmp.Or(withoutLeg(st.Name, " "), key)
+			}
+		}
+		for key, empty := range today {
+			if empty {
+				count[key]++
+			}
+		}
+	}
+	var out []string
+	for _, key := range keys {
+		if count[key] == len(days) {
+			out = append(out, name[key])
+		}
 	}
 	return out
 }

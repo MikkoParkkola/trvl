@@ -47,7 +47,8 @@ func MarketedProviderCount() int {
 // providerAliases are filter names accepted beyond the marketed catalog:
 // providers search launches that are not marketed, the Snap fare search, the
 // API name behind VR, and SNCF, which only reports a blocked row (#884).
-var providerAliases = []string{"distribusion", "rome2rio", "eurostar snap", "digitransit", "sncf"}
+// Baolau stays here, uncounted, while it runs only when named.
+var providerAliases = []string{"distribusion", "rome2rio", "eurostar snap", "digitransit", "sncf", "baolau"}
 
 // providerCanonical maps an accepted alternative name to the launch id it
 // names, so status rows and cache keys use one id per provider.

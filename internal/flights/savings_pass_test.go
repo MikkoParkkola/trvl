@@ -20,7 +20,7 @@ func TestAttachFlightHackSaving_NotInsideAnotherPass(t *testing.T) {
 		called = true
 		return nil
 	})
-	inGroundPass := searchctx.StartSavingsPass(context.Background())
+	inGroundPass := searchctx.StartSavingsPass(savingsAsked())
 	attachFlightHackSaving(inGroundPass, okFlightResult(), "HEL", "AMS", "2026-12-01", SearchOptions{})
 	if called {
 		t.Error("flight savings pass started inside another savings pass")
@@ -35,7 +35,7 @@ func TestAttachFlightHackSaving_MarksItsPass(t *testing.T) {
 		marked = searchctx.SavingsPassSuppressed(ctx)
 		return nil
 	})
-	attachFlightHackSaving(context.Background(), okFlightResult(), "HEL", "AMS", "2026-12-01", SearchOptions{})
+	attachFlightHackSaving(savingsAsked(), okFlightResult(), "HEL", "AMS", "2026-12-01", SearchOptions{})
 	if !marked {
 		t.Error("the savings pass context does not carry the shared marker")
 	}
@@ -219,11 +219,11 @@ func TestSearchFlights_SuppressedSearchNotSharedWithTopLevel(t *testing.T) {
 	client, firstIn, reqs := holdFirstFlightsServer(t)
 	supRes, topRes := concurrentPair(t, firstIn,
 		func() *models.FlightSearchResult {
-			r, _ := SearchFlightsWithClient(searchctx.StartSavingsPass(context.Background()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+			r, _ := SearchFlightsWithClient(searchctx.StartSavingsPass(savingsAsked()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 			return r
 		},
 		func() *models.FlightSearchResult {
-			r, _ := SearchFlightsWithClient(WithGoogleGrant(context.Background()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+			r, _ := SearchFlightsWithClient(WithGoogleGrant(savingsAsked()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 			return r
 		})
 	if n := reqs.Load(); n != 2 {

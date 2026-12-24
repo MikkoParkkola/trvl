@@ -13,6 +13,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 	"github.com/MikkoParkkola/trvl/internal/tripsearch"
 )
 
@@ -148,6 +149,20 @@ func TestFlightsCommandLetsTheUserRouteAskGoogle(t *testing.T) {
 	_, _ = searchFlightsCommand(t.Context(), nil, []string{"HEL"}, []string{"NRT"}, "2026-06-15", flights.SearchOptions{SearchOverride: probe})
 	if route != "HEL-NRT" || answer == "" || strings.HasPrefix(answer, "not asked") {
 		t.Fatalf("route %q, page answer %q; want HEL-NRT let out to Google", route, answer)
+	}
+}
+
+// The command shows what a savings pass finds, so its search asks for one
+// (MIK-11544).
+func TestFlightsCommandAsksForSavings(t *testing.T) {
+	wanted := false
+	probe := func(ctx context.Context, _, _, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
+		wanted = searchctx.SavingsWanted(ctx)
+		return &models.FlightSearchResult{}, nil
+	}
+	_, _ = searchFlightsCommand(t.Context(), nil, []string{"HEL"}, []string{"NRT"}, "2026-06-15", flights.SearchOptions{SearchOverride: probe})
+	if !wanted {
+		t.Fatal("the flights command's search did not ask for a savings pass")
 	}
 }
 

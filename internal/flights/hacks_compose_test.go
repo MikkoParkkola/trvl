@@ -17,6 +17,10 @@ func withStubComposer(t *testing.T, fn func(ctx context.Context, req HackCompose
 	t.Cleanup(func() { composeHackSaving = prev })
 }
 
+// savingsAsked is a search context whose caller shows a saving, so the pass may run
+// and each test checks its own rule (MIK-11544).
+func savingsAsked() context.Context { return searchctx.WantSavings(context.Background()) }
+
 func okFlightResult() *models.FlightSearchResult {
 	return &models.FlightSearchResult{
 		Success: true,
@@ -37,7 +41,7 @@ func TestAttachFlightHackSaving_SurfacesSaving(t *testing.T) {
 	})
 
 	res := okFlightResult()
-	attachFlightHackSaving(context.Background(), res, "HEL", "AMS", "2026-09-01", SearchOptions{})
+	attachFlightHackSaving(savingsAsked(), res, "HEL", "AMS", "2026-09-01", SearchOptions{})
 
 	if gotNaive != 250 {
 		t.Errorf("composer NaivePrice = %v, want 250 (cheapest naive flight)", gotNaive)
@@ -54,7 +58,7 @@ func TestAttachFlightHackSaving_SurfacesSaving(t *testing.T) {
 func TestAttachFlightHackSaving_NoneWhenEngineEmpty(t *testing.T) {
 	withStubComposer(t, func(context.Context, HackComposeRequest) *models.HackSaving { return nil })
 	res := okFlightResult()
-	attachFlightHackSaving(context.Background(), res, "HEL", "AMS", "2026-09-01", SearchOptions{})
+	attachFlightHackSaving(savingsAsked(), res, "HEL", "AMS", "2026-09-01", SearchOptions{})
 	if res.HackSaving != nil {
 		t.Fatalf("expected no HackSaving, got %+v", res.HackSaving)
 	}
@@ -68,7 +72,7 @@ func TestAttachFlightHackSaving_NeverReplacesNaive(t *testing.T) {
 	res := okFlightResult()
 	before := append([]models.FlightResult(nil), res.Flights...)
 
-	attachFlightHackSaving(context.Background(), res, "HEL", "AMS", "2026-09-01", SearchOptions{})
+	attachFlightHackSaving(savingsAsked(), res, "HEL", "AMS", "2026-09-01", SearchOptions{})
 
 	if len(res.Flights) != len(before) {
 		t.Fatalf("Flights length changed: got %d, want %d", len(res.Flights), len(before))
@@ -95,7 +99,7 @@ func TestAttachFlightHackSaving_OptOut(t *testing.T) {
 		return &models.HackSaving{Type: "x"}
 	})
 	res := okFlightResult()
-	attachFlightHackSaving(context.Background(), res, "HEL", "AMS", "2026-09-01", SearchOptions{NoHacks: true})
+	attachFlightHackSaving(savingsAsked(), res, "HEL", "AMS", "2026-09-01", SearchOptions{NoHacks: true})
 	if called {
 		t.Error("composer ran despite NoHacks opt-out")
 	}
@@ -112,7 +116,7 @@ func TestAttachFlightHackSaving_ReentrancyGuard(t *testing.T) {
 		return &models.HackSaving{Type: "x"}
 	})
 	res := okFlightResult()
-	nested := searchctx.SuppressSavingsPass(context.Background())
+	nested := searchctx.SuppressSavingsPass(savingsAsked())
 	attachFlightHackSaving(nested, res, "HEL", "AMS", "2026-09-01", SearchOptions{})
 	if called {
 		t.Error("composer ran inside a nested (hacks-disabled) search — recursion not guarded")
@@ -130,7 +134,7 @@ func TestAttachFlightHackSaving_NoNaivePrice(t *testing.T) {
 		return &models.HackSaving{Type: "x"}
 	})
 	res := &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{Price: 0, Currency: "EUR"}}}
-	attachFlightHackSaving(context.Background(), res, "HEL", "AMS", "2026-09-01", SearchOptions{})
+	attachFlightHackSaving(savingsAsked(), res, "HEL", "AMS", "2026-09-01", SearchOptions{})
 	if called || res.HackSaving != nil {
 		t.Error("composer ran / saving surfaced without a priced naive baseline")
 	}
