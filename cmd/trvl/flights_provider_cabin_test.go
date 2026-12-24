@@ -162,13 +162,19 @@ func googleLetOut(ctx context.Context, from, to, day string, o flights.SearchOpt
 
 // A `trvl find` date sweep asks Google no page on any day: one page per day
 // cannot be sent safely (MIK-11488 RT.7), so every day is priced by the other
-// providers, as in the flights date sweep.
+// providers, as in the flights date sweep. The sweep runs under a granted
+// context, so only the sweep's own marking keeps Google out, and every swept
+// day must still be searched.
 func TestFindSweepAsksGoogleNoPage(t *testing.T) {
 	var mu sync.Mutex
 	var asked []string
+	searched := map[string]bool{}
 	before := findSearch
 	t.Cleanup(func() { findSearch = before })
 	findSearch = func(ctx context.Context, origins, dests []string, day string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
+		mu.Lock()
+		searched[day] = true
+		mu.Unlock()
 		if googleLetOut(ctx, origins[0], dests[0], day, o) {
 			mu.Lock()
 			asked = append(asked, day)
@@ -177,9 +183,18 @@ func TestFindSweepAsksGoogleNoPage(t *testing.T) {
 		return &models.FlightSearchResult{Success: true}, nil
 	}
 	base := tripsearch.Request{Origin: "HEL", Destination: "NRT", Date: "2026-06-13", PreferencesOverride: &preferences.Preferences{}}
-	_ = runFindSweep(t.Context(), base, "json", 21, 0)
+	_ = runFindSweep(flights.WithGoogleGrant(t.Context()), base, "json", 21, 0)
 	if len(asked) != 0 {
 		t.Fatalf("the sweep asked Google on %v; want no day", asked)
+	}
+	days := sweepSaturdays(base.Date, 21, 4)
+	if len(days) < 2 {
+		t.Fatalf("sweep dates %v: the test needs a sweep of several days", days)
+	}
+	for _, d := range days {
+		if !searched[d] {
+			t.Errorf("the sweep did not search %s (searched %v); want every day of %v", d, searched, days)
+		}
 	}
 }
 

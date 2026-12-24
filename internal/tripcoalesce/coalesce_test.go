@@ -3,11 +3,13 @@ package tripcoalesce
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/ground"
 	"github.com/MikkoParkkola/trvl/internal/hotels"
@@ -267,5 +269,21 @@ func TestNewWiresRealSeams(t *testing.T) {
 	}
 	if c.Concurrency != defaultDomainConcurrency {
 		t.Fatalf("concurrency = %d, want %d", c.Concurrency, defaultDomainConcurrency)
+	}
+}
+
+// A coalesced plan is one user action with one flight search, the user's own
+// round trip: it asks Google its one page (MIK-11488 RT.7).
+func TestPlanLetsTheUserRouteAskGoogle(t *testing.T) {
+	var answer string
+	probe := func(ctx context.Context, from, to, day string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
+		if _, err := flights.SearchGooglePage(ctx, batchexec.NewTestClient("http://127.0.0.1:1"), from, to, day, o); err != nil {
+			answer = err.Error()
+		}
+		return &models.FlightSearchResult{Success: true}, nil
+	}
+	newTestCoalescer(probe, okHotels(), okGround()).Plan(t.Context(), baseParams())
+	if answer == "" || strings.HasPrefix(answer, "not asked") {
+		t.Fatalf("the plan's flight search got %q from the page; want the request let out", answer)
 	}
 }

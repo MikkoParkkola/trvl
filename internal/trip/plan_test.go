@@ -49,17 +49,24 @@ func TestMultiCityGivesThePageToTheFirstLeg(t *testing.T) {
 	t.Cleanup(func() { searchLeg = before })
 	var mu sync.Mutex
 	var asked []string
+	cities := []string{"BCN", "ROM"}
+	order := newPrimaryWaits("HEL", cities)
 	searchLeg = func(ctx context.Context, _ *batchexec.Client, from, to, day string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
-		if pageLetOut(ctx, from, to, day) {
-			mu.Lock()
-			asked = append(asked, from+"-"+to)
-			mu.Unlock()
-		}
+		order.around(ctx, from, to, func() {
+			if pageLetOut(ctx, from, to, day) {
+				mu.Lock()
+				asked = append(asked, from+"-"+to)
+				mu.Unlock()
+			}
+		})
 		fare := models.FlightResult{Price: 100, Currency: "EUR"}
 		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{fare}}, nil
 	}
-	if _, err := OptimizeMultiCity(t.Context(), "HEL", []string{"BCN", "ROM"}, MultiCityOptions{DepartDate: "2026-07-01"}); err != nil {
+	if _, err := OptimizeMultiCity(t.Context(), "HEL", cities, MultiCityOptions{DepartDate: "2026-07-01"}); err != nil {
 		t.Fatal(err)
+	}
+	if order.timedOut {
+		t.Fatal("the first leg waited 5 s for the other legs")
 	}
 	if len(asked) != 1 || asked[0] != "HEL-BCN" {
 		t.Fatalf("legs that asked Google: %v; want only HEL-BCN", asked)

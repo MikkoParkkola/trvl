@@ -2,8 +2,12 @@ package route
 
 import (
 	"context"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/ground"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -690,5 +694,35 @@ func TestItineraryModeKeyAndDiverseFilter(t *testing.T) {
 	}
 	if !foundCheapFlight || !foundTrain || !foundMixed || !foundExtraFlight {
 		t.Fatalf("unexpected diverse filter result: %#v", filtered)
+	}
+}
+
+// A route search prices many legs, so none asks Google, even inside a user
+// action holding a page, and the result itself says so (MIK-11488 RT.7).
+func TestSearchRoute_AsksGoogleNoPageAndSaysSo(t *testing.T) {
+	var mu sync.Mutex
+	asked := 0
+	withSearchMocks(t,
+		func(ctx context.Context, from, to, day string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
+			_, err := flights.SearchGooglePage(ctx, batchexec.NewTestClient("http://127.0.0.1:1"), from, to, day, o)
+			if err != nil && !strings.HasPrefix(err.Error(), "not asked") {
+				mu.Lock()
+				asked++
+				mu.Unlock()
+			}
+			return &models.FlightSearchResult{Success: true}, nil
+		},
+		func(context.Context, string, string, string, ground.SearchOptions) (*models.GroundSearchResult, error) {
+			return &models.GroundSearchResult{Success: true}, nil
+		}, nil)
+	res, err := SearchRoute(flights.WithGoogleGrant(context.Background()), "AMS", "PRG", "2027-01-21", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked != 0 {
+		t.Errorf("%d route leg searches asked Google; want none", asked)
+	}
+	if !slices.Contains(res.Notes, GoogleNote) {
+		t.Errorf("route result notes %v lack the Google note", res.Notes)
 	}
 }

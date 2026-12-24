@@ -2,9 +2,13 @@ package multimodal
 
 import (
 	"context"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -48,6 +52,35 @@ func plannerWith(disc Discoverer, price LegPricer) *Planner {
 func discoverFixed(routes ...models.GroundRoute) Discoverer {
 	return func(_ context.Context, _, _ string, _ bool) ([]models.GroundRoute, error) {
 		return routes, nil
+	}
+}
+
+// A multimodal plan prices many legs, so its leg searches ask Google no page,
+// even inside a user action holding one, and a plan with a flight leg says
+// so in its notes (MIK-11488 RT.7). A plan without one says nothing.
+func TestPlan_FlightLegsAskGoogleNoPage(t *testing.T) {
+	var mu sync.Mutex
+	asked := 0
+	pricer := func(ctx context.Context, spec LegSpec) (PricedLeg, bool) {
+		_, err := flights.SearchGooglePage(ctx, batchexec.NewTestClient("http://127.0.0.1:1"), "HEL", "LHR", spec.Date, flights.SearchOptions{})
+		if err != nil && !strings.HasPrefix(err.Error(), "not asked") {
+			mu.Lock()
+			asked++
+			mu.Unlock()
+		}
+		return PricedLeg{Mode: spec.Mode, From: spec.From, To: spec.To, Price: 50, Currency: "EUR", DurationMin: 60}, true
+	}
+	grant := flights.WithGoogleGrant(context.Background())
+	plan, _ := plannerWith(discoverFixed(route2("ferry", "Hub", "fly", "Helsinki", "London", 200, "EUR")), pricer).Plan(grant, "Helsinki", "London", "2026-07-01", "EUR")
+	if asked != 0 {
+		t.Errorf("%d leg searches asked Google; want none", asked)
+	}
+	if !slices.Contains(plan.Notes, GoogleNote) {
+		t.Errorf("plan notes %v lack the Google note", plan.Notes)
+	}
+	plan, _ = plannerWith(discoverFixed(route2("ferry", "Hub", "train", "Helsinki", "London", 200, "EUR")), pricer).Plan(grant, "Helsinki", "London", "2026-07-01", "EUR")
+	if slices.Contains(plan.Notes, GoogleNote) {
+		t.Errorf("a plan with no flight leg carries the Google note: %v", plan.Notes)
 	}
 }
 

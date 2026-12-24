@@ -9,6 +9,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -130,5 +131,55 @@ func TestARefusalSpendsThePage(t *testing.T) {
 	_, _ = SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
 	if got := pages.Load(); got != 1 {
 		t.Fatalf("a refused search sent %d Google pages, want 1", got)
+	}
+}
+
+// Book-direct re-pricing priced every segment on Google, which a search can
+// no longer ask (MIK-11488 RT.7). Switched on, it says up front it did not
+// run: skipped, no retry hint, completeness untouched.
+func TestCrossShopSaysUpFrontItDidNotRun(t *testing.T) {
+	t.Setenv("TRVL_CROSSSHOP_ENRICH", "1")
+	stub, sent := pageCounter(t, oneWayPage(t))
+	noSavings := SearchOptions{NoHacks: true}
+	action := WithGoogleGrant(t.Context())
+	out, err := SearchFlightsWithClient(action, stub, "HEL", "NRT", "2026-06-15", noSavings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var xshop *models.ProviderStatus
+	for i, st := range out.ProviderStatuses {
+		if st.ID == crossShopProviderID {
+			xshop = &out.ProviderStatuses[i]
+		}
+	}
+	if xshop == nil || xshop.Status != models.StatusSkipped || xshop.Error != crossShopNotRunNote || xshop.FixHint != "" {
+		t.Fatalf("cross-shop status %+v; want skipped with %q and no hint", xshop, crossShopNotRunNote)
+	}
+	if n := sent.Load(); n != 1 {
+		t.Fatalf("Google pages sent: %d, want 1", n)
+	}
+}
+
+// A search whose savings pass ran says Google was not asked for the
+// alternatives, in the "Not covered by this search" lines, without changing
+// the completeness count. With the pass off, no such line.
+func TestSavingsPassSaysGoogleWasNotAskedForAlternatives(t *testing.T) {
+	client, _ := pageCounter(t, oneWayPage(t))
+	nestedSearches(t, client, [2]string{"TKU", "NRT"})
+	res, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-15", SearchOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Alternatives: " + alternativesNotAskedNote
+	if lines := models.ProviderNoteLines(res.ProviderStatuses); !strings.Contains(lines, want) {
+		t.Fatalf("note lines %q do not contain %q", lines, want)
+	}
+	before := res.Completeness
+	if got := models.ComputeCompleteness(res.ProviderStatuses); got.Queried != before.Queried || got.State != before.State {
+		t.Fatalf("the disclosure changed completeness: %+v, want %+v", got, before)
+	}
+	off, _ := SearchFlightsWithClient(WithGoogleGrant(t.Context()), client, "HEL", "NRT", "2026-06-16", SearchOptions{NoHacks: true})
+	if lines := models.ProviderNoteLines(off.ProviderStatuses); strings.Contains(lines, "Alternatives") {
+		t.Fatalf("no savings pass, yet the note lines say %q", lines)
 	}
 }

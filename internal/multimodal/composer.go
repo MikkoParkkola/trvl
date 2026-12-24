@@ -225,7 +225,11 @@ func (p *Planner) Plan(ctx context.Context, from, to, date, currency string) (*P
 			"priced the "+itoa(len(routes))+" most promising of "+itoa(plan.Discovered)+" discovered chains")
 	}
 
-	itineraries := p.priceRoutes(ctx, from, to, date, currency, routes)
+	// The legs are many searches: none asks Google (MIK-11488 RT.7).
+	itineraries := p.priceRoutes(withoutGooglePage(ctx), from, to, date, currency, routes)
+	if hasFlightLeg(routes, from, to, date) {
+		plan.Notes = append(plan.Notes, GoogleNote)
+	}
 	plan.Priced = len(itineraries)
 
 	rankItineraries(itineraries)

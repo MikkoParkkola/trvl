@@ -42,6 +42,13 @@ const (
 	// connect itineraries (>=2 segments) are cross-shopped. A single-segment
 	// itinerary has nothing to re-price separately.
 	crossShopMinSegments = 2
+	// crossShopCanRun stays false while a search may send Google only one
+	// results page (MIK-11488 RT.7): the engine re-prices every segment on
+	// Google, so each segment would be refused.
+	crossShopCanRun = false
+	// crossShopNotRunNote is the status shown, when the engine is switched on,
+	// while crossShopCanRun is false.
+	crossShopNotRunNote = "not run: it prices each segment on Google Flights, and trvl loads one Google page per command"
 )
 
 // segmentPricer re-prices one segment (origin->dest on date) and returns the
