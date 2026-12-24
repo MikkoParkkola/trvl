@@ -7,9 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-24
+
+### Added
+
+- When a flight search gets no Google Flights fares, the Google row says when Google can be asked again and links the exact Google Flights page to open in your browser; JSON and MCP carry the time as `retry_after`, and a wait Google names is now honoured up to 7 days (MIK-11488).
+- A round trip on fixed dates in economy for one adult between two airports now carries `matrix_url`, the same search on ITA Matrix for your own browser; trvl sends nothing to Matrix, and any other setting leaves the link out (MIK-11550).
+- The room and price tools take the party: `hotel_rooms`, `hotel_prices`, `trvl rooms` and `trvl prices` accept `guests`, `children_ages` and `rooms` (`--guests`, `--children-ages`, `--rooms`) and name the party they priced; several rooms get a note that prices are for one room. `trvl hotels` takes `--children-ages` and `--rooms`, and `--children` stays but is hidden from help. A party with children is not sent to the optional Google room-detail relay (MIK-11564).
+
 ### Fixed
 
-- The MCP `hotel_prices` tool takes an optional `location` (hotel name or city), so its search-page fallback runs as it does in `trvl prices`, and it refuses a hotel id that is not a Google id (a Booking or Airbnb row) before any request, with an error that points to `hotel_rooms` with `hotel_name`. The tool description, the hotel comparison prompt and the next-step suggestions after a hotel search now point only at rows with a Google id (MIK-11564).
+- A hotel search for a family no longer asks for too many people: `guests` is the whole party, but Google Hotels, Agoda and Trivago counted the children twice and Booking.com as adults. Booking.com now gets the children's ages and Trivago the room count (MIK-11564).
+- `hotel_prices` takes an optional `location`, so its search-page fallback runs as in `trvl prices`, and it refuses a hotel id that is not a Google id; the hotel prompt and the next-step suggestions point only at rows with a Google id (MIK-11564).
+- `search_hotels` no longer shows two of a hundred hotels when one row has a very long room list: room lists are shortened first, the row says how many rooms it left out in `rooms_omitted`, and `hotel_rooms` still lists them all (MIK-11569).
+- A failed `trvl flights --format json` (or `--compare-cabins`) prints one JSON object, not the result and then a second error object (MIK-11568).
 
 ## [1.34.0] - 2026-12-24
 
@@ -1755,7 +1766,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.34.0...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.35.0...HEAD
+[1.35.0]: https://github.com/MikkoParkkola/trvl/compare/v1.34.0...v1.35.0
 [1.34.0]: https://github.com/MikkoParkkola/trvl/compare/v1.33.0...v1.34.0
 [1.33.0]: https://github.com/MikkoParkkola/trvl/compare/v1.32.0...v1.33.0
 [1.32.0]: https://github.com/MikkoParkkola/trvl/compare/v1.31.0...v1.32.0
