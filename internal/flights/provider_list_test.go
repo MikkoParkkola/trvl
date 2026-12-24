@@ -19,7 +19,9 @@ func TestParseProviderList(t *testing.T) {
 	}{
 		{name: "empty means default", raw: "", want: nil},
 		{name: "single value is a list of one", raw: "Skiplagged", want: []string{"skiplagged"}},
-		{name: "single default spelling is the default search", raw: "google", want: nil},
+		{name: "default is the default search", raw: "default", want: nil},
+		{name: "kiwi alone is refused, not the default search", raw: "kiwi", wantErr: "google and kiwi run together as the default search"},
+		{name: "google alone is refused, not the default search", raw: "Google", wantErr: "google and kiwi run together as the default search"},
 		{name: "single unknown name is refused", raw: "nope", wantErr: `unsupported provider "nope" (valid: `},
 		{name: "list that dedupes to one name is a list of one", raw: "vy,vueling", want: []string{"vueling"}},
 		{name: "list is canonical and trimmed", raw: " ryanair , Wizz ,af-klm", want: []string{"ryanair", "wizzair", "afklm"}},

@@ -9,6 +9,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/profile"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 )
 
 // applyFlightProfileHints layers profile-derived defaults onto opts, but only
@@ -60,7 +61,7 @@ func argProviderTimeout(args map[string]any) (time.Duration, error) {
 }
 
 // dispatchFlightSearch routes a search_flights call. An empty `provider`
-// (or google/kiwi/default) runs the default Google Flights + Kiwi +
+// (or default) runs the default Google Flights + Kiwi +
 // Skiplagged merge in `flights.SearchFlights` (AFKLM is opportunistically
 // merged for round-trips when a credential is present; see
 // searchRoundTripComposed). Any other value, one provider or a comma list,
@@ -80,6 +81,9 @@ func dispatchFlightSearch(ctx context.Context, args map[string]any, origin, dest
 	origins := flights.ParseAirports(origin)
 	dests := flights.ParseAirports(dest)
 	ctx = flights.WithGoogleGrant(ctx) // a tool call is one user action: one Google page (MIK-11488 RT.7)
+	// The reply carries hack_saving and the fares it promotes, so the search
+	// asks for a savings pass (MIK-11544).
+	ctx = searchctx.WantSavings(ctx)
 	if len(origins) == 0 || len(dests) == 0 {
 		return nil, fmt.Errorf("origin and destination are required")
 	}
