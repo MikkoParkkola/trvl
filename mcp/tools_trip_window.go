@@ -115,6 +115,7 @@ func findTripWindowOutputSchema() interface{} {
 			"count":       schemaInt(),
 			"origin":      schemaString(),
 			"destination": schemaString(),
+			"note":        schemaString(),
 			"error":       schemaString(),
 		},
 		"required": []string{"count"},

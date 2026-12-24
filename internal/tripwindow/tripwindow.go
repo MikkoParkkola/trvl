@@ -376,7 +376,7 @@ var windowSearch = flights.SearchFlights
 // GoogleNote is what a trip-window answer says about Google Flights: its
 // searches price many date pairs, and Google answers one page per search
 // (MIK-11488 RT.7).
-const GoogleNote = "Google Flights was not asked: this search prices many date pairs, and Google answers one results page per search. The other providers priced every window."
+const GoogleNote = "Google Flights was not asked: this search prices many date pairs, and Google answers one results page per search."
 
 // cheapestFlightWithBudget returns the cheapest round-trip price and currency
 // for the given origin→destination on the given dates. Returns (0, "") on any

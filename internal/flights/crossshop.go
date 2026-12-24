@@ -44,9 +44,7 @@ const (
 	crossShopMinSegments = 2
 	// crossShopCanRun stays false while a search may send Google only one
 	// results page (MIK-11488 RT.7): the engine re-prices every segment on
-	// Google, so each segment would be refused. It is the one switch to flip if
-	// several spaced pages per command become allowed; the engine and its
-	// Google segment pricer are kept for that.
+	// Google, so each segment would be refused.
 	crossShopCanRun = false
 	// crossShopNotRunNote is the status shown, when the engine is switched on,
 	// while crossShopCanRun is false.

@@ -85,7 +85,7 @@ func grantID(ctx context.Context) string {
 
 // alternativesNotAskedNote is the stated limitation of a search whose savings
 // pass ran: its alternatives were priced without Google (MIK-11488 RT.7).
-const alternativesNotAskedNote = "Google Flights was not asked; the other providers searched them as usual"
+const alternativesNotAskedNote = "Google Flights was not asked"
 
 // errGoogleNotAsked is a page the action's one-page allowance did not send.
 var errGoogleNotAsked = errors.New("not asked: one Google page per search")

@@ -35,7 +35,7 @@ func NewPlanner(allowBrowser bool) *Planner {
 // GoogleNote is what a plan with a flight leg says about Google Flights: its
 // legs are many searches, and Google answers one page per search
 // (MIK-11488 RT.7).
-const GoogleNote = "Google Flights was not asked: a multimodal plan prices many legs, and Google answers one results page per search. The other providers priced the flight legs."
+const GoogleNote = "Google Flights was not asked: a multimodal plan prices many legs, and Google answers one results page per search."
 
 func withoutGooglePage(ctx context.Context) context.Context { return flights.WithoutGooglePage(ctx) }
 

@@ -559,7 +559,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	// (no fabricated total). Only runs when Google succeeded (it is the pricer).
 	// While crossShopCanRun is false (one Google page per search), switching it
 	// on says up front that it did not run instead of failing every segment.
-	if crossShopEnabled() && googleSucceeded && !crossShopCanRun {
+	if crossShopEnabled() && !crossShopCanRun {
 		statuses = append(statuses, models.ProviderStatus{
 			ID: crossShopProviderID, Name: crossShopProviderName,
 			Status: models.StatusSkipped, Error: crossShopNotRunNote,

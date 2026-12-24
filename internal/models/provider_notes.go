@@ -28,9 +28,10 @@ var noteCodes = map[string]bool{
 	FixHintRowsLeftOut: true, FixHintGoogleNotAsked: true,
 }
 
-// ProviderNoteLines lists the providers that answered but could not honour
-// part of the search: a stated limitation, printed whatever the provider's
-// status, never left only in JSON. "" when there is none.
+// ProviderNoteLines lists a search's stated limitations: a provider that could
+// not honour part of the search, or a part Google Flights was not asked for.
+// Printed whatever the provider's status, never left only in JSON. "" when
+// there is none.
 func ProviderNoteLines(statuses []ProviderStatus) string {
 	var lines []string
 	for _, st := range statuses {

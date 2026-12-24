@@ -52,6 +52,7 @@ func routeSearchOutputSchema() interface{} {
 			"date":        schemaString(),
 			"count":       schemaInt(),
 			"itineraries": routeItinerariesOutputSchema(),
+			"notes":       schemaArray(schemaString()),
 			"error":       schemaString(),
 		},
 		"required": []string{"success", "origin", "destination", "date", "count"},

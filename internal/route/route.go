@@ -32,7 +32,7 @@ var (
 // GoogleNote is what a route answer says about Google Flights: its flight
 // legs are many searches, and Google answers one page per search
 // (MIK-11488 RT.7).
-const GoogleNote = "Google Flights was not asked: a route search prices many legs, and Google answers one results page per search. The other providers priced every flight leg."
+const GoogleNote = "Google Flights was not asked: a route search prices many legs, and Google answers one results page per search."
 
 // Options configures a multi-modal route search.
 type Options struct {
