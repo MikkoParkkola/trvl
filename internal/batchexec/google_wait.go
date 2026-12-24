@@ -238,7 +238,7 @@ func (c *Client) logPage(tr pageTrace, outcome string) {
 }
 
 // pageOutcome names a page shape for the log line.
-func pageOutcome(shape FlightsPageShape, err error) string {
+func pageOutcome(shape FlightsPageShape) string {
 	switch shape {
 	case PageResults:
 		return "results"
@@ -254,9 +254,6 @@ func pageOutcome(shape FlightsPageShape, err error) string {
 		return "no_data"
 	case PageHTTPStatus:
 		return "http_status"
-	}
-	if err != nil {
-		return "not_sent_or_failed"
 	}
 	return "unknown"
 }

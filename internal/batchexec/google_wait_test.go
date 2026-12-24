@@ -127,6 +127,26 @@ func TestRefusalLogNamesTheWaitAndHeaderNamesOnly(t *testing.T) {
 	}
 }
 
+// A 429 on the results page pauses every Google call with its bounded wait,
+// and the wait Google named still binds the Flights page in full.
+func TestPage429NamedWaitBindsFlightsInFull(t *testing.T) {
+	c := NewTestClient("http://127.0.0.1:1")
+	c.refusalDir = t.TempDir()
+	h := http.Header{}
+	h.Set("Retry-After", "2400")
+	before := time.Now()
+	c.googleMu.Lock()
+	c.armPageStop(keyGoogle, &http.Response{StatusCode: http.StatusTooManyRequests, Header: h}, nil)
+	shared := c.refuseUntil
+	c.googleMu.Unlock()
+	if shared.After(before.Add(googleRefusalCap + time.Minute)) {
+		t.Errorf("shared pause %v beyond its bound", shared)
+	}
+	if until, named := c.FlightsPause(time.Now()); !named || until.Before(before.Add(39*time.Minute)) {
+		t.Fatalf("Flights pause %v named %v; want Google's 40 minutes, named", until, named)
+	}
+}
+
 // A later refusal that names no wait (or a shorter one) never erases a longer
 // wait Google named that is still in force.
 func TestLaterRefusalKeepsALongerNamedWait(t *testing.T) {

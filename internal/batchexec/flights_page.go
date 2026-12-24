@@ -130,8 +130,8 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 		return req, nil
 	})
 	if err != nil {
-		// Logged only if the request went out (logPage checks the send).
-		c.logPage(trace, pageOutcome(page.Shape, err))
+		// No page line: a failed request may never have reached Google, and
+		// a skipped one (a pause holds) sent nothing. Only answers are logged.
 		return FlightsPage{}, err
 	}
 	if pageFetchedHook != nil {
@@ -148,7 +148,7 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 	if trace.sent.IsZero() {
 		trace.sent = time.Now()
 	}
-	c.logPage(trace, pageOutcome(page.Shape, nil))
+	c.logPage(trace, pageOutcome(page.Shape))
 	page.Body = body
 	if page.Shape == PageResults {
 		return page, nil

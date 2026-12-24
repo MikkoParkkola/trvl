@@ -32,24 +32,33 @@ func (c *Client) armIfPageRefused(refused pageRefusal, resp *http.Response, body
 // armPageStop arms the pause for a refused results page, whichever check
 // caught it (the page shape here, or the shared 403/429 check), and writes
 // its log line. key keeps the scope the shared check chose: a 429 pauses
-// every Google call. Only the Flights pause honours a wait Google named in
-// full (MIK-11488); the shared pause keeps its bounded wait.
+// every Google call with its bounded wait. A wait Google named binds the
+// Flights page in full in either case (MIK-11488): its deadline is written
+// to the note first, then the Flights pause is armed to that same deadline,
+// so an interruption between the two writes never leaves only a shorter
+// pause.
 func (c *Client) armPageStop(key refusalKey, resp *http.Response, body []byte) {
 	now := time.Now()
 	header := resp.Header.Get("Retry-After")
 	named, ok := namedRetryAfter(header, now)
-	var pause time.Duration
-	switch {
-	case key == keyFlights && ok && named > 0:
-		pause = named
-	case key == keyFlights:
+	pause := googleRefusalWait(resp.StatusCode, header, body, now)
+	if key == keyFlights {
 		pause = googleRefusalWait(resp.StatusCode, "", body, now)
-	default:
-		pause = googleRefusalWait(resp.StatusCode, header, body, now)
 	}
-	deadline, own := c.armRefusal(key, pause)
-	if key == keyFlights && ok && named > 0 && own {
-		c.recordNamedFlightsPause(deadline)
+	if ok && named > 0 {
+		deadline := now.Add(named)
+		// Only a later deadline replaces the note: never shorten a wait
+		// Google named that is still in force.
+		if deadline.After(c.namedFlightsDeadline(now)) {
+			c.recordNamedFlightsPause(deadline)
+		}
+		c.armRefusalUntil(keyFlights, deadline)
+		if key == keyFlights {
+			pause = named
+		}
+	}
+	if key != keyFlights || !ok || named <= 0 {
+		c.armRefusal(key, pause)
 	}
 	logPageRefusal(resp, named, ok, pause)
 }

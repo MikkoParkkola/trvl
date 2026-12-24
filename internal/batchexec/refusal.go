@@ -311,7 +311,11 @@ func (c *Client) armRefusal(key refusalKey, wait time.Duration) (time.Time, bool
 	if wait <= 0 {
 		wait = googleRefusalFloor
 	}
-	own := time.Now().Add(wait)
+	return c.armRefusalUntil(key, time.Now().Add(wait))
+}
+
+// armRefusalUntil is armRefusal for an exact deadline.
+func (c *Client) armRefusalUntil(key refusalKey, own time.Time) (time.Time, bool) {
 	until := own
 	if disk, ok := c.readRefusalDeadline(key); ok && disk.After(until) {
 		until = disk
