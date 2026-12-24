@@ -23,6 +23,34 @@ const MatrixNote = "Same search on ITA Matrix (opens in your browser; trvl sends
 
 var matrixAirportCode = regexp.MustCompile(`^[A-Z]{3}$`)
 
+// matrixCheckedOptions are the SearchOptions fields MatrixSearchURL reads: a
+// value it cannot carry suppresses the link. matrixIgnoredOptions are the ones
+// it leaves alone, each with the reason the search Matrix would show does not
+// depend on it. A test requires every SearchOptions field to be in one of the
+// two, so a field added later cannot slip through unnoticed.
+var matrixCheckedOptions = []string{
+	"ReturnDate", "CabinClass", "MaxStops", "Airlines", "Adults",
+	"DepartureFlexDays", "ReturnFlexDays", "Currency", "MaxPrice", "MaxDuration",
+	"CarryOnBags", "CheckedBags", "ExcludeBasic", "Alliances", "DepartAfter",
+	"DepartBefore", "LessEmissions", "RequireCheckedBag",
+}
+
+var matrixIgnoredOptions = map[string]string{
+	"SortBy":           "only orders trvl's own list",
+	"RankingCurrency":  "only converts the fares trvl shows; Matrix prices in its own currency",
+	"FirstResult":      "only cuts trvl's list to its first fare",
+	"NoHacks":          "switches trvl's own savings engine off or on",
+	"SuppressedHacks":  "names trvl's own savings categories to leave out",
+	"Stealth":          "the transport trvl uses for Google, not the search",
+	"ProviderTimeout":  "how long trvl waits for each provider",
+	"SearchOverride":   "a test seam",
+	"suppressAFKLM":    "internal: skips one provider inside trvl's round trip",
+	"afklmNewProvider": "internal test seam",
+	"afklmTestFlights": "internal test seam",
+	"wizzHost":         "internal test seam",
+	"transaviaHost":    "internal test seam",
+}
+
 // The parts of the address, in the order Matrix's own page writes them. Field
 // order is part of the proven link, so these are structs, not maps.
 type matrixSearch struct {
@@ -105,7 +133,7 @@ func MatrixSearchURL(origins, dests []string, date string, opts SearchOptions) (
 		set  bool
 		name string
 	}{
-		{opts.Adults > 1, "2 adults"},
+		{opts.Adults > 1, "more than one adult"},
 		{len(opts.Airlines) > 0, "airlines"},
 		{len(opts.Alliances) > 0, "alliances"},
 		{opts.DepartureFlexDays != 0, "flexible departure"},
