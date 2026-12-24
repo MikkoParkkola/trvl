@@ -80,8 +80,9 @@ func run(args []string, stdout, stderr io.Writer, now time.Time) int {
 		switch {
 		case token == "":
 			err = errors.New("CLOUDFLARE_API_TOKEN is not set (a token with Account Analytics Read)")
-		case first.Before(now.AddDate(0, 0, -aeRetentionDays)):
-			err = fmt.Errorf("the window starts more than %d days ago: the Analytics Engine may have dropped points", aeRetentionDays)
+		case first.AddDate(0, 0, -samplingSlackDays).Before(now.AddDate(0, 0, -aeRetentionDays)):
+			// The sampling check reads from samplingSlackDays before the window.
+			err = fmt.Errorf("the window's sampling check starts more than %d days ago: the Analytics Engine may have dropped points", aeRetentionDays)
 		default:
 			rows, err = readAnalyticsEngine(context.Background(), token, first.Format(time.DateOnly), *end)
 		}

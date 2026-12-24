@@ -128,6 +128,24 @@ func TestSpanGateWithNoAnswerRefuses(t *testing.T) {
 	}
 }
 
+// The retention check covers the whole sampling span: a window whose span
+// starts more than the retention ago is refused before any query.
+func TestRetentionCheckCoversTheSamplingSpan(t *testing.T) {
+	sqls := fakeSpanAE(t, nil, nil, nil)
+	t.Setenv("CLOUDFLARE_API_TOKEN", "test-not-a-token")
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	// The window's first day is 87 days back, inside the retention; its span
+	// starts 91 days back, outside it.
+	end := now.AddDate(0, 0, -(aeRetentionDays - 3 - (windowDays - 1))).Format(time.DateOnly)
+	var out, errOut bytes.Buffer
+	if code := run([]string{"-end", end}, &out, &errOut, now); code != 1 || !strings.Contains(errOut.String(), "sampling check") {
+		t.Fatalf("code %d, stderr %q; want the span refused for retention", code, errOut.String())
+	}
+	if len(*sqls) != 0 {
+		t.Errorf("a query ran for a span past the retention: %v", *sqls)
+	}
+}
+
 // The readout says which write days were checked, and that Cloudflare may drop
 // points without a trace.
 func TestReadoutNamesTheCheckedSpanAndTheCaveat(t *testing.T) {
