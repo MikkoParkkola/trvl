@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // FlightsPageURL is the public Google Flights results page.
@@ -107,8 +108,9 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 		page = classifyFlightsPage(status, location, body)
 		return refusedPage(page.Shape)
 	}
+	var family string
 	status, body, err := c.doWithRetriesVia(ctx, noFollow, 0, classify, func() (*http.Request, error) {
-		req, err := http.NewRequestWithContext(withSingleAttempt(ctx), http.MethodGet, pageURL, nil)
+		req, err := http.NewRequestWithContext(withAddressFamily(withSingleAttempt(ctx), &family), http.MethodGet, pageURL, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -128,6 +130,10 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 		return req, nil
 	})
 	if err != nil {
+		// A call skipped while a pause holds sent nothing and logs nothing.
+		if !errors.Is(err, ErrRefused) {
+			c.logPage(time.Now(), family, pageOutcome(page.Shape, err))
+		}
 		return FlightsPage{}, err
 	}
 	if pageFetchedHook != nil {
@@ -138,6 +144,8 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 		// the shared Google refusal check).
 		page = classifyFlightsPage(status, "", body)
 	}
+	// One google_page line per page that went out (MIK-11488 measurement).
+	c.logPage(time.Now(), family, pageOutcome(page.Shape, nil))
 	page.Body = body
 	if page.Shape == PageResults {
 		return page, nil

@@ -231,8 +231,14 @@ func (c *Client) activeDeadline(key refusalKey, now time.Time) time.Time {
 		return time.Time{}
 	}
 	// A deadline further out than the cap can only come from a clock that
-	// moved backwards or a damaged file; bound it and store the bound.
-	if limit := now.Add(googleRefusalCap); deadline.After(limit) {
+	// moved backwards or a damaged file; bound it and store the bound. A
+	// Flights pause that Google named is honoured in full, up to
+	// googleNamedWaitMax (MIK-11488).
+	bound := googleRefusalCap
+	if key == keyFlights && c.flightsPauseNamed() {
+		bound = googleNamedWaitMax
+	}
+	if limit := now.Add(bound); deadline.After(limit) {
 		deadline = limit
 		if err := c.writeRefusalDeadline(key, deadline); err != nil {
 			slog.Debug("google refusal persist", "error", logredact.Err(err))

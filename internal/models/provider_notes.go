@@ -22,10 +22,15 @@ const FixHintRowsLeftOut = "ROWS_LEFT_OUT"
 // FixHint says why (MIK-11488 RT.7).
 const FixHintGoogleNotAsked = "GOOGLE_NOT_ASKED"
 
+// FixHintGoogleRetryLink marks a Google Flights row without fares: its
+// FixHint says when Google can be asked again and gives the page to open in a
+// browser (MIK-11488).
+const FixHintGoogleRetryLink = "GOOGLE_RETRY_LINK"
+
 // noteCodes are the FixHint codes printed as stated limitations.
 var noteCodes = map[string]bool{
 	FixHintFilterUnsupported: true, FixHintFilterAppliedLocally: true,
-	FixHintRowsLeftOut: true, FixHintGoogleNotAsked: true,
+	FixHintRowsLeftOut: true, FixHintGoogleNotAsked: true, FixHintGoogleRetryLink: true,
 }
 
 // ProviderNoteLines lists a search's stated limitations: a provider that could

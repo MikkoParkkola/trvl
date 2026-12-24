@@ -233,11 +233,13 @@ func flightSuggestions(result *models.FlightSearchResult, origin, dest, date str
 }
 
 // rowsLeftOutText names, for each status marked ROWS_LEFT_OUT, the rows the
-// result does not show, also when the table is empty.
+// result does not show, also when the table is empty; a Google row without
+// fares adds when Google can be asked again and the page to open.
 func rowsLeftOutText(result *models.FlightSearchResult) string {
 	var s string
 	for _, st := range result.ProviderStatuses {
-		if st.FixHintCode == models.FixHintRowsLeftOut || st.FixHintCode == models.FixHintGoogleNotAsked {
+		switch st.FixHintCode {
+		case models.FixHintRowsLeftOut, models.FixHintGoogleNotAsked, models.FixHintGoogleRetryLink:
 			s += " " + st.Name + ": " + st.FixHint + "."
 		}
 	}

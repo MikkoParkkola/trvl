@@ -1732,6 +1732,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - fix_hint: string (optional)
 - fix_hint_code: string (optional)
 - reason: string (optional)
+- retry_after: string (optional)
 
 ### Room
 

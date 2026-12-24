@@ -449,6 +449,9 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	}
 	if googleSucceeded {
 		googleStatus.FixHintCode, googleStatus.FixHint = pageFilterNote(opts, googleFlights)
+	} else {
+		// When Google can be asked again, and the exact page to open (MIK-11488).
+		noteGoogleMiss(ctx, &googleStatus, client, googleErr, origin, destination, date, opts)
 	}
 
 	// Secondary providers depend only on the session currency (derived from the

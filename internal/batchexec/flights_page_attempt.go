@@ -2,7 +2,6 @@ package batchexec
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"time"
 )
@@ -26,9 +25,17 @@ func (c *Client) armIfPageRefused(refused pageRefusal, resp *http.Response, body
 	if !refused(resp.StatusCode, resp.Header.Get("Location"), body) {
 		return false
 	}
-	pause := googleRefusalWait(resp.StatusCode, resp.Header.Get("Retry-After"), nil, time.Now())
+	// A wait Google names is honoured in full (MIK-11488); with none, trvl's
+	// default pause applies.
+	now := time.Now()
+	named, ok := namedRetryAfter(resp.Header.Get("Retry-After"), now)
+	pause := named
+	if !ok {
+		pause = googleRefusalWait(resp.StatusCode, "", nil, now)
+	}
 	c.armRefusal(keyFlights, pause)
-	slog.Warn("google_refused", "status", resp.StatusCode, "cooldown_s", pause.Seconds())
+	c.recordFlightsPauseSource(ok)
+	logPageRefusal(resp, named, ok, pause)
 	return true
 }
 
