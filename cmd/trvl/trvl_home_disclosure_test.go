@@ -37,6 +37,7 @@ var trvlHomeWriters = map[string]string{
 	"internal/flights/afklm/client.go":      "cached cookies and provider tokens",
 	"internal/flights/google_page_store.go": "Google Flights fares reused for 3 hours",
 	"internal/flights/wizzair_selfheal.go":  "upgrade and provider self-heal bookkeeping",
+	"internal/ground/tallink_offers.go":     "Tallink's current discount codes",
 	"internal/hotelarb/hotelarb.go":         "saved trips",
 	"internal/preferences/preferences.go":   "preferences and traveller profile",
 	"internal/probecache/probecache.go":     "cached cookies and provider tokens",

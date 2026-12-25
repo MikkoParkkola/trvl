@@ -1591,6 +1591,16 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - duration_minutes: number
 - amenities: array of string (optional)
 
+### GroundOffer
+
+- provider: string
+- code: string
+- title: string (optional)
+- discount: string (optional)
+- valid_until: string (optional)
+- url: string
+- note: string
+
 ### GroundRoute
 
 - provider: string
@@ -1627,6 +1637,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - destination: object DestinationInfo (optional)
 - provider_statuses: array of object ProviderStatus (optional)
 - completeness: object Completeness
+- offers: array of object GroundOffer (optional)
 - error: string (optional)
 
 ### GroundStop

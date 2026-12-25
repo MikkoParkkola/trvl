@@ -12,11 +12,12 @@ import (
 
 // seedGroundCache primes the one-way cache the composer recurses into, so the
 // round-trip test runs fully offline and deterministically.
-func seedGroundCache(from, to, date, provider string, price float64) {
+func seedGroundCache(from, to, date, provider string, price float64, offers ...models.GroundOffer) {
 	res := &models.GroundSearchResult{
 		Success: true,
 		Count:   1,
 		Routes:  []models.GroundRoute{{Provider: provider, Price: price, Currency: "EUR"}},
+		Offers:  offers,
 	}
 	data, _ := json.Marshal(res)
 	key := cache.Key("ground", from+"|"+to+"|"+date+"|EUR|all|0.00||false|x=|savingsoff=false")
