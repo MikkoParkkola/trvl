@@ -4,6 +4,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -63,40 +65,37 @@ type matrixPassenger struct {
 }
 
 // MatrixSearchURL returns the ITA Matrix address of a search, or "" with the
-// names of the settings that stop it. Only the proven case gets a link: a
-// round trip on fixed dates, economy, one adult, one origin, one destination,
-// any number of stops. Every other setting suppresses the link, so it never
+// names of the settings that stop it. Carried: fixed dates, one way
+// or return, economy or business, all stops or none, adults, airport lists.
+// Two addresses, which between them use all of these, were tried in a browser;
+// the other combinations were not. Every other setting suppresses the link, so it never
 // opens a different search than the one the user made. A test requires a
 // decision (read here, or ignored with a reason) for every SearchOptions field.
 func MatrixSearchURL(origins, dests []string, date string, opts SearchOptions) (link string, notCarried []string) {
-	if opts.ReturnDate == "" {
-		notCarried = append(notCarried, "one-way")
-	}
-	if len(origins) > 1 || len(dests) > 1 {
-		notCarried = append(notCarried, "airport list")
-	}
-	if len(origins) == 0 || len(dests) == 0 || (len(origins) == 1 && !matrixAirportCode.MatchString(origins[0])) ||
-		(len(dests) == 1 && !matrixAirportCode.MatchString(dests[0])) {
+	notCode := func(s string) bool { return !matrixAirportCode.MatchString(s) }
+	if len(origins) == 0 || len(dests) == 0 || slices.ContainsFunc(origins, notCode) || slices.ContainsFunc(dests, notCode) {
 		notCarried = append(notCarried, "airport")
 	}
 	if !matrixDate(date) || (opts.ReturnDate != "" && !matrixDate(opts.ReturnDate)) {
 		notCarried = append(notCarried, "date")
 	}
+	cabin := "COACH"
 	switch opts.CabinClass {
 	case 0, models.Economy:
+	case models.Business:
+		cabin = "BUSINESS"
 	case models.PremiumEconomy:
 		notCarried = append(notCarried, "premium economy")
-	case models.Business:
-		notCarried = append(notCarried, "business cabin")
 	case models.First:
 		notCarried = append(notCarried, "first cabin")
 	default:
 		notCarried = append(notCarried, "cabin")
 	}
+	stops, extraStops := "-1", "1"
 	switch opts.MaxStops {
 	case models.AnyStops:
 	case models.NonStop:
-		notCarried = append(notCarried, "non-stop only")
+		stops, extraStops = "0", "-1"
 	case models.OneStop:
 		notCarried = append(notCarried, "one stop")
 	default:
@@ -106,7 +105,6 @@ func MatrixSearchURL(origins, dests []string, date string, opts SearchOptions) (
 		set  bool
 		name string
 	}{
-		{opts.Adults > 1, "more than one adult"},
 		{len(opts.Airlines) > 0, "airlines"},
 		{len(opts.Alliances) > 0, "alliances"},
 		{opts.DepartureFlexDays != 0, "flexible departure"},
@@ -130,11 +128,15 @@ func MatrixSearchURL(origins, dests []string, date string, opts SearchOptions) (
 		return "", notCarried
 	}
 
+	kind := "round-trip"
+	if opts.ReturnDate == "" {
+		kind = "one-way"
+	}
 	payload, err := json.Marshal(matrixSearch{
-		Type: "round-trip",
+		Type: kind,
 		Slices: []matrixSlice{{
-			Origin: []string{origins[0]},
-			Dest:   []string{dests[0]},
+			Origin: origins,
+			Dest:   dests,
 			Dates: matrixDates{
 				SearchDateType: "specific",
 				DepartureDate:  date, DepartureDateType: "depart", DepartureDateModifier: "0",
@@ -143,8 +145,8 @@ func MatrixSearchURL(origins, dests []string, date string, opts SearchOptions) (
 				ReturnDatePreferredTimes: []string{},
 			},
 		}},
-		Options: matrixOptions{Cabin: "COACH", Stops: "-1", ExtraStops: "1", AllowAirportChanges: "true", ShowOnlyAvailable: "true"},
-		Pax:     matrixPassenger{Adults: "1"},
+		Options: matrixOptions{Cabin: cabin, Stops: stops, ExtraStops: extraStops, AllowAirportChanges: "true", ShowOnlyAvailable: "true"},
+		Pax:     matrixPassenger{Adults: strconv.Itoa(max(opts.Adults, 1))},
 	})
 	if err != nil {
 		return "", []string{"address"}

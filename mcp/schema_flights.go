@@ -11,7 +11,7 @@ func flightSearchOutputSchema() interface{} {
 			"count":          schemaIntDesc("Flights in this response; budget_omitted counts the rows the 50 KB result budget left out."),
 			"budget_omitted": budgetOmittedSchema(),
 			"trip_type":      schemaString(),
-			"matrix_url":     schemaStringDesc("The same search on ITA Matrix, to open in the user's browser; trvl sends nothing to Matrix. Present only for a round trip on fixed dates in economy for one adult between two airports with no other setting."),
+			"matrix_url":     schemaStringDesc("The same search on ITA Matrix, to open in the user's browser; trvl sends nothing to Matrix. Present only for fixed dates in economy or business, with any number of stops or non-stop, and no other filter."),
 			"matrix_note":    schemaStringDesc("The sentence that goes with matrix_url: say it when you give the link. Matrix shows published fares, and some of them cannot be booked there."),
 			"flights": schemaArray(map[string]interface{}{
 				"type": "object",
