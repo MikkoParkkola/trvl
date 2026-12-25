@@ -16,6 +16,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/atomicjson"
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/logredact"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -120,7 +121,8 @@ func readStoredPage(key string) (storedPage, bool) {
 	}
 	now := pageStoreNow()
 	sweepPageStore(dir, now)
-	b, err := os.ReadFile(filepath.Join(dir, key)) // #nosec G304 -- key is a hex digest
+	// #nosec G304 -- key is a hex digest from pageStoreKey, dir is the fixed cache folder
+	b, err := os.ReadFile(filepath.Join(dir, key))
 	if err != nil {
 		return storedPage{}, false
 	}
@@ -141,7 +143,7 @@ func writeStoredPage(key string, p storedPage) {
 	}
 	path := filepath.Join(dir, key)
 	if err := atomicjson.Write(path, p); err != nil {
-		slog.Debug("google page store", "error", err)
+		slog.Debug("google page store", "error", logredact.Err(err))
 		return
 	}
 	_ = os.Chtimes(path, p.RetrievedAt, p.RetrievedAt)
