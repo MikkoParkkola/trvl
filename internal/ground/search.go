@@ -678,6 +678,10 @@ func searchByNameCore(ctx context.Context, from, to, date string, opts SearchOpt
 	// without a provenance is estimated and Price 0 is unavailable.
 	classifyGroundProvenance(allRoutes)
 
+	// Before the price filter: a live fare over the limit still says that the
+	// built-in timetable is not needed.
+	allRoutes = dropBuiltInTimetable(allRoutes, statuses)
+
 	// Filter/deduplicate in one pass: RegioJet sold-out rows are removed first,
 	// then duplicate routes are suppressed before MaxPrice and Type filters.
 	allRoutes = filterGroundRoutes(allRoutes, opts)
