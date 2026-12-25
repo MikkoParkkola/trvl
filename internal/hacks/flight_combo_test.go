@@ -90,17 +90,17 @@ func TestCheapestFlightInfo_error(t *testing.T) {
 	}
 }
 
-// --- cheapestFlightPriceInCurrency: currency honesty (display-currency conversion) ---
+// --- cheapestFlightPriceInTarget:currency honesty (display-currency conversion) ---
 
-// TestCheapestFlightPriceInCurrency_eurTargetPassthrough covers currency
+// TestCheapestFlightPriceInTarget_eurTargetPassthrough covers currency
 // honesty case (a): an EUR target with an EUR-denominated flight passes
 // through labelled EUR (identity conversion).
-func TestCheapestFlightPriceInCurrency_eurTargetPassthrough(t *testing.T) {
+func TestCheapestFlightPriceInTarget_eurTargetPassthrough(t *testing.T) {
 	result := &models.FlightSearchResult{
 		Success: true,
 		Flights: []models.FlightResult{{Price: 200, Currency: "EUR"}},
 	}
-	price, ok := cheapestFlightPriceInCurrency(context.Background(), result, nil, "EUR")
+	price, ok := cheapestFlightPriceInTarget(context.Background(), result, "EUR")
 	if !ok {
 		t.Fatalf("expected ok=true for EUR->EUR conversion")
 	}
@@ -109,13 +109,13 @@ func TestCheapestFlightPriceInCurrency_eurTargetPassthrough(t *testing.T) {
 	}
 }
 
-// TestCheapestFlightPriceInCurrency_nonEURTargetSuppressedWhenInconvertible
+// TestCheapestFlightPriceInTarget_nonEURTargetSuppressedWhenInconvertible
 // covers case (b): a non-EUR target with no usable rate table must suppress
 // (ok=false) rather than return an unconverted or mislabelled figure.
 // Placeholder currency codes (ZZZ/ZZY) are used by convention since they
 // appear in no real exchange-rate table, and the context is cancelled so no
 // live FX fetch can populate the cache either.
-func TestCheapestFlightPriceInCurrency_nonEURTargetSuppressedWhenInconvertible(t *testing.T) {
+func TestCheapestFlightPriceInTarget_nonEURTargetSuppressedWhenInconvertible(t *testing.T) {
 	result := &models.FlightSearchResult{
 		Success: true,
 		Flights: []models.FlightResult{{Price: 200, Currency: "ZZZ"}},
@@ -123,7 +123,7 @@ func TestCheapestFlightPriceInCurrency_nonEURTargetSuppressedWhenInconvertible(t
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	price, ok := cheapestFlightPriceInCurrency(ctx, result, nil, "ZZY")
+	price, ok := cheapestFlightPriceInTarget(ctx, result, "ZZY")
 	if ok {
 		t.Errorf("expected ok=false when inconvertible to target, got price=%v", price)
 	}
@@ -132,15 +132,15 @@ func TestCheapestFlightPriceInCurrency_nonEURTargetSuppressedWhenInconvertible(t
 	}
 }
 
-// TestCheapestFlightPriceInCurrency_errorOrEmptyIsSuppressed covers the
+// TestCheapestFlightPriceInTarget_errorOrEmptyIsSuppressed covers the
 // pass-through error/empty-result cases (mirrors cheapestFlightInfo's own
 // zero-value contract): callers must treat these as suppression, not as a
 // false "0-priced" hack.
-func TestCheapestFlightPriceInCurrency_errorOrEmptyIsSuppressed(t *testing.T) {
-	if _, ok := cheapestFlightPriceInCurrency(context.Background(), nil, context.DeadlineExceeded, "EUR"); ok {
-		t.Errorf("expected ok=false on search error")
+func TestCheapestFlightPriceInTarget_errorOrEmptyIsSuppressed(t *testing.T) {
+	if _, ok := cheapestFlightPriceInTarget(context.Background(), nil, "EUR"); ok {
+		t.Errorf("expected ok=false without a result")
 	}
-	if _, ok := cheapestFlightPriceInCurrency(context.Background(), &models.FlightSearchResult{Success: false}, nil, "EUR"); ok {
+	if _, ok := cheapestFlightPriceInTarget(context.Background(), &models.FlightSearchResult{Success: false}, "EUR"); ok {
 		t.Errorf("expected ok=false on unsuccessful result")
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
@@ -80,15 +79,13 @@ func DetectFlightCombo(ctx context.Context, in FlightComboInput) []Hack {
 		return nil
 	}
 
-	currency := strings.ToUpper(strings.TrimSpace(in.Currency))
-	if currency == "" {
-		currency = "EUR"
-	}
-
+	// The shared search path: the user's own options, every flight source.
+	search := DetectorInput{Origin: in.Origin, Destination: in.Destination, Currency: in.Currency,
+		Search: in.Search, SearchOverride: in.SearchOverride}
 	if len(trips) == 1 {
-		return detectSingleTripCombo(ctx, in.Origin, in.Destination, trips[0], currency, in.SearchOverride)
+		return detectSingleTripCombo(ctx, search, trips[0])
 	}
-	return detectMultiTripCombo(ctx, in.Origin, in.Destination, trips, currency, in.SearchOverride)
+	return detectMultiTripCombo(ctx, search, trips)
 }
 
 // cheapestFlightInfo extracts the cheapest price, currency, and airline from a
@@ -119,101 +116,46 @@ func cheapestFlightInfo(result *models.FlightSearchResult, err error) (price flo
 	return best.Price, best.Currency, air, &best
 }
 
-// cheapestFlightPriceInCurrency picks the cheapest flight via cheapestFlightInfo
-// and converts its price into target. Returns (0, false) when there is no
-// priced flight or its price cannot be converted into target — callers must
-// suppress rather than show an unconverted or mislabelled figure. Shared by
-// the currency-honesty fix across flight_combo.go and back_to_back.go.
-func cheapestFlightPriceInCurrency(ctx context.Context, result *models.FlightSearchResult, err error, target string) (float64, bool) {
-	if err != nil {
-		return 0, false
-	}
-	// Convert every fare into target FIRST, then pick the minimum, so a
-	// numerically-smaller raw fare in a stronger currency can't masquerade as
-	// the cheapest (e.g. 90 GBP beating 100 USD). Routes through the
-	// currency seam so tests can inject rates deterministically.
-	return cheapestFlightPriceInTarget(ctx, result, target)
-}
-
-// detectSingleTripCombo compares a round-trip price against the sum of two
-// one-way tickets (potentially on different airlines). currency is the
-// requested display (target) currency; every price is converted into it and
-// suppressed rather than shown unconverted when conversion fails.
-func detectSingleTripCombo(ctx context.Context, origin, dest string, trip TripLeg, currency string, searchOverride flights.SearchFunc) []Hack {
-	client := flights.DefaultClient()
-
+// detectSingleTripCombo compares the round-trip fare with two one-way tickets
+// (potentially on different airlines). Every fare covers the whole party.
+func detectSingleTripCombo(ctx context.Context, in DetectorInput, trip TripLeg) []Hack {
 	var (
-		rtResult, owOutResult, owRetResult *models.FlightSearchResult
-		rtErr, owOutErr, owRetErr          error
-		wg                                 sync.WaitGroup
+		rt, out, back *models.FlightSearchResult
+		wg            sync.WaitGroup
 	)
-
-	// Search all 3 in parallel.
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		rtResult, rtErr = flights.SearchFlightsWithClient(ctx, client, origin, dest, trip.DepartDate, flights.SearchOptions{
-			ReturnDate:     trip.ReturnDate,
-			SortBy:         models.SortCheapest,
-			SearchOverride: searchOverride,
-		})
+		rt = in.searchFlights(ctx, in.Origin, in.Destination, trip.DepartDate, trip.ReturnDate)
 	}()
 	go func() {
 		defer wg.Done()
-		owOutResult, owOutErr = flights.SearchFlightsWithClient(ctx, client, origin, dest, trip.DepartDate, flights.SearchOptions{
-			SortBy:         models.SortCheapest,
-			SearchOverride: searchOverride,
-		})
+		out = in.searchFlights(ctx, in.Origin, in.Destination, trip.DepartDate, "")
 	}()
 	go func() {
 		defer wg.Done()
-		owRetResult, owRetErr = flights.SearchFlightsWithClient(ctx, client, dest, origin, trip.ReturnDate, flights.SearchOptions{
-			SortBy:         models.SortCheapest,
-			SearchOverride: searchOverride,
-		})
+		back = in.searchFlights(ctx, in.Destination, in.Origin, trip.ReturnDate, "")
 	}()
 	wg.Wait()
 
-	_, _, owOutAirline, _ := cheapestFlightInfo(owOutResult, owOutErr)
-	_, _, owRetAirline, _ := cheapestFlightInfo(owRetResult, owRetErr)
-
-	rtPrice, validRT := cheapestFlightPriceInCurrency(ctx, rtResult, rtErr, currency)
-	owOutPrice, okOut := cheapestFlightPriceInCurrency(ctx, owOutResult, owOutErr, currency)
-	owRetPrice, okRet := cheapestFlightPriceInCurrency(ctx, owRetResult, owRetErr, currency)
-	validSplit := okOut && okRet
-
-	// Need at least one valid strategy.
-	if !validRT && !validSplit {
+	rtPrice := in.baseline(ctx, rt)
+	outPrice, okOut := cheapestFlightPriceInTarget(ctx, out, in.target())
+	backPrice, okBack := cheapestFlightPriceInTarget(ctx, back, in.target())
+	if rtPrice <= 0 || !okOut || !okBack || (rtPrice-outPrice-backPrice)/rtPrice < comboMinSavingsRatio {
 		return nil
 	}
-
-	splitTotal := owOutPrice + owRetPrice
-
-	// Determine the better option and compute savings.
-	if validRT && validSplit {
-		savings := rtPrice - splitTotal
-		if savings > 0 && savings/rtPrice >= comboMinSavingsRatio {
-			// Split is cheaper.
-			return []Hack{buildSplitHack(origin, dest, trip, currency, rtPrice, owOutPrice, owRetPrice, owOutAirline, owRetAirline)}
-		}
-		// RT is cheaper or equivalent — no hack to report.
-		return nil
-	}
-
-	// If only split prices available, nothing to compare.
-	return nil
+	_, _, outAirline, _ := cheapestFlightInfo(out, nil)
+	_, _, backAirline, _ := cheapestFlightInfo(back, nil)
+	return []Hack{buildSplitHack(in.Origin, in.Destination, trip, in.target(), rtPrice, outPrice, backPrice, outAirline, backAirline)}
 }
 
 // detectMultiTripCombo finds the optimal ticket assignment for multiple trips.
-// currency is the requested display (target) currency; every price is
-// converted into it and a trip whose price cannot be converted suppresses
-// the whole comparison (baseline is required for every trip).
-func detectMultiTripCombo(ctx context.Context, origin, dest string, trips []TripLeg, currency string, searchOverride flights.SearchFunc) []Hack {
+// A trip without a usable fare suppresses the whole comparison.
+func detectMultiTripCombo(ctx context.Context, in DetectorInput, trips []TripLeg) []Hack {
 	if len(trips) > maxComboTrips {
 		trips = trips[:maxComboTrips]
 	}
 
-	client := flights.DefaultClient()
 	n := len(trips)
 
 	// Step 1: get baseline (N separate round-trips).
@@ -228,16 +170,7 @@ func detectMultiTripCombo(ctx context.Context, origin, dest string, trips []Trip
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			result, err := flights.SearchFlightsWithClient(ctx, client, origin, dest, t.DepartDate, flights.SearchOptions{
-				ReturnDate:     t.ReturnDate,
-				SortBy:         models.SortCheapest,
-				SearchOverride: searchOverride,
-			})
-			p, ok := cheapestFlightPriceInCurrency(ctx, result, err, currency)
-			if !ok {
-				p = 0
-			}
-			baselinePrices[i] = p
+			baselinePrices[i] = in.baseline(ctx, in.searchFlights(ctx, in.Origin, in.Destination, t.DepartDate, t.ReturnDate))
 		}()
 	}
 	wg.Wait()
@@ -282,15 +215,9 @@ func detectMultiTripCombo(ctx context.Context, origin, dest string, trips []Trip
 			totalCost := 0.0
 			for i := 0; i < n; i++ {
 				sem <- struct{}{}
-				result, err := flights.SearchFlightsWithClient(ctx, client, origin, dest, trips[i].DepartDate, flights.SearchOptions{
-					ReturnDate:     trips[perm[i]].ReturnDate,
-					SortBy:         models.SortCheapest,
-					SearchOverride: searchOverride,
-				})
+				p := in.fare(ctx, in.Origin, in.Destination, trips[i].DepartDate, trips[perm[i]].ReturnDate)
 				<-sem
-
-				p, ok := cheapestFlightPriceInCurrency(ctx, result, err, currency)
-				if !ok {
+				if p <= 0 {
 					return // this permutation is invalid
 				}
 				totalCost += p
@@ -314,7 +241,7 @@ func detectMultiTripCombo(ctx context.Context, origin, dest string, trips []Trip
 		return nil
 	}
 
-	return []Hack{buildNestedHack(origin, dest, trips, bestPerm.perm, currency, baseline, bestPerm.cost, savings)}
+	return []Hack{buildNestedHack(in.Origin, in.Destination, trips, bestPerm.perm, in.target(), baseline, bestPerm.cost, savings)}
 }
 
 // buildSplitHack creates a Hack for split-airline single trip.
@@ -336,7 +263,7 @@ func buildSplitHack(origin, dest string, trip TripLeg, currency string, rtPrice,
 		Title:    "Flight combination optimizer: split airlines",
 		Currency: currency,
 		Price:    roundCents(owOutPrice + owRetPrice),
-		Savings:  roundSavings(savings),
+		Savings:  roundCents(savings),
 		Description: fmt.Sprintf(
 			"Two one-way tickets (%s %.0f out + %.0f return = %.0f) beat round-trip %.0f.",
 			currency, owOutPrice, owRetPrice, owOutPrice+owRetPrice, rtPrice,
@@ -394,7 +321,7 @@ func buildNestedHack(origin, dest string, trips []TripLeg, perm []int, currency 
 		Title:       "Flight combination optimizer: nested returns",
 		Currency:    currency,
 		Price:       roundCents(totalCost),
-		Savings:     roundSavings(savings),
+		Savings:     roundCents(savings),
 		Description: desc,
 		Risks: []string{
 			"Must use all tickets; missing one leg may void the return",
