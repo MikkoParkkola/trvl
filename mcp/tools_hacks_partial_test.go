@@ -59,6 +59,40 @@ func TestDetectTravelHacks_ReportsPartialSweep(t *testing.T) {
 	}
 }
 
+// naive_price is the one-way fare of one traveller. For any other trip it is
+// not the fare to compare with, so the detectors must search that themselves.
+// Not parallel: it swaps a package var.
+func TestDetectTravelHacks_NaivePriceOnlyForItsOwnTrip(t *testing.T) {
+	prev := detectAllHacksFunc
+	t.Cleanup(func() { detectAllHacksFunc = prev })
+	var got float64
+	detectAllHacksFunc = func(_ context.Context, in hacks.DetectorInput) ([]hacks.Hack, bool) {
+		got = in.NaivePrice
+		return nil, true
+	}
+	for _, tc := range []struct {
+		name  string
+		extra map[string]any
+		want  float64
+	}{
+		{"one-way for one", nil, 200},
+		{"one-way, one passenger named", map[string]any{"passengers": 1}, 200},
+		{"return", map[string]any{"return_date": "2026-09-08"}, 0},
+		{"one-way for two", map[string]any{"passengers": 2}, 0},
+	} {
+		args := map[string]any{"origin": "HEL", "destination": "BCN", "date": "2026-09-01", "naive_price": 200.0}
+		for k, v := range tc.extra {
+			args[k] = v
+		}
+		if _, _, err := handleDetectTravelHacks(context.Background(), args, nil, nil, nil); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got != tc.want {
+			t.Errorf("%s: compared with %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestDetectTravelHacks_FlagAndNoteAgree drives the sweep through the
 // detectAllHacksFunc seam so both outcomes are checked offline: a complete
 // sweep carries no note, and a partial one says so even when it found hacks.

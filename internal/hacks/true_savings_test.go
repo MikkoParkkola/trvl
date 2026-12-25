@@ -212,7 +212,21 @@ func TestTrueSavings_FerryConnection(t *testing.T) {
 	}
 }
 
-var claimedAmount = regexp.MustCompile(`(?i)(sav\w*|cheaper|discount)[^.]{0,25}\d|\d+ ?%`)
+// A ferry that lands at 22:00 meets a flight after 01:00 the next day.
+func TestTrueSavings_ConnectionAcrossMidnight(t *testing.T) {
+	const next = "2027-05-08"
+	m := &fakeMarket{
+		flights: map[string][]models.FlightResult{"RIX>CDG|" + next + "|": fly(100, next+"T02:00", next+"T05:00", "RIX", "CDG")},
+		ground:  map[string][]models.GroundRoute{"Helsinki>Riga|" + tsOut: ride(45, tsOut+"T08:00", tsOut+"T22:00")},
+	}
+	for _, typ := range []string{"ferry_positioning", "multimodal_positioning"} {
+		if got := offer(detectType(t, m.input("HEL", "CDG", "", 400), typ)); got != 145 {
+			t.Errorf("%s: price %v, want 145", typ, got)
+		}
+	}
+}
+
+var claimedAmount =regexp.MustCompile(`(?i)(sav\w*|cheaper|discount)[^.]{0,25}\d|\d+ ?%`)
 
 // 4 and 7. Old behaviour caught: percentages, typical fares, tax tables and
 // hotel averages were reported as money saved.
