@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A flight search for two or more adults shows the total for all of them. Ryanair, Wizz Air and Transavia fares were for one traveller and ranked as cheapest against totals; bag fees now count once per traveller, and price history is kept per party size. easyJet, Vueling, Norwegian and Air France-KLM do not say whom their price covers, so they are skipped for two or more adults, with the reason. The trip plan no longer multiplies a total by the number of guests again. Watch alerts say their flight price is for one adult (MIK-11941).
 - `trvl multi-city`, `trip`, `trip-cost` and `optimize` ask Kiwi, Skiplagged, Ryanair and Wizz Air again. Since 1.34.0 they asked only Google, one page per command, so most flights of a trip had no price and multi-city mostly answered "no complete route" (MIK-11940).
 - Kiwi searches use the argument names Kiwi expects now. It had renamed the ones for travellers, currency and flexible dates, and it ignores names it does not know (MIK-11940).
 - Multi-city says "not every source answered" for a flight without a price when a source refused or failed, instead of "no fare found" (MIK-11940).

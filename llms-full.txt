@@ -158,7 +158,7 @@ Find cheapest flight dates across a range
 Status: current (not deprecated).
 
 Flags:
-- --adults int (default 1): Number of adult passengers
+- --adults int (default 1): Number of adult passengers; prices are the total for all travellers
 - --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
 - --duration int (default 7): Trip duration in days (for round-trip). Shorthand for --min-duration N --max-duration N
 - --format string (default table): Output format: table, json
@@ -301,7 +301,7 @@ Search flights between airports (supports multi-airport)
 Status: current (not deprecated).
 
 Flags:
-- --adults int (default 1): Number of adult passengers
+- --adults int (default 1): Number of adult passengers; prices are the total for all travellers
 - --airline stringSlice: Filter by airline IATA code (repeatable)
 - --award bool: Search Flying Blue award availability instead of cash fares
 - --award-cookies string: KLM/Flying Blue Cookie header for --award (or set AFKL_KLM_COOKIES)
@@ -1319,7 +1319,7 @@ Status: current (not deprecated).
 Flags:
 - --alert-drop float64: Proactively alert when the fare falls this percent below its baseline (default 10% if no threshold set)
 - --alert-drop-abs float64: Proactively alert when the fare falls this many currency units below its baseline
-- --below float64: Alert when price drops below this amount
+- --below float64: Alert when price drops below this amount (a flight price is for one adult)
 - --currency string: Currency for price alerts (e.g. EUR). Empty = API default
 - --depart string: Specific departure date (YYYY-MM-DD)
 - --from string: Date range start (YYYY-MM-DD)
