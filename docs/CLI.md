@@ -286,7 +286,7 @@ trvl nudges --format json     # Machine-readable output
 
 ### Travel Hacks
 
-Runs 36 detectors in parallel and ranks savings opportunities. Pass `--return` for round-trip hacks. Add `--carry-on` to restrict hidden-city results to carry-on only.
+Runs 36 detectors in parallel and ranks savings opportunities. A saving is the fare of your trip minus the full price of the other trip; a tip without a priced alternative shows no amount. Pass `--return` for round-trip hacks. Add `--carry-on` to restrict hidden-city results to carry-on only.
 
 ```bash
 trvl hacks HEL AMS 2027-04-13                         # One-way hacks

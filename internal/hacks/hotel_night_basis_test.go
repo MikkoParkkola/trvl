@@ -36,8 +36,8 @@ func withRoster(t *testing.T, fns ...detectFn) {
 }
 
 // #819: an overnight bus saves a hotel night, which is not part of any fare.
-// DetectAll still lists it with that saving, but BestSaving never subtracts
-// it from a EUR 150 flight. On main it attached price 90.
+// DetectAll lists it without an amount, and BestSaving never subtracts it from a
+// EUR 150 flight.
 func TestNightTransport_ListedButNeverPricedAgainstAFare(t *testing.T) {
 	withRoster(t, detectNightTransport)
 	in := DetectorInput{
@@ -46,8 +46,8 @@ func TestNightTransport_ListedButNeverPricedAgainstAFare(t *testing.T) {
 	}
 
 	listed, _ := DetectAll(context.Background(), in)
-	if len(listed) != 1 || listed[0].Type != "night_transport" || listed[0].Savings != 60 {
-		t.Fatalf("DetectAll = %+v, want one night_transport hack saving 60", listed)
+	if len(listed) != 1 || listed[0].Type != "night_transport" || listed[0].Savings != 0 {
+		t.Fatalf("DetectAll = %+v, want one night_transport tip without an amount", listed)
 	}
 	if got := BestSaving(context.Background(), in, nil); got != nil {
 		t.Errorf("flight search attached a hotel night as a fare saving: type=%s price=%v naive=%v savings=%v",
@@ -59,9 +59,9 @@ func TestNightTransport_ListedButNeverPricedAgainstAFare(t *testing.T) {
 // main a EUR 150 flight HEL to ARN became price 65.
 func TestFerryCabin_NeverPricedAgainstAFare(t *testing.T) {
 	in := DetectorInput{Origin: "HEL", Destination: "ARN", Date: "2027-07-15", Currency: "EUR", NaivePrice: 150}
-	// The detector still emits its card: cabin EUR 35 against a EUR 120 hotel.
-	if hs := detectFerryCabin(context.Background(), in); len(hs) != 1 || hs[0].Type != "ferry_cabin_hotel" || hs[0].Savings != 85 {
-		t.Fatalf("detectFerryCabin = %+v, want one ferry_cabin_hotel card saving 85", hs)
+	// The detector still emits its card, as a tip.
+	if hs := detectFerryCabin(context.Background(), in); len(hs) != 1 || hs[0].Type != "ferry_cabin_hotel" || hs[0].Savings != 0 {
+		t.Fatalf("detectFerryCabin = %+v, want one ferry_cabin_hotel card without an amount", hs)
 	}
 	if got := BestSaving(context.Background(), in, func(ctx context.Context, in DetectorInput) []Hack {
 		return detectFerryCabin(ctx, in)
@@ -74,7 +74,7 @@ func TestFerryCabin_NeverPricedAgainstAFare(t *testing.T) {
 // #819: skipping a EUR 200 flight for an EUR 80 overnight bus saves 120 on
 // fares. The hotel night is described, not added: on main Savings was 180.
 func TestMultiModalSkipFlight_SavingIsTheFareGap(t *testing.T) {
-	hs := detectMultiModalSkipFlight(context.Background(), DetectorInput{
+	hs := settled(context.Background(), detectMultiModalSkipFlight, DetectorInput{
 		Origin: "PRG", Destination: "VIE", Date: "2027-07-15", Currency: "EUR",
 		SearchOverride: flightAt(200), GroundSearchOverride: overnightBus(80, "Prague", "Vienna"),
 	})
@@ -85,29 +85,27 @@ func TestMultiModalSkipFlight_SavingIsTheFareGap(t *testing.T) {
 	if h.Savings != 120 {
 		t.Errorf("Savings = %v, want 120 (200 flight - 80 bus)", h.Savings)
 	}
-	if !strings.Contains(h.Title, "EUR 120") || strings.Contains(h.Title, "180") || strings.Contains(h.Description, "180") {
-		t.Errorf("text does not match the 120 saving: title=%q description=%q", h.Title, h.Description)
+	if h.Price != 80 || !strings.Contains(h.Description, "80 EUR") || strings.Contains(h.Description, "180") {
+		t.Errorf("price %v and description %q, want the EUR 80 bus and no hotel amount", h.Price, h.Description)
 	}
 }
 
 // #819: flying HEL to ZAG (EUR 100) and taking the overnight bus to DBV
-// (static EUR 15) instead of a EUR 300 direct flight saves 185 on fares. On
-// main the hotel night made it 245.
+// (EUR 15) instead of a EUR 300 direct flight saves 185 on fares; the hotel
+// night is not added.
 func TestMultiModalOpenJawGround_SavingIsTheFareGap(t *testing.T) {
-	hs := detectMultiModalOpenJawGround(context.Background(), DetectorInput{
-		Origin: "HEL", Destination: "DBV", Date: "2027-07-15", Currency: "EUR",
+	hs := settled(context.Background(), detectMultiModalOpenJawGround, DetectorInput{
+		Origin: "HEL", Destination: "DBV", Date: "2026-06-01", Currency: "EUR",
 		SearchOverride: func(_ context.Context, _, dest, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
 			switch dest {
 			case "DBV":
-				return flightAt(300)(context.Background(), "", "", "", flights.SearchOptions{})
+				return oneFlight(300), nil
 			case "ZAG":
-				return flightAt(100)(context.Background(), "", "", "", flights.SearchOptions{})
+				return oneFlight(100), nil
 			}
-			return flightAt(400)(context.Background(), "", "", "", flights.SearchOptions{}) // SPU: no saving
+			return oneFlight(400), nil // SPU: no saving
 		},
-		GroundSearchOverride: func(context.Context, string, string, string, ground.SearchOptions) (*models.GroundSearchResult, error) {
-			return &models.GroundSearchResult{Success: true}, nil // no live quote: static EUR 15
-		},
+		GroundSearchOverride: nightRide(15),
 	})
 	if len(hs) != 1 {
 		t.Fatalf("got %d hacks, want 1 (via Zagreb)", len(hs))
@@ -132,7 +130,7 @@ func TestMultiModalReturnSplit_OvernightSavingIsTheFareGap(t *testing.T) {
 		}
 		return emptyGround(), nil
 	})
-	hs := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hs := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 	if len(hs) == 0 {
@@ -147,7 +145,7 @@ func TestMultiModalReturnSplit_OvernightSavingIsTheFareGap(t *testing.T) {
 func TestBestSaving_FlightFareSavingStillAttaches(t *testing.T) {
 	in := DetectorInput{Origin: "STN", Destination: "VIE", Date: "2027-07-15", Currency: "EUR", NaivePrice: 150}
 	got := BestSaving(context.Background(), in, func(context.Context, DetectorInput) []Hack {
-		return []Hack{{Type: "split", Savings: 30, Currency: "EUR"}}
+		return []Hack{{Type: "split", Price: 120, Savings: 30, Currency: "EUR"}}
 	})
 	if got == nil || got.Price != 120 {
 		t.Fatalf("flight saving lost: %+v", got)
@@ -163,12 +161,11 @@ func noCrossRates(_ context.Context, amount float64, from, to string) (float64, 
 	return amount, from
 }
 
-// The hotel night is described only, so a hotel estimate that cannot be
-// converted drops the clause, never the fare saving: 330 USD flight, 110 USD
-// overnight bus.
+// The hotel night is described without a price, so a missing EUR rate never
+// touches the fare saving: 330 USD flight, 110 USD overnight bus.
 func TestMultiModalSkipFlight_HotelRateMissing_KeepsFareSaving(t *testing.T) {
 	swapCurrencyConverter(t, noCrossRates)
-	hs := detectMultiModalSkipFlight(context.Background(), DetectorInput{
+	hs := settled(context.Background(), detectMultiModalSkipFlight, DetectorInput{
 		Origin: "HEL", Destination: "BCN", Date: "2026-06-01", Currency: "USD",
 		SearchOverride: func(context.Context, string, string, string, flights.SearchOptions) (*models.FlightSearchResult, error) {
 			return chSearchResult(330, "USD"), nil
@@ -180,8 +177,8 @@ func TestMultiModalSkipFlight_HotelRateMissing_KeepsFareSaving(t *testing.T) {
 	if len(hs) != 1 || hs[0].Savings != 220 {
 		t.Fatalf("got %+v, want one hack saving 220 USD", hs)
 	}
-	if strings.Contains(hs[0].Description, "hotel") {
-		t.Errorf("description mentions a hotel night it could not price: %q", hs[0].Description)
+	if strings.Contains(hs[0].Description, "EUR") {
+		t.Errorf("description puts a price on the hotel night: %q", hs[0].Description)
 	}
 }
 
@@ -189,14 +186,16 @@ func TestMultiModalSkipFlight_HotelRateMissing_KeepsFareSaving(t *testing.T) {
 // 20 USD overnight bus to DBV, and no EUR to USD rate for the hotel night.
 func TestMultiModalOpenJawGround_HotelRateMissing_KeepsFareSaving(t *testing.T) {
 	swapCurrencyConverter(t, noCrossRates)
-	hs := detectMultiModalOpenJawGround(context.Background(), DetectorInput{
+	hs := settled(context.Background(), detectMultiModalOpenJawGround, DetectorInput{
 		Origin: "HEL", Destination: "DBV", Date: "2026-06-01", Currency: "USD",
 		SearchOverride: func(_ context.Context, _, dest, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
 			switch dest {
 			case "DBV":
 				return chSearchResult(550, "USD"), nil
 			case "ZAG":
-				return chSearchResult(165, "USD"), nil
+				r := oneFlight(165)
+				r.Flights[0].Currency = "USD"
+				return r, nil
 			}
 			return &models.FlightSearchResult{Success: false}, nil // SPU dropped
 		},
@@ -207,8 +206,8 @@ func TestMultiModalOpenJawGround_HotelRateMissing_KeepsFareSaving(t *testing.T) 
 	if len(hs) != 1 || hs[0].Savings != 365 {
 		t.Fatalf("got %+v, want one hack saving 365 USD (550 - 165 - 20)", hs)
 	}
-	if strings.Contains(hs[0].Description, "hotel") {
-		t.Errorf("description mentions a hotel night it could not price: %q", hs[0].Description)
+	if strings.Contains(hs[0].Description, "EUR") {
+		t.Errorf("description puts a price on the hotel night: %q", hs[0].Description)
 	}
 }
 
@@ -217,24 +216,24 @@ func TestMultiModalOpenJawGround_HotelRateMissing_KeepsFareSaving(t *testing.T) 
 // hotel night (EUR 60) pushed a 49 gap over.
 func TestMultiModal_FareGapThreshold(t *testing.T) {
 	skipFlight := func(gap float64) []Hack {
-		return detectMultiModalSkipFlight(context.Background(), DetectorInput{
+		return settled(context.Background(), detectMultiModalSkipFlight, DetectorInput{
 			Origin: "PRG", Destination: "VIE", Date: "2027-07-15", Currency: "EUR",
 			SearchOverride: flightAt(80 + gap), GroundSearchOverride: overnightBus(80, "Prague", "Vienna"),
 		})
 	}
 	openJaw := func(gap float64) []Hack {
-		return detectMultiModalOpenJawGround(context.Background(), DetectorInput{
-			Origin: "HEL", Destination: "DBV", Date: "2027-07-15", Currency: "EUR",
+		return settled(context.Background(), detectMultiModalOpenJawGround, DetectorInput{
+			Origin: "HEL", Destination: "DBV", Date: "2026-06-01", Currency: "EUR",
 			SearchOverride: func(_ context.Context, _, dest, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
 				switch dest {
 				case "DBV":
-					return chSearchResult(115+gap, "EUR"), nil
+					return oneFlight(115 + gap), nil
 				case "ZAG":
-					return chSearchResult(100, "EUR"), nil
+					return oneFlight(100), nil
 				}
-				return chSearchResult(400, "EUR"), nil
+				return oneFlight(400), nil
 			},
-			GroundSearchOverride: chFailedGroundSearch, // static EUR 15 for ZAG to DBV
+			GroundSearchOverride: nightRide(15),
 		})
 	}
 	returnSplit := func(gap float64) []Hack {
@@ -250,7 +249,7 @@ func TestMultiModal_FareGapThreshold(t *testing.T) {
 			}
 			return emptyGround(), nil
 		})
-		return detectMultiModalReturnSplit(context.Background(), DetectorInput{
+		return settledReturnSplit(context.Background(), DetectorInput{
 			Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 		})
 	}
@@ -282,7 +281,7 @@ func TestMultiModalReturnSplit_GroundOutOvernight_SavingIsTheFareGap(t *testing.
 		}
 		return emptyGround(), nil
 	})
-	hs := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hs := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 	if len(hs) != 1 || !strings.HasPrefix(hs[0].Title, "Ground out") {

@@ -106,6 +106,7 @@ func emptyGround() *models.GroundSearchResult {
 
 func withReturnSplitFlightSearch(t *testing.T, fn func(context.Context, string, string, string, flights.SearchOptions) (*models.FlightSearchResult, error)) {
 	t.Helper()
+	withoutRates(t)
 	original := returnSplitFlightSearch
 	returnSplitFlightSearch = fn
 	t.Cleanup(func() { returnSplitFlightSearch = original })
@@ -135,7 +136,7 @@ func TestDetectMultiModalReturnSplit_currencyMismatch_flightsSEK_groundEUR_retur
 		return emptyGround(), nil
 	})
 
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "SEK",
 	})
 	if len(hacks) != 0 {
@@ -158,7 +159,7 @@ func TestDetectMultiModalReturnSplit_allEUR_emitsCorrectCurrency(t *testing.T) {
 		return emptyGround(), nil
 	})
 
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 	if len(hacks) == 0 {
@@ -171,8 +172,8 @@ func TestDetectMultiModalReturnSplit_allEUR_emitsCorrectCurrency(t *testing.T) {
 	if h.Savings != 64 {
 		t.Errorf("Savings = %v, want 64 (269-145-60)", h.Savings)
 	}
-	if !strings.Contains(h.Title, "EUR") || !strings.Contains(h.Description, "EUR") {
-		t.Errorf("expected EUR labels in title/desc, got title=%q", h.Title)
+	if !strings.Contains(h.Description, "EUR") {
+		t.Errorf("expected EUR label in desc, got %q", h.Description)
 	}
 }
 
@@ -191,7 +192,7 @@ func TestDetectMultiModalReturnSplit_onlyRTCurrencyDiffers_skips(t *testing.T) {
 		return emptyGround(), nil
 	})
 
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 	if len(hacks) != 0 {
@@ -217,7 +218,7 @@ func TestDetectMultiModalReturnSplit_onlyOWOutCurrencyDiffers_skips(t *testing.T
 		return emptyGround(), nil
 	})
 
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 	if len(hacks) != 0 {
@@ -240,7 +241,7 @@ func TestDetectMultiModalReturnSplit_onlyGroundCurrencyDiffers_skips(t *testing.
 		return emptyGround(), nil
 	})
 
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 	if len(hacks) != 0 {
@@ -265,7 +266,7 @@ func TestDetectMultiModalReturnSplit_emptyBaseCurrency_skips(t *testing.T) {
 		return emptyGround(), nil
 	})
 
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "",
 	})
 	if len(hacks) != 0 {
@@ -293,7 +294,7 @@ func TestDetectMultiModalReturnSplit_dir2_onlyOWRetCurrencyDiffers_skips(t *test
 		return emptyGround(), nil // ground return disabled -> dir1 cannot emit
 	})
 
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 	if len(hacks) != 0 {
@@ -322,7 +323,7 @@ func dir2Base(t *testing.T, rtCur, owRetCur, groundCur string) []Hack {
 		}
 		return emptyGround(), nil
 	})
-	return detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	return settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 }
@@ -372,7 +373,7 @@ func TestDetectMultiModalReturnSplit_dir2_emptyBaseCurrency_skips(t *testing.T) 
 		}
 		return emptyGround(), nil
 	})
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "",
 	})
 	if len(hacks) != 0 {
@@ -389,7 +390,7 @@ func TestDetectMultiModalReturnSplit_nilResultsNoPanic(t *testing.T) {
 	withReturnSplitGroundSearch(t, func(_ context.Context, _, _, _ string, _ ground.SearchOptions) (*models.GroundSearchResult, error) {
 		return nil, nil
 	})
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 	if len(hacks) != 0 {
@@ -439,7 +440,7 @@ func returnSplitNilCase(t *testing.T, nilTarget string) []Hack {
 			return emptyGround(), nil
 		}
 	})
-	return detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	return settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 }
@@ -488,7 +489,7 @@ func TestDetectMultiModalReturnSplit_dir1_cheaperMismatchedRouteSkipped(t *testi
 		}
 		return emptyGround(), nil
 	})
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 	if len(hacks) != 1 {
@@ -516,7 +517,7 @@ func TestDetectMultiModalReturnSplit_dir2_cheaperMismatchedRouteSkipped(t *testi
 		}
 		return emptyGround(), nil // dir1 empty so only dir2 emits
 	})
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 	if len(hacks) != 1 {
@@ -528,8 +529,7 @@ func TestDetectMultiModalReturnSplit_dir2_cheaperMismatchedRouteSkipped(t *testi
 }
 
 // twoFareRoundTrip builds a round-trip result with a cheaper foreign-currency
-// fare listed before a pricier baseline (EUR) fare, to check the detector picks
-// the cheapest ELIGIBLE fare rather than the cheapest overall.
+// fare listed before a pricier EUR fare.
 func twoFareRoundTrip(cheapCur string, cheapPrice, eligibleEUR float64) *models.FlightSearchResult {
 	return &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{
 		{Price: cheapPrice, Currency: cheapCur},
@@ -537,11 +537,9 @@ func twoFareRoundTrip(cheapCur string, cheapPrice, eligibleEUR float64) *models.
 	}}
 }
 
-// TestDetectMultiModalReturnSplit_cheaperForeignFlightNotSuppressing: a 200-SEK
-// round-trip is cheaper than the 269-EUR round-trip, but SEK != EUR baseline.
-// The detector must compare against the 269-EUR fare and still emit, rather than
-// letting the cheaper foreign fare fail the currency guard and emit nothing.
-func TestDetectMultiModalReturnSplit_cheaperForeignFlightNotSuppressing(t *testing.T) {
+// A 200-SEK round trip beside a 269-EUR one, with no SEK rate: the SEK fare may
+// be the cheapest, so EUR 64 below the EUR fare is not a saving.
+func TestDetectMultiModalReturnSplit_unconvertedRoundTripFare_noSaving(t *testing.T) {
 	withReturnSplitFlightSearch(t, func(_ context.Context, _, _, _ string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
 		if opts.ReturnDate != "" {
 			return twoFareRoundTrip("SEK", 200, 269), nil // cheaper SEK, eligible EUR
@@ -554,14 +552,11 @@ func TestDetectMultiModalReturnSplit_cheaperForeignFlightNotSuppressing(t *testi
 		}
 		return emptyGround(), nil
 	})
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
-	if len(hacks) != 1 {
-		t.Fatalf("expected 1 hack using the eligible EUR round-trip, got %d", len(hacks))
-	}
-	if hacks[0].Currency != "EUR" || hacks[0].Savings != 64 { // 269-(145+60)=64
-		t.Errorf("hack Currency=%q Savings=%v, want EUR/64", hacks[0].Currency, hacks[0].Savings)
+	if len(hacks) != 0 {
+		t.Fatalf("got %d hacks, want none while a fare has no rate: %+v", len(hacks), hacks)
 	}
 }
 
@@ -585,7 +580,7 @@ func TestDetectMultiModalReturnSplit_foreignOWOut_dir2StillEmits(t *testing.T) {
 		}
 		return emptyGround(), nil // dir1 ground empty
 	})
-	hacks := detectMultiModalReturnSplit(context.Background(), DetectorInput{
+	hacks := settledReturnSplit(context.Background(), DetectorInput{
 		Origin: "HEL", Destination: "PRG", Date: "2026-07-01", ReturnDate: "2026-07-08", Currency: "EUR",
 	})
 	if len(hacks) != 1 {

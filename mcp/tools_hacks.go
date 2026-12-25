@@ -114,6 +114,7 @@ func hacksOutputSchema() interface{} {
 					"type":        schemaString(),
 					"title":       schemaString(),
 					"description": schemaString(),
+					"price":       schemaNum(),
 					"savings":     schemaNum(),
 					"currency":    schemaString(),
 					"risks":       schemaStringArray(),

@@ -178,7 +178,7 @@ func TestStandaloneRailQuote_emptyResultDegradesToEstimate(t *testing.T) {
 }
 
 func TestAttachRailLegCost_setsFieldsAndStep(t *testing.T) {
-	h := buildRailFlyHack("AMS", "BCN", 300, "EUR", 240, "EUR", 60, testRailFlyStation, "")
+	h := buildRailFlyHack("AMS", "BCN", 300, "EUR", 240, "EUR", testRailFlyStation, "")
 	stepsBefore := len(h.Steps)
 
 	attachRailLegCost(&h, railLegCost{
@@ -210,7 +210,7 @@ func TestAttachRailLegCost_setsFieldsAndStep(t *testing.T) {
 }
 
 func TestAttachRailLegCost_estimateIsLabelled(t *testing.T) {
-	h := buildRailFlyHack("AMS", "BCN", 300, "EUR", 240, "EUR", 60, testRailFlyStation, "")
+	h := buildRailFlyHack("AMS", "BCN", 300, "EUR", 240, "EUR", testRailFlyStation, "")
 	attachRailLegCost(&h, railLegCost{
 		Cost: 25, Currency: "EUR", Provider: "", Estimated: true, Note: "estimate ~25 EUR",
 	})
@@ -230,13 +230,13 @@ func TestAttachRailLegCost_nilHackNoPanic(t *testing.T) {
 func TestBuildRailFlyHack_aliasOriginIsHonestAboutPaidLeg(t *testing.T) {
 	// Alias origin (ANR != hub AMS): the hack text must NOT claim the train is
 	// free, and must flag the separate rail ticket.
-	h := buildRailFlyHack("ANR", "BCN", 300, "EUR", 250, "EUR", 35, testRailFlyStation, "")
+	h := buildRailFlyHack("ANR", "BCN", 300, "EUR", 250, "EUR", testRailFlyStation, "")
 
 	if strings.Contains(h.Title, "is free") {
 		t.Errorf("alias-origin title must not claim the train is free, got %q", h.Title)
 	}
-	if !strings.Contains(h.Title, "net saving") {
-		t.Errorf("alias-origin title should mention net saving, got %q", h.Title)
+	if !strings.Contains(h.Title, "separate train") {
+		t.Errorf("alias-origin title should name the separate train, got %q", h.Title)
 	}
 	if strings.Contains(h.Description, "included free") {
 		t.Errorf("alias-origin description must not say included free, got %q", h.Description)
@@ -257,9 +257,9 @@ func TestBuildRailFlyHack_aliasOriginIsHonestAboutPaidLeg(t *testing.T) {
 
 func TestBuildRailFlyHack_hubOriginUnchangedBundledText(t *testing.T) {
 	// Hub origin (AMS == hub): existing bundled wording is preserved.
-	h := buildRailFlyHack("AMS", "BCN", 300, "EUR", 240, "EUR", 60, testRailFlyStation, "")
-	if !strings.Contains(h.Title, "is free") {
-		t.Errorf("hub-origin title should keep the bundled 'is free' wording, got %q", h.Title)
+	h := buildRailFlyHack("AMS", "BCN", 300, "EUR", 240, "EUR", testRailFlyStation, "")
+	if !strings.Contains(h.Title, "is in the ticket") {
+		t.Errorf("hub-origin title should say the train is in the ticket, got %q", h.Title)
 	}
 	if !strings.Contains(h.Description, "included free in the ticket") {
 		t.Errorf("hub-origin description should keep bundled wording, got %q", h.Description)

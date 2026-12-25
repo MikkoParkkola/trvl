@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -16,8 +15,8 @@ func detectStopover(ctx context.Context, in DetectorInput) []Hack {
 		return nil
 	}
 
-	result, err := flights.SearchFlights(ctx, in.Origin, in.Destination, in.Date, flights.SearchOptions{})
-	if err != nil || !result.Success {
+	result := in.searchFlights(ctx, in.Origin, in.Destination, in.Date, "")
+	if result == nil || !result.Success {
 		return nil
 	}
 

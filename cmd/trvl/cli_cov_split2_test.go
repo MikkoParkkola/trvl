@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/nlsearch"
 	"github.com/MikkoParkkola/trvl/internal/watch"
@@ -237,17 +238,17 @@ func TestSaveKeysTo_RoundTrip(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestMaybeShowFlightHackTips_NilResult(t *testing.T) {
-	maybeShowFlightHackTips(context.Background(), nil, nil, "", "", 1, nil, false)
+	maybeShowFlightHackTips(context.Background(), nil, nil, "", "", flights.SearchOptions{}, nil, false)
 }
 
 func TestMaybeShowFlightHackTips_EmptyFlights(t *testing.T) {
 	result := &models.FlightSearchResult{Success: true, Flights: nil}
-	maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"BCN"}, "2026-06-15", "", 1, result, false)
+	maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"BCN"}, "2026-06-15", "", flights.SearchOptions{}, result, false)
 }
 
 func TestMaybeShowFlightHackTips_FailedResult(t *testing.T) {
 	result := &models.FlightSearchResult{Success: false}
-	maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"BCN"}, "2026-06-15", "", 1, result, false)
+	maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"BCN"}, "2026-06-15", "", flights.SearchOptions{}, result, false)
 }
 
 // ---------------------------------------------------------------------------

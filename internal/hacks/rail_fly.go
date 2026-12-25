@@ -6,9 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
-	"github.com/MikkoParkkola/trvl/internal/ground"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -50,28 +48,27 @@ var railFlyStations = []railFlyStation{
 // network calls.
 var railFlyFlightSearcher = flights.SearchFlightsWithClient
 
-// DetectRailFlyArbitrage checks if booking via a rail-connected origin
-// (e.g., Antwerp instead of Amsterdam for KLM) triggers a cheaper fare zone.
-// For a hub origin the Air&Rail train is bundled free in the ticket; for an
-// alias origin (e.g. ANR/BRU) the rail leg is a real cost subtracted from the
-// reported net saving.
-func DetectRailFlyArbitrage(ctx context.Context, origin, destination, departDate, returnDate string) []Hack {
-	// Exported entry defaults to EUR — the historical provider denomination — so
-	// existing callers and tests keep their behaviour. The DetectAll adapter
-	// routes through detectRailFlyArb with the traveller's requested currency.
-	return detectRailFlyArb(ctx, origin, destination, departDate, returnDate, "EUR", ground.SearchOptions{})
+// DetectRailFly runs the rail and fly detector on its own and settles its
+// savings against in.NaivePrice, as DetectAll does.
+func DetectRailFly(ctx context.Context, in DetectorInput) []Hack {
+	return settle(in, detectRailFlyArbitrage(ctx, in))
 }
 
-// detectRailFlyArb is the currency-aware worker. target is the traveller's
-// requested display currency; every fare and rail-leg cost is FX-converted into
-// it so the surfaced saving is honest in one denomination. The hack is dropped
-// when the baseline fare cannot be converted into target (no honest baseline).
-func detectRailFlyArb(ctx context.Context, origin, destination, departDate, returnDate, target string, scope ground.SearchOptions) []Hack {
-	if origin == "" || destination == "" || departDate == "" {
+// detectRailFlyArbitrage checks if booking via a rail-connected origin
+// (e.g., Antwerp instead of Amsterdam for KLM) triggers a cheaper fare zone.
+// For a hub origin the Air&Rail train is bundled free in the ticket; for an
+// alias origin (e.g. ANR/BRU) the rail leg is a real cost in the total.
+//
+// Every fare and rail-leg cost is converted into the requested currency. The
+// hack is dropped when the airport's own fare cannot be converted.
+func detectRailFlyArbitrage(ctx context.Context, in DetectorInput) []Hack {
+	if !in.valid() || in.Date == "" {
 		return nil
 	}
-	origin = strings.ToUpper(origin)
-	destination = strings.ToUpper(destination)
+	origin := strings.ToUpper(in.Origin)
+	destination := strings.ToUpper(in.Destination)
+	departDate, returnDate := in.Date, in.ReturnDate
+	target, scope := in.target(), in.groundScope()
 
 	// Find rail stations that connect to this origin airport as a hub
 	stations := railFlyStationsForHub(origin)
@@ -80,16 +77,11 @@ func detectRailFlyArb(ctx context.Context, origin, destination, departDate, retu
 	}
 
 	// Search baseline price from the actual airport
-	client := batchexec.NewClient()
+	client := flights.DefaultClient()
+	opts := in.searchOptions(returnDate)
+	opts.SortBy = models.SortCheapest
 
-	baseOpts := flights.SearchOptions{
-		SortBy: models.SortCheapest,
-	}
-	if returnDate != "" {
-		baseOpts.ReturnDate = returnDate
-	}
-
-	baseResult, baseErr := railFlyFlightSearcher(ctx, client, origin, destination, departDate, baseOpts)
+	baseResult, baseErr := railFlyFlightSearcher(ctx, client, origin, destination, departDate, opts)
 	basePrice, baseCurrency, _, _ := cheapestFlightInfo(baseResult, baseErr)
 	if basePrice <= 0 {
 		return nil
@@ -111,12 +103,6 @@ func detectRailFlyArb(ctx context.Context, origin, destination, departDate, retu
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			opts := flights.SearchOptions{
-				SortBy: models.SortCheapest,
-			}
-			if returnDate != "" {
-				opts.ReturnDate = returnDate
-			}
 			res, err := railFlyFlightSearcher(ctx, client, st.IATA, destination, departDate, opts)
 			p, c, _, fl := cheapestFlightInfo(res, err)
 			results <- railResult{station: st, price: p, currency: c, flight: fl}
@@ -152,10 +138,6 @@ func detectRailFlyArb(ctx context.Context, origin, destination, departDate, retu
 	// the saving, the hack label, and every downstream leg are honest in one
 	// denomination. If the baseline cannot be expressed in target there is no
 	// honest comparison to make, so the hack is dropped rather than mislabelled.
-	target = strings.ToUpper(strings.TrimSpace(target))
-	if target == "" {
-		target = "EUR"
-	}
 	basePrice, baseCur := currentCurrencyConverter()(ctx, basePrice, baseCurrency, target)
 	if baseCur != target {
 		return nil
@@ -182,23 +164,29 @@ func detectRailFlyArb(ctx context.Context, origin, destination, departDate, retu
 		return nil
 	}
 
-	// Net savings subtract any non-bundled rail cost (railLeg.Cost is 0 when the
-	// train is bundled in the airline ticket).
-	netSavings := grossSavings - railLeg.Cost
+	// A train that is not part of the ticket is paid per person, each way.
+	railLeg.Cost *= float64(in.party())
+	ways := 1.0
+	if returnDate != "" {
+		ways = 2
+	}
+	netSavings := grossSavings - ways*railLeg.Cost
 
 	// Only report if net savings exceed 5% AND at least 15 absolute.
 	if netSavings < 15 || netSavings/basePrice < 0.05 {
 		return nil
 	}
 
-	hack := buildRailFlyHack(origin, destination, basePrice, baseCurrency, bestPrice, bestCurrency, netSavings, *bestStation, returnDate)
+	hack := buildRailFlyHack(origin, destination, basePrice, baseCurrency, bestPrice, bestCurrency, *bestStation, returnDate)
 	attachRailLegCost(&hack, railLeg)
 
 	// Attach the single-total rail+fly bundle (rail leg + flight leg + return)
 	// so the hack carries an auditable, one-number itinerary with per-leg timing
-	// and the connection-guarantee status.
-	bundle := composeRailFlyBundle(ctx, origin, destination, departDate, returnDate, *bestStation, bestPrice, basePrice, bestCurrency, scope)
-	hack.Bundle = bundle.Bundle
+	// and the connection-guarantee status. An estimated train fare is no price.
+	hack.Bundle = composeRailFlyBundle(railLeg, origin, destination, departDate, returnDate, *bestStation, bestPrice, basePrice, bestCurrency).Bundle
+	if !railLeg.Estimated {
+		hack.Price = hack.Bundle.TotalCost
+	}
 
 	// Capture the real flight result from the rail-station search as a
 	// bookable candidate. Annotate with [rail+fly] + tradeoff note. This is
@@ -213,22 +201,13 @@ func detectRailFlyArb(ctx context.Context, origin, destination, departDate, retu
 
 	out := []Hack{hack}
 
-	// Round-trip searches can also exit by rail from the destination: surface an
-	// open-jaw rail-return variant (fly in, train out) when it still nets a
-	// saving over the direct round-trip fare.
+	// Round-trip searches can also come back by rail, when a train is found.
 	if returnDate != "" {
-		oj := composeOpenJawRailReturn(ctx, origin, destination, destination, bestPrice, basePrice, bestCurrency, departDate, returnDate, scope)
-		if oj.Savings > 0 {
+		if oj := composeOpenJawRailReturn(ctx, origin, destination, destination, target, departDate, returnDate, scope); oj.Type != "" {
 			out = append(out, oj)
 		}
 	}
 	return out
-}
-
-// detectRailFlyArbitrage adapts DetectRailFlyArbitrage to the detectFn signature
-// used by DetectAll.
-func detectRailFlyArbitrage(ctx context.Context, in DetectorInput) []Hack {
-	return detectRailFlyArb(ctx, in.Origin, in.Destination, in.Date, in.ReturnDate, in.currency(), in.groundScope())
 }
 
 // railFlyOriginAlias maps a real departure airport (the IATA the traveller
@@ -305,7 +284,7 @@ func railFlyStationsForHub(origin string) []railFlyStation {
 	return result
 }
 
-func buildRailFlyHack(origin, destination string, basePrice float64, baseCurrency string, railPrice float64, railCurrency string, savings float64, station railFlyStation, returnDate string) Hack {
+func buildRailFlyHack(origin, destination string, basePrice float64, baseCurrency string, railPrice float64, railCurrency string, station railFlyStation, returnDate string) Hack {
 	tripType := "one-way"
 	if returnDate != "" {
 		tripType = "round-trip"
@@ -328,7 +307,7 @@ func buildRailFlyHack(origin, destination string, basePrice float64, baseCurrenc
 
 	steps := []string{
 		fmt.Sprintf("Direct from %s: %.0f %s (%s)", origin, basePrice, baseCurrency, tripType),
-		fmt.Sprintf("Via %s (%s): %.0f %s (%s) — %.0f %s cheaper", station.City, station.IATA, railPrice, railCurrency, tripType, savings, baseCurrency),
+		fmt.Sprintf("Via %s (%s): %.0f %s (%s)", station.City, station.IATA, railPrice, railCurrency, tripType),
 		trainStep,
 		"Train ticket appears as a flight segment in the booking — board with your airline booking reference",
 		"On return: you can skip the train leg back to " + station.City + " — nobody checks if you board the return train",
@@ -353,10 +332,10 @@ func buildRailFlyHack(origin, destination string, basePrice float64, baseCurrenc
 		}
 	}
 	if !bundled {
-		risks = append(risks, fmt.Sprintf("Rail leg %s→%s is a separate ticket — its cost is already subtracted from the reported net saving", station.City, station.HubIATA))
+		risks = append(risks, fmt.Sprintf("Rail leg %s→%s is a separate ticket — its cost is part of the total", station.City, station.HubIATA))
 	}
 
-	title := fmt.Sprintf("Book via %s — train to %s is free, saves %.0f %s", station.City, station.HubIATA, savings, baseCurrency)
+	title := fmt.Sprintf("Book via %s — train to %s is in the ticket", station.City, station.HubIATA)
 	description := fmt.Sprintf(
 		"Book %s %s→%s instead of %s→%s. The %s train from %s to %s airport (%d min) is included free in the ticket. "+
 			"Different fare zone (%s) triggers cheaper market pricing — airlines price by origin country/region. "+
@@ -364,10 +343,10 @@ func buildRailFlyHack(origin, destination string, basePrice float64, baseCurrenc
 		station.AirlineName, station.IATA, destination, origin, destination,
 		station.TrainProvider, station.City, origin, station.TrainMinutes, station.FareZone)
 	if !bundled {
-		title = fmt.Sprintf("Book via %s — net saving %.0f %s after the rail leg", station.City, savings, baseCurrency)
+		title = fmt.Sprintf("Book via %s — separate train to %s", station.City, station.HubIATA)
 		description = fmt.Sprintf(
 			"Book %s %s→%s instead of %s→%s. Take the %s train from %s to %s airport (%d min) as a separate rail ticket; "+
-				"its cost is subtracted from the reported net saving. A different fare zone (%s) triggers cheaper market pricing — "+
+				"its cost is part of the total. A different fare zone (%s) triggers cheaper market pricing — "+
 				"airlines price by origin country/region.",
 			station.AirlineName, station.IATA, destination, origin, destination,
 			station.TrainProvider, station.City, station.HubIATA, station.TrainMinutes, station.FareZone)
@@ -377,7 +356,6 @@ func buildRailFlyHack(origin, destination string, basePrice float64, baseCurrenc
 		Type:        "rail_fly_arbitrage",
 		Title:       title,
 		Description: description,
-		Savings:     roundSavings(savings),
 		Currency:    baseCurrency,
 		Steps:       steps,
 		Risks:       risks,

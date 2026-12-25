@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/profile"
@@ -355,7 +356,7 @@ func TestMaybeShowFlightHackTips_JSONFormatV7(t *testing.T) {
 		},
 	}
 
-	maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"BCN"}, "2026-07-01", "", 1, result, false)
+	maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"BCN"}, "2026-07-01", "", flights.SearchOptions{}, result, false)
 }
 
 func TestPrintExploreTable_WithCityIDOnly(t *testing.T) {

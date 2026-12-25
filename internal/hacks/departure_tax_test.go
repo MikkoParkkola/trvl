@@ -138,8 +138,8 @@ func TestDetectDepartureTax_fieldsPopulated(t *testing.T) {
 	if h.Type != "departure_tax" {
 		t.Errorf("type = %q, want departure_tax", h.Type)
 	}
-	if h.Savings <= 0 {
-		t.Errorf("savings should be > 0, got %.0f", h.Savings)
+	if h.Savings != 0 {
+		t.Errorf("a tax gap is no fare saving, got %.0f", h.Savings)
 	}
 	if h.Title == "" {
 		t.Error("title is empty")
@@ -179,16 +179,16 @@ func TestDetectDepartureTax_currencyDefault(t *testing.T) {
 	if hacks[0].Currency != "EUR" {
 		t.Errorf("currency = %q, want EUR", hacks[0].Currency)
 	}
-	if hacks[0].Savings <= 0 {
-		t.Errorf("savings should be > 0, got %.0f", hacks[0].Savings)
+	if hacks[0].Savings != 0 {
+		t.Errorf("a tax gap is no fare saving, got %.0f", hacks[0].Savings)
 	}
 }
 
 // TestDetectDepartureTax_eurTarget_labelsEURAndConverts proves cases (a)
 // and (c) explicitly: EUR passes through untouched (no network —
 // ConvertCurrency short-circuits on from==to), the surfaced hack's Currency
-// matches the target, and Savings is net of the EUR 6 ground cost (finding
-// #6): 20 - 6 = 14.
+// matches the target, and the text names the EUR 20 tax without claiming it as
+// a saving.
 func TestDetectDepartureTax_eurTarget_labelsEURAndConverts(t *testing.T) {
 	newSyntheticTaxRoute(t)
 	hacks := detectDepartureTax(context.Background(), DetectorInput{
@@ -202,24 +202,20 @@ func TestDetectDepartureTax_eurTarget_labelsEURAndConverts(t *testing.T) {
 	if hacks[0].Currency != "EUR" {
 		t.Errorf("Currency = %q, want EUR", hacks[0].Currency)
 	}
-	if hacks[0].Savings != 14 {
-		t.Errorf("Savings = %.2f, want 14 (net of the EUR 6 ground cost)", hacks[0].Savings)
+	if hacks[0].Savings != 0 || !strings.Contains(hacks[0].Description, "EUR 20") {
+		t.Errorf("savings %.2f, description %q; want no amount and the EUR 20 tax named", hacks[0].Savings, hacks[0].Description)
 	}
 }
 
-// TestDetectDepartureTax_nonEURTarget_netsGroundCostAndConverts proves
-// finding #6 (Savings must be net of ground cost, not the gross tax) AND
-// asserts both the converted numeric amount and the currency label for a
-// non-EUR target, per the review's coverage requirement.
+// TestDetectDepartureTax_nonEURTarget_netsGroundCostAndConverts asserts both the
+// converted tax and the currency label for a non-EUR target.
 //
 // codex CHANGES-REQUIRED: the prior version of this test called
 // destinations.ConvertCurrency BOTH to exercise the detector (via the
 // package-level default) and to derive its own expected value — a live
 // network call on each side that proved nothing offline and could not fail
 // deterministically. This version injects a fake convertCurrency at a fixed,
-// known rate (EUR->GBP @ 0.85) via the seam in currency.go, and computes the
-// expected savings independently from that same fixed rate rather than by
-// calling the production converter. No t.Parallel — the seam var is shared
+// known rate (EUR->GBP @ 0.85) via the seam in currency.go. No t.Parallel — the seam var is shared
 // package state, set/restored sequentially like railGroundSearcher.
 func TestDetectDepartureTax_nonEURTarget_netsGroundCostAndConverts(t *testing.T) {
 	newSyntheticTaxRoute(t)
@@ -250,16 +246,9 @@ func TestDetectDepartureTax_nonEURTarget_netsGroundCostAndConverts(t *testing.T)
 	if h.Currency != "GBP" {
 		t.Errorf("Currency = %q, want GBP", h.Currency)
 	}
-	// Independently computed: EUR 20 tax and EUR 6 ground cost (the synthetic
-	// route's fixtures), each converted at the fixed fake rate, then netted —
-	// the same arithmetic detectDepartureTax performs, but derived here from
-	// known constants rather than by calling the seam under test.
-	wantSavings := roundSavings(20*fakeRate - 6*fakeRate)
-	if h.Savings != wantSavings {
-		t.Errorf("Savings = %.2f, want %.2f (net EUR 14 converted to GBP @ %.2f)", h.Savings, wantSavings, fakeRate)
-	}
-	if h.Savings == 20 {
-		t.Error("Savings equals the gross tax — ground cost was not netted out")
+	// The EUR 20 tax of the synthetic route at the fixed fake rate is GBP 17.
+	if h.Savings != 0 || !strings.Contains(h.Description, "GBP 17") {
+		t.Errorf("savings %.2f, description %q; want no amount and the tax as GBP 17", h.Savings, h.Description)
 	}
 }
 

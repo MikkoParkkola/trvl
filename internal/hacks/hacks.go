@@ -191,8 +191,9 @@ type Hack struct {
 	Type        string   `json:"type"`                // "throwaway", "hidden_city", "positioning", "split", "night_transport", "stopover", "date_flex", "open_jaw", "ferry_positioning", "multi_stop", "currency_arbitrage", "calendar_conflict", "tuesday_booking", "low_cost_carrier", "multimodal_skip_flight", "multimodal_positioning", "multimodal_open_jaw_ground", "multimodal_return_split", "advance_purchase", "group_split", "fare_breakpoint", "destination_airport", "fuel_surcharge", "self_transfer", "regional_pass", "departure_tax", "rail_competition", "back_to_back", "mileage_run", "day_use_hotel"
 	Title       string   `json:"title"`               // human-readable hack name
 	Description string   `json:"description"`         // explanation for the traveller
-	Savings     float64  `json:"savings"`             // EUR saved vs naive booking
-	Currency    string   `json:"currency"`            // currency for Savings
+	Price       float64  `json:"price,omitempty"`     // whole other trip for the whole party, in Currency; set only when every part has a live fare
+	Savings     float64  `json:"savings"`             // DetectorInput.NaivePrice minus Price; 0 for a tip. Set by settle, not by detectors
+	Currency    string   `json:"currency"`            // currency for Price and Savings
 	Risks       []string `json:"risks,omitempty"`     // airline ToS, operational risks
 	Steps       []string `json:"steps"`               // how to execute
 	Citations   []string `json:"citations,omitempty"` // booking URLs / provider names
@@ -240,8 +241,12 @@ type DetectorInput struct {
 	ReturnDate  string  // round-trip return YYYY-MM-DD; empty = one-way search
 	Currency    string  // defaults to EUR
 	CarryOnOnly bool    // relevant for hidden-city (checked bags go to final dest)
-	NaivePrice  float64 // baseline price for savings computation
+	NaivePrice  float64 // what the user would pay for the whole party, in Currency; DetectAll searches it when 0
 	Passengers  int     // number of passengers (group-split fires at 3+)
+
+	// Search is the user's own flight search: people, bags, cabin, airlines.
+	// Every flight search a detector makes starts from it (searchOptions).
+	Search flights.SearchOptions
 
 	// Loyalty carries the traveller's frequent-flyer programmes so that
 	// loyalty-aware detectors (mileage run, back-to-back) can prefer or filter
@@ -410,23 +415,23 @@ func setDetectorRoster(fn rosterFn) {
 
 func allDetectors() []detectFn {
 	return []detectFn{
-		detectThrowaway,
-		detectHiddenCity,
-		detectPositioning,
+		oneWay(detectThrowaway),
+		oneWay(detectHiddenCity),
+		oneWay(detectPositioning),
 		detectSplit,
 		detectNightTransport,
 		detectStopover,
 		detectDateFlex,
 		detectOpenJaw,
-		detectFerryPositioning,
+		oneWay(detectFerryPositioning),
 		detectMultiStop,
 		detectCurrencyArbitrage,
 		detectCalendarConflict,
 		detectTuesdayBooking,
 		detectLowCostCarrier,
-		detectMultiModalSkipFlight,
-		detectMultiModalPositioning,
-		detectMultiModalOpenJawGround,
+		oneWay(detectMultiModalSkipFlight),
+		oneWay(detectMultiModalPositioning),
+		oneWay(detectMultiModalOpenJawGround),
 		detectMultiModalReturnSplit,
 		detectAdvancePurchase,
 		detectGroupSplit,
@@ -485,6 +490,7 @@ func DetectAll(ctx context.Context, in DetectorInput) (hacks []Hack, complete bo
 		return nil, false
 	}
 
+	baselineDone := in.findBaseline(ctx)
 	detectors := rosterFor(in.search)
 
 	// Each detector gets a child context with a per-detector timeout so a
@@ -516,7 +522,7 @@ func DetectAll(ctx context.Context, in DetectorInput) (hacks []Hack, complete bo
 			}
 			dCtx, cancel := context.WithTimeout(ctx, currentDetectorTimeout())
 			defer cancel()
-			h := fn(dCtx, in)
+			h := settle(in, fn(dCtx, in))
 			stampBasis(h, in.search)
 			// cutShort is read after the detector returns, and that reading is
 			// deliberately conservative rather than exact. A detector that finished
@@ -604,7 +610,8 @@ func DetectAll(ctx context.Context, in DetectorInput) (hacks []Hack, complete bo
 	sweep := time.NewTimer(currentSweepTimeout())
 	defer sweep.Stop()
 
-	return collectSweep(ch, ctx.Done(), sweep.C, dispatched, len(detectors))
+	hacks, complete = collectSweep(ch, ctx.Done(), sweep.C, dispatched, len(detectors))
+	return hacks, complete && baselineDone
 }
 
 // collectSweep gathers detector results until the set is complete, the caller's
@@ -746,6 +753,9 @@ func dedupHacks(hacks []Hack) []Hack {
 				}
 			}
 		}
+		if h.Savings == 0 {
+			airport += "|" + h.Title // tips all save 0; the title tells them apart
+		}
 		return fmt.Sprintf("%s|%.0f|%s", h.Type, bucket, airport)
 	}
 
@@ -767,28 +777,18 @@ func dedupHacks(hacks []Hack) []Hack {
 	return result
 }
 
-// DetectFlightTips runs a curated subset of zero-API-call detectors suitable
-// for auto-triggering after a flight search. It returns hacks for:
-// advance_purchase, fare_breakpoint, destination_airport, and group_split.
-// Fuel surcharge requires airline codes and is handled separately via
-// DetectFuelSurcharge.
+// DetectFlightTips runs the detectors that need no search of their own, for
+// use after a flight search. DetectFuelSurcharge needs airline codes and is
+// called separately.
 func DetectFlightTips(ctx context.Context, in DetectorInput) []Hack {
-	detectors := []detectFn{
-		detectAdvancePurchase,
-		detectFareBreakpoint,
-		detectDestinationAirport,
-		detectGroupSplit,
-		detectDepartureTax,
-		detectErrorFare,
-	}
-
 	var all []Hack
-	for _, fn := range detectors {
-		if h := fn(ctx, in); len(h) > 0 {
-			all = append(all, h...)
-		}
+	for _, fn := range []detectFn{
+		detectAdvancePurchase, detectFareBreakpoint, detectDestinationAirport,
+		detectGroupSplit, detectDepartureTax, detectErrorFare,
+	} {
+		all = append(all, fn(ctx, in)...)
 	}
-	return all
+	return settle(in, all)
 }
 
 // roundSavings rounds to the nearest integer for display.

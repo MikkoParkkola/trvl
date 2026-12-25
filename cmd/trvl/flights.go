@@ -328,7 +328,7 @@ Examples:
 
 			// Auto-trigger: run applicable hack detectors and print tips
 			// below the flight results.
-			maybeShowFlightHackTips(cmd.Context(), origins, destinations, date, returnDate, adults, result, flightRailFly)
+			maybeShowFlightHackTips(cmd.Context(), origins, destinations, date, returnDate, opts, result, flightRailFly)
 
 			if openFlag && result.Success && len(result.Flights) > 0 && result.Flights[0].BookingURL != "" {
 				_ = openBrowser(result.Flights[0].BookingURL)

@@ -1,6 +1,7 @@
 package flights
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -26,6 +27,7 @@ type HackComposeRequest struct {
 	NaivePrice  float64
 	CarryOnOnly bool
 	Passengers  int
+	Search      SearchOptions // the user's own search, repeated by the detectors
 }
 
 // composeHackSaving is the savings-engine seam. It is nil until the hacks package
@@ -39,33 +41,17 @@ func RegisterHackComposer(fn func(ctx context.Context, req HackComposeRequest) *
 	composeHackSaving = fn
 }
 
-// cheapestFlightPrice returns the lowest strictly-positive headline price across
-// the naive flights, or 0 when none are priced.
-func cheapestFlightPrice(flights []models.FlightResult) float64 {
-	best := 0.0
+// cheapestFare returns the lowest strictly-positive price across the naive
+// flights and the currency of that same flight, or 0 when none are priced. A
+// flight without a currency has the requested one, else EUR.
+func cheapestFare(flights []models.FlightResult, requested string) (float64, string) {
+	best, currency := 0.0, ""
 	for _, f := range flights {
-		if f.Price <= 0 {
-			continue
-		}
-		if best == 0 || f.Price < best {
-			best = f.Price
+		if f.Price > 0 && (best == 0 || f.Price < best) {
+			best, currency = f.Price, f.Currency
 		}
 	}
-	return best
-}
-
-// flightHackCurrency picks the currency to report savings in: the explicit
-// option currency, else the first priced flight's currency, else EUR.
-func flightHackCurrency(flights []models.FlightResult, optCurrency string) string {
-	if optCurrency != "" {
-		return optCurrency
-	}
-	for _, f := range flights {
-		if f.Currency != "" {
-			return f.Currency
-		}
-	}
-	return "EUR"
+	return best, cmp.Or(currency, requested, "EUR")
 }
 
 // flightSavingsOff reports whether a flight search attaches no saving: its
@@ -92,7 +78,7 @@ func attachFlightHackSaving(ctx context.Context, result *models.FlightSearchResu
 	if flightSavingsOff(ctx, opts.NoHacks) {
 		return
 	}
-	naive := cheapestFlightPrice(result.Flights)
+	naive, currency := cheapestFare(result.Flights, opts.Currency)
 	if naive <= 0 {
 		return
 	}
@@ -102,10 +88,11 @@ func attachFlightHackSaving(ctx context.Context, result *models.FlightSearchResu
 		Destination: destination,
 		Date:        date,
 		ReturnDate:  opts.ReturnDate,
-		Currency:    flightHackCurrency(result.Flights, opts.Currency),
+		Currency:    currency,
 		CarryOnOnly: opts.CarryOnBags > 0 && opts.CheckedBags == 0,
 		NaivePrice:  naive,
 		Passengers:  opts.Adults,
+		Search:      opts,
 	}
 
 	// Bound the engine and start a savings pass on the bounded context: the

@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/MikkoParkkola/trvl/internal/baggage"
-	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -39,96 +38,47 @@ var hiddenCityExtensions = map[string][]string{
 // Only suggested when carry-on only is set or CarryOnOnly flag is true,
 // because checked bags are routed to the final destination.
 func detectHiddenCity(ctx context.Context, in DetectorInput) []Hack {
-	if !in.valid() || in.Date == "" {
+	if !in.priceable() || in.checkedBag() {
 		return nil
 	}
 
-	// Find candidate "beyond" airports for the destination.
-	beyonds, ok := hiddenCityExtensions[in.Destination]
-	if !ok {
-		// Destination is not a known hub we can extend from; skip.
-		return nil
-	}
-
-	// Direct price: O→D
-	directResult, err := flights.SearchFlights(ctx, in.Origin, in.Destination, in.Date, flights.SearchOptions{})
-	if err != nil || !directResult.Success || len(directResult.Flights) == 0 {
-		return nil
-	}
-	directPrice := minFlightPrice(directResult)
-	if directPrice <= 0 {
-		return nil
-	}
-	currency := flightCurrency(directResult, in.currency())
-
-	var best *Hack
-	bestSavings := 0.0
-
-	for _, beyond := range beyonds {
+	bestPrice := in.NaivePrice
+	var best []Hack
+	for _, beyond := range hiddenCityExtensions[in.Destination] {
 		if beyond == in.Origin {
 			continue
 		}
-		beyondResult, err := flights.SearchFlights(ctx, in.Origin, beyond, in.Date, flights.SearchOptions{})
-		if err != nil || !beyondResult.Success || len(beyondResult.Flights) == 0 {
+		r := in.searchFlights(ctx, in.Origin, beyond, in.Date, "")
+		if r == nil {
 			continue
 		}
-		beyondPrice := minFlightPrice(beyondResult)
-		if beyondPrice <= 0 {
-			continue
-		}
-
-		// Only valid if the beyond-ticket actually routes through destination.
-		if !routesThroughDestination(beyondResult, in.Destination) {
-			continue
-		}
-
-		if beyondPrice >= directPrice {
-			continue
-		}
-
-		savings := directPrice - beyondPrice
-		if savings > bestSavings {
-			bestSavings = savings
-			airlineCode := primaryAirlineCode(beyondResult)
-			hack := buildHiddenCityHack(in, beyond, beyondPrice, directPrice, currency, airlineCode)
-			best = &hack
+		passing := *r
+		passing.Flights = FlightsStoppingAt(r.Flights, in.Destination)
+		fare, _ := cheapestFlightPriceInTarget(ctx, &passing, in.target())
+		if price := in.total([]float64{fare}, nil); isMoney(price) && price < bestPrice {
+			bestPrice = price
+			best = []Hack{buildHiddenCityHack(in, beyond, price, primaryAirlineCode(&passing))}
 		}
 	}
-
-	if best == nil {
-		return nil
-	}
-	return []Hack{*best}
+	return best
 }
 
-// routesThroughDestination returns true when at least one flight in the result
-// has an intermediate stop at the destination airport.
-//
-// It checks FlightResult.Legs for the destination airport in an arrival slot
-// that is NOT the final leg. Falls back to true (optimistic) when no leg data
-// is present, so we do not suppress potentially valid hacks.
-func routesThroughDestination(result *models.FlightSearchResult, dest string) bool {
-	if result == nil || !result.Success {
-		return false
-	}
-	for _, f := range result.Flights {
-		if len(f.Legs) < 2 {
-			// Single-leg flight cannot be a hidden-city ticket.
-			continue
-		}
-		// Check all legs except the last for a stop at dest.
+// FlightsStoppingAt returns the flights that land at city before their last
+// leg. A flight without leg data is left out: nothing shows that it stops there.
+func FlightsStoppingAt(found []models.FlightResult, city string) []models.FlightResult {
+	var out []models.FlightResult
+	for _, f := range found {
 		for i := 0; i < len(f.Legs)-1; i++ {
-			if f.Legs[i].ArrivalAirport.Code == dest {
-				return true
+			if f.Legs[i].ArrivalAirport.Code == city {
+				out = append(out, f)
+				break
 			}
 		}
 	}
-	// No leg data matched; return true optimistically so the hack is surfaced.
-	// The user should always verify the routing before booking.
-	return len(result.Flights) > 0
+	return out
 }
 
-func buildHiddenCityHack(in DetectorInput, beyond string, beyondPrice, directPrice float64, currency, airlineCode string) Hack {
+func buildHiddenCityHack(in DetectorInput, beyond string, price float64, airlineCode string) Hack {
 	bagsWarning := "Book carry-on only — checked bags are routed to the final destination and cannot be retrieved at the intermediate stop"
 
 	risks := []string{
@@ -147,13 +97,13 @@ func buildHiddenCityHack(in DetectorInput, beyond string, beyondPrice, directPri
 	return Hack{
 		Type:     "hidden_city",
 		Title:    "Hidden city ticketing",
-		Currency: currency,
-		Savings:  roundSavings(directPrice - beyondPrice),
+		Currency: in.target(),
+		Price:    price,
 		Description: fmt.Sprintf(
-			"A ticket %s→%s (via %s) costs %s %.0f, cheaper than %s→%s direct at %.0f. Disembark at %s and skip the final leg. "+
+			"A ticket %s→%s (via %s) costs %s %.0f; the fare %s→%s is %.0f. Disembark at %s and skip the final leg. "+
 				"Airline hub cities (AMS, FRA, MUC, CDG, CPH, ZRH) are prime candidates — they are expensive as destinations but cheap as connections because connecting fares are discounted vs direct.",
-			in.Origin, beyond, in.Destination, currency, beyondPrice,
-			in.Origin, in.Destination, directPrice, in.Destination,
+			in.Origin, beyond, in.Destination, in.target(), price,
+			in.Origin, in.Destination, in.NaivePrice, in.Destination,
 		),
 		Risks: risks,
 		Steps: []string{

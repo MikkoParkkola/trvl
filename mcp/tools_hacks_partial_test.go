@@ -294,6 +294,19 @@ func TestHacksOutputSchema_DeclaresEveryFieldThePayloadEmits(t *testing.T) {
 	assertSchemaCoversType(t, "", schema, reflect.TypeOf(hacksResponse{}))
 }
 
+// A caller can check a saving only when the price behind it is declared too.
+func TestHacksOutputSchema_DeclaresThePriceBehindASaving(t *testing.T) {
+	raw, err := json.Marshal(hacksOutputSchema())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{`"price":`, `"savings":`} {
+		if !strings.Contains(string(raw), field) {
+			t.Errorf("hacks schema does not declare %s", field)
+		}
+	}
+}
+
 // assertSchemaCoversType walks a Go type and its schema together, recursing into
 // nested structs and slice elements.
 //

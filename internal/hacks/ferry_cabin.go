@@ -47,18 +47,16 @@ func detectFerryCabin(_ context.Context, in DetectorInput) []Hack {
 		return nil
 	}
 
-	savings := ferry.hotelAvgEUR - ferry.cabinFromEUR
-	if savings < 10 {
+	if ferry.hotelAvgEUR-ferry.cabinFromEUR < 10 {
 		return nil
 	}
 
 	return []Hack{{
 		Type:  "ferry_cabin_hotel",
-		Title: fmt.Sprintf("Ferry cabin saves €%.0f vs hotel", savings),
+		Title: "Sleep in a ferry cabin instead of a hotel",
 		Description: fmt.Sprintf(
-			"%s operates %s→%s overnight (%dh). Cabin from €%.0f replaces a hotel night (avg €%.0f in %s). You travel AND sleep.",
-			ferry.operator, in.Origin, in.Destination, ferry.durationHrs, ferry.cabinFromEUR, ferry.hotelAvgEUR, in.Destination),
-		Savings:  roundSavings(savings),
+			"%s operates %s→%s overnight (%dh). Cabin from €%.0f replaces a hotel night. You travel AND sleep.",
+			ferry.operator, in.Origin, in.Destination, ferry.durationHrs, ferry.cabinFromEUR),
 		Currency: "EUR",
 		basis:    hotelNight, // hotel average minus the cabin, not a fare
 		Steps: []string{

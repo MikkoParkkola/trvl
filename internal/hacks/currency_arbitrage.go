@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -57,7 +56,7 @@ var knownArbitrageAirlines = []currencyArbitrageNote{
 	{"PC", "Pegasus", "TRY", 6.0, "Turkish lira pricing on domestic/short-haul Turkish routes is notably cheaper", fromCountry("TR")},
 	{"TK", "Turkish Airlines", "TRY", 5.5, "Book in TRY on turkishairlines.com for domestic legs; significant saving", func(o, d string) bool { return o == "TR" && d == "TR" }},
 	{"VY", "Vueling", "EUR", 0, "EUR is already native — no arbitrage", nil},
-	{"EI", "Aer Lingus", "USD", 3.0, "USD pricing on transatlantic fares can be 2-4% cheaper due to revenue management", transatlantic},
+	{"EI", "Aer Lingus", "USD", 3.0, "USD pricing on transatlantic fares can be cheaper due to revenue management", transatlantic},
 }
 
 // detectCurrencyArbitrage identifies airlines on the found flights that have
@@ -70,15 +69,8 @@ func detectCurrencyArbitrage(ctx context.Context, in DetectorInput) []Hack {
 		return nil
 	}
 
-	baseResult, err := flights.SearchFlights(ctx, in.Origin, in.Destination, in.Date, flights.SearchOptions{
-		ReturnDate:     in.ReturnDate,
-		SearchOverride: in.SearchOverride,
-	})
-	if err != nil || !baseResult.Success || len(baseResult.Flights) == 0 {
-		return nil
-	}
-	basePrice := minFlightPrice(baseResult)
-	if basePrice <= 0 {
+	baseResult := in.searchFlights(ctx, in.Origin, in.Destination, in.Date, in.ReturnDate)
+	if minFlightPrice(baseResult) <= 0 {
 		return nil
 	}
 	currency := flightCurrency(baseResult, in.currency())
@@ -115,22 +107,18 @@ func detectCurrencyArbitrage(ctx context.Context, in DetectorInput) []Hack {
 		}
 		seen[note.AirlineCode] = true
 
-		estimatedSaving := basePrice * note.MarkupPct / 100
-
 		hacks = append(hacks, Hack{
 			Type:     "currency_arbitrage",
-			Title:    fmt.Sprintf("Book %s in %s for ~%.0f%% discount", note.AirlineName, note.HomeCurrency, note.MarkupPct),
+			Title:    fmt.Sprintf("Compare the %s fare in %s", note.AirlineName, note.HomeCurrency),
 			Currency: currency,
-			Savings:  roundSavings(estimatedSaving),
 			Description: fmt.Sprintf(
 				"%s is on your route. Booking directly on %s's website in %s (home currency) "+
-					"avoids FX markup — typically saves %.0f%% (~%s %.0f on a %.0f fare). %s",
+					"may avoid an exchange markup. %s",
 				note.AirlineName, note.AirlineName, note.HomeCurrency,
-				note.MarkupPct, currency, estimatedSaving, basePrice,
 				note.Notes,
 			),
 			Risks: []string{
-				"This is an estimate based on reported typical savings — verify on the airline's website",
+				"No fare in this currency was checked — verify on the airline's website",
 				"Credit card FX fees may offset some or all of the saving",
 				"Use a no-FX-fee card (Revolut, Wise, N26) to maximise the benefit",
 				"Price difference may vary depending on route and booking date",
@@ -138,7 +126,7 @@ func detectCurrencyArbitrage(ctx context.Context, in DetectorInput) []Hack {
 			Steps: []string{
 				fmt.Sprintf("Visit %s's website directly (not an aggregator)", note.AirlineName),
 				fmt.Sprintf("Switch the booking currency to %s", note.HomeCurrency),
-				fmt.Sprintf("Compare against %s price — expect ~%.0f%% saving", currency, note.MarkupPct),
+				fmt.Sprintf("Compare it with the %s price", currency),
 				"Pay with a card that has no foreign transaction fees",
 			},
 			Citations: []string{

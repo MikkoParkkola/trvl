@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"time"
-
-	"github.com/MikkoParkkola/trvl/internal/flights"
 )
 
 // cheapDays lists weekdays that are statistically cheaper for flying.
@@ -30,7 +28,7 @@ const tuesdayBookingMinSaving = 10.0
 // expensive weekday (Friday/Sunday) and searches for cheaper Tuesday/Wednesday/
 // Saturday alternatives within ±5 days.
 func detectTuesdayBooking(ctx context.Context, in DetectorInput) []Hack {
-	if !in.valid() || in.Date == "" {
+	if !in.priceable() {
 		return nil
 	}
 
@@ -44,18 +42,7 @@ func detectTuesdayBooking(ctx context.Context, in DetectorInput) []Hack {
 		return nil
 	}
 
-	// Baseline price for the requested date.
-	baseResult, err := flights.SearchFlights(ctx, in.Origin, in.Destination, in.Date, flights.SearchOptions{
-		ReturnDate: in.ReturnDate,
-	})
-	if err != nil || !baseResult.Success || len(baseResult.Flights) == 0 {
-		return nil
-	}
-	basePrice := minFlightPrice(baseResult)
-	if basePrice <= 0 {
-		return nil
-	}
-	currency := flightCurrency(baseResult, in.currency())
+	currency := in.target()
 
 	// Build list of cheap-day candidates within the window.
 	type dateCandidate struct {
@@ -94,49 +81,37 @@ func detectTuesdayBooking(ctx context.Context, in DetectorInput) []Hack {
 	for _, c := range candidates {
 		c := c
 		go func() {
-			r, err := flights.SearchFlights(ctx, in.Origin, in.Destination, c.date, flights.SearchOptions{
-				ReturnDate: adjustReturnDate(in.ReturnDate, dateDelta(in.Date, c.date)),
-			})
-			if err != nil || !r.Success || len(r.Flights) == 0 {
-				ch <- searchResult{}
-				return
-			}
-			ch <- searchResult{date: c.date, weekday: c.weekday, price: minFlightPrice(r)}
+			fare := in.fare(ctx, in.Origin, in.Destination, c.date, adjustReturnDate(in.ReturnDate, dateDelta(in.Date, c.date)))
+			ch <- searchResult{date: c.date, weekday: c.weekday, price: in.total([]float64{fare}, nil)}
 		}()
 	}
 
 	bestDate := ""
 	bestWeekday := time.Monday
-	bestSaving := 0.0
+	bestPrice := in.NaivePrice
 
 	for range candidates {
 		res := <-ch
-		if res.date == "" || res.price <= 0 {
-			continue
-		}
-		saving := basePrice - res.price
-		if saving > bestSaving {
-			bestSaving = saving
+		if isMoney(res.price) && res.price < bestPrice {
+			bestPrice = res.price
 			bestDate = res.date
 			bestWeekday = res.weekday
 		}
 	}
 
-	if bestSaving < tuesdayBookingMinSaving || bestDate == "" {
+	if !in.saves(bestPrice, tuesdayBookingMinSaving) {
 		return nil
 	}
 
 	return []Hack{{
 		Type:     "tuesday_booking",
-		Title:    fmt.Sprintf("Fly %s instead of %s — saves %s %.0f", bestWeekday, t.Weekday(), currency, bestSaving),
+		Title:    fmt.Sprintf("Fly %s instead of %s", bestWeekday, t.Weekday()),
 		Currency: currency,
-		Savings:  roundSavings(bestSaving),
+		Price:    bestPrice,
 		Description: fmt.Sprintf(
-			"%s flights are typically 10-15%% cheaper than %ss. Flying on %s (%s) instead of %s (%s) saves %s %.0f.",
-			bestWeekday, t.Weekday(),
-			bestWeekday, bestDate,
-			t.Weekday(), in.Date,
-			currency, bestSaving,
+			"Flying on %s (%s) costs %s %.0f; on %s (%s) it is %.0f.",
+			bestWeekday, bestDate, currency, bestPrice,
+			t.Weekday(), in.Date, in.NaivePrice,
 		),
 		Risks: []string{
 			"Verify your flexibility with any hotel/accommodation bookings",

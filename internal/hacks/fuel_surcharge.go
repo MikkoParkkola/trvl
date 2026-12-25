@@ -123,13 +123,10 @@ func DetectFuelSurcharge(origin, destination string, airlines []string) []Hack {
 
 // buildFuelSurchargeHack constructs a Hack for a single high-YQ airline.
 func buildFuelSurchargeHack(origin, destination string, hq surchargeLevel, alternatives []surchargeLevel) Hack {
-	savings := hq.TypicalEUR // per segment, round-trip = 2x
-	rtSavings := savings * 2
-
 	desc := fmt.Sprintf(
 		"%s (%s) adds approximately EUR %.0f in carrier-imposed surcharges (YQ/YR) per long-haul segment "+
 			"(EUR %.0f round-trip). These surcharges are baked into the ticket price.",
-		hq.AirlineName, hq.Airline, savings, rtSavings,
+		hq.AirlineName, hq.Airline, hq.TypicalEUR, hq.TypicalEUR*2,
 	)
 
 	steps := []string{
@@ -163,9 +160,8 @@ func buildFuelSurchargeHack(origin, destination string, hq surchargeLevel, alter
 
 	return Hack{
 		Type:        "fuel_surcharge",
-		Title:       fmt.Sprintf("High fuel surcharge on %s — save up to EUR %.0f RT", hq.AirlineName, rtSavings),
+		Title:       fmt.Sprintf("High fuel surcharge on %s — compare other airlines", hq.AirlineName),
 		Currency:    "EUR",
-		Savings:     roundSavings(rtSavings),
 		Description: desc,
 		Risks: []string{
 			"Surcharge amounts are approximate and vary by route and fare class",

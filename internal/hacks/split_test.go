@@ -25,6 +25,7 @@ func splitMakeMulti(fls []models.FlightResult) *models.FlightSearchResult {
 
 func withSplitMockSearch(t *testing.T, fn func(context.Context, string, string, string, flights.SearchOptions) (*models.FlightSearchResult, error)) {
 	t.Helper()
+	withoutRates(t)
 	original := splitSearchFunc
 	splitSearchFunc = fn
 	t.Cleanup(func() { splitSearchFunc = original })
@@ -44,7 +45,7 @@ func TestDetectSplit_currencyMismatch_returnsNil(t *testing.T) {
 		return splitMakeResult(100, "EUR"), nil
 	})
 
-	hacks := detectSplit(context.Background(), DetectorInput{
+	hacks := settledSplit(context.Background(), DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-07-01",
@@ -68,7 +69,7 @@ func TestDetectSplit_returnCurrencyMismatch_returnsNil(t *testing.T) {
 		return splitMakeResult(100, "USD"), nil
 	})
 
-	hacks := detectSplit(context.Background(), DetectorInput{
+	hacks := settledSplit(context.Background(), DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-07-01",
@@ -95,7 +96,7 @@ func TestDetectSplit_allEmptyCurrency_returnsNil(t *testing.T) {
 		return splitMakeResult(100, ""), nil
 	})
 
-	hacks := detectSplit(context.Background(), DetectorInput{
+	hacks := settledSplit(context.Background(), DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-07-01",
@@ -118,7 +119,7 @@ func TestDetectSplit_positiveControl_emitsWithVerifiedCurrency(t *testing.T) {
 		return splitMakeResult(100, "EUR"), nil
 	})
 
-	hacks := detectSplit(context.Background(), DetectorInput{
+	hacks := settledSplit(context.Background(), DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-07-01",
@@ -141,25 +142,19 @@ func TestDetectSplit_positiveControl_emitsWithVerifiedCurrency(t *testing.T) {
 }
 
 func TestDetectSplit_cheapestFlightCurrencyMismatch_returnsNil(t *testing.T) {
-	// Result whose Flights[0] is EUR but the cheapest flight is USD must be
-	// read as USD (proves minFlightPriceWithCurrency uses the min flight's
-	// currency, not [0]). Numbers chosen so the buggy [0]=EUR path would clear
-	// the savings threshold and emit (250 rt - 200 ow = 50) — the test only
-	// passes because the correct USD read drives a currency mismatch -> nil.
+	// The round trip has a EUR 300 fare and one in a currency without a rate.
+	// Nobody knows which is cheaper, so EUR 200 for two one-ways is no saving.
 	withSplitMockSearch(t, func(_ context.Context, origin, dest, date string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
 		if opts.ReturnDate != "" {
 			return splitMakeMulti([]models.FlightResult{
 				{Price: 300, Currency: "EUR"},
-				{Price: 250, Currency: "USD"},
+				{Price: 250, Currency: "ZZZ"},
 			}), nil
-		}
-		if origin == "HEL" && dest == "BCN" && date == "2026-07-01" {
-			return splitMakeResult(100, "EUR"), nil
 		}
 		return splitMakeResult(100, "EUR"), nil
 	})
 
-	hacks := detectSplit(context.Background(), DetectorInput{
+	hacks := settledSplit(offlineCtx(), DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-07-01",
@@ -182,7 +177,7 @@ func TestDetectSplit_belowThreshold_returnsNil(t *testing.T) {
 		return splitMakeResult(145, "EUR"), nil
 	})
 
-	hacks := detectSplit(context.Background(), DetectorInput{
+	hacks := settledSplit(context.Background(), DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-07-01",
@@ -208,7 +203,7 @@ func TestDetectSplit_baselineCurrencyMismatch_returnsNil(t *testing.T) {
 		return splitMakeResult(100, "EUR"), nil
 	})
 
-	hacks := detectSplit(context.Background(), DetectorInput{
+	hacks := settledSplit(context.Background(), DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-07-01",

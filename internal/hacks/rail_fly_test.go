@@ -161,13 +161,10 @@ func TestBuildRailFlyHack_oneWay(t *testing.T) {
 		FareZone:      "Belgian market",
 	}
 
-	h := buildRailFlyHack("AMS", "BCN", 300, "EUR", 240, "EUR", 60, station, "")
+	h := buildRailFlyHack("AMS", "BCN", 300, "EUR", 240, "EUR", station, "")
 
 	if h.Type != "rail_fly_arbitrage" {
 		t.Errorf("Type = %q, want rail_fly_arbitrage", h.Type)
-	}
-	if h.Savings != 60 {
-		t.Errorf("Savings = %v, want 60", h.Savings)
 	}
 	if h.Currency != "EUR" {
 		t.Errorf("Currency = %q, want EUR", h.Currency)
@@ -218,11 +215,8 @@ func TestBuildRailFlyHack_roundTrip(t *testing.T) {
 		FareZone:      "Rhineland regional",
 	}
 
-	h := buildRailFlyHack("FRA", "JFK", 800, "EUR", 650, "EUR", 150, station, "2026-06-15")
+	h := buildRailFlyHack("FRA", "JFK", 800, "EUR", 650, "EUR", station, "2026-06-15")
 
-	if h.Savings != 150 {
-		t.Errorf("Savings = %v, want 150", h.Savings)
-	}
 	// Check round-trip type in steps
 	if !strings.Contains(h.Steps[0], "round-trip") {
 		t.Error("step 0 should mention round-trip for return date")
@@ -317,12 +311,9 @@ func TestRailFlySavingsThreshold_abovePercent(t *testing.T) {
 	}
 
 	// Build the hack to verify it would be produced
-	h := buildRailFlyHack("AMS", "BCN", basePrice, "EUR", railPrice, "EUR", savings, station, "")
+	h := buildRailFlyHack("AMS", "BCN", basePrice, "EUR", railPrice, "EUR", station, "")
 	if h.Type != "rail_fly_arbitrage" {
 		t.Errorf("expected hack to be produced for 6%% savings, got type %q", h.Type)
-	}
-	if h.Savings != 30 {
-		t.Errorf("expected savings 30, got %v", h.Savings)
 	}
 }
 
@@ -508,11 +499,9 @@ func TestRailFlyDetectRoundTripAddsOpenJawRailReturn(t *testing.T) {
 	if hacks[1].Type != "open_jaw_rail_return" {
 		t.Fatalf("second hack type = %q, want open_jaw_rail_return", hacks[1].Type)
 	}
-	if hacks[1].Bundle == nil || len(hacks[1].Bundle.Legs) != 2 {
-		t.Fatalf("open-jaw hack should carry two bundle legs, got %+v", hacks[1].Bundle)
-	}
-	if hacks[1].Bundle.TotalCost != 330 {
-		t.Fatalf("open-jaw total = %v, want 330", hacks[1].Bundle.TotalCost)
+	// Only the round-trip fare is known, so this tip carries no amount.
+	if hacks[1].Bundle != nil || hacks[1].Price != 0 || hacks[1].Savings != 0 {
+		t.Fatalf("open-jaw tip should carry no amount, got %+v", hacks[1])
 	}
 }
 
