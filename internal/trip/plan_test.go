@@ -51,7 +51,7 @@ func TestMultiCityGivesThePageToTheFirstLeg(t *testing.T) {
 	var asked []string
 	cities := []string{"BCN", "ROM"}
 	order := newPrimaryWaits("HEL", cities)
-	searchLeg = func(ctx context.Context, _ *batchexec.Client, from, to, day string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
+	searchLeg = func(ctx context.Context, from, to, day string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
 		order.around(ctx, from, to, func() {
 			if pageLetOut(ctx, from, to, day) {
 				mu.Lock()

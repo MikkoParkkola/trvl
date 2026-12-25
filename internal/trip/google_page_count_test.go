@@ -35,7 +35,7 @@ func TestMultiCitySendsExactlyOneGooglePage(t *testing.T) {
 
 	before := searchLeg
 	t.Cleanup(func() { searchLeg = before })
-	searchLeg = func(ctx context.Context, _ *batchexec.Client, from, to, day string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
+	searchLeg = func(ctx context.Context, from, to, day string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
 		order.around(ctx, from, to, func() { _, _ = flights.SearchGooglePage(ctx, google, from, to, day, flights.SearchOptions{}) })
 		fare := models.FlightResult{Price: 100, Currency: "EUR"}
 		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{fare}}, nil

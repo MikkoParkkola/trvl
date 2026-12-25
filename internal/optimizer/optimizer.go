@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/hacks"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -133,15 +133,16 @@ func Optimize(ctx context.Context, input OptimizeInput) (*OptimizeResult, error)
 
 	input.defaults()
 
-	// Apply 30s total timeout.
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	// Every candidate asks every flight source, some of which take one search
+	// at a time.
+	ctx, cancel := context.WithTimeout(ctx, 55*time.Second)
 	defer cancel()
 
 	// Phase 1: EXPAND candidates.
 	candidates := expandCandidates(input)
 
 	// Phase 2: SEARCH candidates with budget.
-	client := batchexec.NewClient()
+	client := flights.DefaultClient()
 	note := searchCandidates(ctx, candidates, client, input)
 
 	// Phase 3: PRICE candidates.

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `trvl multi-city`, `trip`, `trip-cost` and `optimize` ask Kiwi, Skiplagged, Ryanair and Wizz Air again. Since 1.34.0 they asked only Google, one page per command, so most flights of a trip had no price and multi-city mostly answered "no complete route" (MIK-11940).
+- Kiwi searches use the argument names Kiwi expects now. It had renamed the ones for travellers, currency and flexible dates, and it ignores names it does not know (MIK-11940).
+- Multi-city says "not every source answered" for a flight without a price when a source refused or failed, instead of "no fare found" (MIK-11940).
+- When multi-city finds no complete route in a terminal, its extra Google Flights pages go to the flights that are missing, up to four, and the route appears once they have a price (MIK-11940).
 - A Kiwi search that failed on Kiwi's side is no longer shown as "no flights". Kiwi reports such a failure inside a normal reply, which trvl did not read; on busy routes that hid Kiwi's fares in up to two searches of three. trvl now asks again, up to twice, and otherwise names Kiwi as failed (MIK-11544).
 
 ### Added

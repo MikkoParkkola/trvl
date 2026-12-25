@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -29,7 +28,7 @@ func (d *googleDesk) install(t *testing.T) {
 	t.Helper()
 	real := searchLeg
 	t.Cleanup(func() { searchLeg = real })
-	searchLeg = func(ctx context.Context, _ *batchexec.Client, from, to, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
+	searchLeg = func(ctx context.Context, from, to, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
 		leg := from + "->" + to
 		res := &models.FlightSearchResult{Success: true}
 		if p := d.kiwi[leg]; p > 0 {
@@ -163,7 +162,7 @@ func TestALegGoogleHasNoFareForIsAnswered(t *testing.T) {
 		Flights:          []models.FlightResult{{Price: 100, Currency: "EUR", Provider: "kiwi"}},
 		ProviderStatuses: []models.ProviderStatus{{ID: "google_flights", Status: models.StatusCheckedNoHit}},
 	}
-	p := newLegPrices()
+	p := newLegPrices("EUR")
 	p.record("HEL->BCN", none, nil, "EUR", true)
 	if !p.google["HEL->BCN"] || p.refused || p.price["HEL->BCN"] != 100 {
 		t.Errorf("no fares from Google: answered %v, refused %v, price %v", p.google["HEL->BCN"], p.refused, p.price["HEL->BCN"])
@@ -171,5 +170,45 @@ func TestALegGoogleHasNoFareForIsAnswered(t *testing.T) {
 	p.record("BCN->ROM", nil, context.DeadlineExceeded, "EUR", true)
 	if p.google["BCN->ROM"] || !p.refused {
 		t.Errorf("a failed search: answered %v, refused %v", p.google["BCN->ROM"], p.refused)
+	}
+}
+
+// With no complete route, the Google pages go to the legs that are missing to
+// one, and to nothing else (MIK-11940).
+func TestGooglePagesCompleteARoute(t *testing.T) {
+	d := &googleDesk{kiwi: aRing(), google: map[string]float64{"HEL->BCN": 100, "BCN->ROM": 90, "ROM->BCN": 95}}
+	delete(d.kiwi, "BCN->ROM")
+	delete(d.kiwi, "ROM->BCN")
+	d.install(t)
+	r, err := OptimizeMultiCity(t.Context(), "HEL", []string{"BCN", "ROM"}, ringOpts)
+	if err != nil || r.Success {
+		t.Fatalf("a route without a fare between the cities: %+v, %v", r, err)
+	}
+	if got := r.GoogleLegsLeft(); got != 1 {
+		t.Fatalf("%d pages to a route, want 1", got)
+	}
+	r.AddGoogleFares(t.Context(), ringOpts)
+	if !r.Success || r.TotalCost != 100+90+120 || r.Error != "" {
+		t.Errorf("after Google: %+v", r)
+	}
+	if want := []string{"HEL->BCN", "BCN->ROM"}; !slices.Equal(d.asked, want) {
+		t.Errorf("asked Google for %v, want %v", d.asked, want)
+	}
+}
+
+// A leg Google itself has no fare for is not asked again.
+func TestNoGooglePageForALegGoogleCannotPrice(t *testing.T) {
+	d := &googleDesk{kiwi: aRing(), google: map[string]float64{"HEL->BCN": 100}}
+	delete(d.kiwi, "BCN->ROM")
+	delete(d.kiwi, "ROM->BCN")
+	d.install(t)
+	r, _ := OptimizeMultiCity(t.Context(), "HEL", []string{"BCN", "ROM"}, ringOpts)
+	r.AddGoogleFares(t.Context(), ringOpts) // BCN->ROM
+	r.AddGoogleFares(t.Context(), ringOpts) // ROM->BCN
+	if left := r.GoogleLegsLeft(); left != 0 || r.Success || !strings.Contains(r.Error, "no complete route") {
+		t.Errorf("%d pages left, %+v", left, r)
+	}
+	if len(d.asked) != 3 {
+		t.Errorf("asked Google for %v", d.asked)
 	}
 }

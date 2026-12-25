@@ -8,7 +8,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -25,7 +24,7 @@ func fakeLegs(t *testing.T, fares func(leg, date string) ([]models.FlightResult,
 	t.Cleanup(func() { searchLeg = saved })
 	var mu sync.Mutex
 	seen := &[]legSearch{}
-	searchLeg = func(_ context.Context, _ *batchexec.Client, from, to, date string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
+	searchLeg = func(_ context.Context, from, to, date string, opts flights.SearchOptions) (*models.FlightSearchResult, error) {
 		mu.Lock()
 		*seen = append(*seen, legSearch{from + "->" + to, date, opts.RankingCurrency})
 		mu.Unlock()
