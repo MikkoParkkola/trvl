@@ -49,6 +49,20 @@ func matrixSearch(t *testing.T, extra map[string]any) map[string]any {
 	return result
 }
 
+func TestFlightSearchCarriesTheMatrixLinkForProvenSettings(t *testing.T) {
+	for name, extra := range map[string]map[string]any{
+		"one-way":      {"return_date": ""},
+		"business":     {"cabin_class": "business"},
+		"non-stop":     {"max_stops": "nonstop"},
+		"airport list": {"origin": "HEL,TKU"},
+		"two adults":   {"adults": 2},
+	} {
+		if link, _ := matrixSearch(t, extra)["matrix_url"].(string); link == "" {
+			t.Errorf("%s: no matrix_url", name)
+		}
+	}
+}
+
 func TestFlightSearchCarriesTheMatrixLink(t *testing.T) {
 	result := matrixSearch(t, nil)
 	link, _ := result["matrix_url"].(string)
@@ -71,11 +85,9 @@ func TestFlightSearchCarriesTheMatrixLink(t *testing.T) {
 func TestFlightSearchWithAnUncarriedSettingHasNoMatrixLink(t *testing.T) {
 	for name, extra := range map[string]map[string]any{
 		"price limit":  {"max_price": 300},
-		"business":     {"cabin_class": "business"},
-		"non-stop":     {"max_stops": "nonstop"},
+		"first class":  {"cabin_class": "first"},
+		"one stop":     {"max_stops": "one_stop"},
 		"free bag":     {"checked_bags": 1},
-		"one-way":      {"return_date": ""},
-		"airport list": {"origin": "HEL,TKU"},
 		"layover time": {"min_layover_minutes": 60},
 		"layover at":   {"layover_at": []any{"AMS"}},
 		"lounge":       {"lounge_required": true},
