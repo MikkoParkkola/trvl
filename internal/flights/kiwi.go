@@ -206,8 +206,12 @@ func SearchKiwiFlights(ctx context.Context, origin, destination, date, currency 
 	}
 }
 
-// kiwiPause waits d; false when ctx ends first.
+// kiwiPause waits d. It returns false when ctx ends first: at once when its
+// deadline says so.
 func kiwiPause(ctx context.Context, d time.Duration) bool {
+	if end, ok := ctx.Deadline(); ok && time.Until(end) <= d {
+		return false
+	}
 	select {
 	case <-time.After(d):
 		return true

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"golang.org/x/time/rate"
 )
 
 // MIK-11544: Kiwi reports a search that failed on its side inside a normal
@@ -44,9 +45,9 @@ func (k *kiwiDesk) RoundTrip(req *http.Request) (*http.Response, error) {
 func askKiwiDesk(t *testing.T, ctx context.Context, pause time.Duration, replies ...string) (searches, found int, err error) {
 	t.Helper()
 	k := &kiwiDesk{replies: replies}
-	client, wait := kiwiClient, kiwiRetryPause
-	defer func() { kiwiClient, kiwiRetryPause = client, wait }()
-	kiwiClient, kiwiRetryPause = &http.Client{Transport: k}, pause
+	client, limiter, wait := kiwiClient, kiwiLimiter, kiwiRetryPause
+	defer func() { kiwiClient, kiwiLimiter, kiwiRetryPause = client, limiter, wait }()
+	kiwiClient, kiwiLimiter, kiwiRetryPause = &http.Client{Transport: k}, rate.NewLimiter(rate.Inf, 1), pause
 	list, err := SearchKiwiFlights(ctx, "AMS", "LIS", "2027-02-10", "EUR", SearchOptions{Adults: 1})
 	return k.searches, len(list), err
 }
@@ -65,7 +66,7 @@ func TestASearchKiwiFailedIsAskedAgain(t *testing.T) {
 		"failed, then no flights":      {[]string{kiwiFails, kiwiNone}, 2, 0, false},
 	} {
 		searches, found, err := askKiwiDesk(t, t.Context(), time.Millisecond, tc.replies...)
-		if searches != tc.searches || found != tc.found || errors.Is(err, errKiwiSearchFailed) != tc.failed {
+		if searches != tc.searches || found != tc.found || errors.Is(err, errKiwiSearchFailed) != tc.failed || (err != nil) != tc.failed {
 			t.Errorf("%s: %d searches, %d flights, err %v; want %d, %d, failed %v", name, searches, found, err, tc.searches, tc.found, tc.failed)
 		}
 	}
@@ -82,11 +83,20 @@ func TestAFailedKiwiSearchIsNotNoFlights(t *testing.T) {
 	}
 }
 
+// Only that failure is asked again: a reply trvl cannot read is not.
+func TestAnUnreadableKiwiReplyIsNotAskedAgain(t *testing.T) {
+	if searches, _, err := askKiwiDesk(t, t.Context(), time.Millisecond, `{"resultsCount":3,"itineraries":[]}`); searches != 1 || !errors.Is(err, models.ErrParseFailed) {
+		t.Errorf("%d searches, err %v; want one, unreadable", searches, err)
+	}
+}
+
 // With no time for another try the failure comes back at once.
 func TestAFailedKiwiSearchWithoutTimeIsNotAskedAgain(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	if searches, _, err := askKiwiDesk(t, ctx, time.Hour, kiwiFails, kiwiFlights); searches != 1 || !errors.Is(err, errKiwiSearchFailed) {
-		t.Errorf("%d searches, err %v; want one, failed", searches, err)
+	began := time.Now()
+	searches, _, err := askKiwiDesk(t, ctx, time.Hour, kiwiFails, kiwiFlights)
+	if took := time.Since(began); searches != 1 || !errors.Is(err, errKiwiSearchFailed) || took > 20*time.Second {
+		t.Errorf("%d searches, err %v after %v; want one, failed, at once", searches, err, took)
 	}
 }
