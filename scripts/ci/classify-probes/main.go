@@ -487,6 +487,16 @@ func escapeControls(s string) string {
 	return b.String()
 }
 
+// failureLog is the alert text for the job log. The "| " in front of each line
+// keeps provider text from starting one, where "::" would be a runner command.
+func failureLog(alert string) string {
+	lines := strings.Split(strings.TrimSpace(alert), "\n")
+	for i, l := range lines {
+		lines[i] = "| " + escapeControls(l)
+	}
+	return strings.Join(lines, "\n")
+}
+
 func lastSkipReason(logs []string) string {
 	for i := len(logs) - 1; i >= 0; i-- {
 		if m := skipReasonLine.FindStringSubmatch(strings.TrimRight(logs[i], "\r\n")); m != nil {
@@ -635,6 +645,9 @@ func main() {
 	}
 	if rep.Lines != "" {
 		fmt.Println(rep.Lines) // the job log shows each probe's result, skips with their reason
+	}
+	if rep.Failed {
+		fmt.Println(failureLog(rep.Alert)) // a manual run opens no issue, so its reasons are only here
 	}
 	for _, w := range []struct{ path, text string }{
 		{os.Getenv("GITHUB_STEP_SUMMARY"), rep.Summary},
