@@ -4,13 +4,16 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/trip"
 	"github.com/MikkoParkkola/trvl/internal/watch"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 // optimizeMultiCity is the optimiser behind `trvl multi-city`; tests replace it.
@@ -110,12 +113,14 @@ Examples:
 			}
 
 			// Cache for `trvl share --last`.
-			if result != nil && result.Success {
-				dest := strings.Join(result.OptimalOrder, " -> ")
+			save := func() {
+				if result == nil || !result.Success {
+					return
+				}
 				saveLastSearch(&LastSearch{
 					Command:        "multi-city",
 					Origin:         home,
-					Destination:    dest,
+					Destination:    strings.Join(result.OptimalOrder, " -> "),
 					DepartDate:     departDate,
 					ReturnDate:     returnDate,
 					FlightPrice:    result.TotalCost,
@@ -124,12 +129,23 @@ Examples:
 					TotalCurrency:  result.Currency,
 				})
 			}
+			save()
 
 			if formatOut == "json" {
 				return models.FormatJSON(os.Stdout, result)
 			}
 
-			return printMultiCityTable(result)
+			if err := printMultiCityTable(result); err != nil {
+				return err
+			}
+			// A person watching gets Google's fares for the rest of the route,
+			// one page at a time. A pipe or a file gets the one answer.
+			if left := googleLegsLeft(result); left > 0 && stdoutIsTerminal() {
+				addGoogleFares(cmd.Context(), result, opts, left)
+				save()
+				return printMultiCityTable(result)
+			}
+			return nil
 		},
 	}
 
@@ -144,6 +160,29 @@ Examples:
 	cmd.ValidArgsFunction = airportCompletion
 
 	return cmd
+}
+
+// Seams for the second pass of a multi-city search; tests replace them.
+var (
+	// stdoutIsTerminal says whether a person reads this command's output.
+	stdoutIsTerminal = func() bool { return term.IsTerminal(int(os.Stdout.Fd())) }
+	googleLegsLeft   = (*trip.MultiCityResult).GoogleLegsLeft
+	addGoogleFares   = runGoogleFares
+)
+
+// runGoogleFares runs the second pass of a multi-city search. Ctrl-C ends the
+// pass, not the command: the fares found until then are shown and it exits 0.
+func runGoogleFares(ctx context.Context, result *trip.MultiCityResult, opts trip.MultiCityOptions, left int) {
+	wait := time.Duration(left) * batchexec.GooglePageGap
+	fmt.Printf("\nAsking Google Flights for %d more, one at a time: about %d seconds. Ctrl-C keeps the answer above.\n\n",
+		left, int(wait.Seconds()))
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+	// The line above already says there is a wait.
+	ctx = batchexec.WithPageWaitNotice(ctx, func(time.Duration) {})
+	ctx, cancel := context.WithTimeout(ctx, wait+2*time.Minute)
+	defer cancel()
+	result.AddGoogleFares(ctx, opts)
 }
 
 func printMultiCityTable(result *trip.MultiCityResult) error {
@@ -168,7 +207,7 @@ func printMultiCityTable(result *trip.MultiCityResult) error {
 	fmt.Printf("Route: %s\n\n", strings.Join(route, " -> "))
 
 	// Print segments.
-	headers := []string{"From", "To", "Date", "Price"}
+	headers := []string{"From", "To", "Date", "Price", "Source"}
 	var rows [][]string
 	for _, s := range result.Segments {
 		fromName := models.LookupAirportName(s.From)
@@ -178,15 +217,19 @@ func printMultiCityTable(result *trip.MultiCityResult) error {
 			fmt.Sprintf("%s (%s)", toName, s.To),
 			s.Date,
 			formatPrice(s.Price, s.Currency),
+			flightProviderLabel(models.FlightResult{Provider: s.Source}),
 		})
 	}
 
-	rows = append(rows, []string{"", "", "", ""})
-	rows = append(rows, []string{"Total", "", "", fmt.Sprintf("%s %.0f", result.Currency, result.TotalCost)})
+	rows = append(rows, []string{"", "", "", "", ""})
+	rows = append(rows, []string{"Total", "", "", fmt.Sprintf("%s %.0f", result.Currency, result.TotalCost), ""})
 	if result.Savings > 0 {
-		rows = append(rows, []string{"Savings vs worst order", "", "", fmt.Sprintf("%s %.0f", result.Currency, result.Savings)})
+		rows = append(rows, []string{"Savings vs worst order", "", "", fmt.Sprintf("%s %.0f", result.Currency, result.Savings), ""})
 	}
 
 	models.FormatTable(os.Stdout, headers, rows)
+	if len(result.GoogleNotAsked) > 0 {
+		fmt.Printf("No Google Flights fare for: %s\n", strings.Join(result.GoogleNotAsked, ", "))
+	}
 	return nil
 }
