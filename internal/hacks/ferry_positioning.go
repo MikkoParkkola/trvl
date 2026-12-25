@@ -3,9 +3,7 @@ package hacks
 import (
 	"context"
 	"fmt"
-	"strings"
 
-	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
 
@@ -84,21 +82,19 @@ var ferryPositioningRoutes = map[string][]ferryRoute{
 	},
 }
 
-// ferryCandidate is the result of pricing one ferry-positioning route: the
-// ferry leg and the onward flight leg, both already converted into the
-// detector's requested target currency.
+// ferryCandidate is a ferry with a connecting flight, priced for the party.
 type ferryCandidate struct {
-	route       ferryRoute
-	flightPrice float64
-	ferryPrice  float64
-	estimated   bool
+	route  ferryRoute
+	ferry  tripLeg
+	flight tripLeg
+	price  float64
 }
 
 // detectFerryPositioning checks whether taking a ferry to a nearby port and
 // then flying from there is cheaper than flying directly, even after adding
 // the ferry cost.
 func detectFerryPositioning(ctx context.Context, in DetectorInput) []Hack {
-	if !in.valid() || in.Date == "" {
+	if !in.priceable() {
 		return nil
 	}
 
@@ -113,61 +109,21 @@ func detectFerryPositioning(ctx context.Context, in DetectorInput) []Hack {
 		return nil
 	}
 
-	// All user-visible prices (direct flight, ferry leg, and positioning
-	// flight leg) are converted into the requested currency before being
-	// combined; a leg that cannot be converted drops its candidate rather
-	// than mixing currencies in the total.
-	target := strings.ToUpper(strings.TrimSpace(in.currency()))
-	if target == "" {
-		target = "EUR"
-	}
-
-	// Baseline: cheapest direct flight from origin.
-	directResult, err := flights.SearchFlights(ctx, in.Origin, in.Destination, in.Date, flights.SearchOptions{SearchOverride: in.SearchOverride})
-	if err != nil || !directResult.Success || len(directResult.Flights) == 0 {
-		return nil
-	}
-	directPrice, ok := cheapestFlightPriceInTarget(ctx, directResult, target)
-	if !ok {
-		return nil
-	}
-	currency := target
-
+	currency := in.target()
 	ch := make(chan ferryCandidate, len(routes))
 
 	for _, r := range routes {
 		r := r
 		go func() {
-			ferryPrice, ok, estimated := groundLegPriceInTarget(ctx, &in, r.FerryFrom, r.FerryTo, "ferry", r.FerryEUR, target)
-			if !ok {
-				ch <- ferryCandidate{}
-				return
-			}
-
-			// Flight from the ferry destination airport.
-			flightResult, flightErr := flights.SearchFlights(ctx, r.AirportTo, in.Destination, in.Date, flights.SearchOptions{SearchOverride: in.SearchOverride})
-			if flightErr != nil || !flightResult.Success || len(flightResult.Flights) == 0 {
-				ch <- ferryCandidate{}
-				return
-			}
-			flightPrice, ok := cheapestFlightPriceInTarget(ctx, flightResult, target)
-			if !ok {
-				ch <- ferryCandidate{}
-				return
-			}
-			ch <- ferryCandidate{route: r, flightPrice: flightPrice, ferryPrice: ferryPrice, estimated: estimated}
+			ferry, flight, price := in.groundThenFly(ctx, r.FerryFrom, r.FerryTo, "ferry", r.AirportTo)
+			ch <- ferryCandidate{route: r, ferry: ferry, flight: flight, price: price}
 		}()
 	}
 
 	var hacks []Hack
 	for range routes {
 		c := <-ch
-		if c.flightPrice <= 0 {
-			continue
-		}
-		total := c.flightPrice + c.ferryPrice
-		savings := directPrice - total
-		if savings < 10 {
+		if !in.saves(c.price, 10) {
 			continue
 		}
 
@@ -176,21 +132,16 @@ func detectFerryPositioning(ctx context.Context, in DetectorInput) []Hack {
 			overnightNote = " (overnight ferry — no hotel needed)"
 		}
 
-		ferryFareNote := ""
-		if c.estimated {
-			ferryFareNote = ", estimated fare"
-		}
-
 		hacks = append(hacks, Hack{
 			Type:     "ferry_positioning",
 			Title:    fmt.Sprintf("Ferry to %s then fly to %s", c.route.FerryTo, in.Destination),
 			Currency: currency,
-			Savings:  roundSavings(savings),
+			Price:    c.price,
 			Description: fmt.Sprintf(
-				"Ferry %s→%s (%.0f %s%s%s) + flight %s→%s (%.0f %s) = %.0f %s total vs %.0f %s direct flight. Saves %s %.0f.",
-				c.route.FerryFrom, c.route.FerryTo, c.ferryPrice, currency, ferryFareNote, overnightNote,
-				c.route.AirportTo, in.Destination, c.flightPrice, currency,
-				total, currency, directPrice, currency, currency, savings,
+				"Ferry %s→%s (%.0f %s per person%s) + flight %s→%s (%.0f %s) = %.0f %s in total; the fare from %s is %.0f %s.",
+				c.route.FerryFrom, c.route.FerryTo, c.ferry.price, currency, overnightNote,
+				c.route.AirportTo, in.Destination, c.flight.price, currency,
+				c.price, currency, in.Origin, in.NaivePrice, currency,
 			),
 			Risks: []string{
 				"Ferry schedule must align with your flight — check departure times carefully",
@@ -199,13 +150,13 @@ func detectFerryPositioning(ctx context.Context, in DetectorInput) []Hack {
 				"Two separate tickets — no through-check protection",
 			},
 			Steps: []string{
-				fmt.Sprintf("Book ferry %s→%s on %s (%s: %.0f %s%s)", c.route.FerryFrom, c.route.FerryTo, in.Date, c.route.Notes, c.ferryPrice, currency, ferryFareNote),
+				fmt.Sprintf("Book ferry %s→%s on %s (%s: %.0f %s per person)", c.route.FerryFrom, c.route.FerryTo, in.Date, c.route.Notes, c.ferry.price, currency),
 				fmt.Sprintf("Transfer from %s port to %s airport (see notes: %s)", c.route.FerryTo, c.route.AirportTo, c.route.Notes),
-				fmt.Sprintf("Book flight %s→%s (%s %.0f)", c.route.AirportTo, in.Destination, currency, c.flightPrice),
+				fmt.Sprintf("Book flight %s→%s on %s (%s %.0f)", c.route.AirportTo, in.Destination, c.flight.date(), currency, c.flight.price),
 				"Allow at least 3 hours between ferry arrival and flight departure",
 			},
 			Citations: []string{
-				googleFlightsURL(in.Destination, c.route.AirportTo, in.Date),
+				googleFlightsURL(in.Destination, c.route.AirportTo, c.flight.date()),
 			},
 		})
 	}

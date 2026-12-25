@@ -115,35 +115,26 @@ func detectDepartureTax(ctx context.Context, in DetectorInput) []Hack {
 	if !groundOk {
 		return nil
 	}
-	// Savings must be net of the cost of actually reaching the alternative
-	// airport — the Steps text below says "minus transport cost", so the
-	// number has to match, not report the gross tax figure as if transport
-	// were free.
-	savings := roundSavings(convTax - convGround)
-	if savings <= 0 {
+	// No tip when reaching the other airport costs about as much as the tax.
+	if roundSavings(convTax-convGround) <= 0 {
 		return nil
 	}
 
 	return []Hack{{
-		Type: "departure_tax",
-		Title: fmt.Sprintf("Save ~%s %.0f (net of transport) — fly from %s (%s) instead",
-			target, savings, best.city, best.iata),
+		Type:  "departure_tax",
+		Title: fmt.Sprintf("No aviation tax from %s (%s) — compare fares", best.city, best.iata),
 		Description: fmt.Sprintf(
 			"%s charges %s %.0f aviation tax per departure. %s (%s, %s) has zero aviation tax. "+
 				"Ground transport to %s costs ~%s %.0f.",
 			countryName(originCountry), target, convTax,
 			best.city, best.iata, countryName(best.country),
 			best.city, target, convGround),
-		Savings:  savings,
 		Currency: target,
 		Steps: []string{
 			fmt.Sprintf("Compare flight prices from %s vs %s to %s",
 				strings.ToUpper(in.Origin), best.iata, strings.ToUpper(in.Destination)),
 			fmt.Sprintf("Add ~%s %.0f ground transport cost from %s to %s",
-				target, convGround, strings.ToUpper(in.Origin), best.iata),
-			fmt.Sprintf("Savings: %s %.0f per person in avoided departure tax (minus transport cost)",
-				target, savings),
-		},
+				target, convGround, strings.ToUpper(in.Origin), best.iata)},
 		Risks: []string{
 			"Ground transport adds travel time and complexity",
 			"Flight prices from the alternative airport may offset tax savings",

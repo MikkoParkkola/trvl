@@ -11,12 +11,8 @@ import (
 	"golang.org/x/text/language"
 )
 
-// averageHotelCost is a conservative estimate of a mid-range hotel night (EUR).
-// Used when no hotel price data is available.
-const averageHotelCost = 60.0
-
-// detectNightTransport searches ground transport for overnight routes, then
-// adds the notional hotel saving to the total benefit.
+// detectNightTransport searches ground transport for overnight routes, which
+// also spare the traveller a hotel night.
 func detectNightTransport(ctx context.Context, in DetectorInput) []Hack {
 	if !in.valid() || in.Date == "" {
 		return nil
@@ -27,15 +23,6 @@ func detectNightTransport(ctx context.Context, in DetectorInput) []Hack {
 	target := strings.ToUpper(strings.TrimSpace(in.currency()))
 	if target == "" {
 		target = "EUR"
-	}
-
-	// Convert the notional hotel-night saving (a fixed EUR estimate) into the
-	// target currency before we spend an API call. If we can't honestly
-	// convert it, suppress the whole hack rather than label a EUR number
-	// with the wrong currency.
-	hotelSaving, cok := convertCurrency(ctx, averageHotelCost, "EUR", target)
-	if !cok {
-		return nil
 	}
 
 	opts := in.groundScope()
@@ -64,7 +51,7 @@ func detectNightTransport(ctx context.Context, in DetectorInput) []Hack {
 			continue
 		}
 		r.Currency = target // provider echoed target (or left it unset)
-		h := buildNightHack(in, r, hotelSaving)
+		h := buildNightHack(in, r)
 		hacks = append(hacks, h)
 
 		// Report only the best (cheapest) night option.
@@ -74,7 +61,7 @@ func detectNightTransport(ctx context.Context, in DetectorInput) []Hack {
 	return hacks
 }
 
-func buildNightHack(in DetectorInput, r models.GroundRoute, hotelSaving float64) Hack {
+func buildNightHack(in DetectorInput, r models.GroundRoute) Hack {
 	currency := in.currency()
 	if r.Currency != "" {
 		currency = r.Currency
@@ -102,7 +89,6 @@ func buildNightHack(in DetectorInput, r models.GroundRoute, hotelSaving float64)
 		basis:    hotelNight, // the saving is a hotel night, not a fare
 		Title:    fmt.Sprintf("Overnight %s saves hotel night", typeStr),
 		Currency: currency,
-		Savings:  roundSavings(hotelSaving),
 		Description: fmt.Sprintf(
 			"%s %s→%s departs %s, arrives %s — travel overnight and arrive rested without paying for a hotel.",
 			providerStr,
@@ -117,7 +103,7 @@ func buildNightHack(in DetectorInput, r models.GroundRoute, hotelSaving float64)
 		Steps: []string{
 			fmt.Sprintf("Book %s night route %s→%s departing %s on %s", typeStr, r.Departure.City, r.Arrival.City, depTime, in.Date),
 			"Pack carry-on only for easy overnight travel",
-			fmt.Sprintf("Arrive at %s around %s — save ~%s %.0f on hotel", r.Arrival.City, arrTime, currency, hotelSaving),
+			fmt.Sprintf("Arrive at %s around %s — no hotel for that night", r.Arrival.City, arrTime),
 		},
 		Citations: []string{r.BookingURL},
 	}

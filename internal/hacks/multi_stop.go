@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"time"
-
-	"github.com/MikkoParkkola/trvl/internal/flights"
 )
 
 // hubStopoverAllowance lists airlines known to allow free multi-day stopovers
@@ -67,12 +65,8 @@ func detectMultiStop(ctx context.Context, in DetectorInput) []Hack {
 	}
 
 	// Baseline: direct/cheapest round-trip or one-way.
-	opts := flights.SearchOptions{}
-	if in.ReturnDate != "" {
-		opts.ReturnDate = in.ReturnDate
-	}
-	baseResult, err := flights.SearchFlights(ctx, in.Origin, in.Destination, in.Date, opts)
-	if err != nil || !baseResult.Success || len(baseResult.Flights) == 0 {
+	baseResult := in.searchFlights(ctx, in.Origin, in.Destination, in.Date, in.ReturnDate)
+	if baseResult == nil || !baseResult.Success || len(baseResult.Flights) == 0 {
 		return nil
 	}
 	currency := flightCurrency(baseResult, in.currency())

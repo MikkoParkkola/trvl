@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -140,7 +139,7 @@ func cheapestFlightPriceInCurrency(ctx context.Context, result *models.FlightSea
 // requested display (target) currency; every price is converted into it and
 // suppressed rather than shown unconverted when conversion fails.
 func detectSingleTripCombo(ctx context.Context, origin, dest string, trip TripLeg, currency string, searchOverride flights.SearchFunc) []Hack {
-	client := batchexec.NewClient()
+	client := flights.DefaultClient()
 
 	var (
 		rtResult, owOutResult, owRetResult *models.FlightSearchResult
@@ -213,7 +212,7 @@ func detectMultiTripCombo(ctx context.Context, origin, dest string, trips []Trip
 		trips = trips[:maxComboTrips]
 	}
 
-	client := batchexec.NewClient()
+	client := flights.DefaultClient()
 	n := len(trips)
 
 	// Step 1: get baseline (N separate round-trips).
@@ -335,11 +334,11 @@ func buildSplitHack(origin, dest string, trip TripLeg, currency string, rtPrice,
 		Type:     "flight_combo",
 		Title:    "Flight combination optimizer: split airlines",
 		Currency: currency,
+		Price:    roundCents(owOutPrice + owRetPrice),
 		Savings:  roundSavings(savings),
 		Description: fmt.Sprintf(
-			"Two one-way tickets (%s %.0f out + %.0f return = %.0f) beat round-trip %.0f. Saves %s %.0f (%.0f%%).",
+			"Two one-way tickets (%s %.0f out + %.0f return = %.0f) beat round-trip %.0f.",
 			currency, owOutPrice, owRetPrice, owOutPrice+owRetPrice, rtPrice,
-			currency, savings, savings/rtPrice*100,
 		),
 		Risks: []string{
 			"Separate tickets = separate contracts; no rebooking if outbound delays",
@@ -375,10 +374,10 @@ func buildNestedHack(origin, dest string, trips []TripLeg, perm []int, currency 
 	}
 
 	desc := fmt.Sprintf(
-		"Nested round-trip tickets save %s %.0f (%.0f%%) vs %d separate round-trips. "+
+		"Nested round-trip tickets cost %s %.0f; %d separate round-trips cost %.0f. "+
 			"Each ticket uses an outbound from one trip and a return from another, "+
 			"exploiting cheaper long-stay round-trip pricing.",
-		currency, savings, savings/baseline*100, n,
+		currency, totalCost, n, baseline,
 	)
 
 	citations := make([]string, 0, n)
@@ -393,6 +392,7 @@ func buildNestedHack(origin, dest string, trips []TripLeg, perm []int, currency 
 		Type:        "flight_combo",
 		Title:       "Flight combination optimizer: nested returns",
 		Currency:    currency,
+		Price:       roundCents(totalCost),
 		Savings:     roundSavings(savings),
 		Description: desc,
 		Risks: []string{

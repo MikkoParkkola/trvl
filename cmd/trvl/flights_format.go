@@ -439,6 +439,7 @@ func maybeShowFlightHackTips(ctx context.Context, origins, dests []string, depar
 		Currency:    currency,
 		NaivePrice:  cheapest.Price * float64(passengers),
 		Passengers:  passengers,
+		Search:      opts,
 	}
 
 	allHacks := hacks.DetectFlightTips(ctx, input)
@@ -460,7 +461,7 @@ func maybeShowFlightHackTips(ctx context.Context, origins, dests []string, depar
 			defer wg.Done()
 			rfCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			defer cancel()
-			if h := hacks.DetectRailFlyArbitrage(rfCtx, origin, dest, departDate, returnDate); len(h) > 0 {
+			if h := hacks.DetectRailFly(rfCtx, input); len(h) > 0 {
 				mu.Lock()
 				allHacks = append(allHacks, h...)
 				mu.Unlock()

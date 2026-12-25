@@ -146,6 +146,9 @@ type tripLeg struct {
 	dep, arr time.Time
 }
 
+// date is the day the leg leaves.
+func (l tripLeg) date() string { return l.dep.Format("2006-01-02") }
+
 // localTime reads a local time. A UTC stamp does not say the local hour, so it
 // counts as unknown.
 func localTime(s string) time.Time {

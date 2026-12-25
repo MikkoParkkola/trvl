@@ -47,9 +47,9 @@ Examples:
 
 			// Get baseline price for context.
 			naivePrice := 0.0
-			if r, err := flights.SearchFlights(baseCtx, origin, dest, date, flights.SearchOptions{}); err == nil && r.Success && len(r.Flights) > 0 {
+			if r, err := flights.SearchFlights(baseCtx, origin, dest, date, flights.SearchOptions{ReturnDate: returnDate, Currency: currency}); err == nil && r.Success && len(r.Flights) > 0 {
 				for _, f := range r.Flights {
-					if f.Price > 0 && (naivePrice == 0 || f.Price < naivePrice) {
+					if f.Price > 0 && strings.EqualFold(f.Currency, currency) && (naivePrice == 0 || f.Price < naivePrice) {
 						naivePrice = f.Price
 					}
 				}
@@ -106,7 +106,7 @@ func printHacksTable(origin, dest, date string, naivePrice float64, currency str
 	header := fmt.Sprintf("Travel Hacks · %s→%s · %s", origin, dest, date)
 	if naivePrice > 0 {
 		models.Banner(os.Stdout, "💡", header,
-			fmt.Sprintf("Baseline: %s %.0f one-way", currency, naivePrice),
+			fmt.Sprintf("Baseline: %s %.0f for this trip", currency, naivePrice),
 			fmt.Sprintf("Found %d optimization opportunity/ies", len(detected)),
 		)
 	} else {
