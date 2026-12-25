@@ -100,15 +100,16 @@ func detectOpenJaw(ctx context.Context, in DetectorInput) []Hack {
 			continue
 		}
 
+		transit, who := in.groundFare(res.ground.price)
 		h := Hack{
 			Type:     "open_jaw",
 			Title:    fmt.Sprintf("Open-jaw: fly into %s, return from %s", in.Destination, res.alt),
 			Currency: currency,
 			Price:    res.price,
 			Description: fmt.Sprintf(
-				"Fly %s→%s one-way (%.0f) + travel to %s (%.0f per person) + fly %s→%s (%.0f) = %s %.0f in total; the round trip is %.0f. Lets you visit two areas.",
+				"Fly %s→%s one-way (%.0f) + travel to %s (%.0f%s) + fly %s→%s (%.0f) = %s %.0f in total; the round trip is %.0f. Lets you visit two areas.",
 				in.Origin, in.Destination, owOutPrice,
-				res.alt, res.ground.price, res.alt, in.Origin, res.flight.price,
+				res.alt, transit, who, res.alt, in.Origin, res.flight.price,
 				currency, res.price, in.NaivePrice,
 			),
 			Risks: []string{

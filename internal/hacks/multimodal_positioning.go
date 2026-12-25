@@ -151,14 +151,15 @@ func detectMultiModalPositioning(ctx context.Context, in DetectorInput) []Hack {
 			continue
 		}
 
+		ground, who := in.groundFare(c.ground.price)
 		hacks = append(hacks, Hack{
 			Type:     "multimodal_positioning",
 			Title:    fmt.Sprintf("Ground to %s, then fly to %s cheaper", c.hub.HubCity, in.Destination),
 			Currency: currency,
 			Price:    c.price,
 			Description: fmt.Sprintf(
-				"%s to %s (%.0f %s per person) + flight %s→%s (%.0f %s) = %.0f %s in total; the fare from %s is %.0f %s.",
-				c.hub.OriginCity, c.hub.HubCity, c.ground.price, currency,
+				"%s to %s (%.0f %s%s) + flight %s→%s (%.0f %s) = %.0f %s in total; the fare from %s is %.0f %s.",
+				c.hub.OriginCity, c.hub.HubCity, ground, currency, who,
 				c.hub.HubCode, in.Destination, c.flight.price, currency,
 				c.price, currency, in.Origin, in.NaivePrice, currency,
 			),
@@ -169,7 +170,7 @@ func detectMultiModalPositioning(ctx context.Context, in DetectorInput) []Hack {
 				"Overnight ground legs add travel time; factor in comfort",
 			},
 			Steps: []string{
-				fmt.Sprintf("%s (%s %.0f per person)", c.hub.Notes, currency, c.ground.price),
+				fmt.Sprintf("%s (%s %.0f%s)", c.hub.Notes, currency, ground, who),
 				fmt.Sprintf("Transfer from %s to %s airport", c.hub.HubCity, c.hub.HubCode),
 				fmt.Sprintf("Book flight %s→%s on %s (%s %.0f)", c.hub.HubCode, in.Destination, c.flight.date(), currency, c.flight.price),
 				"Allow at least 3 hours between ground arrival and flight departure",

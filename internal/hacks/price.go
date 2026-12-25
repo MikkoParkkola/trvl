@@ -3,6 +3,7 @@ package hacks
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -79,6 +80,15 @@ func (in *DetectorInput) total(flightFares, groundFares []float64) float64 {
 		sum += p * float64(in.party())
 	}
 	return roundCents(sum)
+}
+
+// groundFare is what the party pays for a ground leg and the words that say so,
+// so the parts in a text add up to its total.
+func (in *DetectorInput) groundFare(each float64) (amount float64, who string) {
+	if in.party() == 1 {
+		return each, " per person"
+	}
+	return in.total(nil, []float64{each}), fmt.Sprintf(" for all %d travellers", in.party())
 }
 
 func roundCents(v float64) float64 { return math.Round(v*100) / 100 }
@@ -215,13 +225,14 @@ func (in *DetectorInput) groundLegs(ctx context.Context, from, to, date, groundT
 }
 
 // connect finds the cheapest pair in which the second leg leaves at least
-// minConnection after the first arrives, searching second legs on the day a
-// first leg arrives. The price is 0 when no pair connects.
+// minConnection after the first arrives, searching second legs on the day that
+// is, which is the next one after a late arrival. The price is 0 when no pair
+// connects.
 func (in *DetectorInput) connect(first []tripLeg, second func(date string) []tripLeg) (a, b tripLeg, price float64) {
 	byDate := map[string][]tripLeg{}
 	for _, l := range first {
 		if !l.arr.IsZero() {
-			day := l.arr.Format("2006-01-02")
+			day := l.arr.Add(minConnection).Format("2006-01-02")
 			byDate[day] = append(byDate[day], l)
 		}
 	}

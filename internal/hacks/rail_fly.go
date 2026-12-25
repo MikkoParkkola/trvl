@@ -165,7 +165,11 @@ func detectRailFlyArbitrage(ctx context.Context, in DetectorInput) []Hack {
 	}
 
 	// A train that is not part of the ticket is paid per person, each way.
-	railLeg.Cost *= float64(in.party())
+	if railLeg.Cost > 0 && in.party() > 1 {
+		cost, who := in.groundFare(railLeg.Cost)
+		railLeg.Cost = cost
+		railLeg.Note += fmt.Sprintf(" for one, %.0f %s%s", cost, target, who)
+	}
 	ways := 1.0
 	if returnDate != "" {
 		ways = 2

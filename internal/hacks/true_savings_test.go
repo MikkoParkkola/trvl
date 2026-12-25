@@ -226,7 +226,7 @@ func TestTrueSavings_ConnectionAcrossMidnight(t *testing.T) {
 	}
 }
 
-var claimedAmount =regexp.MustCompile(`(?i)(sav\w*|cheaper|discount)[^.]{0,25}\d|\d+ ?%`)
+var claimedAmount = regexp.MustCompile(`(?i)(sav\w*|cheaper|discount)[^.]{0,25}\d|\d+ ?%`)
 
 // 4 and 7. Old behaviour caught: percentages, typical fares, tax tables and
 // hotel averages were reported as money saved.
