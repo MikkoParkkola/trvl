@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -56,6 +58,9 @@ func init() {
 		}
 		ctx, c := credits.WithCollector(cmd.Context())
 		cliCredits = c
+		if term.IsTerminal(int(os.Stderr.Fd())) {
+			ctx = batchexec.WithPageWaitNotice(ctx, func(d time.Duration) { printPageWait(os.Stderr, d) })
+		}
 		cmd.SetContext(ctx)
 	}
 
@@ -157,6 +162,13 @@ func airportCompletion(cmd *cobra.Command, args []string, toComplete string) ([]
 		}
 	}
 	return suggestions, cobra.ShellCompDirectiveNoFileComp
+}
+
+// printPageWait tells a person at the terminal why a flight search pauses
+// before it asks Google (MIK-11547).
+func printPageWait(w io.Writer, d time.Duration) {
+	_, _ = fmt.Fprintf(w, "Waiting %d s before asking Google Flights: another search just ran, and Google refuses searches that follow too fast.\n",
+		(d+time.Second-1)/time.Second)
 }
 
 func initOutputStyles() {

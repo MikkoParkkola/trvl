@@ -82,10 +82,10 @@ type Client struct {
 	// only those RPCs read it (see refusalKey).
 	flightsRPCRefuseUntil time.Time
 	// flightsNamedUntil is the deadline of a Flights pause this process armed
-	// with a wait Google named (zero otherwise); lastPage is when this process
-	// last sent a results page. Both are guarded by googleMu (MIK-11488).
+	// with a wait Google named; lastPage is its last results page (googleMu).
 	flightsNamedUntil time.Time
 	lastPage          time.Time
+	pageGap           time.Duration // GooglePageGap; zero for a plain test client
 
 	// stealthHTTP is the opt-in, operator-authorized stealth transport. It is
 	// the full Chrome 146 HTTP/2 fingerprint client (ChromeHTTPClient), which
@@ -137,6 +137,7 @@ func NewClient() *Client {
 		limiter:    rate.NewLimiter(rate.Limit(10), 1),
 		cache:      cache.New(),
 		refusalDir: defaultRefusalDir(),
+		pageGap:    GooglePageGap,
 	}
 }
 
@@ -349,8 +350,8 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 			return 0, nil, fmt.Errorf("%w; retry after %s (in %ds)", ErrRefused,
 				refusedUntil.Format("15:04:05 MST"), (time.Until(refusedUntil)+time.Second-1)/time.Second)
 		}
-		if heldAnswer(ctx) {
-			return 0, nil, ErrPageHeld
+		if err := c.admitPage(ctx); err != nil {
+			return 0, nil, err
 		}
 	}
 

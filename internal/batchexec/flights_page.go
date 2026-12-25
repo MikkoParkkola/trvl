@@ -112,7 +112,9 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 		page = classifyFlightsPage(status, location, body)
 		return refusedPage(page.Shape)
 	}
-	var trace pageTrace
+	// The gap runs from the send, not from the admission: connecting can take
+	// seconds.
+	trace := pageTrace{onSent: c.recordPageSent}
 	if adm, ok := ctx.Value(admissionKey{}).(PageAdmission); ok && adm.Kept != nil {
 		// The last classification is of this whole answer, never a cut-off
 		// one: the loop reaches this hook only after a full read.
@@ -122,7 +124,9 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 			}
 		})
 	}
-	status, body, err := c.doWithRetriesVia(ctx, noFollow, 0, classify, func() (*http.Request, error) {
+	turn := &pageTurn{}
+	ctx = context.WithValue(ctx, pageTurnKey{}, turn)
+	build := func() (*http.Request, error) {
 		req, err := http.NewRequestWithContext(withPageTrace(withSingleAttempt(ctx), &trace), http.MethodGet, pageURL, nil)
 		if err != nil {
 			return nil, err
@@ -141,7 +145,14 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 			req.Body = io.NopCloser(http.NoBody)
 		}
 		return req, nil
-	})
+	}
+	status, body, err := c.doWithRetriesVia(ctx, noFollow, 0, classify, build)
+	for soon := (*PageTooSoonError)(nil); errors.As(err, &soon); {
+		if waitErr := waitPageTurn(ctx, soon); waitErr != nil {
+			return FlightsPage{}, waitErr
+		}
+		status, body, err = c.doWithRetriesVia(ctx, noFollow, 0, classify, build)
+	}
 	if err != nil {
 		// No page line: a failed request may never have reached Google, and
 		// a skipped one (a pause holds) sent nothing. Only answers are logged.
@@ -161,7 +172,7 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 	if trace.sent.IsZero() {
 		trace.sent = time.Now()
 	}
-	c.logPage(trace, pageOutcome(page.Shape))
+	logPage(trace, turn.previous, pageOutcome(page.Shape))
 	if page.Shape == PageNoData || page.Shape == PageFront {
 		googleLogger().Info("google_page_no_data", "facts", pageFacts(body))
 	}

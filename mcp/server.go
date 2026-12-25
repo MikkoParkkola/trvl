@@ -44,7 +44,8 @@ const (
 
 	// toolTimeout is the maximum wall-clock time a single tool call may run.
 	// Prevents hung queries from blocking the MCP server indefinitely.
-	// Flights: 2-5s typical, 30s worst case (Google + Kiwi sequential).
+	// Flights: 2-5s typical, 30s worst case (Google + Kiwi sequential), plus up
+	// to 25s when another Google Flights page has just gone out (MIK-11547).
 	// Hotels: 5-20s typical, 60s worst case (Google 9 pages + providers).
 	// Ground: 10-30s typical (20 parallel providers).
 	// 60s is the hard cap — kills multi-page searches and preflight cascades

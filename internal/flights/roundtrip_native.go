@@ -118,8 +118,8 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 	if !fromList {
 		result, err = SearchGooglePage(ctx, client, origin, destination, date, rtOpts)
 	}
-	if pageAllowanceSpent(err) || isListSkip(err) {
-		// This action's one page already went to another search.
+	if pageNotSent(err) {
+		// Not a Google failure: the error says why no page was sent.
 		st := models.ProviderStatus{ID: "native_roundtrip:google_flights", Name: "Google Flights (native round-trip)"}
 		st.Status, st.Error = models.StatusSkipped, err.Error()
 		return nil, miss(st, err)

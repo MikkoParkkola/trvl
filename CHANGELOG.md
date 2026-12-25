@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Two flight searches in quick succession are less likely to end in a 15-minute Google pause: trvl leaves at least 25 seconds between Google Flights pages from one machine. The second search waits its turn, up to 25 seconds, and says so in the terminal. A search without the time to wait shows the other sources' fares and says when Google can be asked (`retry_after`) (MIK-11547).
+
 ## [1.36.0] - 2026-12-25
 
 ### Added

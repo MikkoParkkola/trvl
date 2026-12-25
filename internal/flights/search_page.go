@@ -163,7 +163,7 @@ func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, des
 		// A search ahead of this one kept the page while this one waited.
 		return storedSearch(*held, opts), nil
 	}
-	if pageAllowanceSpent(err) {
+	if pageNotSent(err) {
 		return failedPageSearch(err)
 	}
 	if err != nil {

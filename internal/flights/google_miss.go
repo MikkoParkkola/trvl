@@ -67,6 +67,9 @@ func noteGoogleMiss(ctx context.Context, st *models.ProviderStatus, client *batc
 	if client != nil {
 		until, named = client.FlightsPause(time.Now())
 	}
+	if soon := pageTooSoon(googleErr); soon != nil && soon.Next.After(until) {
+		until, named = soon.Next, false
+	}
 	st.FixHint, st.RetryAfter = googleMissNote(until, named, googleMissLink(ctx, origin, dest, date, opts), time.Local)
 	st.FixHintCode = models.FixHintGoogleRetryLink
 }

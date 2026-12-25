@@ -6,8 +6,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,7 +30,7 @@ const googleNamedWaitMax = 7 * 24 * time.Hour
 const googleFlightsPauseSourceFilename = googleFlightsRefusalFilename + "-named"
 
 // googleFlightsLastPageFilename holds the time of the last results page sent
-// from this machine, for the gap in the page log line.
+// from this machine: the next one waits for the gap (takePageTurn).
 const googleFlightsLastPageFilename = "google-flights-last-page"
 
 // googleLogger is the logger of the Google page lines; tests replace it.
@@ -94,18 +92,10 @@ func (c *Client) namedFlightsDeadline(now time.Time) time.Time {
 	if valid(c.flightsNamedUntil) {
 		return c.flightsNamedUntil
 	}
-	if c.refusalDir == "" {
-		return time.Time{}
+	if t, ok := c.readTime(c.statePath(googleFlightsPauseSourceFilename)); ok && valid(t) {
+		return t
 	}
-	b, err := os.ReadFile(filepath.Join(c.refusalDir, googleFlightsPauseSourceFilename)) // #nosec G304 -- path is the fixed name under the client's own refusal directory
-	if err != nil {
-		return time.Time{}
-	}
-	t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(b)))
-	if err != nil || !valid(t) {
-		return time.Time{}
-	}
-	return t
+	return time.Time{}
 }
 
 // peekDeadline is activeDeadline without writing anything: the deadline in
@@ -136,11 +126,7 @@ func (c *Client) peekDeadline(key refusalKey, now time.Time) time.Time {
 // for other processes; the pause itself is in its own file.
 func (c *Client) recordNamedFlightsPause(deadline time.Time) {
 	c.flightsNamedUntil = deadline
-	if c.refusalDir == "" {
-		return
-	}
-	path := filepath.Join(c.refusalDir, googleFlightsPauseSourceFilename)
-	if err := os.WriteFile(path, []byte(deadline.Format(time.RFC3339Nano)), 0o600); err != nil {
+	if err := c.writeTime(c.statePath(googleFlightsPauseSourceFilename), deadline); err != nil {
 		slog.Debug("google pause source persist", "error", logredact.Err(err))
 	}
 }
@@ -181,6 +167,7 @@ func logPageRefusal(resp *http.Response, named time.Duration, ok bool, pause tim
 type pageTrace struct {
 	family string
 	sent   time.Time
+	onSent func(time.Time) // told sent, while the Google lock is held; may be nil
 }
 
 func withPageTrace(ctx context.Context, tr *pageTrace) context.Context {
@@ -188,6 +175,9 @@ func withPageTrace(ctx context.Context, tr *pageTrace) context.Context {
 	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
 		GotConn: func(info httptrace.GotConnInfo) {
 			tr.sent = time.Now()
+			if tr.onSent != nil {
+				tr.onSent(tr.sent)
+			}
 			if a, ok := info.Conn.RemoteAddr().(*net.TCPAddr); ok {
 				tr.family = "v6"
 				if a.IP.To4() != nil {
@@ -200,43 +190,13 @@ func withPageTrace(ctx context.Context, tr *pageTrace) context.Context {
 
 // logPage writes the google_page line for one results page that went out:
 // the seconds from the last page sent from this machine to this one ("none"
-// for the first seen), the address family, and the outcome; then records
-// this page's send time. A page that never went out logs nothing. A failed
-// read or write only affects the gap shown, never the search. Two processes
-// can race on the shared time; it is a measurement, not a gate.
-func (c *Client) logPage(tr pageTrace, outcome string) {
-	if tr.sent.IsZero() {
-		return
-	}
-	now := tr.sent
+// for the first seen), the address family, and the outcome.
+func logPage(tr pageTrace, previous time.Time, outcome string) {
 	gap := "none"
-	var last time.Time
-	path := ""
-	if c.refusalDir != "" {
-		path = filepath.Join(c.refusalDir, googleFlightsLastPageFilename)
-		if b, err := os.ReadFile(path); err == nil { // #nosec G304 -- path is the fixed name under the client's own refusal directory
-			if t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(b))); err == nil {
-				last = t
-			}
-		}
-	}
-	if last.IsZero() {
-		c.googleMu.Lock()
-		last = c.lastPage
-		c.googleMu.Unlock()
-	}
-	if !last.IsZero() && !now.Before(last) {
-		gap = strconv.FormatInt(int64(now.Sub(last)/time.Second), 10)
+	if !previous.IsZero() && !tr.sent.Before(previous) {
+		gap = strconv.FormatInt(int64(tr.sent.Sub(previous)/time.Second), 10)
 	}
 	googleLogger().Info("google_page", "gap_s", gap, "ip", tr.family, "outcome", outcome)
-	c.googleMu.Lock()
-	c.lastPage = now
-	c.googleMu.Unlock()
-	if path != "" {
-		if err := os.MkdirAll(c.refusalDir, 0o700); err == nil {
-			_ = os.WriteFile(path, []byte(now.Format(time.RFC3339Nano)), 0o600)
-		}
-	}
 }
 
 // pageOutcome names a page shape for the log line.

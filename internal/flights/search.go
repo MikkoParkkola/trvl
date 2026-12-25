@@ -378,7 +378,7 @@ func doFlightSearchSingleflight(ctx context.Context, key string, fn func(context
 	}
 
 	ch := flightGroup.DoChan(key, func() (any, error) {
-		sharedCtx, cancel := searchctx.DetachedWithin(ctx, sharedFlightSearchTimeout)
+		sharedCtx, cancel := searchctx.DetachedWithin(ctx, sharedFlightSearchTimeout+pageWaitRoom(ctx))
 		defer cancel()
 		return fn(sharedCtx)
 	})
@@ -403,12 +403,8 @@ var flightsCore = searchFlightsCore
 func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	// Google Flights gets the per-provider deadline too when one is set; without
 	// one it stays bounded by the whole-search budget only, as before.
-	googleCtx := ctx
-	if d, ok := explicitProviderTimeout(opts.ProviderTimeout); ok {
-		var cancel context.CancelFunc
-		googleCtx, cancel = context.WithTimeout(ctx, d)
-		defer cancel()
-	}
+	googleCtx, cancelGoogle := googlePageCtx(ctx, client, opts.ProviderTimeout)
+	defer cancelGoogle()
 	// Only a search that may spend its action's one Google page asks Google
 	// (googleEligible). A prefetch warm, a date-sweep day, a round-trip leg or
 	// the savings pass does not; the singleflight key carries that
@@ -418,13 +414,14 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	var googleErr error
 	if !warm {
 		googleResult, googleErr = SearchGooglePage(googleCtx, client, origin, destination, date, opts)
-		// The action's one page went to another search: not asked, not failed.
-		warm = pageAllowanceSpent(googleErr)
+		// Not asked, not failed: the action's one page went to another search,
+		// or another page went out too short a time ago.
+		warm = pageNotSent(googleErr)
 	}
 	// A pair of a typed list reads its share of the action's one list page.
 	if res, ok, err := listPageFor(ctx, origin, destination, date, opts.ReturnDate); ok {
 		googleResult, googleErr = res, err
-		warm = pageAllowanceSpent(err) || isListSkip(err)
+		warm = pageNotSent(err)
 	}
 	googleSucceeded := googleErr == nil && !warm
 	currency := flightSearchCurrency(googleResult)
