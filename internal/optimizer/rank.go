@@ -12,9 +12,14 @@ import (
 
 // priceCandidate computes all-in cost for a searched candidate.
 func priceCandidate(c *candidate, input OptimizeInput) {
+	// Ground fares are one traveller's ticket; flight fares are the party's total.
+	guests := float64(max(input.Guests, 1))
+	c.transferCost *= guests
+
 	// Pre-priced candidates (rail, ferry) already have baseCost set.
 	// No bag fees for ground transport.
 	if c.prePriced {
+		c.baseCost *= guests
 		c.allInCost = c.baseCost + c.transferCost
 		return
 	}
@@ -41,7 +46,6 @@ func priceCandidate(c *candidate, input OptimizeInput) {
 
 	// Check for error fare / flash sale: the limits are for one traveller, the
 	// fare is the total for all guests.
-	guests := float64(max(input.Guests, 1))
 	isRoundTrip := c.returnDate != ""
 	if hackType, ok := hacks.CheckErrorFare(c.origin, c.dest, c.baseCost/guests, isRoundTrip); ok {
 		c.hackTypes = append(c.hackTypes, hackType)
