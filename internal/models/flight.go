@@ -194,8 +194,7 @@ type FlightSearchResult struct {
 	HackSaving *HackSaving `json:"hack_saving,omitempty"`
 	// MatrixURL is the ITA Matrix address of this same search, for the user to
 	// open in their own browser; trvl never contacts Matrix. Present only for
-	// a round trip on fixed dates in economy for one adult between two
-	// airports with no other setting (MIK-11550). MatrixNote is the sentence
+	// the settings MatrixSearchURL can carry (MIK-11550). MatrixNote is the sentence
 	// that goes with it: an assistant should pass it on.
 	MatrixURL  string `json:"matrix_url,omitempty"`
 	MatrixNote string `json:"matrix_note,omitempty"`

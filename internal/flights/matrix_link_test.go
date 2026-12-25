@@ -3,6 +3,8 @@ package flights
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -155,12 +157,9 @@ func TestMatrixSearchURLSuppressedBy(t *testing.T) {
 		field string
 		set   func(*SearchOptions)
 	}{
-		{"business cabin", func(o *SearchOptions) { o.CabinClass = models.Business }},
 		{"first cabin", func(o *SearchOptions) { o.CabinClass = models.First }},
 		{"premium economy", func(o *SearchOptions) { o.CabinClass = models.PremiumEconomy }},
-		{"non-stop only", func(o *SearchOptions) { o.MaxStops = models.NonStop }},
 		{"one stop", func(o *SearchOptions) { o.MaxStops = models.OneStop }},
-		{"more than one adult", func(o *SearchOptions) { o.Adults = 2 }},
 		{"airlines", func(o *SearchOptions) { o.Airlines = []string{"KL"} }},
 		{"alliances", func(o *SearchOptions) { o.Alliances = []string{"SKYTEAM"} }},
 		{"flexible departure", func(o *SearchOptions) { o.DepartureFlexDays = 2 }},
@@ -189,16 +188,51 @@ func TestMatrixSearchURLSuppressedBy(t *testing.T) {
 	}
 }
 
-func TestMatrixSearchURLNeedsOneRoundTripBetweenTwoAirports(t *testing.T) {
+// The settings opened by hand on Matrix that ended with fares, each with the
+// values its address carried.
+func TestMatrixSearchURLCarriesTheProvenSettings(t *testing.T) {
+	for name, c := range map[string]struct {
+		from, to []string
+		opts     SearchOptions
+		want     map[string]string // field of the decoded search, as printed by %v
+	}{
+		"one way, two adults, business": {
+			[]string{"HEL"}, []string{"CDG"}, SearchOptions{Adults: 2, CabinClass: models.Business},
+			map[string]string{"type": "one-way", "returnDate": "", "cabin": "BUSINESS", "stops": "-1", "extraStops": "1", "adults": "2", "origin": "[HEL]", "dest": "[CDG]"},
+		},
+		"round trip, airport lists, non-stop": {
+			[]string{"HEL", "TKU"}, []string{"CDG", "ORY"}, SearchOptions{ReturnDate: "2027-03-05", MaxStops: models.NonStop},
+			map[string]string{"type": "round-trip", "returnDate": "2027-03-05", "cabin": "COACH", "stops": "0", "extraStops": "-1", "adults": "1", "origin": "[HEL TKU]", "dest": "[CDG ORY]"},
+		},
+	} {
+		link, notCarried := MatrixSearchURL(c.from, c.to, "2027-03-01", c.opts)
+		if link == "" {
+			t.Errorf("%s: no link (not carried %v)", name, notCarried)
+			continue
+		}
+		search := decodeMatrixSearch(t, link)
+		flat := map[string]any{"type": search["type"]}
+		slice, _ := search["slices"].([]any)[0].(map[string]any)
+		for _, part := range []any{slice, slice["dates"], search["options"], search["pax"]} {
+			fields, _ := part.(map[string]any)
+			maps.Copy(flat, fields)
+		}
+		for field, want := range c.want {
+			if got := fmt.Sprint(flat[field]); got != want {
+				t.Errorf("%s: %s = %q, want %q", name, field, got, want)
+			}
+		}
+	}
+}
+
+func TestMatrixSearchURLNeedsAirportsAndDates(t *testing.T) {
 	cases := []struct {
 		name        string
 		origins, to []string
 		date, ret   string
 		named       string
 	}{
-		{"one-way", []string{"HEL"}, []string{"CDG"}, "2027-03-01", "", "one-way"},
-		{"airport list origin", []string{"HEL", "TKU"}, []string{"CDG"}, "2027-03-01", "2027-03-05", "airport list"},
-		{"airport list destination", []string{"HEL"}, []string{"CDG", "ORY"}, "2027-03-01", "2027-03-05", "airport list"},
+		{"bad code in a list", []string{"HEL"}, []string{"CDG", "PARIS"}, "2027-03-01", "2027-03-05", "airport"},
 		{"no origin", nil, []string{"CDG"}, "2027-03-01", "2027-03-05", "airport"},
 		{"bad date", []string{"HEL"}, []string{"CDG"}, "01/03/2027", "2027-03-05", "date"},
 		{"bad return date", []string{"HEL"}, []string{"CDG"}, "2027-03-01", "soon", "date"},
@@ -231,9 +265,9 @@ func TestAttachMatrixLinkSetsTheResultFields(t *testing.T) {
 	}
 
 	skipped := &models.FlightSearchResult{Success: true}
-	AttachMatrixLink(skipped, []string{"HEL"}, []string{"CDG"}, "2027-03-01", SearchOptions{}, nil) // one-way
+	AttachMatrixLink(skipped, []string{"HEL"}, []string{"CDG"}, "2027-03-01", SearchOptions{MaxPrice: 300}, nil)
 	if skipped.MatrixURL != "" || skipped.MatrixNote != "" {
-		t.Errorf("a one-way search got a link: %+v", skipped)
+		t.Errorf("a search with a price limit got a link: %+v", skipped)
 	}
 	AttachMatrixLink(nil, []string{"HEL"}, []string{"CDG"}, "2027-03-01", matrixBase(), nil) // must not panic
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The ITA Matrix link (`matrix_url`) now also comes with one-way trips, more than one adult, business class, airport lists and non-stop searches. First class, premium economy, one stop and every other filter still leave it out (MIK-11550).
+
 ## [1.36.0] - 2026-12-25
 
 ### Added
