@@ -140,11 +140,6 @@ func NewClient() *Client {
 	}
 }
 
-// SetNoCache disables the response cache for this client.
-func (c *Client) SetNoCache(disable bool) {
-	c.noCache = disable
-}
-
 // getCached returns a cached response if available and caching is enabled.
 func (c *Client) getCached(endpoint, payload string) ([]byte, bool) {
 	if c.noCache || c.cache == nil {
@@ -354,6 +349,9 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 			return 0, nil, fmt.Errorf("%w; retry after %s (in %ds)", ErrRefused,
 				refusedUntil.Format("15:04:05 MST"), (time.Until(refusedUntil)+time.Second-1)/time.Second)
 		}
+		if heldAnswer(ctx) {
+			return 0, nil, ErrPageHeld
+		}
 	}
 
 	var lastStatus int
@@ -445,6 +443,7 @@ func (c *Client) doWithRetriesVia(ctx context.Context, httpClient *http.Client, 
 
 		// Don't retry on success or non-retryable client errors.
 		if !isRetryable(resp.StatusCode) {
+			answered(ctx)
 			return lastStatus, lastBody, nil
 		}
 

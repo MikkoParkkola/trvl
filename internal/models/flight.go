@@ -3,6 +3,7 @@ package models
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // AirportInfo identifies an airport by IATA code and name.
@@ -151,6 +152,9 @@ type FlightSearchResult struct {
 	Count    int            `json:"count"`
 	TripType string         `json:"trip_type"`
 	Flights  []FlightResult `json:"flights"`
+	// PageRetrievedAt is when Google served the page these fares came from,
+	// set only for fares answered from the store; zero when asked now.
+	PageRetrievedAt time.Time `json:"-"`
 	// ProviderStatuses reports the outcome of each upstream flight
 	// provider (Google Flights / Kiwi / Skiplagged) so callers can see
 	// which providers contributed, which were skipped, and which failed

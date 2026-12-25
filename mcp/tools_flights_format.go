@@ -3,6 +3,7 @@ package mcp
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -242,6 +243,9 @@ func rowsLeftOutText(result *models.FlightSearchResult) string {
 		case models.FixHintRowsLeftOut, models.FixHintGoogleNotAsked, models.FixHintGoogleRetryLink:
 			s += " " + st.Name + ": " + st.FixHint + "."
 		}
+	}
+	if age := models.FareAgeLines(result.ProviderStatuses, time.Now(), time.Local); age != "" {
+		s += " " + age + "."
 	}
 	return s
 }

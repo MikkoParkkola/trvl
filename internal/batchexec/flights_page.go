@@ -109,6 +109,15 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 		return refusedPage(page.Shape)
 	}
 	var trace pageTrace
+	if adm, ok := ctx.Value(admissionKey{}).(PageAdmission); ok && adm.Kept != nil {
+		// The last classification is of this whole answer, never a cut-off
+		// one: the loop reaches this hook only after a full read.
+		ctx = context.WithValue(ctx, answeredKey{}, func() {
+			if page.Shape == PageResults {
+				adm.Kept(page)
+			}
+		})
+	}
 	status, body, err := c.doWithRetriesVia(ctx, noFollow, 0, classify, func() (*http.Request, error) {
 		req, err := http.NewRequestWithContext(withPageTrace(withSingleAttempt(ctx), &trace), http.MethodGet, pageURL, nil)
 		if err != nil {

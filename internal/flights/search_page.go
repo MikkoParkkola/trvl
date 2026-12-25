@@ -147,7 +147,22 @@ func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, des
 	if opts.Adults > maxPagePassengers {
 		return failedPageSearch(fmt.Errorf("google flights takes at most %d passengers, got %d", maxPagePassengers, opts.Adults))
 	}
-	page, err := fetchGooglePage(ctx, client, GooglePageURL(origin, destination, date, opts), opts.Stealth)
+	pageURL := GooglePageURL(origin, destination, date, opts)
+	key := pageStoreKey("pair", pageURL)
+	// Before the pause and the grant: nothing is sent for a stored answer.
+	if p, ok := storedFor(ctx, client, key); ok {
+		return storedSearch(p, opts), nil
+	}
+	adm, held := pageAdmission(client, key, func(p batchexec.FlightsPage) (storedPage, bool) {
+		res, err := DecodeGooglePage(p, origin, destination, date, opts)
+		return storedPage{Flights: res.Flights}, err == nil && len(res.Flights) > 0
+	})
+	ctx = batchexec.WithPageAdmission(ctx, adm)
+	page, err := fetchGooglePage(ctx, client, pageURL, opts.Stealth)
+	if errors.Is(err, batchexec.ErrPageHeld) {
+		// A search ahead of this one kept the page while this one waited.
+		return storedSearch(*held, opts), nil
+	}
 	if pageAllowanceSpent(err) {
 		return failedPageSearch(err)
 	}
@@ -155,6 +170,14 @@ func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, des
 		return failedPageSearch(pageError(page, err))
 	}
 	return DecodeGooglePage(page, origin, destination, date, opts)
+}
+
+// storedSearch answers a one-pair search from the store of served pages.
+func storedSearch(p storedPage, opts SearchOptions) *models.FlightSearchResult {
+	return &models.FlightSearchResult{
+		Success: true, TripType: tripTypeForSearch(opts), Count: len(p.Flights),
+		Flights: p.Flights, PageRetrievedAt: p.RetrievedAt,
+	}
 }
 
 // DecodeGooglePage turns one fetched results page into a search result.

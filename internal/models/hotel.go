@@ -177,6 +177,9 @@ type ProviderStatus struct {
 	// RetryAfter is when the provider can be asked again (RFC 3339, UTC), set
 	// when it is paused after a refusal; empty otherwise (MIK-11488).
 	RetryAfter string `json:"retry_after,omitempty"`
+	// RetrievedAt is when Google gave the fares of a row answered from the
+	// store of served pages (RFC 3339, UTC); empty when the page was asked now.
+	RetrievedAt string `json:"retrieved_at,omitempty"`
 }
 
 // HotelSearchResult is the top-level response for a hotel search.

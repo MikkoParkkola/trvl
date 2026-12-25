@@ -61,6 +61,14 @@ type testRedirectTransport struct {
 	baseURL string
 }
 
+// NewTestClientIn is NewTestClient with a shared cooldown and lock folder, so
+// two test clients behave as two processes on one machine.
+func NewTestClientIn(baseURL, dir string) *Client {
+	c := NewTestClient(baseURL)
+	c.refusalDir = dir
+	return c
+}
+
 func (t *testRedirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// Rewrite the URL to point at the test server.
 	newURL := t.baseURL + req.URL.Path

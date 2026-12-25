@@ -62,6 +62,9 @@ HELPERS=(
   # would send every typed-list search to wherever that client points
   # (MIK-11488 M1).
   "SetListPageClientForTest:internal/flights/page_list_search.go"
+  # A test client that shares a lock folder with another, standing in for a
+  # second process; called from production it would redirect Google calls.
+  "NewTestClientIn:internal/batchexec/testclient.go"
 )
 
 fail=0
