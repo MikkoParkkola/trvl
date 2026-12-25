@@ -386,14 +386,6 @@ func TestMultistopHubs_fieldsPopulated(t *testing.T) {
 	}
 }
 
-// --- averageHotelCost constant ---
-
-func TestAverageHotelCostConstant(t *testing.T) {
-	if averageHotelCost <= 0 {
-		t.Error("averageHotelCost must be positive")
-	}
-}
-
 // --- adjustReturnDate with return ---
 
 func TestAdjustReturnDate_withReturn(t *testing.T) {

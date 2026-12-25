@@ -18,6 +18,8 @@ func TestFlightTipsRailFlyComparesWithTheShownFare(t *testing.T) {
 		shown float64
 		want  string
 	}{{250, ""}, {500, "saves EUR 200"}} {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
 		var mu sync.Mutex
 		var asked []flights.SearchOptions
 		opts := flights.SearchOptions{Adults: 1, CabinClass: models.Business,
@@ -26,11 +28,14 @@ func TestFlightTipsRailFlyComparesWithTheShownFare(t *testing.T) {
 				asked = append(asked, o)
 				mu.Unlock()
 				price := map[string]float64{"AMS": 990, "ZWE": 300}[from]
+				if from == "ZWE" {
+					cancel() // the fare is in; no live train search after it
+				}
 				return &models.FlightSearchResult{Success: price > 0, Flights: []models.FlightResult{{Price: price, Currency: "EUR"}}}, nil
 			}}
 		result := &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{Price: c.shown, Currency: "EUR"}}}
 		out := captureStdout(t, func() {
-			maybeShowFlightHackTips(context.Background(), []string{"AMS"}, []string{"HEL"}, "2027-05-07", "", opts, result, false)
+			maybeShowFlightHackTips(ctx, []string{"AMS"}, []string{"HEL"}, "2027-05-07", "", opts, result, false)
 		})
 		if c.want == "" && strings.Contains(out, "Rail+Fly") || !strings.Contains(out, c.want) {
 			t.Errorf("shown %v: tips = %q, want %q", c.shown, out, c.want)

@@ -8,31 +8,18 @@ import (
 )
 
 // TestDetectNightTransport_nonEURTarget_suppressedWhenInconvertible proves
-// case (b): a non-EUR target currency that can't be honestly converted
-// (XXX is the ISO 4217 "no currency" placeholder — it will never appear in
-// a real exchange-rate table) suppresses the hack entirely instead of
-// labeling a EUR-denominated hotel-saving estimate with the wrong currency.
-// The guard runs before the ground-transport search, so this is
-// deterministic and network-independent. Uses a fake convertCurrency
-// injected via the seam in currency.go so the "can't convert" contract is
-// exercised offline instead of dialing the live rates table (which would
-// otherwise be reached first to resolve EUR, before XXX is even considered).
-// No t.Parallel — the seam var is shared package state, set/restored
-// sequentially like railGroundSearcher.
+// case (b): an overnight ride priced in EUR is not shown under a target
+// currency it cannot be converted to (XXX is the ISO 4217 "no currency"
+// placeholder). No t.Parallel: the converter is shared package state.
 func TestDetectNightTransport_nonEURTarget_suppressedWhenInconvertible(t *testing.T) {
-
-	swapCurrencyConverter(t, func(_ context.Context, amount float64, from, to string) (float64, string) {
-		if from == to {
-			return amount, to
-		}
-		return amount, from // can't convert — same contract as the real function
-	})
+	withoutRates(t)
 
 	hacks := detectNightTransport(context.Background(), DetectorInput{
-		Origin:      "HEL",
-		Destination: "PRG",
-		Date:        "2026-07-01",
-		Currency:    "XXX",
+		Origin:               "HEL",
+		Destination:          "PRG",
+		Date:                 "2026-06-01",
+		Currency:             "XXX",
+		GroundSearchOverride: nightRide(25),
 	})
 	if len(hacks) != 0 {
 		t.Errorf("expected no hacks for inconvertible target currency, got %d", len(hacks))

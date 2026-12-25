@@ -245,10 +245,11 @@ func mockSearchWithPrices(owOutPrice, owRetPrice, rtOriginPrice, rtDestPrice flo
 }
 
 func TestDetectBackToBack_livePrices_savings(t *testing.T) {
-	// OW out: 200, OW ret: 180, total = 380
+	// The trip as searched: 380
 	// RT origin: 130, RT dest: 120, total = 250
 	// Savings: 380 - 250 = 130
-	hacks := detectBackToBack(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectBackToBack, DetectorInput{
+		NaivePrice:     380,
 		Origin:         "HEL",
 		Destination:    "BCN",
 		Date:           "2026-06-01",
@@ -272,8 +273,8 @@ func TestDetectBackToBack_livePrices_savings(t *testing.T) {
 	if !strings.Contains(h.Description, "130") || !strings.Contains(h.Description, "120") {
 		t.Errorf("description should contain RT prices, got: %s", h.Description)
 	}
-	if !strings.Contains(h.Description, "200") || !strings.Contains(h.Description, "180") {
-		t.Errorf("description should contain OW prices, got: %s", h.Description)
+	if !strings.Contains(h.Description, "380") {
+		t.Errorf("description should contain the user's fare, got: %s", h.Description)
 	}
 	if len(h.Steps) < 2 {
 		t.Errorf("expected at least 2 steps for live hack, got %d", len(h.Steps))
@@ -284,10 +285,11 @@ func TestDetectBackToBack_livePrices_savings(t *testing.T) {
 }
 
 func TestDetectBackToBack_livePrices_noSavings(t *testing.T) {
-	// OW total = 200 + 180 = 380
+	// The trip as searched = 380
 	// RT total = 200 + 200 = 400
 	// No savings — RT is more expensive.
-	hacks := detectBackToBack(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectBackToBack, DetectorInput{
+		NaivePrice:     380,
 		Origin:         "HEL",
 		Destination:    "BCN",
 		Date:           "2026-06-01",
@@ -300,10 +302,11 @@ func TestDetectBackToBack_livePrices_noSavings(t *testing.T) {
 }
 
 func TestDetectBackToBack_livePrices_minimalSavings(t *testing.T) {
-	// OW total = 200 + 200 = 400
+	// The trip as searched = 400
 	// RT total = 195 + 195 = 390
 	// Savings = 10, ratio = 10/400 = 2.5% — below 5% threshold
-	hacks := detectBackToBack(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectBackToBack, DetectorInput{
+		NaivePrice:     400,
 		Origin:         "HEL",
 		Destination:    "BCN",
 		Date:           "2026-06-01",
@@ -320,13 +323,14 @@ func TestDetectBackToBack_livePrices_partialSearchFailure(t *testing.T) {
 	var callCount atomic.Int32
 	override := func(_ context.Context, _, _, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
 		n := callCount.Add(1)
-		if n == 3 {
+		if n == 2 {
 			return nil, fmt.Errorf("network error")
 		}
 		return makeFlightResult(200, "EUR", "Finnair"), nil
 	}
 
-	hacks := detectBackToBack(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectBackToBack, DetectorInput{
+		NaivePrice:     900,
 		Origin:         "HEL",
 		Destination:    "BCN",
 		Date:           "2026-06-01",
@@ -350,7 +354,8 @@ func TestDetectBackToBack_livePrices_zeroPriceResult(t *testing.T) {
 		return makeFlightResult(200, "EUR", "Finnair"), nil
 	}
 
-	hacks := detectBackToBack(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectBackToBack, DetectorInput{
+		NaivePrice:     900,
 		Origin:         "HEL",
 		Destination:    "BCN",
 		Date:           "2026-06-01",
@@ -366,7 +371,8 @@ func TestDetectBackToBack_livePrices_zeroPriceResult(t *testing.T) {
 }
 
 func TestDetectBackToBack_livePrices_stepsContainDates(t *testing.T) {
-	hacks := detectBackToBack(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectBackToBack, DetectorInput{
+		NaivePrice:     580,
 		Origin:         "HEL",
 		Destination:    "BCN",
 		Date:           "2026-06-01",
@@ -402,7 +408,8 @@ func TestDetectBackToBack_livePrices_contextCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // cancel immediately
 
-	hacks := detectBackToBack(ctx, DetectorInput{
+	hacks := settled(ctx, detectBackToBack, DetectorInput{
+		NaivePrice:     900,
 		Origin:         "HEL",
 		Destination:    "BCN",
 		Date:           "2026-06-01",
@@ -418,7 +425,7 @@ func TestDetectBackToBack_livePrices_contextCancelled(t *testing.T) {
 }
 
 func TestDetectBackToBack_livePrices_searchCount(t *testing.T) {
-	// Verify exactly 4 searches are made.
+	// Only the two round trips are searched; the user's fare is already known.
 	var count atomic.Int32
 	override := func(_ context.Context, _, _, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
 		count.Add(1)
@@ -426,22 +433,24 @@ func TestDetectBackToBack_livePrices_searchCount(t *testing.T) {
 	}
 
 	detectBackToBack(context.Background(), DetectorInput{
+		NaivePrice:     900,
 		Origin:         "HEL",
 		Destination:    "BCN",
 		Date:           "2026-06-01",
 		ReturnDate:     "2026-06-04",
 		SearchOverride: override,
 	})
-	if got := count.Load(); got != 4 {
-		t.Errorf("expected exactly 4 search calls, got %d", got)
+	if got := count.Load(); got != 2 {
+		t.Errorf("expected exactly 2 search calls, got %d", got)
 	}
 }
 
 func TestDetectBackToBack_livePrices_savingsRounding(t *testing.T) {
-	// OW: 199.5 + 180.3 = 379.8
+	// The trip as searched: 379.8
 	// RT: 129.7 + 119.4 = 249.1
-	// Savings: 130.7 -> rounds to 131
-	hacks := detectBackToBack(context.Background(), DetectorInput{
+	// Savings: 130.7, to the cent
+	hacks := settled(context.Background(), detectBackToBack, DetectorInput{
+		NaivePrice:     379.8,
 		Origin:         "HEL",
 		Destination:    "BCN",
 		Date:           "2026-06-01",
@@ -451,8 +460,8 @@ func TestDetectBackToBack_livePrices_savingsRounding(t *testing.T) {
 	if len(hacks) != 1 {
 		t.Fatalf("expected 1 hack, got %d", len(hacks))
 	}
-	if hacks[0].Savings != 131 {
-		t.Errorf("expected savings 131 (rounded), got %.0f", hacks[0].Savings)
+	if hacks[0].Savings != 130.7 {
+		t.Errorf("expected savings 130.7, got %v", hacks[0].Savings)
 	}
 }
 

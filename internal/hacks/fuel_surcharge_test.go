@@ -43,8 +43,8 @@ func TestDetectFuelSurcharge_longHaulHighYQ(t *testing.T) {
 	if h.Type != "fuel_surcharge" {
 		t.Errorf("expected type fuel_surcharge, got %q", h.Type)
 	}
-	if h.Savings != 700 { // BA TypicalEUR 350 * 2 segments
-		t.Errorf("expected savings 700, got %.0f", h.Savings)
+	if h.Savings != 0 { // the surcharge comes from a table, not from a fare
+		t.Errorf("expected no amount, got %.0f", h.Savings)
 	}
 	if h.Currency != "EUR" {
 		t.Errorf("expected EUR currency, got %q", h.Currency)
@@ -96,8 +96,8 @@ func TestDetectFuelSurcharge_mixedAirlines(t *testing.T) {
 	if len(hacks) != 1 {
 		t.Fatalf("expected 1 hack (only BA), got %d", len(hacks))
 	}
-	if hacks[0].Savings != 700 { // BA 350*2
-		t.Errorf("expected savings 700, got %.0f", hacks[0].Savings)
+	if hacks[0].Savings != 0 {
+		t.Errorf("expected no amount, got %.0f", hacks[0].Savings)
 	}
 }
 
@@ -180,9 +180,8 @@ func TestDetectFuelSurcharge_savingsLH(t *testing.T) {
 	if len(hacks) != 1 {
 		t.Fatalf("expected 1 hack, got %d", len(hacks))
 	}
-	// LH typical is 250 EUR per segment, 500 RT.
-	if hacks[0].Savings != 500 {
-		t.Errorf("expected 500 EUR savings for LH, got %.0f", hacks[0].Savings)
+	if hacks[0].Savings != 0 {
+		t.Errorf("expected no amount for LH, got %.0f", hacks[0].Savings)
 	}
 }
 
@@ -191,8 +190,8 @@ func TestDetectFuelSurcharge_savingsAF(t *testing.T) {
 	if len(hacks) != 1 {
 		t.Fatalf("expected 1 hack, got %d", len(hacks))
 	}
-	if hacks[0].Savings != 500 {
-		t.Errorf("expected 500 EUR savings for AF, got %.0f", hacks[0].Savings)
+	if hacks[0].Savings != 0 {
+		t.Errorf("expected no amount for AF, got %.0f", hacks[0].Savings)
 	}
 }
 

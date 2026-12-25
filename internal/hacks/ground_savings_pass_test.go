@@ -140,7 +140,7 @@ func TestCurrencyArbitrage_AppliesOnlyWhereItsNoteHolds(t *testing.T) {
 				}
 				return
 			}
-			if len(hs) != 1 || !strings.Contains(hs[0].Title, " in "+c.want+" ") {
+			if len(hs) != 1 || !strings.HasSuffix(hs[0].Title, " in "+c.want) {
 				t.Fatalf("%s to %s on %s: want one hack booking in %s, got %q", c.origin, c.dest, c.code, c.want, got)
 			}
 		})

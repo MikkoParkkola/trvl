@@ -13,7 +13,7 @@ import (
 // Shared currency-honesty test seams for ferry_positioning, multimodal_positioning,
 // multimodal_open_jaw_ground, and multimodal_skip_flight — the four detectors
 // that route every leg through convertCurrency/cheapestFlightPriceInTarget/
-// groundLegPriceInTarget (see currency.go). No t.Parallel: the currency seam is
+// groundLegs (see currency.go and price.go). No t.Parallel: the currency seam is
 // a shared package-level var, restored sequentially via t.Cleanup.
 // ---------------------------------------------------------------------------
 
@@ -36,8 +36,8 @@ func eurToUSDConvert(_ context.Context, amount float64, from, to string) (float6
 }
 
 // eurToUSDConvertExceptSmall behaves like eurToUSDConvert but refuses to
-// convert any EUR amount below 50 — used to force exactly one leg (a static
-// ground/ferry estimate) to fail conversion while flight-sized amounts still
+// convert any EUR amount below 50 — used to force exactly one leg (a cheap
+// ground/ferry fare) to fail conversion while flight-sized amounts still
 // succeed, isolating the "inconvertible leg drops the candidate" path.
 func eurToUSDConvertExceptSmall(_ context.Context, amount float64, from, to string) (float64, string) {
 	if from == "EUR" && to == "USD" && amount >= 50 {
@@ -50,23 +50,19 @@ func chSearchResult(price float64, currency string) *models.FlightSearchResult {
 	return &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{Price: price, Currency: currency}}}
 }
 
-func chFailedGroundSearch(_ context.Context, _, _, _ string, _ ground.SearchOptions) (*models.GroundSearchResult, error) {
-	return &models.GroundSearchResult{Success: false}, nil
-}
-
 // ---------------------------------------------------------------------------
 // ferry_positioning
 // ---------------------------------------------------------------------------
 
 // TestDetectFerryPositioning_nonEURTarget_allLegsConvert_correctTotal covers
-// case (a): a USD target where every leg (direct flight, TLL ferry static
-// estimate, TLL->destination flight) converts cleanly. Only the HEL->TLL route
+// case (a): a USD target where every leg (direct flight, TLL ferry fare,
+// TLL->destination flight) converts cleanly. Only the HEL->TLL route
 // is made to produce a flight leg; ARN/RIX flight legs are forced to fail so
 // they drop out, isolating one deterministic candidate to check arithmetic on.
 func TestDetectFerryPositioning_nonEURTarget_allLegsConvert_correctTotal(t *testing.T) {
 	withConvertCurrencyFn(t, eurToUSDConvert)
 
-	hacks := detectFerryPositioning(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectFerryPositioning, DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-06-01",
@@ -76,12 +72,12 @@ func TestDetectFerryPositioning_nonEURTarget_allLegsConvert_correctTotal(t *test
 			case "HEL":
 				return chSearchResult(300, "EUR"), nil // direct: 300*1.1=330 USD
 			case "TLL":
-				return chSearchResult(100, "EUR"), nil // positioning leg: 100*1.1=110 USD
+				return oneFlight(100), nil // positioning leg: 100*1.1=110 USD
 			default:
 				return &models.FlightSearchResult{Success: false}, nil // ARN, RIX dropped
 			}
 		},
-		GroundSearchOverride: chFailedGroundSearch, // forces static-EUR-estimate fallback
+		GroundSearchOverride: morningRide(19),
 	})
 
 	if len(hacks) != 1 {
@@ -91,22 +87,22 @@ func TestDetectFerryPositioning_nonEURTarget_allLegsConvert_correctTotal(t *test
 	if h.Currency != "USD" {
 		t.Errorf("Currency = %q, want USD", h.Currency)
 	}
-	// TLL ferry static estimate is 19 EUR -> 20.9 USD; flight leg 110 USD;
-	// total 130.9; direct 330 USD; savings 199.1 -> rounds to 199.
-	wantSavings := 199.0
+	// TLL ferry 19 EUR -> 20.9 USD; flight leg 110 USD; total 130.9;
+	// direct 330 USD; savings 199.1.
+	wantSavings := 199.1
 	if h.Savings != wantSavings {
 		t.Errorf("Savings = %v, want %v", h.Savings, wantSavings)
 	}
 }
 
 // TestDetectFerryPositioning_inconvertibleFerryLeg_dropsCandidate covers case
-// (b): the ferry static-EUR estimate (19 EUR, below the 50 floor) cannot
+// (b): the ferry fare (19 EUR, below the 50 floor) cannot
 // convert to target while the flight legs (>=100 EUR) can — the candidate
 // must be dropped rather than mixing currencies, leaving 0 hacks.
 func TestDetectFerryPositioning_inconvertibleFerryLeg_dropsCandidate(t *testing.T) {
 	withConvertCurrencyFn(t, eurToUSDConvertExceptSmall)
 
-	hacks := detectFerryPositioning(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectFerryPositioning, DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-06-01",
@@ -116,12 +112,12 @@ func TestDetectFerryPositioning_inconvertibleFerryLeg_dropsCandidate(t *testing.
 			case "HEL":
 				return chSearchResult(300, "EUR"), nil
 			case "TLL":
-				return chSearchResult(100, "EUR"), nil
+				return oneFlight(100), nil
 			default:
 				return &models.FlightSearchResult{Success: false}, nil
 			}
 		},
-		GroundSearchOverride: chFailedGroundSearch,
+		GroundSearchOverride: morningRide(19),
 	})
 
 	if len(hacks) != 0 {
@@ -138,7 +134,7 @@ func TestDetectFerryPositioning_inconvertibleFerryLeg_dropsCandidate(t *testing.
 func TestDetectMultiModalPositioning_nonEURTarget_allLegsConvert_correctTotal(t *testing.T) {
 	withConvertCurrencyFn(t, eurToUSDConvert)
 
-	hacks := detectMultiModalPositioning(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectMultiModalPositioning, DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-06-01",
@@ -148,12 +144,12 @@ func TestDetectMultiModalPositioning_nonEURTarget_allLegsConvert_correctTotal(t 
 			case "HEL":
 				return chSearchResult(400, "EUR"), nil // direct: 440 USD
 			case "TLL":
-				return chSearchResult(100, "EUR"), nil // hub->dest: 110 USD
+				return oneFlight(100), nil // hub->dest: 110 USD
 			default:
 				return &models.FlightSearchResult{Success: false}, nil // RIX, ARN dropped
 			}
 		},
-		GroundSearchOverride: chFailedGroundSearch, // forces static-EUR-estimate fallback
+		GroundSearchOverride: morningRide(19),
 	})
 
 	if len(hacks) != 1 {
@@ -163,21 +159,21 @@ func TestDetectMultiModalPositioning_nonEURTarget_allLegsConvert_correctTotal(t 
 	if h.Currency != "USD" {
 		t.Errorf("Currency = %q, want USD", h.Currency)
 	}
-	// TLL ground static estimate is 19 EUR -> 20.9 USD; flight leg 110 USD;
-	// total 130.9; direct 440 USD; savings 309.1 -> rounds to 309.
-	wantSavings := 309.0
+	// TLL ground fare 19 EUR -> 20.9 USD; flight leg 110 USD; total 130.9;
+	// direct 440 USD; savings 309.1.
+	wantSavings := 309.1
 	if h.Savings != wantSavings {
 		t.Errorf("Savings = %v, want %v", h.Savings, wantSavings)
 	}
 }
 
 // TestDetectMultiModalPositioning_inconvertibleGroundLeg_dropsCandidate
-// covers case (b): the ground static-EUR estimate (19 EUR) cannot convert
+// covers case (b): the ground fare (19 EUR) cannot convert
 // while flight legs can, so the candidate is dropped -> 0 hacks.
 func TestDetectMultiModalPositioning_inconvertibleGroundLeg_dropsCandidate(t *testing.T) {
 	withConvertCurrencyFn(t, eurToUSDConvertExceptSmall)
 
-	hacks := detectMultiModalPositioning(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectMultiModalPositioning, DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-06-01",
@@ -187,12 +183,12 @@ func TestDetectMultiModalPositioning_inconvertibleGroundLeg_dropsCandidate(t *te
 			case "HEL":
 				return chSearchResult(400, "EUR"), nil
 			case "TLL":
-				return chSearchResult(100, "EUR"), nil
+				return oneFlight(100), nil
 			default:
 				return &models.FlightSearchResult{Success: false}, nil
 			}
 		},
-		GroundSearchOverride: chFailedGroundSearch,
+		GroundSearchOverride: morningRide(19),
 	})
 
 	if len(hacks) != 0 {
@@ -210,7 +206,7 @@ func TestDetectMultiModalPositioning_inconvertibleGroundLeg_dropsCandidate(t *te
 func TestDetectMultiModalOpenJawGround_nonEURTarget_allLegsConvert_correctTotal(t *testing.T) {
 	withConvertCurrencyFn(t, eurToUSDConvert)
 
-	hacks := detectMultiModalOpenJawGround(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectMultiModalOpenJawGround, DetectorInput{
 		Origin:      "AMS",
 		Destination: "DBV",
 		Date:        "2026-06-01",
@@ -220,12 +216,12 @@ func TestDetectMultiModalOpenJawGround_nonEURTarget_allLegsConvert_correctTotal(
 			case "DBV":
 				return chSearchResult(500, "EUR"), nil // direct: 550 USD
 			case "ZAG":
-				return chSearchResult(150, "EUR"), nil // origin->hub: 165 USD
+				return oneFlight(150), nil // origin->hub: 165 USD
 			default:
 				return &models.FlightSearchResult{Success: false}, nil // SPU dropped
 			}
 		},
-		GroundSearchOverride: chFailedGroundSearch, // forces static-EUR-estimate fallback
+		GroundSearchOverride: nightRide(15),
 	})
 
 	if len(hacks) != 1 {
@@ -235,24 +231,23 @@ func TestDetectMultiModalOpenJawGround_nonEURTarget_allLegsConvert_correctTotal(
 	if h.Currency != "USD" {
 		t.Errorf("Currency = %q, want USD", h.Currency)
 	}
-	// ZAG ground static estimate 15 EUR -> 16.5 USD; flight leg 165 USD;
-	// total 181.5; direct 550 USD; savings = 550 - 181.5 = 368.5, which
-	// math.Round takes away from zero to 369. The overnight hotel night is
-	// described, not added to the fare saving (#819).
-	wantSavings := 369.0
+	// ZAG ground fare 15 EUR -> 16.5 USD; flight leg 165 USD; total 181.5;
+	// direct 550 USD; savings 368.5. The overnight hotel night is described,
+	// not added to the fare saving (#819).
+	wantSavings := 368.5
 	if h.Savings != wantSavings {
 		t.Errorf("Savings = %v, want %v", h.Savings, wantSavings)
 	}
 }
 
 // TestDetectMultiModalOpenJawGround_inconvertibleGroundLeg_dropsCandidate
-// covers case (b): the ground static-EUR estimate (15 EUR) cannot convert
+// covers case (b): the ground fare (15 EUR) cannot convert
 // while flight and hotel-bonus amounts (>=50 EUR) can, so the candidate is
 // dropped -> 0 hacks.
 func TestDetectMultiModalOpenJawGround_inconvertibleGroundLeg_dropsCandidate(t *testing.T) {
 	withConvertCurrencyFn(t, eurToUSDConvertExceptSmall)
 
-	hacks := detectMultiModalOpenJawGround(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectMultiModalOpenJawGround, DetectorInput{
 		Origin:      "AMS",
 		Destination: "DBV",
 		Date:        "2026-06-01",
@@ -262,12 +257,12 @@ func TestDetectMultiModalOpenJawGround_inconvertibleGroundLeg_dropsCandidate(t *
 			case "DBV":
 				return chSearchResult(500, "EUR"), nil
 			case "ZAG":
-				return chSearchResult(150, "EUR"), nil
+				return oneFlight(150), nil
 			default:
 				return &models.FlightSearchResult{Success: false}, nil
 			}
 		},
-		GroundSearchOverride: chFailedGroundSearch,
+		GroundSearchOverride: nightRide(15),
 	})
 
 	if len(hacks) != 0 {
@@ -300,7 +295,7 @@ func chOvernightGroundResult(price float64, currency string) *models.GroundSearc
 func TestDetectMultiModalSkipFlight_nonEURTarget_allLegsConvert_correctTotal(t *testing.T) {
 	withConvertCurrencyFn(t, eurToUSDConvert)
 
-	hacks := detectMultiModalSkipFlight(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectMultiModalSkipFlight, DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-06-01",
@@ -340,7 +335,7 @@ func TestDetectMultiModalSkipFlight_inconvertibleGroundLeg_dropsCandidate(t *tes
 		return 0, "" // ground route currency ("XXX") never converts
 	})
 
-	hacks := detectMultiModalSkipFlight(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectMultiModalSkipFlight, DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-06-01",

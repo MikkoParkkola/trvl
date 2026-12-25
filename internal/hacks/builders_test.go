@@ -13,13 +13,13 @@ func TestBuildHiddenCityHack(t *testing.T) {
 		Destination: "BCN",
 		Date:        "2026-05-01",
 	}
-	h := buildHiddenCityHack(in, "PMI", 120, 180, "EUR", "VY")
+	h := buildHiddenCityHack(in, "PMI", 120, "VY")
 
 	if h.Type != "hidden_city" {
 		t.Errorf("Type = %q, want hidden_city", h.Type)
 	}
-	if h.Savings != 60 {
-		t.Errorf("Savings = %v, want 60", h.Savings)
+	if h.Price != 120 {
+		t.Errorf("Price = %v, want 120", h.Price)
 	}
 	if h.Currency != "EUR" {
 		t.Errorf("Currency = %q, want EUR", h.Currency)
@@ -58,12 +58,12 @@ func TestBuildNightHack(t *testing.T) {
 		Arrival:   models.GroundStop{City: "Vienna", Time: "2026-05-02T06:00"},
 	}
 
-	h := buildNightHack(in, r, 80)
+	h := buildNightHack(in, r)
 	if h.Type != "night_transport" {
 		t.Errorf("Type = %q, want night_transport", h.Type)
 	}
-	if h.Savings != 80 {
-		t.Errorf("Savings = %v, want 80", h.Savings)
+	if h.Savings != 0 {
+		t.Errorf("Savings = %v, want 0: a hotel night is not part of the fare", h.Savings)
 	}
 	if !strings.Contains(h.Description, "Prague") {
 		t.Error("description should mention departure city")

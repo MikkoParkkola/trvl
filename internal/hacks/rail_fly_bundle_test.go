@@ -78,6 +78,12 @@ func TestRailFlyVirtualOrigins(t *testing.T) {
 
 // --- MIK-3079.AC.2 ---
 
+// aliasRail is the separately paid train from an alias origin to the hub.
+func aliasRail(t *testing.T) railLegCost {
+	t.Helper()
+	return resolveRailLegCost(context.Background(), "ANR", testRailFlyStation, "2026-05-01", ground.SearchOptions{})
+}
+
 // TestRailFlyBundleSingleTotal verifies the bundle composer prices the rail leg
 // + flight leg as a SINGLE total — one Savings/total number, not two separate
 // figures — and falls back to groundCostBetween when the ground provider fails.
@@ -91,7 +97,7 @@ func TestRailFlyBundleSingleTotal(t *testing.T) {
 	)
 	// Alias origin (ANR != hub AMS) so the rail leg is a real charged cost that
 	// must fold into the single total.
-	h := composeRailFlyBundle(context.Background(), "ANR", "BCN", "2026-05-01", "", testRailFlyStation, flightCost, baseline, "EUR", ground.SearchOptions{})
+	h := composeRailFlyBundle(aliasRail(t), "ANR", "BCN", "2026-05-01", "", testRailFlyStation, flightCost, baseline, "EUR")
 
 	if h.Bundle == nil {
 		t.Fatal("composed hack must carry a bundle")
@@ -137,7 +143,8 @@ func TestRailFlyBundleLegTimingAndGuarantee(t *testing.T) {
 	withRailGroundSearcher(t, liveRailQuote(39, "eurostar"))
 
 	// Hub origin (AMS == hub): the connection is an airline-guaranteed Air&Rail.
-	hub := composeRailFlyBundle(context.Background(), "AMS", "BCN", "2026-05-01", "", testRailFlyStation, 240, 300, "EUR", ground.SearchOptions{})
+	hubRail := resolveRailLegCost(context.Background(), "AMS", testRailFlyStation, "2026-05-01", ground.SearchOptions{})
+	hub := composeRailFlyBundle(hubRail, "AMS", "BCN", "2026-05-01", "", testRailFlyStation, 240, 300, "EUR")
 	if hub.Bundle == nil {
 		t.Fatal("hub bundle must be present")
 	}
@@ -168,7 +175,7 @@ func TestRailFlyBundleLegTimingAndGuarantee(t *testing.T) {
 	}
 
 	// Alias origin (ANR != hub): the rail leg is a self-transfer, not guaranteed.
-	alias := composeRailFlyBundle(context.Background(), "ANR", "BCN", "2026-05-01", "", testRailFlyStation, 240, 300, "EUR", ground.SearchOptions{})
+	alias := composeRailFlyBundle(aliasRail(t), "ANR", "BCN", "2026-05-01", "", testRailFlyStation, 240, 300, "EUR")
 	if alias.Bundle.ConnectionGuaranteed {
 		t.Error("alias-origin connection must NOT be guaranteed (self-transfer)")
 	}
@@ -182,7 +189,7 @@ func TestRailFlyBundleLegTimingAndGuarantee(t *testing.T) {
 func TestRailFlyBundleRoundTripHasReturnLegs(t *testing.T) {
 	withRailGroundSearcher(t, railProviderError())
 
-	h := composeRailFlyBundle(context.Background(), "ANR", "BCN", "2026-05-01", "2026-05-08", testRailFlyStation, 200, 400, "EUR", ground.SearchOptions{})
+	h := composeRailFlyBundle(aliasRail(t), "ANR", "BCN", "2026-05-01", "2026-05-08", testRailFlyStation, 200, 400, "EUR")
 	if h.Bundle == nil || len(h.Bundle.Legs) != 4 {
 		t.Fatalf("round-trip bundle should have 4 legs, got %d", len(h.Bundle.Legs))
 	}
@@ -196,71 +203,33 @@ func TestRailFlyBundleRoundTripHasReturnLegs(t *testing.T) {
 
 // --- MIK-3079.AC.3 ---
 
-// TestOpenJawRailReturn verifies the open-jaw rail-return composer produces a
-// hack whose outbound is a flight and whose return composes a rail leg (fly into
-// one city, train out of another), priced offline via the groundCostBetween
-// fallback.
+// TestOpenJawRailReturn verifies there is no open-jaw rail tip when the train
+// has no live fare: an estimate does not show that the train exists.
 func TestOpenJawRailReturn(t *testing.T) {
 	withRailGroundSearcher(t, railProviderError())
 
-	const (
-		flightCost = 150.0
-		baseline   = 400.0
-		origin     = "HEL"
-		flyInto    = "BCN"
-		trainOut   = "GRO"
-	)
-	h := composeOpenJawRailReturn(context.Background(), origin, flyInto, trainOut, flightCost, baseline, "EUR", "2026-05-01", "2026-05-08", ground.SearchOptions{})
-
-	if h.Type != "open_jaw_rail_return" {
-		t.Errorf("Type = %q, want open_jaw_rail_return", h.Type)
-	}
-	if h.Bundle == nil || len(h.Bundle.Legs) != 2 {
-		t.Fatalf("open-jaw bundle should have 2 legs (flight out, rail return), got %v", h.Bundle)
-	}
-
-	out := h.Bundle.Legs[0]
-	ret := h.Bundle.Legs[1]
-	if out.Mode != BundleLegFlight {
-		t.Errorf("outbound leg Mode = %q, want flight", out.Mode)
-	}
-	if out.From != origin || out.To != flyInto {
-		t.Errorf("outbound leg = %s->%s, want %s->%s", out.From, out.To, origin, flyInto)
-	}
-	if ret.Mode != BundleLegRail {
-		t.Errorf("return leg Mode = %q, want rail", ret.Mode)
-	}
-	if ret.From != trainOut || ret.To != origin {
-		t.Errorf("return leg = %s->%s, want %s->%s", ret.From, ret.To, trainOut, origin)
-	}
-	if !ret.Estimated {
-		t.Error("rail return priced via the groundCostBetween fallback must be flagged Estimated")
-	}
-
-	estRail := groundCostBetween(trainOut, origin)
-	wantTotal := roundSavings(flightCost + estRail)
-	if h.Bundle.TotalCost != wantTotal {
-		t.Errorf("open-jaw TotalCost = %v, want %v (flight %v + rail %v)", h.Bundle.TotalCost, wantTotal, flightCost, estRail)
-	}
-	if want := roundSavings(baseline - wantTotal); h.Savings != want {
-		t.Errorf("Savings = %v, want %v", h.Savings, want)
+	h := composeOpenJawRailReturn(context.Background(), "HEL", "BCN", "GRO", "EUR", "2026-05-01", "2026-05-08", ground.SearchOptions{})
+	if h.Type != "" {
+		t.Errorf("got tip %q without a live train fare", h.Title)
 	}
 }
 
-// TestOpenJawRailReturn_liveQuoteWins verifies a live ground quote is used (and
-// not flagged as an estimate) when the provider returns a price.
+// TestOpenJawRailReturn_liveQuoteWins verifies the tip names the live train fare
+// and both parts of the trip, and carries no amount: the one-way flight was not
+// priced.
 func TestOpenJawRailReturn_liveQuoteWins(t *testing.T) {
 	withRailGroundSearcher(t, liveRailQuote(48, "renfe"))
 
-	h := composeOpenJawRailReturn(context.Background(), "HEL", "BCN", "GRO", 150, 400, "EUR", "2026-05-01", "2026-05-08", ground.SearchOptions{})
-	ret := h.Bundle.Legs[1]
-	if ret.Estimated {
-		t.Error("with a live quote the rail return should not be flagged Estimated")
+	h := composeOpenJawRailReturn(context.Background(), "HEL", "BCN", "GRO", "EUR", "2026-05-01", "2026-05-08", ground.SearchOptions{})
+	if h.Type != "open_jaw_rail_return" {
+		t.Fatalf("Type = %q, want open_jaw_rail_return", h.Type)
 	}
-	if ret.Cost != 48 {
-		t.Errorf("rail return Cost = %v, want 48 (live quote)", ret.Cost)
+	if h.Price != 0 || h.Savings != 0 || h.Bundle != nil {
+		t.Errorf("price %v savings %v bundle %v, want none", h.Price, h.Savings, h.Bundle)
 	}
-	if ret.Provider != "renfe" {
-		t.Errorf("rail return Provider = %q, want renfe", ret.Provider)
+	for _, want := range []string{"HEL→BCN", "GRO→HEL", "48", "renfe"} {
+		if !strings.Contains(h.Description, want) {
+			t.Errorf("description %q should contain %q", h.Description, want)
+		}
 	}
 }

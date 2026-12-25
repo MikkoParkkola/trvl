@@ -95,15 +95,15 @@ func TestBuildNightHack_FieldValidation(t *testing.T) {
 		BookingURL: "https://flixbus.com/booking/123",
 	}
 
-	h := buildNightHack(in, route, 60.0)
+	h := buildNightHack(in, route)
 	if h.Type != "night_transport" {
 		t.Errorf("Type = %q, want 'night_transport'", h.Type)
 	}
 	if h.Currency != "EUR" {
 		t.Errorf("Currency = %q, want 'EUR'", h.Currency)
 	}
-	if h.Savings != 60 {
-		t.Errorf("Savings = %v, want 60", h.Savings)
+	if h.Savings != 0 {
+		t.Errorf("Savings = %v, want 0", h.Savings)
 	}
 	if len(h.Steps) == 0 {
 		t.Error("Steps should not be empty")
@@ -137,7 +137,7 @@ func TestBuildNightHack_RouteWithCurrency(t *testing.T) {
 		},
 	}
 
-	h := buildNightHack(in, route, 50.0)
+	h := buildNightHack(in, route)
 	if h.Currency != "CZK" {
 		t.Errorf("Currency = %q, want 'CZK' (from route)", h.Currency)
 	}

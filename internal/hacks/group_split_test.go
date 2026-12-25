@@ -50,9 +50,9 @@ func TestDetectGroupSplit_threePassengers(t *testing.T) {
 	if h.Title != "Search individually — groups pay more" {
 		t.Errorf("unexpected title: %q", h.Title)
 	}
-	// 3 passengers -> 10% savings rate -> 60 EUR.
-	if h.Savings != 60 {
-		t.Errorf("expected savings 60, got %.0f", h.Savings)
+	// Nothing was priced per person, so the tip carries no amount.
+	if h.Savings != 0 || h.Price != 0 {
+		t.Errorf("savings %.0f price %.0f, want none", h.Savings, h.Price)
 	}
 }
 
@@ -64,9 +64,8 @@ func TestDetectGroupSplit_fourPassengers(t *testing.T) {
 	if len(hacks) != 1 {
 		t.Fatalf("expected 1 hack for 4 passengers, got %d", len(hacks))
 	}
-	// 4 passengers -> 15% savings rate -> 120 EUR.
-	if hacks[0].Savings != 120 {
-		t.Errorf("expected savings 120, got %.0f", hacks[0].Savings)
+	if hacks[0].Savings != 0 {
+		t.Errorf("expected no amount, got %.0f", hacks[0].Savings)
 	}
 }
 
@@ -78,9 +77,8 @@ func TestDetectGroupSplit_sixPassengers(t *testing.T) {
 	if len(hacks) != 1 {
 		t.Fatalf("expected 1 hack for 6 passengers, got %d", len(hacks))
 	}
-	// 6 passengers -> 20% savings rate -> 240 EUR.
-	if hacks[0].Savings != 240 {
-		t.Errorf("expected savings 240, got %.0f", hacks[0].Savings)
+	if hacks[0].Savings != 0 {
+		t.Errorf("expected no amount, got %.0f", hacks[0].Savings)
 	}
 }
 
@@ -181,9 +179,8 @@ func TestDetectGroupSplit_largGroup(t *testing.T) {
 	if len(hacks) != 1 {
 		t.Fatalf("expected 1 hack for 10 passengers, got %d", len(hacks))
 	}
-	// 10 passengers -> 20% rate -> 400 savings.
-	if hacks[0].Savings != 400 {
-		t.Errorf("expected savings 400, got %.0f", hacks[0].Savings)
+	if hacks[0].Savings != 0 {
+		t.Errorf("expected no amount, got %.0f", hacks[0].Savings)
 	}
 }
 
@@ -196,47 +193,8 @@ func TestDetectGroupSplit_boundaryThree(t *testing.T) {
 	if len(hacks) != 1 {
 		t.Fatalf("expected 1 hack at boundary (3 passengers), got %d", len(hacks))
 	}
-	// 3 * 10% = 30.
-	if hacks[0].Savings != 30 {
-		t.Errorf("expected savings 30, got %.0f", hacks[0].Savings)
-	}
-}
-
-// --- estimatedSavingsRate tests ---
-
-func TestEstimatedSavingsRate(t *testing.T) {
-	tests := []struct {
-		passengers int
-		want       float64
-	}{
-		{3, 0.10},
-		{4, 0.15},
-		{5, 0.15},
-		{6, 0.20},
-		{7, 0.20},
-		{10, 0.20},
-		{100, 0.20},
-	}
-	for _, tc := range tests {
-		got := estimatedSavingsRate(tc.passengers)
-		if got != tc.want {
-			t.Errorf("estimatedSavingsRate(%d) = %v, want %v", tc.passengers, got, tc.want)
-		}
-	}
-}
-
-func TestDetectGroupSplit_fivePassengersSavingsRate(t *testing.T) {
-	// 5 passengers falls in >= 4 bracket -> 15% rate.
-	hacks := detectGroupSplit(context.Background(), DetectorInput{
-		Passengers: 5,
-		NaivePrice: 1000,
-	})
-	if len(hacks) != 1 {
-		t.Fatalf("expected 1 hack, got %d", len(hacks))
-	}
-	// 1000 * 0.15 = 150.
-	if hacks[0].Savings != 150 {
-		t.Errorf("expected savings 150, got %.0f", hacks[0].Savings)
+	if hacks[0].Savings != 0 {
+		t.Errorf("expected no amount, got %.0f", hacks[0].Savings)
 	}
 }
 

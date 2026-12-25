@@ -37,7 +37,7 @@ func TestRoutesThroughDestination_twoLegHitsIntermediate(t *testing.T) {
 }
 
 func TestRoutesThroughDestination_twoLegFinalDestNoMatch(t *testing.T) {
-	// AMS is the FINAL destination leg — the loop skips it, falls back to optimistic.
+	// AMS is the final destination, not a stop on the way.
 	r := &models.FlightSearchResult{
 		Success: true,
 		Flights: []models.FlightResult{
@@ -56,10 +56,9 @@ func TestRoutesThroughDestination_twoLegFinalDestNoMatch(t *testing.T) {
 			},
 		},
 	}
-	// AMS only appears as final leg → loop misses it → optimistic fallback = true.
-	result := routesThroughDestination(r, "AMS")
-	// Just verify it doesn't panic and the loop ran.
-	_ = result
+	if routesThroughDestination(r, "AMS") {
+		t.Error("a flight that ends at AMS does not stop there on the way")
+	}
 }
 
 func TestRoutesThroughDestination_threeLegsIntermediate(t *testing.T) {
@@ -130,13 +129,13 @@ func TestBuildHiddenCityHack_savingsAndType(t *testing.T) {
 		Date:        "2026-06-01",
 		Currency:    "EUR",
 	}
-	h := buildHiddenCityHack(in, "ARN", 120.0, 200.0, "EUR", "AY")
+	h := buildHiddenCityHack(in, "ARN", 120.0, "AY")
 
 	if h.Type != "hidden_city" {
 		t.Errorf("Type = %q, want 'hidden_city'", h.Type)
 	}
-	if h.Savings != 80 {
-		t.Errorf("Savings = %v, want 80", h.Savings)
+	if h.Price != 120 {
+		t.Errorf("Price = %v, want 120", h.Price)
 	}
 	if h.Currency != "EUR" {
 		t.Errorf("Currency = %q, want 'EUR'", h.Currency)
@@ -162,7 +161,7 @@ func TestBuildHiddenCityHack_noExtraRiskForUnknownAirline(t *testing.T) {
 		Date:        "2026-06-01",
 	}
 	// Unknown airline → BaggageNote returns empty → exactly 5 standard risks.
-	h := buildHiddenCityHack(in, "CPH", 80.0, 150.0, "EUR", "XYZUNKNOWN")
+	h := buildHiddenCityHack(in, "CPH", 80.0, "XYZUNKNOWN")
 	if len(h.Risks) != 5 {
 		t.Errorf("expected exactly 5 risks for unknown airline, got %d", len(h.Risks))
 	}

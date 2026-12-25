@@ -255,7 +255,7 @@ func TestBuildNightHack_ShortTimes(t *testing.T) {
 		Departure: models.GroundStop{City: "Helsinki", Time: "22:00"},
 		Arrival:   models.GroundStop{City: "Tallinn", Time: "06:30"},
 	}
-	h := buildNightHack(in, r, 60)
+	h := buildNightHack(in, r)
 	if h.Type != "night_transport" {
 		t.Errorf("type = %q, want night_transport", h.Type)
 	}
@@ -275,31 +275,9 @@ func TestBuildNightHack_LongTimes(t *testing.T) {
 		Departure: models.GroundStop{City: "Helsinki", Time: "2026-07-01T21:30:00"},
 		Arrival:   models.GroundStop{City: "Tallinn", Time: "2026-07-02T06:00:00"},
 	}
-	h := buildNightHack(in, r, 60)
+	h := buildNightHack(in, r)
 	if h.Currency != "SEK" {
 		t.Errorf("currency = %q, want SEK (from input, route has empty)", h.Currency)
-	}
-}
-
-// ============================================================
-// estimatedSavingsRate
-// ============================================================
-
-func TestEstimatedSavingsRate_AllBrackets(t *testing.T) {
-	if estimatedSavingsRate(3) != 0.10 {
-		t.Errorf("3 passengers: got %f, want 0.10", estimatedSavingsRate(3))
-	}
-	if estimatedSavingsRate(4) != 0.15 {
-		t.Errorf("4 passengers: got %f, want 0.15", estimatedSavingsRate(4))
-	}
-	if estimatedSavingsRate(5) != 0.15 {
-		t.Errorf("5 passengers: got %f, want 0.15", estimatedSavingsRate(5))
-	}
-	if estimatedSavingsRate(6) != 0.20 {
-		t.Errorf("6 passengers: got %f, want 0.20", estimatedSavingsRate(6))
-	}
-	if estimatedSavingsRate(10) != 0.20 {
-		t.Errorf("10 passengers: got %f, want 0.20", estimatedSavingsRate(10))
 	}
 }
 
@@ -332,8 +310,8 @@ func TestDetectGroupSplit_LargeGroup(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("expected 1 hack, got %d", len(got))
 	}
-	if got[0].Savings != roundSavings(1600*0.20) {
-		t.Errorf("savings = %f, want %f", got[0].Savings, roundSavings(1600*0.20))
+	if got[0].Savings != 0 {
+		t.Errorf("savings = %f, want no amount", got[0].Savings)
 	}
 }
 

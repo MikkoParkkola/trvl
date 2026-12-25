@@ -58,8 +58,8 @@ func TestDetectFerryCabin_helsinkiStockholm(t *testing.T) {
 	if h.Description == "" {
 		t.Error("description is empty")
 	}
-	if h.Savings <= 0 {
-		t.Errorf("savings should be positive, got %.0f", h.Savings)
+	if h.Savings != 0 {
+		t.Errorf("a hotel night is no fare saving, got %.0f", h.Savings)
 	}
 	if h.Currency != "EUR" {
 		t.Errorf("currency = %q, want EUR", h.Currency)

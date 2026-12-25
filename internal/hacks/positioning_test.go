@@ -19,7 +19,7 @@ func positioningFlightResult(price float64, currency string) *models.FlightSearc
 // an EUR target with EUR-denominated flights and ground costs passes through
 // labelled EUR.
 func TestDetectPositioning_eurTargetPassthrough(t *testing.T) {
-	hacks := detectPositioning(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectPositioning, DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-06-01",
@@ -28,9 +28,10 @@ func TestDetectPositioning_eurTargetPassthrough(t *testing.T) {
 			if origin == "HEL" {
 				return positioningFlightResult(200, "EUR"), nil
 			}
-			// TLL alt leg (100) + ground cost (30 EUR) = 130 vs 200 direct -> 70 saved.
-			return positioningFlightResult(100, "EUR"), nil
+			// Alternative flight (100) + live ride (30) = 130 vs 200 direct -> 70 saved.
+			return oneFlight(100), nil
 		},
+		GroundSearchOverride: morningRide(30),
 	})
 	if len(hacks) == 0 {
 		t.Fatalf("expected at least one hack, got 0")
@@ -52,7 +53,7 @@ func TestDetectPositioning_nonEURTargetSuppressedWhenInconvertible(t *testing.T)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	hacks := detectPositioning(ctx, DetectorInput{
+	hacks := settled(ctx, detectPositioning, DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-06-01",
@@ -60,6 +61,7 @@ func TestDetectPositioning_nonEURTargetSuppressedWhenInconvertible(t *testing.T)
 		SearchOverride: func(_ context.Context, _, _, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
 			return positioningFlightResult(200, "ZZZ"), nil
 		},
+		GroundSearchOverride: morningRide(30),
 	})
 	if len(hacks) != 0 {
 		t.Errorf("expected suppression when direct flight is inconvertible to target, got %d hacks", len(hacks))
@@ -69,7 +71,7 @@ func TestDetectPositioning_nonEURTargetSuppressedWhenInconvertible(t *testing.T)
 // TestDetectPositioning_hackCurrencyMatchesTarget covers case (c): whenever a
 // hack surfaces, its Currency field equals the normalized target currency.
 func TestDetectPositioning_hackCurrencyMatchesTarget(t *testing.T) {
-	hacks := detectPositioning(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectPositioning, DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-06-01",
@@ -78,8 +80,9 @@ func TestDetectPositioning_hackCurrencyMatchesTarget(t *testing.T) {
 			if origin == "HEL" {
 				return positioningFlightResult(200, "EUR"), nil
 			}
-			return positioningFlightResult(100, "EUR"), nil
+			return oneFlight(100), nil
 		},
+		GroundSearchOverride: morningRide(30),
 	})
 	if len(hacks) == 0 {
 		t.Fatalf("expected at least one hack, got 0")
@@ -114,7 +117,7 @@ func TestDetectPositioning_groundCostInconvertibleSkipsCandidate(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	hacks := detectPositioning(ctx, DetectorInput{
+	hacks := settled(ctx, detectPositioning, DetectorInput{
 		Origin:      "HEL",
 		Destination: "BCN",
 		Date:        "2026-06-01",
@@ -123,8 +126,12 @@ func TestDetectPositioning_groundCostInconvertibleSkipsCandidate(t *testing.T) {
 			if origin == "HEL" {
 				return positioningFlightResult(200, target), nil
 			}
-			return positioningFlightResult(100, target), nil
+			// The same timed flight, so only the ride's currency is in the way.
+			r := oneFlight(100)
+			r.Flights[0].Currency = target
+			return r, nil
 		},
+		GroundSearchOverride: morningRide(30),
 	})
 	if len(hacks) != 0 {
 		t.Errorf("expected the candidate to be dropped when its ground cost cannot be converted, got %d hacks", len(hacks))

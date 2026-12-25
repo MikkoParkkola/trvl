@@ -73,6 +73,7 @@ func scoped(in DetectorInput) DetectorInput {
 	in.GroundType = "bus"
 	in.GroundMaxPrice = 40
 	in.GroundAllowBrowserFallbacks = true
+	in.NaivePrice = 400
 	return in
 }
 
@@ -89,7 +90,7 @@ func anyFlight400EUR(context.Context, string, string, string, flights.SearchOpti
 
 // TestDetectorGroundSearches_ForwardSearchScope pins D4 at every ground-search
 // call site in internal/hacks, through the detector that reaches it: the
-// groundLegPriceInTarget helper (positioning, ferry, open-jaw ground), the
+// groundLegs helper (positioning, ferry, open-jaw ground), the
 // rail quote, night transport, both return-split legs and skip-flight.
 func TestDetectorGroundSearches_ForwardSearchScope(t *testing.T) {
 	const d, rd = "2026-07-01", "2026-07-08"
@@ -111,7 +112,9 @@ func TestDetectorGroundSearches_ForwardSearchScope(t *testing.T) {
 		}},
 		{"open-jaw ground", 1, func(t *testing.T, c *scopeCapture) {
 			detectMultiModalOpenJawGround(context.Background(), scoped(DetectorInput{Origin: "HEL", Destination: "DBV", Date: d, Currency: "EUR",
-				SearchOverride: anyFlight400EUR, GroundSearchOverride: c.search}))
+				SearchOverride: func(context.Context, string, string, string, flights.SearchOptions) (*models.FlightSearchResult, error) {
+					return oneFlight(100), nil
+				}, GroundSearchOverride: c.search}))
 		}},
 		{"skip flight", 1, func(t *testing.T, c *scopeCapture) {
 			detectMultiModalSkipFlight(context.Background(), scoped(DetectorInput{Origin: "PRG", Destination: "VIE", Date: d, Currency: "EUR",

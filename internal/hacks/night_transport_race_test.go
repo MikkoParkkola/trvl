@@ -28,7 +28,7 @@ func TestBuildNightHack_ConcurrentNoRace(t *testing.T) {
 	for i := 0; i < goroutines; i++ {
 		go func() {
 			defer wg.Done()
-			h := buildNightHack(in, route, averageHotelCost)
+			h := buildNightHack(in, route)
 			if h.Type == "" {
 				t.Error("buildNightHack returned empty hack type")
 			}

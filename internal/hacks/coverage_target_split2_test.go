@@ -178,12 +178,9 @@ func TestBuildRailFlyHack_KLMoneWay(t *testing.T) {
 		TrainProvider: "Eurostar", TrainMinutes: 60,
 		FareZone: "Belgian market",
 	}
-	h := buildRailFlyHack("AMS", "JFK", 600.0, "EUR", 480.0, "EUR", 120.0, st, "")
+	h := buildRailFlyHack("AMS", "JFK", 600.0, "EUR", 480.0, "EUR", st, "")
 	if h.Type != "rail_fly_arbitrage" {
 		t.Errorf("Type = %q, want 'rail_fly_arbitrage'", h.Type)
-	}
-	if h.Savings != 120 {
-		t.Errorf("Savings = %v, want 120", h.Savings)
 	}
 	if len(h.Steps) == 0 {
 		t.Error("Steps must not be empty")
@@ -200,12 +197,9 @@ func TestBuildRailFlyHack_LufthansaRoundTrip(t *testing.T) {
 		TrainProvider: "DB ICE", TrainMinutes: 62,
 		FareZone: "Rhineland regional",
 	}
-	h := buildRailFlyHack("FRA", "SIN", 900.0, "EUR", 750.0, "EUR", 150.0, st, "2026-06-15")
+	h := buildRailFlyHack("FRA", "SIN", 900.0, "EUR", 750.0, "EUR", st, "2026-06-15")
 	if h.Type != "rail_fly_arbitrage" {
 		t.Errorf("Type = %q, want 'rail_fly_arbitrage'", h.Type)
-	}
-	if h.Savings != 150 {
-		t.Errorf("Savings = %v, want 150", h.Savings)
 	}
 	if len(h.Risks) == 0 {
 		t.Error("expected non-empty risks for Lufthansa AIRail")
