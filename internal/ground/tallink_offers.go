@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"github.com/MikkoParkkola/trvl/internal/atomicjson"
+	"github.com/MikkoParkkola/trvl/internal/logredact"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -213,6 +214,7 @@ func loadTallinkOffers(ctx context.Context) []tallinkOffer {
 	path := ""
 	if dir := tallinkOffersDir(); dir != "" {
 		path = filepath.Join(dir, "tallink-offers.json")
+		// #nosec G304 -- one fixed file name under the user's own ~/.trvl; no input reaches the path.
 		if b, err := os.ReadFile(path); err == nil {
 			var c tallinkOffersCache
 			if json.Unmarshal(b, &c) == nil && c.fresh(now) {
@@ -226,7 +228,7 @@ func loadTallinkOffers(ctx context.Context) []tallinkOffer {
 	}
 	offers, err := fetchTallinkOffers(ctx)
 	if err != nil {
-		slog.Debug("tallink offers: not read", "error", err)
+		slog.Debug("tallink offers: not read", "error", logredact.Err(err))
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -236,7 +238,7 @@ func loadTallinkOffers(ctx context.Context) []tallinkOffer {
 	tallinkOffersMem = tallinkOffersCache{FetchedAt: now, OK: err == nil && len(offers) > 0, Offers: offers}
 	if path != "" {
 		if werr := atomicjson.Write(path, tallinkOffersMem); werr != nil {
-			slog.Debug("tallink offers: cache not written", "error", werr)
+			slog.Debug("tallink offers: cache not written", "error", logredact.Err(werr))
 		}
 	}
 	return offers
