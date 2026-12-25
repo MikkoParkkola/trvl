@@ -65,10 +65,10 @@ type matrixPassenger struct {
 }
 
 // MatrixSearchURL returns the ITA Matrix address of a search, or "" with the
-// names of the settings that stop it. Only what was opened by hand and
-// ended with fares gets a link: fixed dates, one way or round trip; economy or
-// business; any number of stops, or none; any number of adults; airport lists.
-// Every other setting suppresses the link, so it never
+// names of the settings that stop it. Carried: fixed dates, one way
+// or return, economy or business, all stops or none, adults, airport lists.
+// Two addresses, which between them use all of these, were tried in a browser;
+// the other combinations were not. Every other setting suppresses the link, so it never
 // opens a different search than the one the user made. A test requires a
 // decision (read here, or ignored with a reason) for every SearchOptions field.
 func MatrixSearchURL(origins, dests []string, date string, opts SearchOptions) (link string, notCarried []string) {
