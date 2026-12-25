@@ -173,15 +173,6 @@ func TestDetectTuesdayBooking_saturdayNotExpensive(t *testing.T) {
 	}
 }
 
-// --- detectMultiTripCombo: 0% coverage, test input guard ---
-
-func TestDetectMultiTripCombo_empty(t *testing.T) {
-	h := detectMultiTripCombo(context.Background(), DetectorInput{Currency: "EUR"}, nil)
-	if h != nil {
-		t.Error("expected nil for empty inputs")
-	}
-}
-
 // --- routesThroughDestination tests ---
 
 func TestRoutesThroughDestination_nil(t *testing.T) {

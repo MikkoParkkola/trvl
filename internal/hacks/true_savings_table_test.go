@@ -1,7 +1,6 @@
 package hacks
 
 import (
-	"context"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -140,9 +139,8 @@ func TestTrueSavings_EveryPricedDetectorSumsItsParts(t *testing.T) {
 }
 
 // 5, second check: a file that sets a hack's Price must have a row above.
-// flight_combo.go is not in the roster and has its own test.
 func TestTrueSavings_TableCoversEveryPricedDetector(t *testing.T) {
-	covered := map[string]bool{"flight_combo.go": true}
+	covered := map[string]bool{}
 	for _, row := range fareTable() {
 		covered[row.file] = true
 	}
@@ -200,17 +198,4 @@ func hasKey(c *ast.CompositeLit, name string) bool {
 		}
 	}
 	return false
-}
-
-func TestTrueSavings_FlightComboStatesItsPrice(t *testing.T) {
-	m := &fakeMarket{flights: map[string][]models.FlightResult{
-		"HEL>CDG|" + tsOut + "|" + tsRet: fly(600, tsOut+"T08:00", tsOut+"T11:00", "HEL", "CDG"),
-		"HEL>CDG|" + tsOut + "|":         fly(200, tsOut+"T08:00", tsOut+"T11:00", "HEL", "CDG"),
-		"CDG>HEL|" + tsRet + "|":         fly(210, tsRet+"T08:00", tsRet+"T11:00", "CDG", "HEL"),
-	}}
-	hs := DetectFlightCombo(context.Background(), FlightComboInput{Origin: "HEL", Destination: "CDG", DepartDate: tsOut, ReturnDate: tsRet,
-		Currency: "EUR", SearchOverride: m.input("HEL", "CDG", "", 0).SearchOverride})
-	if len(hs) != 1 || hs[0].Price != 410 || strings.Contains(hs[0].Description, "190") {
-		t.Fatalf("got %+v, want one offer at 410 without the saving in its text", hs)
-	}
 }

@@ -276,14 +276,14 @@ func TestTrueSavings_SearchesCarryTheUsersOptions(t *testing.T) {
 		for _, route := range [][2]string{{"HEL", "CDG"}, {"AMS", "HEL"}, {"HEL", "AMS"}, {"HEL", "SPU"}} {
 			m := &fakeMarket{}
 			in := m.input(route[0], route[1], ret, 500)
-			in.Search = flights.SearchOptions{Adults: 2, CheckedBags: 1, CabinClass: models.Business}
+			in.Search = flights.SearchOptions{Adults: 2, CheckedBags: 1, CabinClass: models.Business, Airlines: []string{"AY"}}
 			_, _ = DetectAll(context.Background(), in)
 			if len(m.asked) < 2 {
 				t.Errorf("%v: only %d searches seen", route, len(m.asked))
 			}
 			for _, o := range m.asked {
-				if o.Adults != 2 || o.CheckedBags != 1 || o.CabinClass != models.Business {
-					t.Errorf("%v: search with adults %d, bags %d, cabin %v", route, o.Adults, o.CheckedBags, o.CabinClass)
+				if o.Adults != 2 || o.CheckedBags != 1 || o.CabinClass != models.Business || len(o.Airlines) != 1 || o.Currency != "EUR" {
+					t.Errorf("%v: search with adults %d, bags %d, cabin %v, airlines %v, %q", route, o.Adults, o.CheckedBags, o.CabinClass, o.Airlines, o.Currency)
 					break
 				}
 			}

@@ -564,21 +564,3 @@ func TestLoyaltyConflictNote_conflict(t *testing.T) {
 		t.Error("expected loyalty conflict note")
 	}
 }
-
-// --- DetectFlightCombo cancelled context ---
-
-func TestDetectFlightCombo_cancelledContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	h := DetectFlightCombo(ctx, FlightComboInput{
-		Origin:      "HEL",
-		Destination: "BCN",
-		Trips: []TripLeg{
-			{DepartDate: "2026-06-15", ReturnDate: "2026-06-22"},
-		},
-		Currency: "EUR",
-	})
-	if h != nil {
-		t.Error("expected nil for cancelled context")
-	}
-}

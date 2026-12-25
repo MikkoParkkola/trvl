@@ -312,36 +312,6 @@ func TestDetectLowCostCarrier_withReturnDate(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// detectMultiTripCombo — valid multi-trip path
-// ---------------------------------------------------------------------------
-
-func TestDetectMultiTripCombo_validTwoTrips(t *testing.T) {
-	testutil.RequireLiveIntegration(t)
-	// Two trips — exercises the multi-trip combo loop body.
-	// Returns nil from live API, but exercises path past the len(trips) guard.
-	trips := []TripLeg{
-		{DepartDate: "2026-06-01", ReturnDate: "2026-06-08"},
-		{DepartDate: "2026-07-01", ReturnDate: "2026-07-08"},
-	}
-	h := detectMultiTripCombo(context.Background(), DetectorInput{Origin: "HEL", Destination: "BCN", Currency: "EUR"}, trips)
-	_ = h
-}
-
-func TestDetectMultiTripCombo_moreThanMax(t *testing.T) {
-	testutil.RequireLiveIntegration(t)
-	// 5 trips — exercises the truncation to maxComboTrips (4).
-	trips := make([]TripLeg, 5)
-	for i := range trips {
-		trips[i] = TripLeg{
-			DepartDate: "2026-06-01",
-			ReturnDate: "2026-06-08",
-		}
-	}
-	h := detectMultiTripCombo(context.Background(), DetectorInput{Origin: "HEL", Destination: "BCN", Currency: "EUR"}, trips)
-	_ = h
-}
-
-// ---------------------------------------------------------------------------
 // detectThrowaway — additional path with very early return date
 // ---------------------------------------------------------------------------
 
