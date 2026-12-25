@@ -29,3 +29,19 @@ func TestFerrySailingFromTwoSourcesIsOneRow(t *testing.T) {
 		t.Errorf("Viking 07:30 = %v (%s) with %d sources, want the live 24 with 2", got[1].Price, got[1].PriceProvenance, len(got[1].Sources))
 	}
 }
+
+// Two connections with the same ends, and two rows that name no line, may be
+// different boats: each keeps its own row and link.
+func TestUnclearFerryRowsAreNotMerged(t *testing.T) {
+	row := func(provider, link string, transfers int) GroundRoute {
+		return GroundRoute{Provider: provider, Type: "ferry", Price: 40, Currency: "EUR", Transfers: transfers, BookingURL: link,
+			Departure: GroundStop{City: "Piraeus", Time: "2027-07-01T07:00:00"}, Arrival: GroundStop{City: "Milos", Time: "2027-07-01T15:00:00"}}
+	}
+	got := ResolveGroundSources([]GroundRoute{
+		row("seajets", "https://a", 1), row("seajets", "https://b", 1),
+		row("ferryhopper", "https://c", 0), row("ferryhopper", "https://d", 0),
+	})
+	if len(got) != 4 {
+		t.Errorf("%d rows, want all 4 kept", len(got))
+	}
+}

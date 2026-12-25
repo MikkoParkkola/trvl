@@ -113,7 +113,9 @@ func GroundIdentityKey(r GroundRoute) string {
 // ferryIdentityKey: sources name a sailing's terminal differently ("HELSINKI",
 // "Helsinki West Terminal (MYSTAR)"), so the cities, the clock times and the
 // line identify it. The line keeps two companies leaving at the same minute
-// apart (MIK-11598). Empty when a city is missing.
+// apart (MIK-11598). A connection, whose middle boats the row may not name, and
+// a row that names only the booking site are kept by their own link, so neither
+// is merged on a guess. Empty when a city is missing.
 func ferryIdentityKey(r GroundRoute) string {
 	dep, arr := canonPlaceKey(r.Departure.City), canonPlaceKey(r.Arrival.City)
 	if dep == "" || arr == "" {
@@ -123,7 +125,11 @@ func ferryIdentityKey(r GroundRoute) string {
 	if len(r.Legs) == 1 && r.Legs[0].Provider != "" {
 		line = r.Legs[0].Provider
 	}
-	return fmt.Sprintf("ferry|%s>%s@%s-%s|%s|%d", dep, arr, clockKey(r.Departure.Time), clockKey(r.Arrival.Time), ferryLine(line), r.Transfers)
+	key := fmt.Sprintf("ferry|%s>%s@%s-%s|%s", dep, arr, clockKey(r.Departure.Time), clockKey(r.Arrival.Time), ferryLine(line))
+	if r.Transfers > 0 || line == "" || line == "ferryhopper" {
+		key += "|" + r.BookingURL
+	}
+	return key
 }
 
 // clockKey is a time as the port's clock shows it: one source gives the port's
