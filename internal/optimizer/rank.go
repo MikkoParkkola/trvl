@@ -19,6 +19,9 @@ var (
 	allInCostIn     = flights.AllInCostIn
 )
 
+// bagFeeLeftOut ends the strategy of a flight whose bag fee has no rate.
+const bagFeeLeftOut = " (bag fee not included: no exchange rate)"
+
 // priceCandidate computes all-in cost for a searched candidate.
 func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	guests := float64(max(input.Guests, 1))
@@ -105,7 +108,7 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	allIn, rated := allInWith(ffStatuses)
 	if !rated {
 		allIn = bestFlight.Price
-		c.strategy += " (bag fee not included: no exchange rate)"
+		c.strategy += bagFeeLeftOut
 	}
 
 	c.bagCost = allIn - bestFlight.Price
@@ -118,7 +121,7 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 		c.ffSavings = without - allIn
 	}
 
-	// All-in = base + bags - FF savings + transfer cost
+	// All-in = base + bags + transfer cost. The FF benefit is already in allIn.
 	c.allInCost = allIn + c.transferCost
 }
 
@@ -139,12 +142,17 @@ func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResul
 	}
 
 	// Identify baseline (the direct booking candidate) to determine the
-	// reference currency for cross-candidate comparison.
+	// reference currency for cross-candidate comparison. It goes by its name: a
+	// cheap direct fare carries an error-fare label like any other. When it has
+	// no price, the first option without a label stands in.
 	var baseline *candidate
 	for _, c := range priced {
-		if len(c.hackTypes) == 0 {
+		if strings.TrimSuffix(c.strategy, bagFeeLeftOut) == baselineStrategy {
 			baseline = c
 			break
+		}
+		if baseline == nil && len(c.hackTypes) == 0 {
+			baseline = c
 		}
 	}
 

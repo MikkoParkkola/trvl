@@ -141,6 +141,24 @@ func TestPriceCandidate_JudgesErrorFaresInEuros(t *testing.T) {
 	}
 }
 
+// The direct booking is the baseline by its name, whatever label its fare gets.
+func TestRankCandidates_ALabelledDirectBookingIsTheBaseline(t *testing.T) {
+	for _, strategy := range []string{baselineStrategy, baselineStrategy + bagFeeLeftOut} {
+		direct := &candidate{searched: true, strategy: strategy, hackTypes: []string{"error_fare"}, allInCost: 50, currency: "EUR"}
+		cheaper := &candidate{searched: true, strategy: "Take train", hackTypes: []string{"rail_competition"}, allInCost: 40, currency: "EUR"}
+		unlabelled := &candidate{searched: true, strategy: "Other", allInCost: 90, currency: "EUR"}
+		in := OptimizeInput{MaxResults: 5, Currency: "EUR"}
+		got := rankCandidates([]*candidate{unlabelled, cheaper, direct}, in)
+		if got.Baseline == nil || got.Baseline.Strategy != strategy || got.Options[0].SavingsVsBaseline != 10 {
+			t.Errorf("%s: baseline %+v, best saves %v; want the direct booking and 10", strategy, got.Baseline, got.Options[0].SavingsVsBaseline)
+		}
+		direct.allInCost = 0
+		if got := rankCandidates([]*candidate{unlabelled, cheaper, direct}, in); got.Baseline == nil || got.Baseline.Strategy != "Other" {
+			t.Errorf("direct booking without a price: baseline %+v, want the first option without a label", got.Baseline)
+		}
+	}
+}
+
 func TestExpandCandidates_GroundFaresForGroups(t *testing.T) {
 	strategies := func(origin, dest string, guests int) string {
 		var all []string
