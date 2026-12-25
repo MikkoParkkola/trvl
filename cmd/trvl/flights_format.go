@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/hacks"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/points"
@@ -390,8 +391,10 @@ func formatMiles(n int) string {
 // hacks.RailFlyStationsForHub(origin) having stations; no hardcoded hub allowlist.
 
 // maybeShowFlightHackTips runs applicable hack detectors after a flight search
-// and prints up to 3 compact tips sorted by savings (highest first).
-func maybeShowFlightHackTips(ctx context.Context, origins, dests []string, departDate, returnDate string, passengers int, result *models.FlightSearchResult, railFly bool) {
+// and prints up to 3 compact tips sorted by savings (highest first). opts are
+// the options of that search.
+func maybeShowFlightHackTips(ctx context.Context, origins, dests []string, departDate, returnDate string, opts flights.SearchOptions, result *models.FlightSearchResult, railFly bool) {
+	passengers := max(1, opts.Adults)
 	if result == nil || !result.Success || len(result.Flights) == 0 {
 		return
 	}

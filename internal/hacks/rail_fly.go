@@ -62,6 +62,11 @@ func DetectRailFlyArbitrage(ctx context.Context, origin, destination, departDate
 	return detectRailFlyArb(ctx, origin, destination, departDate, returnDate, "EUR", ground.SearchOptions{})
 }
 
+// DetectRailFly runs the rail and fly detector on its own.
+func DetectRailFly(ctx context.Context, in DetectorInput) []Hack {
+	return detectRailFlyArbitrage(ctx, in)
+}
+
 // detectRailFlyArb is the currency-aware worker. target is the traveller's
 // requested display currency; every fare and rail-leg cost is FX-converted into
 // it so the surfaced saving is honest in one denomination. The hack is dropped

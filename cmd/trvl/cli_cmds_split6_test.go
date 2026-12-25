@@ -302,7 +302,7 @@ func TestMaybeShowFlightHackTips_EmptyFlightsV7(t *testing.T) {
 		Flights: nil,
 	}
 
-	maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"BCN"}, "2026-07-01", "", 1, result, false)
+	maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"BCN"}, "2026-07-01", "", flights.SearchOptions{}, result, false)
 }
 
 func TestSuggestCmd_InvalidOriginIATAV7(t *testing.T) {
