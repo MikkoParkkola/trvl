@@ -20,11 +20,12 @@ type FlightComboInput struct {
 	Trips       []TripLeg // multiple trips (overrides DepartDate/ReturnDate if non-empty)
 	Currency    string
 
-	// SearchOverride, when non-nil, is threaded into every
-	// flights.SearchOptions built by this detector, replacing the real
-	// flights.SearchFlightsWithClient call for the duration of one
-	// DetectFlightCombo invocation. Nil (the default) runs live search.
-	// Optional test/DI seam; mirrors DetectorInput.SearchOverride.
+	// Search is the user's own flight search: travellers, cabin, bags,
+	// airlines. Mirrors DetectorInput.Search.
+	Search flights.SearchOptions
+
+	// SearchOverride, when non-nil, replaces the real flight search for one
+	// DetectFlightCombo call. Mirrors DetectorInput.SearchOverride.
 	SearchOverride flights.SearchFunc
 }
 
