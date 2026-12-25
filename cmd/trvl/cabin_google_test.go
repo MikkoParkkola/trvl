@@ -120,7 +120,10 @@ func TestBetterCabin(t *testing.T) {
 		"dearer now":           {fare(150), fare(200), 150, "200"},
 		"found only now":       {none, fare(150), 150, "150"},
 		"found only before":    {fare(200), none, 200, "200"},
-		"another currency now": {fare(200), cabinResult{Price: 300, Currency: "USD", ProviderStatuses: []models.ProviderStatus{{ID: "usd"}}}, 300, "usd"},
+		"another currency now": {fare(200), cabinResult{Price: 300, Currency: "USD", ProviderStatuses: []models.ProviderStatus{{ID: "usd"}}}, 200, "usd"},
+		"no price now":         {fare(200), fare(0), 200, "0"},
+		"no price before":      {fare(0), fare(150), 150, "150"},
+		"failed now, silently": {fare(200), cabinResult{Error: "timeout"}, 200, "200"},
 	} {
 		if got := betterCabin(c.had, c.now); got.Price != c.price || got.Error != "" || got.ProviderStatuses[0].ID != c.sources {
 			t.Errorf("%s: %+v", name, got)

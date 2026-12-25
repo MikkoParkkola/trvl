@@ -142,13 +142,14 @@ func runCabinComparison(ctx context.Context, origins, destinations []string, dat
 // betterCabin is the lower fare of two searches of one cabin moments apart,
 // with the later search's sources.
 func betterCabin(had, now cabinResult) cabinResult {
-	if had.Error == "" && (now.Error != "" || (now.Currency == had.Currency && now.Price >= had.Price)) {
-		if len(now.ProviderStatuses) > 0 {
-			had.ProviderStatuses = now.ProviderStatuses
-		}
-		return had
+	priced := func(c cabinResult) bool { return c.Error == "" && c.Price > 0 }
+	if priced(now) && (!priced(had) || (now.Currency == had.Currency && now.Price < had.Price)) {
+		return now
 	}
-	return now
+	if len(now.ProviderStatuses) > 0 {
+		had.ProviderStatuses = now.ProviderStatuses
+	}
+	return had
 }
 
 func withFailureLines(err error, statuses []models.ProviderStatus) error {
@@ -171,7 +172,7 @@ func allCabinsFailed(errs []error) error {
 // printCabinTable renders the cabin comparison, marking cabins whose search
 // was partial and naming the providers that failed.
 func printCabinTable(route, date string, results []cabinResult) {
-	models.Banner(os.Stdout, "✈️", fmt.Sprintf("Cabin Comparison · %s · %s", route, date), "All cabin classes searched in parallel")
+	models.Banner(os.Stdout, "✈️", fmt.Sprintf("Cabin Comparison · %s · %s", route, date), "All cabin classes")
 	fmt.Println()
 
 	headers := []string{"Cabin", "Best Price", "Airline", "Stops", "Duration"}
