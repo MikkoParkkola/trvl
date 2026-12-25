@@ -317,6 +317,7 @@ func multiCityOutputSchema() interface{} {
 					"date":     schemaString(),
 					"price":    schemaNum(),
 					"currency": schemaString(),
+					"source":   schemaStringDesc("The provider whose fare the price is."),
 				},
 				"required": []string{"from", "to", "date", "price", "currency"},
 			}),
@@ -326,7 +327,11 @@ func multiCityOutputSchema() interface{} {
 			"savings":              schemaNum(),
 			"permutations_checked": schemaInt(),
 			"unpriced_legs":        schemaStringArray(),
-			"error":                schemaString(),
+			"google_not_asked": map[string]interface{}{
+				"type": "array", "items": schemaString(),
+				"description": "Legs of the route without an answer from Google Flights (one search asks it for one leg). Search a leg on its own with search_flights to ask Google for it.",
+			},
+			"error": schemaString(),
 		},
 		"required": []string{"success"},
 	}
@@ -422,6 +427,9 @@ func multiCitySummary(result *trip.MultiCityResult) string {
 	summary := fmt.Sprintf("Optimal route: %s. Total: %s %.0f.", routeStr, result.Currency, result.TotalCost)
 	if result.Savings > 0 {
 		summary += fmt.Sprintf(" Saves %s %.0f vs worst order.", result.Currency, result.Savings)
+	}
+	if len(result.GoogleNotAsked) > 0 {
+		summary += " No Google Flights fare yet for: " + strings.Join(result.GoogleNotAsked, ", ") + "; search a leg on its own to ask Google for it."
 	}
 	if len(result.UnpricedLegs) > 0 {
 		summary += " This is the best among priced routes; no price for: " + strings.Join(result.UnpricedLegs, ", ") + "."

@@ -28,6 +28,7 @@ type Segment struct {
 	Date     string  `json:"date"`
 	Price    float64 `json:"price"`
 	Currency string  `json:"currency"`
+	Source   string  `json:"source,omitempty"` // the provider whose fare Price is
 }
 
 // MultiCityResult is the top-level response for a multi-city optimization.
@@ -44,7 +45,13 @@ type MultiCityResult struct {
 	// UnpricedLegs names the legs with no price, and why, when the route found
 	// is only the best among the priced orders.
 	UnpricedLegs []string `json:"unpriced_legs,omitempty"`
-	Error        string   `json:"error,omitempty"`
+	// GoogleNotAsked names the legs of the route without an answer from Google
+	// Flights: one search asks it for one leg.
+	GoogleNotAsked []string `json:"google_not_asked,omitempty"`
+	Error          string   `json:"error,omitempty"`
+
+	legs   *legPrices // the prices behind the route, for AddGoogleFares
+	cities []string   // as the user listed them
 }
 
 // MarshalJSON writes a failed result without cost fields: no route was priced,
@@ -120,8 +127,7 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 
 	// Fetch prices concurrently with bounded parallelism.
 	var mu sync.Mutex
-	priceCache := make(map[string]float64)
-	whyUnpriced := make(map[string]string)
+	found := newLegPrices()
 
 	sem := make(chan struct{}, 5) // max 5 concurrent API calls
 	var wg sync.WaitGroup
@@ -134,26 +140,22 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 			defer func() { <-sem }()
 
 			legCtx := flights.WithoutGooglePage(action)
-			if from == homeAirport && to == cities[0] {
+			asksGoogle := from == homeAirport && to == cities[0]
+			if asksGoogle {
 				legCtx = action
 			}
 			result, err := searchLeg(legCtx, client, from, to, date, flights.SearchOptions{
 				SortBy: models.SortCheapest, Adults: 1, RankingCurrency: cur,
 			})
-			price, why := cheapestLegFare(result, err, cur)
-
 			mu.Lock()
-			priceCache[from+"->"+to] = price
-			if why != "" {
-				whyUnpriced[from+"->"+to] = why
-			}
-			mu.Unlock()
+			defer mu.Unlock()
+			found.record(from+"->"+to, result, err, cur, asksGoogle)
 		}(l.from, l.to, l.date)
 	}
 	wg.Wait()
 
-	result := optimizeRoute(homeAirport, cities, priceCache, cur, opts)
-	legs := unpricedLegList(homeAirport, cities, priceCache, whyUnpriced)
+	result := optimizeRoute(homeAirport, cities, found.price, cur, opts).withLegs(found, cities)
+	legs := unpricedLegList(homeAirport, cities, found.price, found.why)
 	if !result.Success {
 		result.Error = "no complete route: no fare for " + capLegs(legs)
 	} else if len(legs) > 0 {

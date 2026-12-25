@@ -36,3 +36,20 @@ func TestMIK11533_MultiCitySummarySaysCoverageIsPartial(t *testing.T) {
 		t.Errorf("summary = %q, want it to say best among priced routes and name BCN->ROM", got)
 	}
 }
+
+// One search asks Google for one leg, so the summary names the legs whose
+// price could still fall, and says nothing when Google answered for all.
+func TestMultiCitySummaryNamesTheLegsGoogleWasNotAskedFor(t *testing.T) {
+	result := &trip.MultiCityResult{
+		Success: true, HomeAirport: "HEL", OptimalOrder: []string{"BCN"}, TotalCost: 170, Currency: "EUR",
+		GoogleNotAsked: []string{"BCN->HEL"},
+	}
+	const note = "No Google Flights fare yet for: "
+	if got := multiCitySummary(result); !strings.Contains(got, note+"BCN->HEL;") {
+		t.Errorf("summary = %q, want it to name BCN->HEL", got)
+	}
+	result.GoogleNotAsked = nil
+	if got := multiCitySummary(result); strings.Contains(got, note) {
+		t.Errorf("summary = %q, want no Google note", got)
+	}
+}
