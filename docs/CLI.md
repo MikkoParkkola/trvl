@@ -207,7 +207,7 @@ trvl suggest HEL BCN --around 2027-07-15 --flex 7  # Best dates +/- 7 days
 trvl multi-city HEL --visit BCN,ROM,PAR --dates 2027-07-01,2027-07-21
 ```
 
-The table comes first, with Google's fare for one flight at most. In a terminal trvl then asks Google Flights for up to four more flights of that route, 25 seconds apart, and shows the table again. Ctrl-C keeps the first answer. JSON and pipes get the first answer only, with the flights Google was not asked for in `google_not_asked`.
+The table comes first, with Google's fare for one flight at most. In a terminal trvl then asks Google Flights for up to four more flights of that route, 25 seconds apart, and shows the table again. Ctrl-C stops asking and keeps the fares found so far. JSON and pipes get the first answer only, with the flights Google was not asked for in `google_not_asked`.
 
 ### Buses, Trains & Ferries
 
