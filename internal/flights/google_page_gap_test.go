@@ -107,10 +107,11 @@ func TestAProviderTimeoutDoesNotCountTheWait(t *testing.T) {
 	left := func(ctx context.Context, client *batchexec.Client) time.Duration {
 		paged, cancel := googlePageCtx(ctx, client, 10*time.Second)
 		defer cancel()
-		if room := time.Until(pageWaitUntil(paged)); room < 24*time.Second {
-			t.Errorf("the page may wait %v, want about the whole gap", room)
-		}
 		end, _ := paged.Deadline()
+		// The last moment the page may go out leaves it the 10 s asked for.
+		if after := end.Sub(pageWaitUntil(paged)); after < 10*time.Second {
+			t.Errorf("a page may go out %v before its search gives up, want 10 s", after)
+		}
 		return time.Until(end).Round(time.Second)
 	}
 	soon := newSpaced(t, 20*time.Second)

@@ -30,7 +30,7 @@ const googleNamedWaitMax = 7 * 24 * time.Hour
 const googleFlightsPauseSourceFilename = googleFlightsRefusalFilename + "-named"
 
 // googleFlightsLastPageFilename holds the time of the last results page sent
-// from this machine: the next one waits for the gap (takePageTurn).
+// from this machine: the next one waits for the gap (admitPage).
 const googleFlightsLastPageFilename = "google-flights-last-page"
 
 // googleLogger is the logger of the Google page lines; tests replace it.

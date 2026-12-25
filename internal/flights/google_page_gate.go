@@ -98,10 +98,13 @@ func googlePageCtx(ctx context.Context, client *batchexec.Client, timeout time.D
 	if !ok {
 		return ctx, func() {}
 	}
-	now, until := time.Now(), pageWaitUntil(ctx)
+	// The timeout grows by exactly the wait the page is allowed, so a page never
+	// goes out for a search that has already given up on it.
+	now := time.Now()
+	until := now
 	if client != nil {
-		if wait := client.PageWait(now); !now.Add(wait).After(until) {
-			d += wait
+		if turn := now.Add(client.PageWait(now)); !turn.After(pageWaitUntil(ctx)) {
+			d, until = d+turn.Sub(now), turn
 		}
 	}
 	return context.WithTimeout(context.WithValue(ctx, pageWaitKey{}, until), d)

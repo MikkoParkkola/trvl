@@ -343,16 +343,13 @@ func defaultRefusalDir() string {
 }
 
 func (c *Client) refusalPath(key refusalKey) string {
-	if c.refusalDir == "" {
-		return ""
-	}
 	switch key {
 	case keyFlights:
-		return filepath.Join(c.refusalDir, googleFlightsRefusalFilename)
+		return c.statePath(googleFlightsRefusalFilename)
 	case keyFlightsRPC:
-		return filepath.Join(c.refusalDir, googleFlightsRPCRefusalFilename)
+		return c.statePath(googleFlightsRPCRefusalFilename)
 	}
-	return filepath.Join(c.refusalDir, googleRefusalFilename)
+	return c.statePath(googleRefusalFilename)
 }
 
 func (c *Client) readRefusalDeadline(key refusalKey) (time.Time, bool) {
