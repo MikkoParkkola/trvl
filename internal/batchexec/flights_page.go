@@ -160,6 +160,10 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 	c.logPage(trace, pageOutcome(page.Shape))
 	if page.Shape == PageNoData {
 		googleLogger().Info("google_page_no_data", "facts", pageFacts(body))
+	} else if d, ok := page.Data.([]any); ok && len(d) < 4 {
+		// A results block has at least four entries; a shorter one holds no
+		// flights, and its codes may say why.
+		googleLogger().Info("google_page_no_data", "facts", pageFacts(body)+"; ds:1 is "+outline(d, 4))
 	}
 	page.Body = body
 	if page.Shape == PageResults {

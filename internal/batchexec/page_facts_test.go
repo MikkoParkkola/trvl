@@ -21,3 +21,11 @@ func TestPageFacts(t *testing.T) {
 		t.Errorf("facts of a blank page = %s", got)
 	}
 }
+
+// Codes stay readable; text and large numbers do not appear.
+func TestOutlineShowsCodesNeverText(t *testing.T) {
+	data := []any{nil, []any{13.0, "OSLO", 20270115.0, true, []any{[]any{[]any{1.0}}}}}
+	if got, want := outline(data, 4), "[null,[13,text(4),number,true,[[list(1)]]]]"; got != want {
+		t.Errorf("outline = %s, want %s", got, want)
+	}
+}
