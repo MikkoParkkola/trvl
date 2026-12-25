@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.36.0] - 2026-12-25
+
+### Added
+
+- trvl keeps the Google Flights fares of a search for 3 hours, so repeating it, or repeating it with another price, duration, airline or departure-time filter, shows them again without asking Google. A line says how old they are (`retrieved_at` in JSON and MCP), and it works while trvl waits after a Google refusal. Date views and the savings pass do not use the kept fares (MIK-11488).
+- A ground search that returns a Tallink fare also names Tallink's current discount codes for the route, in Tallink's own wording, with the last travel date and a link. trvl reads Tallink's offers page at most once a day, never applies a code to a listed fare, and shows nothing when the page cannot be read. JSON and MCP carry the codes as `offers` (MIK-11571).
+
+### Fixed
+
+- A ferry search lists each sailing once: the same boat from the line's own site and from a booking site is one row at the cheapest fare, with every price in `sources`. Two companies leaving at the same minute stay two rows, where one could swallow the other before. Ferryhopper's times no longer carry a "Z" that made local times read as UTC (MIK-11598).
+- When a live source gives a ferry line's sailings for a route and day, trvl no longer adds departures from its own built-in timetable, which could name boats that do not sail that day. Without a live source they are shown as before, marked as estimated (MIK-11598).
+- When Google sends its Flights front page instead of results, as it does to some networks (GitHub's servers, for one), trvl says so and links the search, instead of suspecting a changed page layout (MIK-11488).
+- `--no-cache` now applies to flight searches; before, it did nothing there (MIK-11488).
+- A flight search in the terminal is no longer followed by a second Google request that could only fail: the deals shown below it come from the deal feeds alone. `trvl deals` still asks Google (MIK-11488).
+
 ## [1.35.0] - 2026-12-25
 
 ### Added
@@ -1766,7 +1781,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.35.0...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.36.0...HEAD
+[1.36.0]: https://github.com/MikkoParkkola/trvl/compare/v1.35.0...v1.36.0
 [1.35.0]: https://github.com/MikkoParkkola/trvl/compare/v1.34.0...v1.35.0
 [1.34.0]: https://github.com/MikkoParkkola/trvl/compare/v1.33.0...v1.34.0
 [1.33.0]: https://github.com/MikkoParkkola/trvl/compare/v1.32.0...v1.33.0
