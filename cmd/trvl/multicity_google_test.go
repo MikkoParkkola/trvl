@@ -57,7 +57,7 @@ func TestMultiCityAsksGoogleForMoreOnlyOnATerminal(t *testing.T) {
 			if tc.format != "table" {
 				return
 			}
-			if !strings.Contains(out, "Google") || !strings.Contains(out, "No Google Flights fare for: BCN->HEL") {
+			if !strings.Contains(out, "Source") || !strings.Contains(out, "Kiwi") ||!strings.Contains(out, "No Google Flights fare for: BCN->HEL") {
 				t.Errorf("the first table lacks the sources or the leg Google was not asked for:\n%s", out)
 			}
 			if again := strings.Contains(out, "170"); again != (tc.passes == 1) {

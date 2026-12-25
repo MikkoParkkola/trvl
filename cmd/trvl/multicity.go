@@ -174,10 +174,11 @@ var (
 // pass, not the command: the fares found until then are shown and it exits 0.
 func runGoogleFares(ctx context.Context, result *trip.MultiCityResult, opts trip.MultiCityOptions, left int) {
 	wait := time.Duration(left) * batchexec.GooglePageGap
-	fmt.Printf("\nAsking Google Flights for %d more, one at a time: about %d seconds. Ctrl-C keeps the answer above.\n\n",
+	fmt.Printf("\nAsking Google Flights for %d more, one at a time: at least %d seconds. Ctrl-C stops and keeps the fares found so far.\n\n",
 		left, int(wait.Seconds()))
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
 	defer stop()
+	context.AfterFunc(ctx, stop) // a second Ctrl-C quits at once
 	// The line above already says there is a wait.
 	ctx = batchexec.WithPageWaitNotice(ctx, func(time.Duration) {})
 	ctx, cancel := context.WithTimeout(ctx, wait+2*time.Minute)
