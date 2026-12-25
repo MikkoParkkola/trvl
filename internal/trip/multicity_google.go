@@ -11,8 +11,8 @@ import (
 )
 
 // MIK-11547: an optimised multi-city trip has Google's fare for one leg. In
-// the terminal the other legs of the route found are then asked one by one;
-// the Google client keeps the pages apart.
+// the terminal the other legs of the route found, or the ones missing to a
+// route, are then asked one by one; the Google client keeps the pages apart.
 
 // maxExtraGoogleLegs keeps one command at five Google pages, with the one the
 // optimisation itself may ask.
@@ -24,12 +24,13 @@ type legPrices struct {
 	source map[string]string // the provider whose fare the price is
 	why    map[string]string // why a leg has no price
 	google map[string]bool   // legs Google answered
+	cur    string            // the currency of every price
 	// refused is set when Google was asked for a leg and did not answer it.
 	refused bool
 }
 
-func newLegPrices() *legPrices {
-	return &legPrices{price: map[string]float64{}, source: map[string]string{}, why: map[string]string{}, google: map[string]bool{}}
+func newLegPrices(cur string) *legPrices {
+	return &legPrices{cur: cur, price: map[string]float64{}, source: map[string]string{}, why: map[string]string{}, google: map[string]bool{}}
 }
 
 // record keeps what one leg search found. A leg searched before keeps its
@@ -68,42 +69,87 @@ func (p *legPrices) describe(r *MultiCityResult) {
 }
 
 // GoogleLegsLeft is how many legs AddGoogleFares would ask Google for: none
-// when there is no route, or when Google did not answer the last leg asked.
-func (r *MultiCityResult) GoogleLegsLeft() int {
-	if !r.Success || r.legs == nil || r.legs.refused {
-		return 0
+// when Google did not answer the last leg asked, or could not complete a route.
+func (r *MultiCityResult) GoogleLegsLeft() int { return len(r.googleAsks()) }
+
+// googleAsks lists the legs worth a Google page, as "FROM->TO". With a route:
+// its legs Google has not answered, the dearest first. Without one: the legs
+// with no price of the order that lacks the fewest.
+func (r *MultiCityResult) googleAsks() []string {
+	if r.legs == nil || r.legs.refused {
+		return nil
 	}
-	return min(len(r.GoogleNotAsked), maxExtraGoogleLegs)
+	if !r.Success {
+		return r.legsToARoute()
+	}
+	left := slices.DeleteFunc(slices.Clone(r.Segments), func(s Segment) bool { return r.legs.google[s.From+"->"+s.To] })
+	slices.SortStableFunc(left, func(a, b Segment) int { return cmp.Compare(b.Price, a.Price) })
+	var asks []string
+	for _, s := range left[:min(len(left), maxExtraGoogleLegs)] {
+		asks = append(asks, s.From+"->"+s.To)
+	}
+	return asks
 }
 
-// AddGoogleFares asks Google for the legs of the route it has not answered,
-// the dearest first, and updates the prices. A fare can only lower a price on
-// the route, which was already the cheapest, so the route stays. It stops at
-// the first leg Google does not answer, or when ctx ends; what was found until
-// then is kept. Each leg is one Google page, so ctx must carry no grant.
+// legsToARoute is the shortest list of legs that, once priced, completes a
+// route, or nil when Google has no fare for one of them or it is too long.
+func (r *MultiCityResult) legsToARoute() []string {
+	var best []string
+	for _, order := range permutations(r.cities) {
+		var missing []string
+		hopeless := false
+		stops := append(append([]string{r.HomeAirport}, order...), r.HomeAirport)
+		for i, from := range stops[:len(stops)-1] {
+			if leg := from + "->" + stops[i+1]; r.legs.price[leg] <= 0 {
+				missing = append(missing, leg)
+				hopeless = hopeless || r.legs.google[leg]
+			}
+		}
+		if !hopeless && len(missing) <= maxExtraGoogleLegs && (best == nil || len(missing) < len(best)) {
+			best = missing
+		}
+	}
+	return best
+}
+
+// AddGoogleFares asks Google for the legs of googleAsks and updates the
+// result. On a route a fare can only lower a price, and the route was already
+// the cheapest, so it stays. It stops at the first leg Google does not answer,
+// or when ctx ends; what was found until then is kept. Each leg is one Google
+// page, so ctx must carry no grant.
 func (r *MultiCityResult) AddGoogleFares(ctx context.Context, opts MultiCityOptions) {
-	left := r.GoogleLegsLeft()
-	if left == 0 {
+	asks := r.googleAsks()
+	if len(asks) == 0 {
 		return
 	}
-	asks := slices.DeleteFunc(slices.Clone(r.Segments), func(s Segment) bool { return r.legs.google[s.From+"->"+s.To] })
-	slices.SortStableFunc(asks, func(a, b Segment) int { return cmp.Compare(b.Price, a.Price) })
-	client := newCompoundSearchClient()
-	for _, s := range asks[:left] {
-		result, err := searchLeg(flights.WithGoogleGrant(ctx), client, s.From, s.To, s.Date, flights.SearchOptions{
-			SortBy: models.SortCheapest, Adults: 1, RankingCurrency: r.Currency,
+	cur := r.legs.cur
+	for _, leg := range asks {
+		from, to, _ := strings.Cut(leg, "->")
+		result, err := searchLeg(flights.WithGoogleGrant(ctx), from, to, legDate(r.HomeAirport, to, opts), flights.SearchOptions{
+			SortBy: models.SortCheapest, Adults: 1, RankingCurrency: cur,
 		})
 		if ctx.Err() != nil {
 			break
 		}
-		r.legs.record(s.From+"->"+s.To, result, err, r.Currency, true)
+		r.legs.record(leg, result, err, cur, true)
 		if r.legs.refused {
 			break
 		}
 	}
-	unpriced := r.UnpricedLegs
-	*r = *optimizeRoute(r.HomeAirport, r.cities, r.legs.price, r.Currency, opts).withLegs(r.legs, r.cities)
-	r.UnpricedLegs = unpriced
+	*r = *r.legs.route(r.HomeAirport, r.cities, opts)
+}
+
+// route is the best route the leg prices allow, with the legs they lack.
+func (p *legPrices) route(home string, cities []string, opts MultiCityOptions) *MultiCityResult {
+	result := optimizeRoute(home, cities, p.price, p.cur, opts).withLegs(p, cities)
+	legs := unpricedLegList(home, cities, p.price, p.why)
+	if !result.Success {
+		result.Error = "no complete route: no fare for " + capLegs(legs)
+	} else if len(legs) > 0 {
+		// Some orders could not be priced: the route is the best among the priced ones.
+		result.UnpricedLegs = capLegList(legs)
+	}
+	return result
 }
 
 // withLegs attaches the leg prices a result was built from.

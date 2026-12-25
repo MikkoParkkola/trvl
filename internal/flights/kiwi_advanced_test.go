@@ -13,11 +13,20 @@ func TestBuildKiwiSearchArgs_AdvancedOptions(t *testing.T) {
 	if _, ok := base["returnDate"]; ok {
 		t.Error("one-way search should not set returnDate")
 	}
-	if _, ok := base["departureDateFlexRange"]; ok {
-		t.Error("exact-date search should not set departureDateFlexRange")
+	if _, ok := base["departureDateFlexDays"]; ok {
+		t.Error("exact-date search should not set departureDateFlexDays")
 	}
-	if base["flyFrom"] != "HEL" || base["curr"] != "EUR" {
+	if base["flyFrom"] != "HEL" || base["currency"] != "EUR" {
 		t.Errorf("base args wrong: %v", base)
+	}
+
+	// Names Kiwi no longer knows are ignored: two people would get one fare.
+	two := buildKiwiSearchArgs("HEL", "CDG", "15/06/2026", "SEK", SearchOptions{Adults: 2})
+	if two["adults"] != 2 || two["currency"] != "SEK" {
+		t.Errorf("adults and currency = %v, %v; want 2, SEK", two["adults"], two["currency"])
+	}
+	if base["adults"] != 1 || buildKiwiSearchArgs("HEL", "CDG", "15/06/2026", "EUR", SearchOptions{})["adults"] != 1 {
+		t.Error("a search for nobody in particular is for one adult")
 	}
 
 	// Round-trip with flexible dates.
@@ -30,17 +39,17 @@ func TestBuildKiwiSearchArgs_AdvancedOptions(t *testing.T) {
 	if rt["returnDate"] != "22/06/2026" {
 		t.Errorf("returnDate = %v, want 22/06/2026", rt["returnDate"])
 	}
-	if rt["departureDateFlexRange"] != 2 {
-		t.Errorf("departureDateFlexRange = %v, want 2", rt["departureDateFlexRange"])
+	if rt["departureDateFlexDays"] != 2 {
+		t.Errorf("departureDateFlexDays = %v, want 2", rt["departureDateFlexDays"])
 	}
-	if rt["returnDateFlexRange"] != 3 {
-		t.Errorf("returnDateFlexRange = %v, want 3 (clamped)", rt["returnDateFlexRange"])
+	if rt["returnDateFlexDays"] != 3 {
+		t.Errorf("returnDateFlexDays = %v, want 3 (clamped)", rt["returnDateFlexDays"])
 	}
 
 	// Return flex without a return date must be ignored (no one-way flex-return).
 	noRet := buildKiwiSearchArgs("HEL", "CDG", "15/06/2026", "EUR", SearchOptions{Adults: 1, ReturnFlexDays: 3})
-	if _, ok := noRet["returnDateFlexRange"]; ok {
-		t.Error("returnDateFlexRange set without a returnDate")
+	if _, ok := noRet["returnDateFlexDays"]; ok {
+		t.Error("returnDateFlexDays set without a returnDate")
 	}
 }
 

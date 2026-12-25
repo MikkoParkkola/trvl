@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
@@ -426,5 +427,23 @@ func TestOptimizerGivesThePageToTheBaseline(t *testing.T) {
 	searchCandidates(t.Context(), candidates, closed, OptimizeInput{MaxAPICalls: 10})
 	if !asked["HEL"] || asked["TKU"] || asked["TMP"] {
 		t.Fatalf("asked Google per origin %v; want only the baseline HEL", asked)
+	}
+}
+
+// The other flight sources answer only to the shared client.
+func TestOptimizeSearchesWithTheSharedClient(t *testing.T) {
+	before := candidateSearch
+	t.Cleanup(func() { candidateSearch = before })
+	var searches, others atomic.Int32
+	candidateSearch = func(_ context.Context, client *batchexec.Client, _, _, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
+		searches.Add(1)
+		if client != flights.DefaultClient() {
+			others.Add(1)
+		}
+		return &models.FlightSearchResult{Success: true}, nil
+	}
+	_, _ = Optimize(t.Context(), OptimizeInput{Origin: "HEL", Destination: "BCN", DepartDate: "2027-03-02", MaxAPICalls: 3})
+	if searches.Load() == 0 || others.Load() != 0 {
+		t.Fatalf("%d of %d searches used another client", others.Load(), searches.Load())
 	}
 }

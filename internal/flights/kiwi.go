@@ -638,18 +638,18 @@ func kiwiCabinClass(cabin models.CabinClass) string {
 
 // buildKiwiSearchArgs assembles the Kiwi MCP search-flight arguments, including
 // the advanced options Kiwi exposes (round-trip returnDate + flexible date
-// ranges). departureDate must already be in Kiwi's day/month/year format.
+// ranges). departureDate must already be in Kiwi's day/month/year format. The
+// names are those of Kiwi's search-flight schema of 2026-12-25: it dropped the
+// passengers group, curr and the FlexRange pair.
 func buildKiwiSearchArgs(origin, destination, departureDate, currency string, opts SearchOptions) map[string]any {
 	args := map[string]any{
 		"flyFrom":       origin,
 		"flyTo":         destination,
 		"departureDate": departureDate,
-		"passengers": map[string]int{
-			"adults": opts.Adults,
-		},
-		"sort":   kiwiSort(opts.SortBy),
-		"curr":   currency,
-		"locale": "en",
+		"adults":        max(opts.Adults, 1),
+		"sort":          kiwiSort(opts.SortBy),
+		"currency":      currency,
+		"locale":        "en",
 	}
 	if cabin := kiwiCabinClass(opts.CabinClass); cabin != "" {
 		args["cabinClass"] = cabin
@@ -660,10 +660,10 @@ func buildKiwiSearchArgs(origin, destination, departureDate, currency string, op
 		}
 	}
 	if d := clampFlexDays(opts.DepartureFlexDays); d > 0 {
-		args["departureDateFlexRange"] = d
+		args["departureDateFlexDays"] = d
 	}
 	if r := clampFlexDays(opts.ReturnFlexDays); r > 0 && opts.ReturnDate != "" {
-		args["returnDateFlexRange"] = r
+		args["returnDateFlexDays"] = r
 	}
 	return args
 }

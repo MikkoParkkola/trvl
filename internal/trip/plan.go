@@ -273,8 +273,8 @@ func PlanTrip(ctx context.Context, input PlanInput) (*PlanResult, error) {
 		}
 	}
 
-	// Search all three in parallel, sharing one HTTP client for connection
-	// reuse and shared rate limiting across the 3 parallel goroutines.
+	// Search all three in parallel. This client is for the hotels only: flights
+	// go through searchLeg, which asks every source.
 	client := newCompoundSearchClient()
 	outCtx, retCtx, rtCtx := planFlightContexts(ctx, roundTrip)
 
@@ -293,7 +293,7 @@ func PlanTrip(ctx context.Context, input PlanInput) (*PlanResult, error) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		outResult, outErr = flights.SearchFlightsWithClient(outCtx, client, input.Origin, input.Destination, input.DepartDate, flights.SearchOptions{
+		outResult, outErr = searchLeg(outCtx, input.Origin, input.Destination, input.DepartDate, flights.SearchOptions{
 			SortBy: models.SortCheapest,
 			Adults: input.Guests,
 		})
@@ -304,7 +304,7 @@ func PlanTrip(ctx context.Context, input PlanInput) (*PlanResult, error) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			retResult, retErr = flights.SearchFlightsWithClient(retCtx, client, input.Destination, input.Origin, input.ReturnDate, flights.SearchOptions{
+			retResult, retErr = searchLeg(retCtx, input.Destination, input.Origin, input.ReturnDate, flights.SearchOptions{
 				SortBy: models.SortCheapest,
 				Adults: input.Guests,
 			})
@@ -317,7 +317,7 @@ func PlanTrip(ctx context.Context, input PlanInput) (*PlanResult, error) {
 			// leg sub-searches share the same singleflight cache keys as the outbound
 			// and return goroutines above, so only the native-RT passes are net-new
 			// network — no extra fan-out beyond this single call.
-			rtResult, rtErr = flights.SearchFlightsWithClient(rtCtx, client, input.Origin, input.Destination, input.DepartDate, flights.SearchOptions{
+			rtResult, rtErr = searchLeg(rtCtx, input.Origin, input.Destination, input.DepartDate, flights.SearchOptions{
 				SortBy:     models.SortCheapest,
 				Adults:     input.Guests,
 				ReturnDate: input.ReturnDate,

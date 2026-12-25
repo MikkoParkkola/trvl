@@ -117,7 +117,6 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 		}
 	}
 
-	client := newCompoundSearchClient()
 	// One user action: the leg from home to the first city asks Google its
 	// page; the other legs are priced by the other providers (MIK-11488 RT.7).
 	action := flights.WithGoogleGrant(ctx)
@@ -127,7 +126,7 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 
 	// Fetch prices concurrently with bounded parallelism.
 	var mu sync.Mutex
-	found := newLegPrices()
+	found := newLegPrices(cur)
 
 	sem := make(chan struct{}, 5) // max 5 concurrent API calls
 	var wg sync.WaitGroup
@@ -144,7 +143,7 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 			if asksGoogle {
 				legCtx = action
 			}
-			result, err := searchLeg(legCtx, client, from, to, date, flights.SearchOptions{
+			result, err := searchLeg(legCtx, from, to, date, flights.SearchOptions{
 				SortBy: models.SortCheapest, Adults: 1, RankingCurrency: cur,
 			})
 			mu.Lock()
@@ -154,15 +153,7 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 	}
 	wg.Wait()
 
-	result := optimizeRoute(homeAirport, cities, found.price, cur, opts).withLegs(found, cities)
-	legs := unpricedLegList(homeAirport, cities, found.price, found.why)
-	if !result.Success {
-		result.Error = "no complete route: no fare for " + capLegs(legs)
-	} else if len(legs) > 0 {
-		// Some orders could not be priced: the route is the best among the priced ones.
-		result.UnpricedLegs = capLegList(legs)
-	}
-	return result, nil
+	return found.route(homeAirport, cities, opts), nil
 }
 
 // legLookup is one leg to price: between two airports, on one date.
@@ -322,12 +313,14 @@ func capLegList(missing []string) []string {
 	return missing
 }
 
-// searchLeg is the one-way search behind each leg; tests swap in a fake.
-var searchLeg = flights.SearchFlightsWithClient
+// searchLeg is the flight search behind the trip commands; tests swap in a
+// fake. It takes no client: only the shared one asks every flight source.
+var searchLeg = flights.SearchFlights
 
 // cheapestLegFare is the cheapest priced fare of a leg search in cur, or 0 (no
 // fare) with the reason: the search failed, its fares had no exchange rate to
-// cur, or it found none. A leg with no fare is left out of every route.
+// cur, a source did not answer, or it found none. A leg with no fare is left
+// out of every route.
 func cheapestLegFare(result *models.FlightSearchResult, err error, cur string) (float64, string) {
 	if err != nil || result == nil || !result.Success {
 		return 0, "search failed"
@@ -354,6 +347,12 @@ func cheapestLegFare(result *models.FlightSearchResult, err error, cur string) (
 		return 0, "not comparable: no exchange rate to " + cur
 	case unnamed:
 		return 0, "not comparable: no currency"
+	}
+	for _, s := range result.ProviderStatuses {
+		switch s.Status {
+		case models.StatusFailed, models.StatusTimeout, models.StatusRateLimited, models.StatusError:
+			return 0, "not every source answered"
+		}
 	}
 	return 0, "no fare found"
 }

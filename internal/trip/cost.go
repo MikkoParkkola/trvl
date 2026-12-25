@@ -119,10 +119,10 @@ func CalculateTripCost(ctx context.Context, input TripCostInput) (*TripCostResul
 		}
 	}
 
+	// Search all three in parallel. This client is for the hotels only: flights
+	// go through searchLeg, which asks every source.
 	client := newCompoundSearchClient()
 
-	// Search all three in parallel so the shared no-cache client reduces memory
-	// without regressing command latency.
 	var (
 		outResult   *models.FlightSearchResult
 		retResult   *models.FlightSearchResult
@@ -137,7 +137,7 @@ func CalculateTripCost(ctx context.Context, input TripCostInput) (*TripCostResul
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		outResult, outErr = flights.SearchFlightsWithClient(outCtx, client, input.Origin, input.Destination, input.DepartDate, flights.SearchOptions{
+		outResult, outErr = searchLeg(outCtx, input.Origin, input.Destination, input.DepartDate, flights.SearchOptions{
 			SortBy:   models.SortCheapest,
 			Adults:   1,
 			Currency: input.Currency,
@@ -145,7 +145,7 @@ func CalculateTripCost(ctx context.Context, input TripCostInput) (*TripCostResul
 	}()
 	go func() {
 		defer wg.Done()
-		retResult, retErr = flights.SearchFlightsWithClient(retCtx, client, input.Destination, input.Origin, input.ReturnDate, flights.SearchOptions{
+		retResult, retErr = searchLeg(retCtx, input.Destination, input.Origin, input.ReturnDate, flights.SearchOptions{
 			SortBy:   models.SortCheapest,
 			Adults:   1,
 			Currency: input.Currency,
