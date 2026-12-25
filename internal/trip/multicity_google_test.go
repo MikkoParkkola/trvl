@@ -155,3 +155,21 @@ func TestAddGoogleFaresStaysWithinFivePages(t *testing.T) {
 		t.Fatalf("asked %v, not asked %v; want five pages and the two cheapest legs left", d.asked, r.GoogleNotAsked)
 	}
 }
+
+// "No fares" from Google is an answer: the next leg may be asked. A failed
+// search is none, so the pass stops there.
+func TestALegGoogleHasNoFareForIsAnswered(t *testing.T) {
+	none := &models.FlightSearchResult{Success: true,
+		Flights:          []models.FlightResult{{Price: 100, Currency: "EUR", Provider: "kiwi"}},
+		ProviderStatuses: []models.ProviderStatus{{ID: "google_flights", Status: models.StatusCheckedNoHit}},
+	}
+	p := newLegPrices()
+	p.record("HEL->BCN", none, nil, "EUR", true)
+	if !p.google["HEL->BCN"] || p.refused || p.price["HEL->BCN"] != 100 {
+		t.Errorf("no fares from Google: answered %v, refused %v, price %v", p.google["HEL->BCN"], p.refused, p.price["HEL->BCN"])
+	}
+	p.record("BCN->ROM", nil, context.DeadlineExceeded, "EUR", true)
+	if p.google["BCN->ROM"] || !p.refused {
+		t.Errorf("a failed search: answered %v, refused %v", p.google["BCN->ROM"], p.refused)
+	}
+}
