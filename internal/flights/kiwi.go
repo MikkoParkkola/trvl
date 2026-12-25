@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -75,6 +76,7 @@ type kiwiSearchResponse struct {
 	Currency     string          `json:"currency"`
 	ResultsCount int             `json:"resultsCount"`
 	Itineraries  []kiwiItinerary `json:"itineraries"`
+	Error        string          `json:"error"` // set when the search failed on Kiwi's side
 }
 
 // kiwiItinerary is one priced option. Outbound is always present; Inbound is
@@ -115,7 +117,7 @@ type kiwiSegment struct {
 	CabinClass      string `json:"cabinClass"`
 }
 
-func SearchKiwiFlights(ctx context.Context, origin, destination, date, currency string, opts SearchOptions) ([]models.FlightResult, error) {
+func searchKiwiOnce(ctx context.Context, origin, destination, date, currency string, opts SearchOptions) ([]models.FlightResult, error) {
 	departureDate, err := kiwiDate(date)
 	if err != nil {
 		return nil, fmt.Errorf("kiwi: format departure date: %w", err)
@@ -165,6 +167,9 @@ func SearchKiwiFlights(ctx context.Context, origin, destination, date, currency 
 	}
 
 	raw := len(searchResp.Itineraries)
+	if raw == 0 && searchResp.Error != "" {
+		return nil, fmt.Errorf("%w: %s", errKiwiSearchFailed, searchResp.Error)
+	}
 	// Shape-rotation guard: the server promised results but returned no entries.
 	if searchResp.ResultsCount > 0 && raw == 0 {
 		return nil, fmt.Errorf("kiwi: %d results promised but none returned: %w", searchResp.ResultsCount, models.ErrParseFailed)
@@ -175,6 +180,44 @@ func SearchKiwiFlights(ctx context.Context, origin, destination, date, currency 
 		return nil, perr
 	}
 	return results, nil
+}
+
+// errKiwiSearchFailed is a search Kiwi answered with an error inside an
+// otherwise normal reply: HTTP 200, no itineraries, and a line such as
+// "Something went wrong.". It says nothing about the route.
+var errKiwiSearchFailed = errors.New("kiwi: search failed on Kiwi's side")
+
+// kiwiTries and kiwiRetryPause bound how often a search Kiwi failed is asked
+// again. Measured 2026-12-25 on routes it sells: 11 of 16 first tries failed,
+// within milliseconds, and 6 of those 11 answered on the second (MIK-11544).
+const kiwiTries = 3
+
+var kiwiRetryPause = 2 * time.Second // tests shorten it
+
+// SearchKiwiFlights searches Kiwi, asking again when the search failed on
+// Kiwi's side. An empty answer without an error is final: no flights.
+func SearchKiwiFlights(ctx context.Context, origin, destination, date, currency string, opts SearchOptions) ([]models.FlightResult, error) {
+	for try := 1; ; try++ {
+		found, err := searchKiwiOnce(ctx, origin, destination, date, currency, opts)
+		if !errors.Is(err, errKiwiSearchFailed) || try == kiwiTries || !kiwiPause(ctx, kiwiRetryPause) {
+			return found, err
+		}
+		slog.Debug("kiwi: asking again", "date", date, "failed_tries", try)
+	}
+}
+
+// kiwiPause waits d. It returns false when ctx ends first: at once when its
+// deadline says so.
+func kiwiPause(ctx context.Context, d time.Duration) bool {
+	if end, ok := ctx.Deadline(); ok && time.Until(end) <= d {
+		return false
+	}
+	select {
+	case <-time.After(d):
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // kiwiLegEndpoints returns a leg's origin and destination, preferring the leg's

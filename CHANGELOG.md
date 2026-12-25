@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Two flight searches in quick succession are less likely to end in a 15-minute Google pause: trvl leaves at least 25 seconds between Google Flights pages from one machine. The second search waits its turn, up to 25 seconds, and says so in the terminal. A search without the time to wait shows the other sources' fares and says when Google can be asked (`retry_after`) (MIK-11547).
+
+### Fixed
+
+- A Kiwi search that failed on Kiwi's side is no longer shown as "no flights". Kiwi reports such a failure inside a normal reply, which trvl did not read; on busy routes that hid Kiwi's fares in up to two searches of three. trvl now asks again, up to twice, and otherwise names Kiwi as failed (MIK-11544).
+
 ### Added
 
 - `trvl multi-city` in a terminal shows its answer, then asks Google Flights for up to four more flights of the route, 25 seconds apart, and shows the updated prices; Ctrl-C stops and keeps the fares found so far. The table names whose fare each price is (`source`), and JSON and MCP list the flights without a Google answer (`google_not_asked`) (MIK-11547).
