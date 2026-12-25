@@ -15,8 +15,9 @@ func TestMultiCityAsksGoogleForMoreOnlyOnATerminal(t *testing.T) {
 	t.Cleanup(func() {
 		optimizeMultiCity, stdoutIsTerminal, googleLegsLeft, addGoogleFares = optimise, terminal, left, add
 	})
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("USERPROFILE", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	for name, tc := range map[string]struct {
 		onTerminal bool
 		format     string
