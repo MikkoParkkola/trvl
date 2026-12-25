@@ -164,10 +164,6 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 	c.logPage(trace, pageOutcome(page.Shape))
 	if page.Shape == PageNoData || page.Shape == PageFront {
 		googleLogger().Info("google_page_no_data", "facts", pageFacts(body))
-	} else if d, ok := page.Data.([]any); ok && len(d) < 4 {
-		// A results block has at least four entries; a shorter one holds no
-		// flights, and its codes may say why.
-		googleLogger().Info("google_page_no_data", "facts", pageFacts(body)+"; ds:1 is "+outline(d, 4))
 	}
 	page.Body = body
 	if page.Shape == PageResults {
@@ -202,12 +198,12 @@ func classifyFlightsPage(status int, location string, body []byte) FlightsPage {
 	switch {
 	case !ok && GoogleConsentPage(body):
 		page.Shape = PageConsent
+	case ok && errorResponseData(data):
+		page.Shape = PageErrorResponse
 	case frontPage(body, data):
 		page.Shape = PageFront
 	case !ok:
 		page.Shape = PageNoData
-	case errorResponseData(data):
-		page.Shape = PageErrorResponse
 	default:
 		page.Shape = PageResults
 		page.Data = data

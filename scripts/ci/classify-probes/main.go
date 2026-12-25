@@ -487,12 +487,13 @@ func escapeControls(s string) string {
 	return b.String()
 }
 
-// failureLog is the alert text for the job log. The "| " in front of each line
-// keeps provider text from starting one, where "::" would be a runner command.
+// failureLog is the alert text for the job log, with provider text kept from
+// giving the runner a command: "| " stops a line starting with "::", and the
+// older "##[" form, which counts anywhere in a line, is broken up.
 func failureLog(alert string) string {
 	lines := strings.Split(strings.TrimSpace(alert), "\n")
 	for i, l := range lines {
-		lines[i] = "| " + escapeControls(l)
+		lines[i] = "| " + strings.ReplaceAll(escapeControls(l), "##[", "# #[")
 	}
 	return strings.Join(lines, "\n")
 }

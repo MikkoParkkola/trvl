@@ -2,9 +2,7 @@ package batchexec
 
 import (
 	"fmt"
-	"math"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -33,13 +31,11 @@ func frontPage(body []byte, data any) bool {
 }
 
 // pageFacts describes a 200 page that carried no flight data, so a log line
-// shows what Google sent instead: size, title, and each data block's name,
-// properties and kind of data. Never the data itself (MIK-11488).
+// shows what Google sent instead: size, and each data block's name, properties
+// and kind of data. Never page text: a title can name the searched route
+// (MIK-11488).
 func pageFacts(body []byte) string {
 	facts := []string{fmt.Sprintf("%d KB", len(body)/1024)}
-	if m := pageTitle.FindSubmatch(body); m != nil {
-		facts = append(facts, fmt.Sprintf("title %q", m[1]))
-	}
 	blocks := pageBlock.FindAllSubmatch(body, 20)
 	if len(blocks) == 0 {
 		return strings.Join(append(facts, "no data blocks"), "; ")
@@ -57,37 +53,4 @@ func pageFacts(body []byte) string {
 		facts = append(facts, fmt.Sprintf("%s (%s) %s", b[1], strings.Trim(strings.Join(strings.Fields(string(b[2])), " "), " ,"), kind))
 	}
 	return strings.Join(facts, "; ")
-}
-
-// outline describes decoded page data down to depth levels: lists, nulls,
-// booleans and whole numbers under 1000 (Google's codes) as they are, text by
-// its length only, larger or broken numbers as "number".
-func outline(v any, depth int) string {
-	switch x := v.(type) {
-	case nil:
-		return "null"
-	case bool:
-		return strconv.FormatBool(x)
-	case string:
-		return fmt.Sprintf("text(%d)", len(x))
-	case float64:
-		if x == math.Trunc(x) && math.Abs(x) < 1000 {
-			return strconv.Itoa(int(x))
-		}
-		return "number"
-	case []any:
-		if depth == 0 {
-			return fmt.Sprintf("list(%d)", len(x))
-		}
-		var parts []string
-		for i, e := range x {
-			if i == 12 {
-				parts = append(parts, fmt.Sprintf("+%d more", len(x)-i))
-				break
-			}
-			parts = append(parts, outline(e, depth-1))
-		}
-		return "[" + strings.Join(parts, ",") + "]"
-	}
-	return "object"
 }
