@@ -191,8 +191,9 @@ type Hack struct {
 	Type        string   `json:"type"`                // "throwaway", "hidden_city", "positioning", "split", "night_transport", "stopover", "date_flex", "open_jaw", "ferry_positioning", "multi_stop", "currency_arbitrage", "calendar_conflict", "tuesday_booking", "low_cost_carrier", "multimodal_skip_flight", "multimodal_positioning", "multimodal_open_jaw_ground", "multimodal_return_split", "advance_purchase", "group_split", "fare_breakpoint", "destination_airport", "fuel_surcharge", "self_transfer", "regional_pass", "departure_tax", "rail_competition", "back_to_back", "mileage_run", "day_use_hotel"
 	Title       string   `json:"title"`               // human-readable hack name
 	Description string   `json:"description"`         // explanation for the traveller
-	Savings     float64  `json:"savings"`             // EUR saved vs naive booking
-	Currency    string   `json:"currency"`            // currency for Savings
+	Price       float64  `json:"price,omitempty"`     // whole other trip for the whole party, in Currency; set only when every part has a live fare
+	Savings     float64  `json:"savings"`             // DetectorInput.NaivePrice minus Price; 0 for a tip. Set by settle, not by detectors
+	Currency    string   `json:"currency"`            // currency for Price and Savings
 	Risks       []string `json:"risks,omitempty"`     // airline ToS, operational risks
 	Steps       []string `json:"steps"`               // how to execute
 	Citations   []string `json:"citations,omitempty"` // booking URLs / provider names
@@ -240,8 +241,12 @@ type DetectorInput struct {
 	ReturnDate  string  // round-trip return YYYY-MM-DD; empty = one-way search
 	Currency    string  // defaults to EUR
 	CarryOnOnly bool    // relevant for hidden-city (checked bags go to final dest)
-	NaivePrice  float64 // baseline price for savings computation
+	NaivePrice  float64 // what the user would pay for the whole party, in Currency; DetectAll searches it when 0
 	Passengers  int     // number of passengers (group-split fires at 3+)
+
+	// Search is the user's own flight search: people, bags, cabin, airlines.
+	// Every flight search a detector makes starts from it (searchOptions).
+	Search flights.SearchOptions
 
 	// Loyalty carries the traveller's frequent-flyer programmes so that
 	// loyalty-aware detectors (mileage run, back-to-back) can prefer or filter

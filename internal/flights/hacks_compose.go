@@ -26,6 +26,7 @@ type HackComposeRequest struct {
 	NaivePrice  float64
 	CarryOnOnly bool
 	Passengers  int
+	Search      SearchOptions // the user's own search, repeated by the detectors
 }
 
 // composeHackSaving is the savings-engine seam. It is nil until the hacks package
