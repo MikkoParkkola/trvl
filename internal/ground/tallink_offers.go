@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,14 +49,24 @@ var (
 	}
 )
 
-// tallinkOffer is one parsed code with its route as Tallink port codes.
+// tallinkOffer is one parsed code with its linked route as Tallink port codes,
+// and the ports its card names in words.
 type tallinkOffer struct {
-	Code       string `json:"code"`
-	From       string `json:"from"`
-	To         string `json:"to"`
-	Title      string `json:"title,omitempty"`
-	Discount   string `json:"discount,omitempty"`
-	ValidUntil string `json:"valid_until,omitempty"`
+	Code       string   `json:"code"`
+	From       string   `json:"from"`
+	To         string   `json:"to"`
+	Ports      []string `json:"ports,omitempty"`
+	Title      string   `json:"title,omitempty"`
+	Discount   string   `json:"discount,omitempty"`
+	ValidUntil string   `json:"valid_until,omitempty"`
+}
+
+// covers reports whether the offer is for the route in either direction: its
+// link books it, or its card names both ports ("ferry tickets to Helsinki,
+// Stockholm, Tallinn and Turku" links to one route only).
+func (o tallinkOffer) covers(from, to string) bool {
+	return (o.From == from && o.To == to) || (o.From == to && o.To == from) ||
+		(slices.Contains(o.Ports, from) && slices.Contains(o.Ports, to))
 }
 
 // tallinkOffersCache is the on-disk record of the last read attempt.
@@ -117,6 +128,12 @@ func parseTallinkOffers(page []byte) []tallinkOffer {
 			card = card[last[1]:]
 		}
 		text := tallinkText(card)
+		for _, p := range tallinkPorts {
+			if strings.Contains(o.Title+" "+text, p.City) && !slices.Contains(o.Ports, p.Code) {
+				o.Ports = append(o.Ports, p.Code)
+			}
+		}
+		slices.Sort(o.Ports)
 		o.Discount = tallinkDiscountRE.FindString(text)
 		if d := tallinkUntilRE.FindAllStringSubmatch(text, -1); len(d) > 0 {
 			l := d[len(d)-1]
@@ -206,7 +223,7 @@ func tallinkOffersFor(ctx context.Context, from, to, date string) []models.Groun
 	}
 	var out []models.GroundOffer
 	for _, o := range loadTallinkOffers(ctx) {
-		if !((o.From == fp.Code && o.To == tp.Code) || (o.From == tp.Code && o.To == fp.Code)) {
+		if !o.covers(fp.Code, tp.Code) {
 			continue
 		}
 		// An offer with an end date is hidden when the travel date is unknown.

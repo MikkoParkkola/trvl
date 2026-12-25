@@ -62,7 +62,7 @@ func TestParseTallinkOffers(t *testing.T) {
 		}
 	}
 	h := byCode["27HAPPY"]
-	if h.From != "HEL" || h.To != "STO" || h.Discount != "Save up to 50%" || h.ValidUntil != "2027-05-31" || h.Title != "New season, New Adventures" {
+	if h.From != "HEL" || h.To != "STO" || h.Discount != "save up to 50%" || h.ValidUntil != "2027-05-31" || h.Title != "New season, New Adventures" {
 		t.Errorf("27HAPPY parsed wrong: %+v", h)
 	}
 	if l := byCode["LASTMINUTE"]; l.From != "TUR" || l.To != "STO" || l.Discount != "" || l.ValidUntil != "" {
@@ -82,15 +82,19 @@ func TestTallinkOffersFor_MatchBothDirectionsNoMatchExpired(t *testing.T) {
 		t.Fatalf("Helsinki-Stockholm codes = %q", codes(got))
 	}
 	o := got[0]
-	if o.Discount != "Save up to 50%" || o.ValidUntil != "2027-05-31" || o.URL != "https://www.tallink.com/offers" || !strings.Contains(o.Note, "selected departures") {
+	if o.Discount != "save up to 50%" || o.ValidUntil != "2027-05-31" || o.URL != "https://www.tallink.com/offers" || !strings.Contains(o.Note, "selected departures") {
 		t.Errorf("offer fields: %+v", o)
 	}
 	// Other direction matches the same code.
 	if c := codes(tallinkOffersFor(ctx, "Stockholm", "Helsinki", "2027-03-01")); c != "27HAPPY" {
 		t.Errorf("reverse direction codes = %q", c)
 	}
-	// No code for Tallinn-Stockholm.
-	if c := codes(tallinkOffersFor(ctx, "Tallinn", "Stockholm", "2027-03-01")); c != "" {
+	// The card names Tallinn and Stockholm in its text; its link does not.
+	if c := codes(tallinkOffersFor(ctx, "Tallinn", "Stockholm", "2027-03-01")); c != "27HAPPY" {
+		t.Errorf("route named in the card text: codes = %q", c)
+	}
+	// One of the two ports named is not enough.
+	if c := codes(tallinkOffersFor(ctx, "Riga", "Stockholm", "2027-03-01")); c != "" {
 		t.Errorf("no-match codes = %q", c)
 	}
 	// Expired: travel after 31.5.2027 hides 27HAPPY; a code without a date stays.
@@ -101,7 +105,7 @@ func TestTallinkOffersFor_MatchBothDirectionsNoMatchExpired(t *testing.T) {
 		t.Errorf("undated code = %q", c)
 	}
 	// OLDSALE ended in 2026, INTERRAIL has no date.
-	if c := codes(tallinkOffersFor(ctx, "Helsinki", "Tallinn", "2027-03-01")); c != "INTERRAIL" {
+	if c := codes(tallinkOffersFor(ctx, "Helsinki", "Tallinn", "2027-03-01")); c != "27HAPPY,INTERRAIL" {
 		t.Errorf("Helsinki-Tallinn codes = %q", c)
 	}
 }
