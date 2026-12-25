@@ -293,6 +293,8 @@ func pageError(page batchexec.FlightsPage, err error) error {
 		return googleBlockedError{msg: "google flights asks for a consent choice"}
 	case batchexec.PageErrorResponse:
 		return googleBlockedError{msg: "google flights declined the search (error in its results page)"}
+	case batchexec.PageFront:
+		return googleBlockedError{msg: "google flights sent its front page instead of results; it does this to some networks, cloud servers among them"}
 	case batchexec.PageUnsupported:
 		return errors.New("google flights does not support this search")
 	case batchexec.PageNoData:
