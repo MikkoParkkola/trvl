@@ -3,7 +3,6 @@ package hacks
 import (
 	"context"
 	"fmt"
-	"math"
 	"strings"
 	"testing"
 )
@@ -240,7 +239,7 @@ func TestDetectErrorFare_eurTarget_labelsEURAndConverts(t *testing.T) {
 // denominated in the caller's requested currency (per the
 // DetectorInput.NaivePrice/Currency contract), so it must be displayed
 // as-is — NOT converted again from EUR. Only the fixed EUR classification
-// constant (typicalEUR) needs conversion for display.
+// constant (floorEUR) needs conversion for the comparison.
 //
 // Uses a fake convertCurrency injected via the seam in currency.go at a
 // fixed, known rate (EUR->GBP @ 0.85) so the assertion is computed
@@ -260,8 +259,8 @@ func TestDetectErrorFare_nonEURTarget_noDoubleConversion(t *testing.T) {
 		return amount, from
 	})
 
-	// HEL->BCN is ~2900 km (long-haul). One-way floor = EUR 60, typical =
-	// EUR 250, error threshold = EUR 30. NaivePrice 20 (already in GBP, per
+	// HEL->BCN is ~2900 km (long-haul). One-way floor = EUR 60,
+	// error threshold = EUR 30. NaivePrice 20 (already in GBP, per
 	// contract) is below the error threshold, so error_fare fires.
 	const naivePriceGBP = 20.0
 	in := DetectorInput{
@@ -286,15 +285,6 @@ func TestDetectErrorFare_nonEURTarget_noDoubleConversion(t *testing.T) {
 	}
 	if !strings.Contains(h.Description, displayedPrice) {
 		t.Errorf("Description = %q, want it to contain %q (raw NaivePrice, not re-converted)", h.Description, displayedPrice)
-	}
-
-	// typicalEUR for long-haul one-way is 250 (routePriceRanges in
-	// error_fare.go); converted at the fixed fake rate, independent of the
-	// seam under test.
-	const typicalEUR = 250.0
-	wantDiscount := fmt.Sprintf("%.0f%%", (1-naivePriceGBP/(typicalEUR*fakeRate))*100)
-	if !strings.Contains(h.Description, wantDiscount) {
-		t.Errorf("Description = %q, want %s below the typical fare in GBP", h.Description, wantDiscount)
 	}
 }
 
@@ -326,9 +316,9 @@ func TestDetectErrorFare_nonEURTarget_JPY_classifiesCorrectly(t *testing.T) {
 		return amount, from
 	})
 
-	// HEL->BCN is ~2900 km (long-haul). One-way floor = EUR 60, typical =
-	// EUR 250. Converted at the fake rate: floor = JPY 7800, typical =
-	// JPY 32500, error threshold = JPY 3900 (50% of floor).
+	// HEL->BCN is ~2900 km (long-haul). One-way floor = EUR 60.
+	// Converted at the fake rate: floor = JPY 7800, error threshold =
+	// JPY 3900 (50% of floor).
 	//
 	// NaivePrice 2000 (already in JPY, per contract) is below the JPY error
 	// threshold (3900) but was NEVER below the buggy raw-EUR flashThreshold
@@ -354,20 +344,12 @@ func TestDetectErrorFare_nonEURTarget_JPY_classifiesCorrectly(t *testing.T) {
 		t.Errorf("Currency = %q, want JPY", h.Currency)
 	}
 
-	const typicalEUR = 250.0
 	const floorEUR = 60.0
-	dispTypical := typicalEUR * fakeRate // JPY 32500
-	convFloor := floorEUR * fakeRate     // JPY 7800
-	errorThreshold := convFloor * 0.5    // JPY 3900
+	convFloor := floorEUR * fakeRate  // JPY 7800
+	errorThreshold := convFloor * 0.5 // JPY 3900
 
 	if naivePriceJPY > errorThreshold {
 		t.Fatalf("test precondition failed: naivePriceJPY (%.0f) must be <= errorThreshold (%.0f)", naivePriceJPY, errorThreshold)
-	}
-
-	wantDiscount := math.Round(((dispTypical - naivePriceJPY) / dispTypical) * 100)
-	wantDiscountStr := fmt.Sprintf("%.0f%%", wantDiscount)
-	if !strings.Contains(h.Description, wantDiscountStr) {
-		t.Errorf("Description = %q, want it to contain discount %q computed in JPY (not mixed with raw EUR typical)", h.Description, wantDiscountStr)
 	}
 
 	wantPriceStr := fmt.Sprintf("JPY %.0f", naivePriceJPY)

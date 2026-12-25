@@ -390,8 +390,8 @@ func formatMiles(n int) string {
 // rail fly gating removed (MIK-469): we now drive purely from
 // hacks.RailFlyStationsForHub(origin) having stations; no hardcoded hub allowlist.
 
-// detectorInput is what the detectors get after a flight search: the shown fare
-// is the baseline of the savings.
+// detectorInput is what the detectors get after a flight search: the shown
+// fare, already the total for all adults, is the baseline of the savings.
 func detectorInput(origin, dest, date, returnDate, currency string, fare float64, adults int) hacks.DetectorInput {
 	return hacks.DetectorInput{
 		Origin:      origin,
@@ -399,7 +399,7 @@ func detectorInput(origin, dest, date, returnDate, currency string, fare float64
 		Date:        date,
 		ReturnDate:  returnDate,
 		Currency:    currency,
-		NaivePrice:  fare * float64(adults),
+		NaivePrice:  fare,
 		Passengers:  adults,
 	}
 }

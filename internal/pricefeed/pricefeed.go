@@ -86,8 +86,12 @@ func Flight(origin, dest, date, returnDate string, adults int, result *models.Fl
 	if s := counterfactual.VsHistory(out.Position, cheapestCurrency, now); s != nil {
 		out.Savings = append(out.Savings, *s)
 	}
-	out.Savings = append(out.Savings, ShiftDay(origin, dest, date, now)...)
-	out.Savings = append(out.Savings, Tier1(origin, dest, now)...)
+	// The grid and the probe cache are filled by watches, for one adult: like
+	// the history, they say nothing about a party's total.
+	if adults <= 1 {
+		out.Savings = append(out.Savings, ShiftDay(origin, dest, date, now)...)
+		out.Savings = append(out.Savings, Tier1(origin, dest, now)...)
+	}
 	return out
 }
 

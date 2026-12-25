@@ -166,7 +166,7 @@ type PlanResult struct {
 	ReturnFlights   []PlanFlight `json:"return_flights"`
 	// RoundTripFares carries native single-ticket round-trip fares — one bookable
 	// ticket per entry covering both directions, whose Price is the full round-trip
-	// total per person (often discounted below the sum of two separate one-ways).
+	// total for all guests (often discounted below the sum of two separate one-ways).
 	// Purely additive: the split OutboundFlights/ReturnFlights view stays populated
 	// exactly as before, so this never weakens the existing two-one-way display. A
 	// native fare is preferred in the cost summary only when it is genuinely cheaper.
@@ -352,7 +352,7 @@ func PlanTrip(ctx context.Context, input PlanInput) (*PlanResult, error) {
 	// FareRoundTrip results — the composed one-way pairs that searchRoundTripComposed
 	// also returns are already represented by the split outbound/return view above,
 	// so including them here would double-count. Each kept fare is one bookable
-	// ticket whose Price is the full round-trip total per person.
+	// ticket whose Price is the full round-trip total for all guests.
 	if rtErr == nil && rtResult != nil && rtResult.Success {
 		result.RoundTripFares = extractTopRoundTripFares(rtResult.Flights, 5)
 	}

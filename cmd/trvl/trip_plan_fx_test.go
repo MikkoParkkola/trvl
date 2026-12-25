@@ -110,8 +110,8 @@ func TestPrintTripPlan_RoundTripFareStandsInForFailedLeg(t *testing.T) {
 	r.ReturnFlights[0].Currency = "GBP"
 	r.RoundTripFares = []trip.PlanFlight{{Price: 300, Currency: "USD", Airline: "Finnair", Route: "HEL-BCN-HEL"}}
 	out := printPlan(t, "EUR", r)
-	// Round trip 150 x 2 guests, hotel 200, total 500.
-	if !strings.Contains(out, "Flights: EUR 300 + Hotel: EUR 200") || !strings.Contains(out, "EUR 500") {
+	// Round trip 150 for both guests, hotel 200, total 350.
+	if !strings.Contains(out, "Flights: EUR 150 + Hotel: EUR 200") || !strings.Contains(out, "EUR 350") {
 		t.Errorf("output lacks the round-trip total:\n%s", out)
 	}
 }

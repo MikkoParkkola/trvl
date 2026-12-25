@@ -39,9 +39,11 @@ func priceCandidate(c *candidate, input OptimizeInput) {
 	c.baseCost = bestFlight.Price
 	c.currency = bestFlight.Currency
 
-	// Check for error fare / flash sale.
+	// Check for error fare / flash sale: the limits are for one traveller, the
+	// fare is the total for all guests.
+	guests := float64(max(input.Guests, 1))
 	isRoundTrip := c.returnDate != ""
-	if hackType, ok := hacks.CheckErrorFare(c.origin, c.dest, c.baseCost, isRoundTrip); ok {
+	if hackType, ok := hacks.CheckErrorFare(c.origin, c.dest, c.baseCost/guests, isRoundTrip); ok {
 		c.hackTypes = append(c.hackTypes, hackType)
 	}
 
@@ -52,13 +54,18 @@ func priceCandidate(c *candidate, input OptimizeInput) {
 		airlineCode = bestFlight.Legs[0].AirlineCode
 	}
 
-	allIn, _ := baggage.AllInCost(
-		bestFlight.Price,
-		airlineCode,
-		input.NeedCheckedBag,
-		!input.CarryOnOnly, // needCarryOn = opposite of carryOnOnly
-		ffStatuses,
-	)
+	// The bag fee is one traveller's: it is added once for each guest.
+	allInWith := func(statuses []baggage.FFStatus) float64 {
+		one, _ := baggage.AllInCost(
+			bestFlight.Price,
+			airlineCode,
+			input.NeedCheckedBag,
+			!input.CarryOnOnly, // needCarryOn = opposite of carryOnOnly
+			statuses,
+		)
+		return bestFlight.Price + (one-bestFlight.Price)*guests
+	}
+	allIn := allInWith(ffStatuses)
 
 	c.bagCost = allIn - bestFlight.Price
 	if c.bagCost < 0 {
@@ -66,14 +73,7 @@ func priceCandidate(c *candidate, input OptimizeInput) {
 	}
 
 	// FF savings: difference between cost without FF and cost with FF.
-	allInNoFF, _ := baggage.AllInCost(
-		bestFlight.Price,
-		airlineCode,
-		input.NeedCheckedBag,
-		!input.CarryOnOnly,
-		nil, // no FF statuses
-	)
-	c.ffSavings = allInNoFF - allIn
+	c.ffSavings = allInWith(nil) - allIn
 	if c.ffSavings < 0 {
 		c.ffSavings = 0
 	}

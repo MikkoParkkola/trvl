@@ -35,6 +35,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -207,7 +208,7 @@ func mapTransaviaOffer(offer transaviaOffer, fallbackCurrency string, party int)
 		Stops:      max(len(legs)-1, 0),
 		Provider:   "transavia",
 		Legs:       legs,
-		BookingURL: transaviaBookingURL(segments[0]),
+		BookingURL: transaviaBookingURL(segments[0], party),
 	}, true
 }
 
@@ -294,7 +295,7 @@ func transaviaParse(s string) (time.Time, error) {
 	return time.Parse(time.RFC3339, s)
 }
 
-func transaviaBookingURL(s transaviaFlight) string {
+func transaviaBookingURL(s transaviaFlight, party int) string {
 	day := s.DepartureDate
 	if t, err := transaviaParse(s.DepartureDate); err == nil {
 		day = t.Format("2006-01-02")
@@ -303,6 +304,6 @@ func transaviaBookingURL(s transaviaFlight) string {
 	q.Set("origin", strings.ToUpper(s.Origin))
 	q.Set("destination", strings.ToUpper(s.Destination))
 	q.Set("outboundDate", day)
-	q.Set("adults", "1")
+	q.Set("adults", strconv.Itoa(party))
 	return "https" + "://" + "www.transavia.com/en-EU/book/?" + q.Encode()
 }

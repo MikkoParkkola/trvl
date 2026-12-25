@@ -9,12 +9,11 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-// expectedPriceRange defines the typical EUR price range for a route class.
-// Prices significantly below the floor suggest an error fare or flash sale.
+// expectedPriceRange is the lowest EUR price one traveller normally pays for a
+// route class. A price below it suggests a flash sale, below half an error fare.
 type expectedPriceRange struct {
-	floorEUR   float64 // below this = likely error fare
-	typicalEUR float64 // average expected fare
-	label      string
+	floorEUR float64
+	label    string
 }
 
 // routePriceRanges maps route distance brackets to expected price ranges.
@@ -25,29 +24,29 @@ var routePriceRanges = []struct {
 	roundtrip expectedPriceRange
 }{
 	{maxDistKm: 1000, // short-haul (HEL→ARN, AMS→LHR)
-		oneway:    expectedPriceRange{floorEUR: 15, typicalEUR: 60, label: "short-haul"},
-		roundtrip: expectedPriceRange{floorEUR: 25, typicalEUR: 100, label: "short-haul"},
+		oneway:    expectedPriceRange{floorEUR: 15, label: "short-haul"},
+		roundtrip: expectedPriceRange{floorEUR: 25, label: "short-haul"},
 	},
 	{maxDistKm: 2500, // medium-haul (HEL→BCN, AMS→ATH)
-		oneway:    expectedPriceRange{floorEUR: 30, typicalEUR: 120, label: "medium-haul"},
-		roundtrip: expectedPriceRange{floorEUR: 50, typicalEUR: 200, label: "medium-haul"},
+		oneway:    expectedPriceRange{floorEUR: 30, label: "medium-haul"},
+		roundtrip: expectedPriceRange{floorEUR: 50, label: "medium-haul"},
 	},
 	{maxDistKm: 5000, // long-haul European (HEL→IST, LHR→TLV)
-		oneway:    expectedPriceRange{floorEUR: 60, typicalEUR: 250, label: "long-haul"},
-		roundtrip: expectedPriceRange{floorEUR: 100, typicalEUR: 400, label: "long-haul"},
+		oneway:    expectedPriceRange{floorEUR: 60, label: "long-haul"},
+		roundtrip: expectedPriceRange{floorEUR: 100, label: "long-haul"},
 	},
 	{maxDistKm: 10000, // intercontinental (HEL→JFK, AMS→BKK)
-		oneway:    expectedPriceRange{floorEUR: 150, typicalEUR: 500, label: "intercontinental"},
-		roundtrip: expectedPriceRange{floorEUR: 250, typicalEUR: 800, label: "intercontinental"},
+		oneway:    expectedPriceRange{floorEUR: 150, label: "intercontinental"},
+		roundtrip: expectedPriceRange{floorEUR: 250, label: "intercontinental"},
 	},
 	{maxDistKm: math.MaxInt32, // ultra-long-haul (HEL→SYD, AMS→NRT)
-		oneway:    expectedPriceRange{floorEUR: 200, typicalEUR: 700, label: "ultra-long-haul"},
-		roundtrip: expectedPriceRange{floorEUR: 350, typicalEUR: 1200, label: "ultra-long-haul"},
+		oneway:    expectedPriceRange{floorEUR: 200, label: "ultra-long-haul"},
+		roundtrip: expectedPriceRange{floorEUR: 350, label: "ultra-long-haul"},
 	},
 }
 
 // CheckErrorFare is an exported lightweight check for use by the optimizer.
-// It returns the hack type ("error_fare" or "flash_sale") and ok=true when
+// price is for one traveller. It returns the hack type ("error_fare" or "flash_sale") and ok=true when
 // the price is anomalously low for the route distance. Returns "", false
 // when the price is normal or the airports are unknown.
 func CheckErrorFare(origin, dest string, price float64, isRoundTrip bool) (hackType string, ok bool) {
@@ -134,9 +133,10 @@ func detectErrorFare(ctx context.Context, in DetectorInput) []Hack {
 		return nil
 	}
 
-	price := in.NaivePrice
+	// The limits are for one traveller, NaivePrice is for the whole party.
+	price := in.NaivePrice / float64(in.party())
 
-	// price (== in.NaivePrice) is already denominated in the caller's
+	// price is already denominated in the caller's
 	// requested currency (see DetectorInput.NaivePrice / DetectorInput.Currency
 	// contract) — it must NOT be converted again from EUR, or every non-EUR
 	// request would show a double-converted figure. But the classification
@@ -158,10 +158,6 @@ func detectErrorFare(ctx context.Context, in DetectorInput) []Hack {
 	if !fok {
 		return nil
 	}
-	dispTypical, tok := convertCurrency(ctx, expected.typicalEUR, "EUR", target)
-	if !tok {
-		return nil
-	}
 
 	// Error fare threshold: price is below 50% of the floor for this route class.
 	// This is aggressive — we want to catch genuine anomalies, not just sales.
@@ -173,27 +169,25 @@ func detectErrorFare(ctx context.Context, in DetectorInput) []Hack {
 		return nil // price is normal
 	}
 
-	dispPrice := price
-	dispFloor := convFloor
-
 	tripType := "one-way"
 	if isRoundTrip {
 		tripType = "round-trip"
 	}
+	// Only the fare itself was seen. The limits are table values, so the text
+	// names no typical price and no percentage.
+	fare := fmt.Sprintf("%s %.0f", target, in.NaivePrice)
+	if in.party() > 1 {
+		fare += fmt.Sprintf(" in total for %d travellers", in.party())
+	}
+	seen := fmt.Sprintf("%s, unusually low for this %s %s route (%.0f km)", fare, expected.label, tripType, dist)
 
 	if price <= errorThreshold {
-		// Likely error fare — book immediately. dispTypical (already in the
-		// target currency) is used for both the discount percentage and the
-		// display text — never the raw EUR expected.typicalEUR mixed with a
-		// target-currency price.
-		discount := math.Round(((dispTypical - price) / dispTypical) * 100)
+		// Likely error fare — book immediately.
 		return []Hack{{
 			Type:  "error_fare",
-			Title: fmt.Sprintf("Possible error fare: %s %.0f for %s %s (%.0f km)", target, dispPrice, expected.label, tripType, dist),
-			Description: fmt.Sprintf(
-				"%s %.0f is %.0f%% below the typical %s %.0f for %s %s routes (%.0f km). "+
-					"This may be an error fare — airlines sometimes honour mispriced tickets. Book immediately if interested.",
-				target, dispPrice, discount, target, dispTypical, expected.label, tripType, dist),
+			Title: "Possible error fare: " + seen,
+			Description: seen + ". " +
+				"This may be an error fare — airlines sometimes honour mispriced tickets. Book immediately if interested.",
 			Currency: target,
 			Steps: []string{
 				"Book immediately — error fares get corrected within hours",
@@ -209,17 +203,12 @@ func detectErrorFare(ctx context.Context, in DetectorInput) []Hack {
 		}}
 	}
 
-	// Flash sale — unusually cheap but not error-level. dispFloor was already
-	// converted above (shared with the threshold comparison) — no second
-	// conversion call needed.
-	discount := math.Round(((dispTypical - price) / dispTypical) * 100)
+	// Flash sale — unusually cheap but not error-level.
 	return []Hack{{
 		Type:  "flash_sale",
-		Title: fmt.Sprintf("Flash sale: %s %.0f for %s %s (%.0f%% below average)", target, dispPrice, expected.label, tripType, discount),
-		Description: fmt.Sprintf(
-			"%s %.0f is below the typical floor of %s %.0f for %s %s routes (%.0f km). "+
-				"This is likely a legitimate flash sale or promotional fare — good deal, book soon.",
-			target, dispPrice, target, dispFloor, expected.label, tripType, dist),
+		Title: "Flash sale: " + seen,
+		Description: seen + ". " +
+			"This is likely a legitimate flash sale or promotional fare — good deal, book soon.",
 		Currency: target,
 		Steps: []string{
 			"Book soon — flash sale inventory is limited",
