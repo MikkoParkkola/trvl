@@ -50,6 +50,10 @@ const (
 	PageUnsupported
 	// PageErrorResponse: ds:1 holds Google's ErrorResponse instead of rows.
 	PageErrorResponse
+	// PageFront: Google's Flights front page, or its empty shell, in place of
+	// the results. Google sends it to some networks, cloud servers among
+	// them, for the same address it answers elsewhere (MIK-11488).
+	PageFront
 	// PageNoData: an HTTP 200 page with no decodable ds:1 block; the markup
 	// changed or the page is something trvl does not know.
 	PageNoData
@@ -158,6 +162,9 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 		trace.sent = time.Now()
 	}
 	c.logPage(trace, pageOutcome(page.Shape))
+	if page.Shape == PageNoData || page.Shape == PageFront {
+		googleLogger().Info("google_page_no_data", "facts", pageFacts(body))
+	}
 	page.Body = body
 	if page.Shape == PageResults {
 		return page, nil
@@ -191,10 +198,12 @@ func classifyFlightsPage(status int, location string, body []byte) FlightsPage {
 	switch {
 	case !ok && GoogleConsentPage(body):
 		page.Shape = PageConsent
+	case ok && errorResponseData(data):
+		page.Shape = PageErrorResponse
+	case frontPage(body, data):
+		page.Shape = PageFront
 	case !ok:
 		page.Shape = PageNoData
-	case errorResponseData(data):
-		page.Shape = PageErrorResponse
 	default:
 		page.Shape = PageResults
 		page.Data = data
