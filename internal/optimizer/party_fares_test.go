@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/baggage"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -70,6 +71,72 @@ func TestPriceCandidate_ConvertsEuroGroundCosts(t *testing.T) {
 		priceCandidate(t.Context(), c, in)
 		if got := rankCandidates([]*candidate{c}, in); len(got.Options) != 0 {
 			t.Errorf("%s with no known rate is still offered: %+v", name, got.Options)
+		}
+	}
+}
+
+// Bag fees are in euros too: they are converted into the fare's currency. One
+// that cannot be is left out, and the option says so.
+func TestPriceCandidate_ConvertsTheBagFee(t *testing.T) {
+	savedAllIn, savedConvert := allInCostIn, convertCurrency
+	t.Cleanup(func() { allInCostIn, convertCurrency = savedAllIn, savedConvert })
+	convertCurrency = func(_ context.Context, amount float64, from, _ string) (float64, string) { return amount, from }
+	allInCostIn = func(_ context.Context, price float64, currency, airline string, checked, carryOn bool, _ []baggage.FFStatus, party int) (float64, string, bool) {
+		if airline != "FR" || checked || !carryOn {
+			t.Errorf("asked for %s, checked %v, carry-on %v", airline, checked, carryOn)
+		}
+		if currency != "SEK" {
+			return 0, "", false
+		}
+		return price + 15*11*float64(party), "", true
+	}
+	const note = "bag fee not included"
+	for currency, bags := range map[string]float64{"SEK": 330, "XYZ": 0} {
+		c := &candidate{searched: true, strategy: "Direct booking", flights: []models.FlightResult{{
+			Price: 2000, Currency: currency, Legs: []models.FlightLeg{{AirlineCode: "FR"}},
+		}}}
+		in := OptimizeInput{Guests: 2, Currency: currency, MaxResults: 5}
+		priceCandidate(t.Context(), c, in)
+		got := rankCandidates([]*candidate{c}, in).Options
+		if len(got) != 1 || got[0].BagCost != bags || got[0].AllInCost != 2000+bags || got[0].FFSavings != 0 {
+			t.Fatalf("%s: %+v, want bags %v on a fare of 2000", currency, got, bags)
+		}
+		if strings.Contains(got[0].Strategy, note) != (bags == 0) {
+			t.Errorf("%s: strategy %q, want %q only without a rate", currency, got[0].Strategy, note)
+		}
+	}
+}
+
+// The limits are in euros. HEL to BCN one way: 30 or less is an error fare,
+// under 60 a flash sale.
+func TestPriceCandidate_JudgesErrorFaresInEuros(t *testing.T) {
+	saved := convertCurrency
+	t.Cleanup(func() { convertCurrency = saved })
+	perEuro := map[string]float64{"SEK": 11, "GBP": 0.5}
+	convertCurrency = func(_ context.Context, amount float64, from, to string) (float64, string) {
+		if rate := perEuro[from]; rate > 0 && to == "EUR" {
+			return amount / rate, to
+		}
+		if from == "" {
+			return amount, to // as destinations.ConvertCurrency does
+		}
+		return amount, from
+	}
+	for _, c := range []struct {
+		price    float64
+		currency string
+		want     []string
+	}{
+		{440, "SEK", []string{"error_fare"}}, // EUR 20 each
+		{50, "GBP", []string{"flash_sale"}},  // EUR 50 each, 25 as a number
+		{100, "GBP", nil},                    // EUR 100 each, 50 as a number
+		{40, "XYZ", nil},
+		{40, "", nil},
+	} {
+		cand := &candidate{origin: "HEL", dest: "BCN", flights: []models.FlightResult{{Price: c.price, Currency: c.currency}}}
+		priceCandidate(t.Context(), cand, OptimizeInput{Guests: 2, CarryOnOnly: true})
+		if !slices.Equal(cand.hackTypes, c.want) {
+			t.Errorf("%v %q for two: %v, want %v", c.price, c.currency, cand.hackTypes, c.want)
 		}
 	}
 }

@@ -8,12 +8,16 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/baggage"
 	"github.com/MikkoParkkola/trvl/internal/destinations"
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/hacks"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-// convertCurrency is a variable so tests convert without the live rates.
-var convertCurrency = destinations.ConvertCurrency
+// Variables so tests convert without the live rates.
+var (
+	convertCurrency = destinations.ConvertCurrency
+	allInCostIn     = flights.AllInCostIn
+)
 
 // priceCandidate computes all-in cost for a searched candidate.
 func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
@@ -68,32 +72,41 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	}
 	c.transferCost = transfer
 
-	// Check for error fare / flash sale: the limits are for one traveller, the
-	// fare is the total for all guests.
-	isRoundTrip := c.returnDate != ""
-	if hackType, ok := hacks.CheckErrorFare(c.origin, c.dest, c.baseCost/guests, isRoundTrip); ok {
-		c.hackTypes = append(c.hackTypes, hackType)
+	// Check for error fare / flash sale: the limits are in euros for one
+	// traveller, the fare is the total for all guests. Without a rate there is
+	// nothing to judge.
+	eur, got := convertCurrency(ctx, c.baseCost/guests, strings.ToUpper(c.currency), "EUR")
+	if c.currency != "" && got == "EUR" {
+		if hackType, ok := hacks.CheckErrorFare(c.origin, c.dest, eur, c.returnDate != ""); ok {
+			c.hackTypes = append(c.hackTypes, hackType)
+		}
 	}
 
-	// Compute baggage costs via AllInCost.
+	// Compute baggage costs via AllInCostIn.
 	ffStatuses := convertFFStatuses(input.FFStatuses)
 	airlineCode := ""
 	if len(bestFlight.Legs) > 0 {
 		airlineCode = bestFlight.Legs[0].AirlineCode
 	}
 
-	// The bag fee is one traveller's: it is added once for each guest.
-	allInWith := func(statuses []baggage.FFStatus) float64 {
-		one, _ := baggage.AllInCost(
+	allInWith := func(statuses []baggage.FFStatus) (float64, bool) {
+		allIn, _, ok := allInCostIn(
+			ctx,
 			bestFlight.Price,
+			bestFlight.Currency,
 			airlineCode,
 			input.NeedCheckedBag,
 			!input.CarryOnOnly, // needCarryOn = opposite of carryOnOnly
 			statuses,
+			int(guests),
 		)
-		return bestFlight.Price + (one-bestFlight.Price)*guests
+		return allIn, ok
 	}
-	allIn := allInWith(ffStatuses)
+	allIn, rated := allInWith(ffStatuses)
+	if !rated {
+		allIn = bestFlight.Price
+		c.strategy += " (bag fee not included: no exchange rate)"
+	}
 
 	c.bagCost = allIn - bestFlight.Price
 	if c.bagCost < 0 {
@@ -101,9 +114,8 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	}
 
 	// FF savings: difference between cost without FF and cost with FF.
-	c.ffSavings = allInWith(nil) - allIn
-	if c.ffSavings < 0 {
-		c.ffSavings = 0
+	if without, ok := allInWith(nil); ok && rated && without > allIn {
+		c.ffSavings = without - allIn
 	}
 
 	// All-in = base + bags - FF savings + transfer cost
