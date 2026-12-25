@@ -158,6 +158,9 @@ func (c *Client) FetchFlightsPageStealth(ctx context.Context, pageURL string, st
 		trace.sent = time.Now()
 	}
 	c.logPage(trace, pageOutcome(page.Shape))
+	if page.Shape == PageNoData {
+		googleLogger().Info("google_page_no_data", "facts", pageFacts(body))
+	}
 	page.Body = body
 	if page.Shape == PageResults {
 		return page, nil
