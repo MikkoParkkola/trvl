@@ -310,6 +310,9 @@ func handleSearchGround(ctx context.Context, args map[string]any, elicit ElicitF
 				summary += " Fewer rows fit the 50 KB result budget."
 			}
 		}
+		for _, o := range result.Offers {
+			summary += "\n\n" + o.Line()
+		}
 		// Partial-failure caveat: some providers returned routes but others timed
 		// out / failed, so this set is not exhaustive — say so rather than imply the
 		// cheapest shown is the cheapest available.

@@ -705,6 +705,10 @@ func searchByNameCore(ctx context.Context, from, to, date string, opts SearchOpt
 	// hits carry it too), unless opted out or this is a nested detector search.
 	attachGroundHackSaving(ctx, result, from, to, date, opts)
 
+	// Tallink's current discount codes for this route, best-effort and only
+	// when a Tallink row exists; a code never changes a fare above.
+	attachTallinkOffers(ctx, result, from, to, date)
+
 	// Cache successful results.
 	if result.Success && !opts.NoCache {
 		if data, err := json.Marshal(result); err == nil {
