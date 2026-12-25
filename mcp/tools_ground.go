@@ -58,6 +58,18 @@ func groundSearchOutputSchema() interface{} {
 			"total_count": schemaIntDesc("Routes found before the cap; narrow with type, provider or max_price to see the rest."),
 			"routes":      groundRoutesOutputSchema(),
 			"error":       schemaString(),
+			"offers": schemaArrayDesc("Discount codes the carrier publishes for this route. A code is never applied to a listed fare.", map[string]interface{}{
+				"type": "object",
+				"properties": map[string]interface{}{
+					"provider":    schemaString(),
+					"code":        schemaString(),
+					"title":       schemaString(),
+					"discount":    schemaString(),
+					"valid_until": schemaStringDesc("Last travel date, ISO 8601."),
+					"url":         schemaString(),
+					"note":        schemaString(),
+				},
+			}),
 			"provider_statuses": schemaArrayDesc("Per-provider outcome. reason is blocked, rate_limited, unavailable, dns, network, timeout or other when a provider did not answer, so a blocked provider is not mistaken for an empty search.", map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{

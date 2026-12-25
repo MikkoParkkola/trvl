@@ -240,6 +240,9 @@ func searchRoundTripByName(ctx context.Context, from, to, date, returnDate strin
 		if res.HackSaving != nil && combined.HackSaving == nil {
 			combined.HackSaving = res.HackSaving
 		}
+		for _, o := range res.Offers {
+			combined.Offers = addOffer(combined.Offers, o)
+		}
 		// Carry each direction's provider outcomes into the combined envelope so a
 		// round-trip is as honest about partial failures as a one-way (otherwise a
 		// timed-out inbound provider would vanish). Direction-prefix the id to keep

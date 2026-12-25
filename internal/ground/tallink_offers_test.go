@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -29,7 +30,11 @@ func offersEnv(t *testing.T, body []byte) *atomic.Int32 {
 	t.Helper()
 	var hits atomic.Int32
 	origClient, origDir, origNow := tallinkOffersClient, tallinkOffersDir, tallinkOffersNow
-	t.Cleanup(func() { tallinkOffersClient, tallinkOffersDir, tallinkOffersNow = origClient, origDir, origNow })
+	tallinkOffersMem = tallinkOffersCache{}
+	t.Cleanup(func() {
+		tallinkOffersClient, tallinkOffersDir, tallinkOffersNow = origClient, origDir, origNow
+		tallinkOffersMem = tallinkOffersCache{}
+	})
 	dir := t.TempDir()
 	tallinkOffersDir = func() string { return dir }
 	tallinkOffersClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
@@ -182,5 +187,61 @@ func TestAttachTallinkOffers_FetchFailureLeavesResultUntouched(t *testing.T) {
 	attachTallinkOffers(context.Background(), res, "Helsinki", "Stockholm", "2027-03-01")
 	if len(res.Offers) != 0 {
 		t.Errorf("offers after failure: %v", res.Offers)
+	}
+}
+
+func TestParseTallinkOffers_BookingDateAndHiddenCharacters(t *testing.T) {
+	got := parseTallinkOffers([]byte(`<h3>Spring&#x9b;31m &#8238;sale</h3><p>Save up to 10%. Book until 31.1.2027.</p>` +
+		`<a href="https://book.tallink.com/?from=hel&amp;to=tal&amp;voucherId=SPRING">Book</a>`))
+	if len(got) != 1 || got[0].ValidUntil != "" {
+		t.Fatalf("offers = %+v, want one without a travel date", got)
+	}
+	if strings.ContainsFunc(got[0].Title, baolauHiddenRune) {
+		t.Errorf("title %q keeps hidden characters", got[0].Title)
+	}
+}
+
+func TestLoadTallinkOffers_ShortOrCancelledSearchLeavesNoTrace(t *testing.T) {
+	hits := offersEnv(t, offersFixture(t))
+	short, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if got := loadTallinkOffers(short); got != nil || hits.Load() != 0 {
+		t.Errorf("a search short of time read the page: hits=%d", hits.Load())
+	}
+	gone, cancelNow := context.WithCancel(context.Background())
+	cancelNow()
+	tallinkOffersClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return nil, r.Context().Err() // as a real transport answers a cancelled request
+	})}
+	loadTallinkOffers(gone)
+	if !tallinkOffersMem.FetchedAt.IsZero() {
+		t.Error("a cancelled search was recorded as a read")
+	}
+}
+
+func TestLoadTallinkOffers_OneReadWithoutAWritableHome(t *testing.T) {
+	hits := offersEnv(t, offersFixture(t))
+	tallinkOffersDir = func() string { return "" }
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { loadTallinkOffers(context.Background()) })
+	}
+	wg.Wait()
+	if hits.Load() != 1 {
+		t.Errorf("page reads = %d, want 1", hits.Load())
+	}
+}
+
+func TestRoundTripKeepsEachCodeOnce(t *testing.T) {
+	happy := models.GroundOffer{Provider: "tallink", Code: "27HAPPY"}
+	late := models.GroundOffer{Provider: "tallink", Code: "LASTMINUTE"}
+	seedGroundCache("OfferFrom", "OfferTo", "2099-12-20", "tallink", 30, happy)
+	seedGroundCache("OfferTo", "OfferFrom", "2099-12-27", "tallink", 35, happy, late)
+	res, err := SearchByName(context.Background(), "OfferFrom", "OfferTo", "2099-12-20", SearchOptions{Currency: "EUR", ReturnDate: "2099-12-27"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if codes(res.Offers) != "27HAPPY,LASTMINUTE" {
+		t.Errorf("round-trip codes = %q, want each once", codes(res.Offers))
 	}
 }

@@ -15,7 +15,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	"unicode"
 
 	"github.com/MikkoParkkola/trvl/internal/atomicjson"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -34,6 +36,13 @@ const (
 	tallinkOffersFailTTL = 15 * time.Minute
 	tallinkOffersMaxBody = 4 << 20
 	tallinkCardLookback  = 4000 // bytes of markup read before a booking link
+)
+
+// tallinkOffersMu lets one search read the page while others wait for its
+// answer; tallinkOffersMem is that answer, for a home that cannot be written.
+var (
+	tallinkOffersMu  sync.Mutex
+	tallinkOffersMem tallinkOffersCache
 )
 
 // Test seams.
@@ -83,12 +92,18 @@ var (
 	tallinkPortRE     = regexp.MustCompile(`^[a-z]{3}$`)
 	tallinkTagRE      = regexp.MustCompile(`<[^>]*>`)
 	tallinkDiscountRE = regexp.MustCompile(`(?i)\b(?:save )?up to \d{1,3}%(?: discount)?|\b\d{1,3}% (?:discount|off)\b`)
-	tallinkUntilRE    = regexp.MustCompile(`(?i)\b(?:until|to) (\d{1,2})\.(\d{1,2})\.(\d{4})\b`)
+	tallinkUntilRE    = regexp.MustCompile(`(?i)\btravel\b[^.]{0,40}?\b(?:until|to) (\d{1,2})\.(\d{1,2})\.(\d{4})\b`)
 	tallinkTitleRE    = regexp.MustCompile(`(?s)<h3[^>]*>(.*?)</h3>`)
 )
 
 func tallinkText(markup string) string {
-	return strings.Join(strings.Fields(html.UnescapeString(tallinkTagRE.ReplaceAllString(markup, " "))), " ")
+	visible := strings.Map(func(r rune) rune {
+		if baolauHiddenRune(r) && !unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, html.UnescapeString(tallinkTagRE.ReplaceAllString(markup, " ")))
+	return strings.Join(strings.Fields(visible), " ")
 }
 
 // parseTallinkOffers reads every card whose booking link carries a voucher
@@ -173,44 +188,66 @@ func fetchTallinkOffers(ctx context.Context) ([]tallinkOffer, error) {
 	return parseTallinkOffers(body), nil
 }
 
-// loadTallinkOffers returns the offers from the disk cache while it is fresh
-// (a day; a failed read counts for fifteen minutes), else reads the page and
-// records the outcome. A failure returns nothing.
+// fresh reports whether the record still answers for the page: a day after a
+// good read, fifteen minutes after a failed one.
+func (c tallinkOffersCache) fresh(now time.Time) bool {
+	ttl := tallinkOffersFailTTL
+	if c.OK {
+		ttl = tallinkOffersTTL
+	}
+	age := now.Sub(c.FetchedAt)
+	return age >= 0 && age < ttl
+}
+
+// loadTallinkOffers returns the offers from memory or disk while they are
+// fresh, else reads the page and records the outcome. A failure returns
+// nothing. A search short of time does not start a read, and a cancelled one
+// records nothing: neither says anything about the page.
 func loadTallinkOffers(ctx context.Context) []tallinkOffer {
+	tallinkOffersMu.Lock()
+	defer tallinkOffersMu.Unlock()
 	now := tallinkOffersNow()
-	dir := tallinkOffersDir()
+	if tallinkOffersMem.fresh(now) {
+		return tallinkOffersMem.Offers
+	}
 	path := ""
-	if dir != "" {
+	if dir := tallinkOffersDir(); dir != "" {
 		path = filepath.Join(dir, "tallink-offers.json")
 		if b, err := os.ReadFile(path); err == nil {
 			var c tallinkOffersCache
-			ttl := tallinkOffersFailTTL
-			if json.Unmarshal(b, &c) == nil {
-				if c.OK {
-					ttl = tallinkOffersTTL
-				}
-				if age := now.Sub(c.FetchedAt); age >= 0 && age < ttl {
-					return c.Offers
-				}
+			if json.Unmarshal(b, &c) == nil && c.fresh(now) {
+				tallinkOffersMem = c
+				return c.Offers
 			}
 		}
+	}
+	if dl, ok := ctx.Deadline(); ok && time.Until(dl) < 2*tallinkOffersTimeout {
+		return nil
 	}
 	offers, err := fetchTallinkOffers(ctx)
 	if err != nil {
 		slog.Debug("tallink offers: not read", "error", err)
+		if ctx.Err() != nil {
+			return nil
+		}
 	}
+	// A page that parses to nothing counts as a failed read: the layout
+	// probably changed, so it is retried soon rather than trusted for a day.
+	tallinkOffersMem = tallinkOffersCache{FetchedAt: now, OK: err == nil && len(offers) > 0, Offers: offers}
 	if path != "" {
-		// A page that parses to nothing counts as a failed read: the layout
-		// probably changed, so it is retried soon rather than trusted for a day.
-		rec := tallinkOffersCache{FetchedAt: now, OK: err == nil && len(offers) > 0, Offers: offers}
-		if werr := atomicjson.Write(path, rec); werr != nil {
+		if werr := atomicjson.Write(path, tallinkOffersMem); werr != nil {
 			slog.Debug("tallink offers: cache not written", "error", werr)
 		}
 	}
-	if err != nil {
-		return nil
-	}
 	return offers
+}
+
+// addOffer appends the offer unless its code is already listed.
+func addOffer(list []models.GroundOffer, o models.GroundOffer) []models.GroundOffer {
+	if slices.ContainsFunc(list, func(x models.GroundOffer) bool { return x.Provider == o.Provider && x.Code == o.Code }) {
+		return list
+	}
+	return append(list, o)
 }
 
 // tallinkOffersFor returns the codes that match the searched route in either
@@ -230,7 +267,7 @@ func tallinkOffersFor(ctx context.Context, from, to, date string) []models.Groun
 		if o.ValidUntil != "" && (len(date) != len(o.ValidUntil) || date > o.ValidUntil) {
 			continue
 		}
-		out = append(out, models.GroundOffer{
+		out = addOffer(out, models.GroundOffer{
 			Provider: "tallink", Code: o.Code, Title: o.Title, Discount: o.Discount,
 			ValidUntil: o.ValidUntil, URL: tallinkOffersURL, Note: models.GroundOfferNote,
 		})
