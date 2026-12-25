@@ -242,7 +242,7 @@ Examples:
 			var pricePos *pricesignal.Position
 			var savings []counterfactual.Saving
 			now := time.Now()
-			if fr, ok := searchPriceFeed(origins, destinations, date, returnDate, result, now); ok {
+			if fr, ok := searchPriceFeed(origins, destinations, date, returnDate, opts.Party(), result, now); ok {
 				pricePos = fr.Position
 				savings = fr.Savings
 
@@ -315,7 +315,7 @@ Examples:
 				return models.FormatJSON(os.Stdout, result)
 			}
 
-			if err := printFlightsTable(cmd.Context(), strings.Join(origins, ","), strings.Join(destinations, ","), result, explain); err != nil {
+			if err := printFlightsTable(cmd.Context(), strings.Join(origins, ","), strings.Join(destinations, ","), result, explain, opts.Party()); err != nil {
 				return err
 			}
 			printPricePosition(os.Stdout, pricePos)
@@ -405,7 +405,7 @@ func applyCurrencyFlags(opts *flights.SearchOptions, currency string, maxPrice i
 // printFlightsTable renders flight results as an ASCII table. Every fare in
 // result.Flights is already in the ranking currency (the search converts them);
 // fares that could not be converted are listed apart under the table.
-func printFlightsTable(ctx context.Context, origin, destination string, result *models.FlightSearchResult, explain bool) error {
+func printFlightsTable(ctx context.Context, origin, destination string, result *models.FlightSearchResult, explain bool, party int) error {
 	if !result.Success {
 		_, _ = fmt.Fprintf(os.Stderr, "Search failed: %s\n", result.Error)
 		return nil
@@ -507,7 +507,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 			if airlineCode == "" {
 				continue
 			}
-			allIn, breakdown, ok := allInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses)
+			allIn, breakdown, ok := allInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses, party)
 			if !ok {
 				allInData[i] = allInInfo{unavailable: true}
 				showAllIn = true
@@ -743,9 +743,9 @@ func soloFailureResult(result *models.FlightSearchResult, provider string, err e
 // its price signals. ok is false when the search spans several airports (its
 // cheapest fare has no one route to be filed under) or found nothing.
 // returnDate keeps a round trip in its own series (MIK-10963).
-func searchPriceFeed(origins, destinations []string, date, returnDate string, result *models.FlightSearchResult, now time.Time) (pricefeed.FlightResult, bool) {
+func searchPriceFeed(origins, destinations []string, date, returnDate string, adults int, result *models.FlightSearchResult, now time.Time) (pricefeed.FlightResult, bool) {
 	if len(origins) != 1 || len(destinations) != 1 || result == nil || len(result.Flights) == 0 {
 		return pricefeed.FlightResult{}, false
 	}
-	return pricefeed.Flight(origins[0], destinations[0], date, returnDate, result, now), true
+	return pricefeed.Flight(origins[0], destinations[0], date, returnDate, adults, result, now), true
 }

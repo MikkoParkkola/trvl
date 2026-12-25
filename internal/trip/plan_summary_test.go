@@ -12,8 +12,9 @@ import (
 // test opts in.
 func planFixture() (*PlanResult, PlanInput) {
 	result := &PlanResult{
-		OutboundFlights: []PlanFlight{{Price: 100, ComparablePrice: 120, Currency: "USD"}},
-		ReturnFlights:   []PlanFlight{{Price: 80, Currency: "USD"}},
+		// Fares are the total for both guests (MIK-11941).
+		OutboundFlights: []PlanFlight{{Price: 200, ComparablePrice: 240, Currency: "USD"}},
+		ReturnFlights:   []PlanFlight{{Price: 160, Currency: "USD"}},
 		Hotels:          []PlanHotel{{Total: 400, Currency: "USD"}},
 	}
 	return result, PlanInput{Destination: "Nowhereville", Guests: 2, Currency: "EUR"}
@@ -25,9 +26,18 @@ func TestBuildPlanSummary_AllConvertedSumsInTarget(t *testing.T) {
 	if s.Incomplete || len(s.Unconverted) != 0 {
 		t.Fatalf("incomplete=%v unconverted=%v, want a complete summary", s.Incomplete, s.Unconverted)
 	}
-	// Per person all-in 60+40, headline 50+40; two guests; hotel 200.
+	// Both guests: all-in 120+80, headline 100+80; hotel 200.
 	if s.FlightsTotal != 180 || s.BaggageTotal != 20 || s.HotelTotal != 200 || s.GrandTotal != 400 || s.PerPerson != 200 || s.Currency != "EUR" {
 		t.Fatalf("summary = %+v, want flights 180, baggage 20, hotel 200, grand 400, per person 200 EUR", s)
+	}
+}
+
+// MIK-11941: the plan searches for its guests, so a fare is counted once.
+func TestBuildPlanSummary_FareIsTheTotalForTheGuests(t *testing.T) {
+	result := &PlanResult{OutboundFlights: []PlanFlight{{Price: 200, ComparablePrice: 230, Currency: "EUR"}}}
+	s := buildPlanSummary(context.Background(), result, PlanInput{Destination: "Nowhereville", Guests: 2, Currency: "EUR"}, 0, fakeFX)
+	if s.FlightsTotal != 200 || s.BaggageTotal != 30 || s.GrandTotal != 230 || s.PerPerson != 115 {
+		t.Fatalf("summary = %+v, want flights 200, baggage 30, grand 230, per person 115", s)
 	}
 }
 
@@ -62,12 +72,12 @@ func TestBuildPlanSummary_BlankHotelCurrencyIsUnconverted(t *testing.T) {
 func TestBuildPlanSummary_RoundTripFareCoversAFailedLeg(t *testing.T) {
 	result, input := planFixture()
 	result.ReturnFlights[0].Currency = "GBP"
-	result.RoundTripFares = []PlanFlight{{Price: 300, Currency: "USD"}}
+	result.RoundTripFares = []PlanFlight{{Price: 600, Currency: "USD"}}
 	s := buildPlanSummary(context.Background(), result, input, 0, fakeFX)
 	if s.Incomplete {
 		t.Fatalf("unconverted=%v, want the converted round-trip fare to stand in", s.Unconverted)
 	}
-	// Round trip 150 per person, two guests, hotel 200.
+	// Round trip 300 for both guests, hotel 200.
 	if s.FlightsTotal != 300 || s.GrandTotal != 500 {
 		t.Fatalf("summary = %+v, want flights 300 and grand 500", s)
 	}
@@ -111,7 +121,7 @@ func TestBuildPlanSummary_ReturnOnlyFlightCounts(t *testing.T) {
 	result, input := planFixture()
 	result.OutboundFlights = nil
 	s := buildPlanSummary(context.Background(), result, input, 0, fakeFX)
-	// Return 40 per person, two guests, hotel 200.
+	// Return 80 for both guests, hotel 200.
 	if s.Incomplete || s.FlightsTotal != 80 || s.GrandTotal != 280 {
 		t.Fatalf("summary = %+v, want a complete summary with flights 80 and grand 280", s)
 	}

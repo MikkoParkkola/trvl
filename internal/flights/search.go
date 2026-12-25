@@ -144,6 +144,10 @@ type SearchOptions struct {
 // replacement search implementation per call.
 type SearchFunc func(ctx context.Context, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error)
 
+// Party is the number of travellers every fare of this search is for, never
+// below 1.
+func (o SearchOptions) Party() int { return max(o.Adults, 1) }
+
 // defaults fills in zero-value fields with sensible defaults.
 func (o *SearchOptions) defaults() {
 	if o.Adults <= 0 {

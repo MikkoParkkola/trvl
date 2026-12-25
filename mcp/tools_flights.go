@@ -389,7 +389,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 			// The baggage fees are in euro: the shared helper converts them into
 			// the fare's currency, and reports a fee it cannot convert, for which
 			// no all-in cost is shown.
-			if allIn, breakdown, rated := flights.AllInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses); airlineCode != "" && rated {
+			if allIn, breakdown, rated := flights.AllInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses, opts.Party()); airlineCode != "" && rated {
 				if breakdown != "" {
 					enrichedFlights[i].AllInCost = allIn
 					enrichedFlights[i].BagBreakdown = breakdown
@@ -491,7 +491,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	var pricePos *pricesignal.Position
 	var cfSavings []counterfactual.Saving
 	if !multiAirportRoute(flights.ParseAirports(origin), flights.ParseAirports(dest)) {
-		pricePos, cfSavings = flightPriceSignals(primaryOrigin, primaryDest, date, opts.ReturnDate, result)
+		pricePos, cfSavings = flightPriceSignals(primaryOrigin, primaryDest, date, opts.ReturnDate, opts.Party(), result)
 	}
 
 	// Build structured response.

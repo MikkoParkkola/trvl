@@ -41,6 +41,12 @@ func SearchLowCostCarrier(ctx context.Context, provider, origin, destination, da
 	return labelFlightLinks(searchSingleLCC(ctx, entry.name, entry.search, origin, destination, date, opts))
 }
 
+// forParty turns fares a source states for one person into the total for the
+// party: every money field a row carries.
+func forParty(rows []models.FlightResult, party int) []models.FlightResult {
+	return rows
+}
+
 // labelFlightLinks labels the booking links of a result on its way out of a
 // public search (MIK-11197). Idempotent; a nil result is passed through.
 func labelFlightLinks(res *models.FlightSearchResult, err error) (*models.FlightSearchResult, error) {

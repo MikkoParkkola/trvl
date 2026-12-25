@@ -154,10 +154,10 @@ func TestMIK11533_ProviderOwnUnrankedFaresSurviveTheMerge(t *testing.T) {
 // An adjustment that cannot be put in the fare's currency (the fare names none)
 // makes the all-in cost unknown; no adjustment needs no currency.
 func TestMIK11533_AllInCostNeedsACurrencyForAnAdjustment(t *testing.T) {
-	if _, _, ok := AllInCostIn(t.Context(), 100, "", "FR", false, true, nil); ok {
+	if _, _, ok := AllInCostIn(t.Context(), 100, "", "FR", false, true, nil, 1); ok {
 		t.Error("a fare with no currency and a 15 EUR fee: want ok false")
 	}
-	if allIn, _, ok := AllInCostIn(t.Context(), 100, "", "ZZ", false, true, nil); !ok || allIn != 100 {
+	if allIn, _, ok := AllInCostIn(t.Context(), 100, "", "ZZ", false, true, nil, 1); !ok || allIn != 100 {
 		t.Errorf("no fee, no currency: all-in = %.0f, ok = %v, want 100 true", allIn, ok)
 	}
 }

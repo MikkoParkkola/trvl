@@ -215,7 +215,7 @@ func TestApplyComparableBaseline_LCCBagRanking(t *testing.T) {
 		{Price: 45, Currency: "EUR", Provider: "ryanair", Legs: leg("FR")},
 		{Price: 55, Currency: "EUR", Provider: "finnair", Legs: leg("AY")},
 	}
-	baselineFees(t.Context(), flights)
+	baselineFees(t.Context(), flights, 1)
 	if flights[0].ComparablePrice == 0 {
 		t.Fatal("Ryanair comparable price not set (expected carry-on fee added)")
 	}

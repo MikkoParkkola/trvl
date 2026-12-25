@@ -368,7 +368,7 @@ func RouteKey(kind, origin, destination, date string) string {
 // "outbound/return" date slot (MIK-10963): its price covers both legs, so it
 // must never land in the one-way series for its outbound date. Readers that
 // only understand kind FLIGHT (travelgraph) skip these keys.
-func FlightRouteKey(origin, destination, depart, ret string) string {
+func FlightRouteKey(origin, destination, depart, ret string, adults int) string {
 	depart, ret = strings.TrimSpace(depart), strings.TrimSpace(ret)
 	if ret == "" {
 		return RouteKey("flight", origin, destination, depart)
