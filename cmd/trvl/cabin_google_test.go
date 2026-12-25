@@ -106,6 +106,28 @@ func TestCabinsToAScriptAskGoogleOnce(t *testing.T) {
 	}
 }
 
+func TestBetterCabin(t *testing.T) {
+	fare := func(p float64) cabinResult {
+		return cabinResult{Price: p, Currency: "EUR", ProviderStatuses: []models.ProviderStatus{{ID: fmt.Sprint(p)}}}
+	}
+	none := cabinResult{Error: "no flights"}
+	for name, c := range map[string]struct {
+		had, now cabinResult
+		price    float64
+		sources  string
+	}{
+		"lower now":            {fare(200), fare(150), 150, "150"},
+		"dearer now":           {fare(150), fare(200), 150, "200"},
+		"found only now":       {none, fare(150), 150, "150"},
+		"found only before":    {fare(200), none, 200, "200"},
+		"another currency now": {fare(200), cabinResult{Price: 300, Currency: "USD", ProviderStatuses: []models.ProviderStatus{{ID: "usd"}}}, 300, "usd"},
+	} {
+		if got := betterCabin(c.had, c.now); got.Price != c.price || got.Error != "" || got.ProviderStatuses[0].ID != c.sources {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
 func TestCabinsKeepTheirFaresWhenInterrupted(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	d := &cabinDesk{google: map[models.CabinClass]float64{models.PremiumEconomy: 150, models.Business: 250}}

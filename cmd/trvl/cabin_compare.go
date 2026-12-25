@@ -143,7 +143,9 @@ func runCabinComparison(ctx context.Context, origins, destinations []string, dat
 // with the later search's sources.
 func betterCabin(had, now cabinResult) cabinResult {
 	if had.Error == "" && (now.Error != "" || (now.Currency == had.Currency && now.Price >= had.Price)) {
-		had.ProviderStatuses = now.ProviderStatuses
+		if len(now.ProviderStatuses) > 0 {
+			had.ProviderStatuses = now.ProviderStatuses
+		}
 		return had
 	}
 	return now

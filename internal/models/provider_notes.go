@@ -26,7 +26,7 @@ func FareAgeLines(statuses []ProviderStatus, now time.Time, loc *time.Location) 
 func GoogleAnswered(statuses []ProviderStatus) bool {
 	for _, st := range statuses {
 		answered := st.Status == StatusOK || st.Status == StatusCheckedHit || st.Status == StatusCheckedNoHit
-		if answered && strings.HasSuffix(st.ID, "google_flights") { // also native_roundtrip:google_flights
+		if answered && (st.ID == "google_flights" || strings.HasSuffix(st.ID, ":google_flights")) { // native_roundtrip:google_flights
 			return true
 		}
 	}

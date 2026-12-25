@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `trvl flights --compare-cabins` in a terminal shows its answer, then asks Google Flights for the other three cabins, 25 seconds apart, and shows the updated prices; Ctrl-C keeps the first answer. JSON and pipes get the first answer only (MIK-11547).
-- `trvl multi-city` in a terminal shows its answer, then asks Google Flights for up to four more flights of the route, 25 seconds apart, and shows the updated prices; Ctrl-C keeps the first answer. The table names whose fare each price is (`source`), and JSON and MCP list the flights without a Google answer (`google_not_asked`) (MIK-11547).
+- `trvl flights --compare-cabins` in a terminal shows its answer, then asks Google Flights for the other three cabins, 25 seconds apart, and shows the updated prices; Ctrl-C stops and keeps the fares found so far. JSON and pipes get the first answer only (MIK-11547).
+- `trvl multi-city` in a terminal shows its answer, then asks Google Flights for up to four more flights of the route, 25 seconds apart, and shows the updated prices; Ctrl-C stops and keeps the fares found so far. The table names whose fare each price is (`source`), and JSON and MCP list the flights without a Google answer (`google_not_asked`) (MIK-11547).
 
 ### Changed
 
