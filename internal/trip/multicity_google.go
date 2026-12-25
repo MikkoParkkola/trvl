@@ -36,7 +36,7 @@ func newLegPrices() *legPrices {
 // lower price: both were on sale moments apart.
 func (p *legPrices) record(leg string, result *models.FlightSearchResult, err error, cur string, askedGoogle bool) {
 	if askedGoogle {
-		p.google[leg] = googleAnswered(result)
+		p.google[leg] = result != nil && models.GoogleAnswered(result.ProviderStatuses)
 		p.refused = !p.google[leg]
 	}
 	price, why := cheapestLegFare(result, err, cur)
@@ -52,20 +52,6 @@ func (p *legPrices) record(leg string, result *models.FlightSearchResult, err er
 			}
 		}
 	}
-}
-
-// googleAnswered reports whether Google Flights answered this search, with
-// fares or with none.
-func googleAnswered(result *models.FlightSearchResult) bool {
-	if result == nil {
-		return false
-	}
-	for _, st := range result.ProviderStatuses {
-		if st.ID == "google_flights" {
-			return st.Status == models.StatusOK || st.Status == models.StatusCheckedHit || st.Status == models.StatusCheckedNoHit
-		}
-	}
-	return false
 }
 
 // describe fills in, per segment, whose fare it is, and names the legs of the

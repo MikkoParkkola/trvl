@@ -48,60 +48,59 @@ func runCabinComparison(ctx context.Context, origins, destinations []string, dat
 	// other cabins are priced by the other providers (MIK-11488 RT.7).
 	action := flights.WithGoogleGrant(ctx)
 
-	for i, cs := range cabinClasses {
-		wg.Add(1)
-		go func(idx int, spec cabinSpec) {
-			defer wg.Done()
-			ctx := action
-			if idx > 0 {
-				ctx = flights.WithoutGooglePage(action)
-			}
+	// search fills in one cabin; its context says whether it may ask Google.
+	search := func(ctx context.Context, idx int, spec cabinSpec) {
+		opts := baseOpts
+		opts.CabinClass = spec.Class
 
-			opts := baseOpts
-			opts.CabinClass = spec.Class
+		var result *models.FlightSearchResult
+		var err error
+		if len(origins) > 1 || len(destinations) > 1 {
+			result, err = flights.SearchMultiAirport(ctx, origins, destinations, date, opts)
+		} else {
+			result, err = flights.SearchFlights(ctx, origins[0], destinations[0], date, opts)
+		}
 
-			var result *models.FlightSearchResult
-			var err error
-			if len(origins) > 1 || len(destinations) > 1 {
-				result, err = flights.SearchMultiAirport(ctx, origins, destinations, date, opts)
+		if err != nil {
+			results[idx] = cabinResult{Cabin: spec.Name, Error: err.Error()}
+			if result != nil {
+				results[idx].ProviderStatuses = result.ProviderStatuses
+				errs[idx] = withFailureLines(err, result.ProviderStatuses)
 			} else {
-				result, err = flights.SearchFlights(ctx, origins[0], destinations[0], date, opts)
+				errs[idx] = err
 			}
+			return
+		}
+		if !result.Success || len(result.Flights) == 0 {
+			results[idx] = cabinResult{Cabin: spec.Name, Error: "no flights", ProviderStatuses: result.ProviderStatuses}
+			return
+		}
 
-			if err != nil {
-				results[idx] = cabinResult{Cabin: spec.Name, Error: err.Error()}
-				if result != nil {
-					results[idx].ProviderStatuses = result.ProviderStatuses
-					errs[idx] = withFailureLines(err, result.ProviderStatuses)
-				} else {
-					errs[idx] = err
-				}
-				return
-			}
-			if !result.Success || len(result.Flights) == 0 {
-				results[idx] = cabinResult{Cabin: spec.Name, Error: "no flights", ProviderStatuses: result.ProviderStatuses}
-				return
-			}
+		best := result.Flights[0]
+		airline := ""
+		duration := 0
+		if len(best.Legs) > 0 {
+			airline = best.Legs[0].Airline
+			duration = best.Legs[0].Duration
+		}
 
-			best := result.Flights[0]
-			airline := ""
-			duration := 0
-			if len(best.Legs) > 0 {
-				airline = best.Legs[0].Airline
-				duration = best.Legs[0].Duration
-			}
-
-			results[idx] = cabinResult{
-				Cabin:    spec.Name,
-				Price:    best.Price,
-				Currency: best.Currency,
-				Airline:  airline,
-				Stops:    best.Stops,
-				Duration: duration,
-				// Kept on success too, so a partial search stays visible.
-				ProviderStatuses: result.ProviderStatuses,
-			}
-		}(i, cs)
+		results[idx] = cabinResult{
+			Cabin:    spec.Name,
+			Price:    best.Price,
+			Currency: best.Currency,
+			Airline:  airline,
+			Stops:    best.Stops,
+			Duration: duration,
+			// Kept on success too, so a partial search stays visible.
+			ProviderStatuses: result.ProviderStatuses,
+		}
+	}
+	for i, spec := range cabinClasses {
+		cabinCtx := action
+		if i > 0 {
+			cabinCtx = flights.WithoutGooglePage(action)
+		}
+		wg.Go(func() { search(cabinCtx, i, spec) })
 	}
 
 	wg.Wait()
@@ -116,7 +115,38 @@ func runCabinComparison(ctx context.Context, origins, destinations []string, dat
 	}
 
 	printCabinTable(fmt.Sprintf("%s → %s", strings.Join(origins, ","), strings.Join(destinations, ",")), date, results)
-	return failure
+	// A person watching gets Google's fares for the other cabins too, one page
+	// at a time, unless Google did not answer the first (MIK-11547).
+	if failure != nil || !stdoutIsTerminal() || !models.GoogleAnswered(results[0].ProviderStatuses) {
+		return failure
+	}
+	googlePass(ctx, len(results)-1, "cabins", func(ctx context.Context) {
+		for i := 1; i < len(results); i++ {
+			had := results[i]
+			search(flights.WithGoogleGrant(ctx), i, cabinClasses[i])
+			if ctx.Err() != nil {
+				results[i] = had // interrupted: this cabin was not searched
+				return
+			}
+			answered := models.GoogleAnswered(results[i].ProviderStatuses)
+			results[i] = betterCabin(had, results[i])
+			if !answered {
+				return // no page after a refusal; the table names it
+			}
+		}
+	})
+	printCabinTable(strings.Join(origins, ",")+" → "+strings.Join(destinations, ","), date, results)
+	return nil
+}
+
+// betterCabin is the lower fare of two searches of one cabin moments apart,
+// with the later search's sources.
+func betterCabin(had, now cabinResult) cabinResult {
+	if had.Error == "" && (now.Error != "" || (now.Currency == had.Currency && now.Price >= had.Price)) {
+		had.ProviderStatuses = now.ProviderStatuses
+		return had
+	}
+	return now
 }
 
 func withFailureLines(err error, statuses []models.ProviderStatus) error {

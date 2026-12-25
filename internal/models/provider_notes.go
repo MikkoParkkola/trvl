@@ -21,6 +21,18 @@ func FareAgeLines(statuses []ProviderStatus, now time.Time, loc *time.Location) 
 	return strings.Join(lines, "\n")
 }
 
+// GoogleAnswered reports whether Google Flights answered a search, with fares
+// or with none: false when it refused, failed or was not asked.
+func GoogleAnswered(statuses []ProviderStatus) bool {
+	for _, st := range statuses {
+		answered := st.Status == StatusOK || st.Status == StatusCheckedHit || st.Status == StatusCheckedNoHit
+		if answered && strings.HasSuffix(st.ID, "google_flights") { // also native_roundtrip:google_flights
+			return true
+		}
+	}
+	return false
+}
+
 func fareAge(d time.Duration) string {
 	switch mins := int(d / time.Minute); {
 	case mins < 1:
