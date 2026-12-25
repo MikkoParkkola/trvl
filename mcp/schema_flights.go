@@ -16,7 +16,7 @@ func flightSearchOutputSchema() interface{} {
 			"flights": schemaArray(map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
-					"price":         schemaNum(),
+					"price":         schemaNumDesc("Total for all travellers searched for"),
 					"currency":      schemaString(),
 					"duration":      schemaInt(),
 					"stops":         schemaInt(),
@@ -127,7 +127,7 @@ func dateSearchOutputSchema() interface{} {
 				"type": "object",
 				"properties": map[string]interface{}{
 					"date":        schemaString(),
-					"price":       schemaNum(),
+					"price":       schemaNumDesc("Total for all travellers searched for"),
 					"currency":    schemaString(),
 					"return_date": schemaString(),
 					"fare_type": map[string]interface{}{

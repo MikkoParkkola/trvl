@@ -52,12 +52,12 @@ func extractTopFlights(flts []models.FlightResult, n int) []PlanFlight {
 	return result
 }
 
-// cheaperPerPersonFlights returns the lower per-person flight cost between the
+// cheaperFlights returns the lower flight cost between the
 // summed two-one-way total and a native single-ticket round-trip total. A native
 // fare wins only when it is present (> 0) AND strictly cheaper; otherwise the
 // two-one-way total is returned unchanged, keeping the summary byte-identical to
 // the pre-native behaviour when no cheaper native fare exists. Pure: no I/O.
-func cheaperPerPersonFlights(twoOneWays, nativeRoundTrip float64) float64 {
+func cheaperFlights(twoOneWays, nativeRoundTrip float64) float64 {
 	if nativeRoundTrip > 0 && nativeRoundTrip < twoOneWays {
 		return nativeRoundTrip
 	}
@@ -76,7 +76,7 @@ func comparableOrPrice(f PlanFlight) float64 {
 
 // extractTopRoundTripFares maps native single-ticket round-trip fares to
 // PlanFlights. Only FareRoundTrip results are kept — a single bookable ticket
-// whose Price is the full round-trip total per person. The Route spans both
+// whose Price is the full round-trip total for all guests. The Route spans both
 // directions (e.g. "HEL -> BCN -> HEL"), built from the Direction-tagged legs so
 // the inbound leg is never silently dropped. Mirrors extractTopFlights' price
 // sort, zero-price filter, and cap.
@@ -563,7 +563,7 @@ func buildPlanSummary(ctx context.Context, result *PlanResult, input PlanInput, 
 	}
 
 	// Prefer the cheaper of {two one-ways, native single-ticket round-trip}. The
-	// native RT price is ALREADY a full round-trip per person, so it competes
+	// native RT price is ALREADY a full round-trip total, so it competes
 	// directly against cheapOut+cheapRet -- no doubling. The cheaper-of decision
 	// is made on the all-in cost, and the matching headline figure is tracked so
 	// the baggage delta is consistent with the branch actually chosen.
@@ -573,20 +573,19 @@ func buildPlanSummary(ctx context.Context, result *PlanResult, input PlanInput, 
 		cheapRT, cheapRTHl, rtOK = leg(result.RoundTripFares[0])
 	}
 
-	var perPersonAllIn, perPersonHeadline float64
+	// The plan searched for its guests, so every fare is already their total.
+	var flightsAllIn, flightsHeadline float64
 	switch {
 	case oneWayOK && rtOK && cheapRT > 0 && cheapRT < cheapOut+cheapRet:
-		perPersonAllIn, perPersonHeadline = cheapRT, cheapRTHl
+		flightsAllIn, flightsHeadline = cheapRT, cheapRTHl
 	case oneWayOK:
-		perPersonAllIn, perPersonHeadline = cheapOut+cheapRet, cheapOutHl+cheapRetHl
+		flightsAllIn, flightsHeadline = cheapOut+cheapRet, cheapOutHl+cheapRetHl
 	case rtOK:
-		perPersonAllIn, perPersonHeadline = cheapRT, cheapRTHl
+		flightsAllIn, flightsHeadline = cheapRT, cheapRTHl
 	case len(result.OutboundFlights) > 0 || len(result.ReturnFlights) > 0 || len(result.RoundTripFares) > 0:
 		unconverted = append(unconverted, "flights")
 	}
 
-	flightsHeadline := perPersonHeadline * float64(input.Guests)
-	flightsAllIn := perPersonAllIn * float64(input.Guests)
 	baggageTotal := flightsAllIn - flightsHeadline
 	if baggageTotal < 0 {
 		baggageTotal = 0 // never let a stale comparable under-report fares

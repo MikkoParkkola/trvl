@@ -114,6 +114,7 @@ func runCabinComparison(ctx context.Context, origins, destinations []string, dat
 		return afterOwnJSON(failure)
 	}
 
+	printPartyNote(baseOpts.Party())
 	printCabinTable(fmt.Sprintf("%s → %s", strings.Join(origins, ","), strings.Join(destinations, ",")), date, results)
 	// A person watching gets Google's fares for the other cabins too, one page
 	// at a time, unless Google did not answer the first (MIK-11547).
@@ -167,6 +168,13 @@ func allCabinsFailed(errs []error) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// printPartyNote says once, above a table, whom its prices cover.
+func printPartyNote(party int) {
+	if party > 1 {
+		fmt.Printf("Prices are the total for all %d travellers.\n\n", party)
+	}
 }
 
 // printCabinTable renders the cabin comparison, marking cabins whose search

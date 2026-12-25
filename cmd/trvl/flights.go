@@ -342,7 +342,7 @@ Examples:
 	cmd.Flags().StringVar(&maxStops, "stops", "any", "Max stops: any, nonstop, one_stop, two_plus")
 	cmd.Flags().StringVar(&sortBy, "sort", "", "Sort by: cheapest, duration, departure, arrival")
 	cmd.Flags().StringSliceVar(&airlines, "airline", nil, "Filter by airline IATA code (repeatable)")
-	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers")
+	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers; prices are the total for all travellers")
 	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default); 0 = no limit. Overrides the saved profile budget cap when set.")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")
 	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every fare is converted to, compared and budgeted in (e.g. EUR, USD). Empty = your display currency (EUR by default)")
@@ -448,6 +448,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 	matchedDeals := matchRouteDeals(ctx, origin, destination)
 	models.Banner(os.Stdout, "✈️", fmt.Sprintf("Flights · %s", result.TripType), bannerLines...)
 	fmt.Println()
+	printPartyNote(party)
 	// Some providers failed: say so above the table, so the list and the
 	// cheapest line below are not read as the whole market (MIK-8088).
 	partialNote := models.PartialCoverageNote(result.ProviderStatuses)

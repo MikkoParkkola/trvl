@@ -24,6 +24,9 @@ func SearchAFKLM(ctx context.Context, origin, destination, date string, opts Sea
 }
 
 func searchAFKLM(ctx context.Context, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	if opts.Party() > 1 {
+		return nil, fmt.Errorf("afklm: %w", errPartyPrice)
+	}
 	// PolicyExternal: the user asked for AF-KLM by name, so consulting the
 	// Keychain (and 1Password, when AFKLM_OP_REF names the item) is expected
 	// rather than a surprise. Each backend is individually bounded and detached

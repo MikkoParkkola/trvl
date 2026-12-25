@@ -196,6 +196,9 @@ func runTransaviaProvider(ctx context.Context, client *batchexec.Client, origin,
 }
 
 func runEasyjetProvider(ctx context.Context, client *batchexec.Client, origin, destination, date, currency string, opts SearchOptions) providerOutcome {
+	if easyjetConfigured() && opts.Party() > 1 {
+		return providerOutcome{status: partyPriceSkip("easyjet", "easyJet")}
+	}
 	if !easyjetSearchEligible(client, opts) {
 		fixHint := "search one-way economy; drop the alliance/airline filter"
 		reason := "options not supported by easyJet direct (round-trip / non-economy cabin / alliance filter / non-U2 airline filter)"
@@ -236,6 +239,9 @@ func runEasyjetProvider(ctx context.Context, client *batchexec.Client, origin, d
 }
 
 func runVuelingProvider(ctx context.Context, client *batchexec.Client, origin, destination, date, currency string, opts SearchOptions) providerOutcome {
+	if vuelingConfigured() && opts.Party() > 1 {
+		return providerOutcome{status: partyPriceSkip("vueling", "Vueling")}
+	}
 	if !vuelingSearchEligible(client, opts) {
 		fixHint := "search one-way economy; drop the alliance/airline filter"
 		reason := "options not supported by Vueling direct (round-trip / non-economy cabin / alliance filter / non-VY airline filter)"
@@ -276,6 +282,9 @@ func runVuelingProvider(ctx context.Context, client *batchexec.Client, origin, d
 }
 
 func runNorwegianProvider(ctx context.Context, client *batchexec.Client, origin, destination, date, currency string, opts SearchOptions) providerOutcome {
+	if norwegianConfigured() && opts.Party() > 1 {
+		return providerOutcome{status: partyPriceSkip("norwegian", "Norwegian")}
+	}
 	if !norwegianSearchEligible(client, opts) {
 		fixHint := "search one-way economy; drop the alliance/airline filter"
 		reason := "options not supported by Norwegian direct (round-trip / non-economy cabin / alliance filter / non-DY airline filter)"

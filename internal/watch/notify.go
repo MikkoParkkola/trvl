@@ -69,6 +69,9 @@ func (n *Notifier) Notify(r CheckResult) {
 
 	route := notifyRoute(r.Watch)
 	priceStr := fmt.Sprintf("%.0f %s", r.NewPrice, r.Currency)
+	if r.Watch.Type == "flight" {
+		priceStr += " for one adult" // a flight watch always asks for one
+	}
 
 	if r.LastMinuteDeal {
 		line := fmt.Sprintf("LAST-MINUTE  %s  %s (%.1f%% below last seen)",

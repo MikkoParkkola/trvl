@@ -317,7 +317,7 @@ func SearchWizzair(ctx context.Context, origin, destination, date, currency stri
 			}
 		}
 	}
-	return results, err
+	return forParty(results, opts.Party()), err
 }
 
 // wizzSearchOnce performs one timetable request at the currently-resolved

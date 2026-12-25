@@ -10,7 +10,7 @@ import (
 // single-ticket round-trip fare is used only when present AND strictly cheaper
 // than the two-one-way total; otherwise the two-one-way total is returned
 // byte-identically (the pre-native behaviour).
-func TestCheaperPerPersonFlights(t *testing.T) {
+func TestCheaperFlights(t *testing.T) {
 	tests := []struct {
 		name            string
 		twoOneWays      float64
@@ -26,9 +26,9 @@ func TestCheaperPerPersonFlights(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := cheaperPerPersonFlights(tt.twoOneWays, tt.nativeRoundTrip)
+			got := cheaperFlights(tt.twoOneWays, tt.nativeRoundTrip)
 			if got != tt.want {
-				t.Errorf("cheaperPerPersonFlights(%v, %v) = %v, want %v",
+				t.Errorf("cheaperFlights(%v, %v) = %v, want %v",
 					tt.twoOneWays, tt.nativeRoundTrip, got, tt.want)
 			}
 		})

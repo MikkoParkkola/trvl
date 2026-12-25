@@ -116,6 +116,9 @@ func SearchVueling(ctx context.Context, origin, destination, date, currency stri
 	if base == "" {
 		return nil, nil
 	}
+	if opts.Party() > 1 {
+		return nil, errPartyPrice
+	}
 	if currency == "" {
 		currency = "EUR"
 	}

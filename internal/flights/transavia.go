@@ -168,7 +168,7 @@ func SearchTransavia(ctx context.Context, origin, destination, date, currency st
 
 	results := make([]models.FlightResult, 0, len(parsed.FlightOffer))
 	for _, offer := range parsed.FlightOffer {
-		if mapped, ok := mapTransaviaOffer(offer, currency); ok {
+		if mapped, ok := mapTransaviaOffer(offer, currency, opts.Party()); ok {
 			results = append(results, mapped)
 		}
 	}
@@ -178,7 +178,7 @@ func SearchTransavia(ctx context.Context, origin, destination, date, currency st
 // transaviaTimeLayout is the local datetime Transavia returns (no zone).
 const transaviaTimeLayout = "2006-01-02T15:04:05"
 
-func mapTransaviaOffer(offer transaviaOffer, fallbackCurrency string) (models.FlightResult, bool) {
+func mapTransaviaOffer(offer transaviaOffer, fallbackCurrency string, party int) (models.FlightResult, bool) {
 	segments := offer.OutboundFlights
 	if len(segments) == 0 && offer.OutboundFlight.Origin != "" {
 		segments = []transaviaFlight{offer.OutboundFlight}
@@ -187,7 +187,7 @@ func mapTransaviaOffer(offer transaviaOffer, fallbackCurrency string) (models.Fl
 		return models.FlightResult{}, false
 	}
 
-	price, cur := transaviaOfferPrice(offer, fallbackCurrency)
+	price, cur := transaviaOfferPrice(offer, fallbackCurrency, party)
 
 	legs := make([]models.FlightLeg, 0, len(segments))
 	for _, s := range segments {
@@ -211,7 +211,17 @@ func mapTransaviaOffer(offer transaviaOffer, fallbackCurrency string) (models.Fl
 	}, true
 }
 
-func transaviaOfferPrice(offer transaviaOffer, fallbackCurrency string) (float64, string) {
+// transaviaOfferPrice is the total for the party. For two or more adults it
+// never reads price.total: the answer does not say whom that covers.
+func transaviaOfferPrice(offer transaviaOffer, fallbackCurrency string, party int) (float64, string) {
+	if party > 1 {
+		info := offer.PricingInfo
+		price := info.TotalPriceAllPassengers
+		if price <= 0 {
+			price = info.TotalPriceOnePassenger * float64(party)
+		}
+		return price, firstNonEmpty(info.Currency, fallbackCurrency)
+	}
 	if offer.Price.Total > 0 {
 		return offer.Price.Total, firstNonEmpty(offer.Price.Currency, fallbackCurrency)
 	}

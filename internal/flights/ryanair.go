@@ -126,7 +126,7 @@ func SearchRyanair(ctx context.Context, origin, destination, date, currency stri
 	for _, f := range parsed.Fares {
 		results = append(results, mapRyanairFare(f.Outbound, currency))
 	}
-	return results, nil
+	return forParty(results, opts.Party()), nil
 }
 
 func mapRyanairFare(s ryanairSegment, fallbackCurrency string) models.FlightResult {

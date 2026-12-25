@@ -161,6 +161,9 @@ func SearchNorwegian(ctx context.Context, origin, destination, date, currency st
 	if base == "" {
 		return nil, nil
 	}
+	if opts.Party() > 1 {
+		return nil, errPartyPrice
+	}
 	if currency == "" {
 		currency = "EUR"
 	}

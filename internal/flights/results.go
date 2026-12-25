@@ -477,7 +477,7 @@ func easyjetSearchEligible(client *batchexec.Client, opts SearchOptions) bool {
 // is one-way nonstop economy; round-trip / non-economy / alliance filters skip
 // it. An airline filter, if present, must include easyJet (U2).
 func easyjetEligibleOptions(opts SearchOptions) bool {
-	if opts.ReturnDate != "" {
+	if opts.ReturnDate != "" || opts.Party() > 1 { // errPartyPrice
 		return false
 	}
 	if len(opts.Alliances) > 0 {
@@ -521,7 +521,7 @@ func vuelingSearchEligible(client *batchexec.Client, opts SearchOptions) bool {
 // is one-way nonstop economy; round-trip / non-economy / alliance filters skip
 // it. An airline filter, if present, must include Vueling (VY).
 func vuelingEligibleOptions(opts SearchOptions) bool {
-	if opts.ReturnDate != "" {
+	if opts.ReturnDate != "" || opts.Party() > 1 { // errPartyPrice
 		return false
 	}
 	if len(opts.Alliances) > 0 {
@@ -565,7 +565,7 @@ func norwegianSearchEligible(client *batchexec.Client, opts SearchOptions) bool 
 // here is one-way nonstop economy; round-trip / non-economy / alliance filters
 // skip it. An airline filter, if present, must include Norwegian (DY).
 func norwegianEligibleOptions(opts SearchOptions) bool {
-	if opts.ReturnDate != "" {
+	if opts.ReturnDate != "" || opts.Party() > 1 { // errPartyPrice
 		return false
 	}
 	if len(opts.Alliances) > 0 {

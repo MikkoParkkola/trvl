@@ -120,6 +120,10 @@ func TestPartyFares_UnprovenSourcesAreSkippedForAParty(t *testing.T) {
 	runs := map[string]func(context.Context, *batchexec.Client, string, string, string, string, SearchOptions) providerOutcome{
 		"easyjet": runEasyjetProvider, "vueling": runVuelingProvider, "norwegian": runNorwegianProvider,
 	}
+	// Not eligible, so the skip never counts as an answer in the failure count.
+	if o := (SearchOptions{Adults: 2}); easyjetEligibleOptions(o) || vuelingEligibleOptions(o) || norwegianEligibleOptions(o) {
+		t.Error("a source that sits out a party search still counts as asked")
+	}
 	for name, run := range runs {
 		two := run(t.Context(), batchexec.SharedClient(), "STN", "BCN", partyDay, "EUR", SearchOptions{Adults: 2})
 		if len(two.flights) != 0 || two.status.Status != models.StatusSkipped || !strings.Contains(two.status.Error, "one traveller") {
