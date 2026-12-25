@@ -55,9 +55,9 @@ func flightsCmd() *cobra.Command {
 ORIGIN and DESTINATION are IATA codes, comma-separated for multi-airport.
 DATE is the departure date in YYYY-MM-DD format.
 
-For a round trip on fixed dates in economy for one adult between two airports
-with no other setting, --format json also carries matrix_url: the same search
-on ITA Matrix, to open in your browser (trvl sends nothing to Matrix). The
+For fixed dates in economy or business, with any number of stops or non-stop
+and no other filter, --format json also carries matrix_url: the same search on
+ITA Matrix, to open in your browser (trvl sends nothing to Matrix). The
 terminal shows it only when Google Flights gave no fares.
 
 Examples:
