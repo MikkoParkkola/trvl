@@ -3,6 +3,7 @@ package hacks
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/ground"
@@ -44,15 +45,16 @@ func detectMultiModalReturnSplit(ctx context.Context, in DetectorInput) []Hack {
 		back, _ := returnSplitGroundSearch(ctx, destCity, originCity, in.ReturnDate, groundOpts)
 		if bestRoute := cheapestLiveRoute(ctx, back, currency); bestRoute != nil {
 			if price := in.total([]float64{owOutPrice}, []float64{bestRoute.price}); in.saves(price, 50) {
+				fare, who := in.groundFare(bestRoute.price)
 				hacks = append(hacks, Hack{
 					Type:     "multimodal_return_split",
 					Title:    fmt.Sprintf("Fly out, return by %s", bestRoute.routeType),
 					Currency: currency,
 					Price:    price,
 					Description: fmt.Sprintf(
-						"One-way flight %s→%s (%.0f %s) + %s return %s→%s (%.0f %s per person)%s = %.0f %s in total; the round trip is %.0f.",
+						"One-way flight %s→%s (%.0f %s) + %s return %s→%s (%.0f %s%s)%s = %.0f %s in total; the round trip is %.0f.",
 						in.Origin, in.Destination, owOutPrice, currency,
-						bestRoute.routeType, bestRoute.depCity, bestRoute.arrCity, bestRoute.price, currency,
+						bestRoute.routeType, bestRoute.depCity, bestRoute.arrCity, fare, currency, who,
 						bestRoute.overnightNote(), price, currency, in.NaivePrice,
 					),
 					Risks: []string{
@@ -62,7 +64,7 @@ func detectMultiModalReturnSplit(ctx context.Context, in DetectorInput) []Hack {
 					},
 					Steps: []string{
 						fmt.Sprintf("Book one-way flight %s→%s on %s (%s %.0f)", in.Origin, in.Destination, in.Date, currency, owOutPrice),
-						fmt.Sprintf("Book %s return %s→%s on %s (%s %.0f)", bestRoute.routeType, bestRoute.depCity, bestRoute.arrCity, in.ReturnDate, currency, bestRoute.price),
+						fmt.Sprintf("Book %s return %s→%s on %s (%s %.0f%s)", bestRoute.routeType, bestRoute.depCity, bestRoute.arrCity, in.ReturnDate, currency, fare, strings.TrimSuffix(who, " per person")),
 						fmt.Sprintf("Return journey: %s", bestRoute.bookingURL),
 					},
 					Citations: []string{
@@ -81,14 +83,15 @@ func detectMultiModalReturnSplit(ctx context.Context, in DetectorInput) []Hack {
 		out, _ := returnSplitGroundSearch(ctx, originCity, destCity, in.Date, groundOpts)
 		if bestRoute := cheapestLiveRoute(ctx, out, currency); bestRoute != nil {
 			if price := in.total([]float64{owRetPrice}, []float64{bestRoute.price}); in.saves(price, 50) {
+				fare, who := in.groundFare(bestRoute.price)
 				hacks = append(hacks, Hack{
 					Type:     "multimodal_return_split",
 					Title:    fmt.Sprintf("Ground out%s, fly back", bestRoute.overnightNote()),
 					Currency: currency,
 					Price:    price,
 					Description: fmt.Sprintf(
-						"%s outbound %s→%s (%.0f %s per person)%s + one-way flight %s→%s (%.0f %s) = %.0f %s in total; the round trip is %.0f.",
-						bestRoute.routeType, bestRoute.depCity, bestRoute.arrCity, bestRoute.price, currency,
+						"%s outbound %s→%s (%.0f %s%s)%s + one-way flight %s→%s (%.0f %s) = %.0f %s in total; the round trip is %.0f.",
+						bestRoute.routeType, bestRoute.depCity, bestRoute.arrCity, fare, currency, who,
 						bestRoute.overnightNote(),
 						in.Destination, in.Origin, owRetPrice, currency,
 						price, currency, in.NaivePrice,
@@ -99,7 +102,7 @@ func detectMultiModalReturnSplit(ctx context.Context, in DetectorInput) []Hack {
 						"One-way flight fares can be higher than a round-trip component",
 					},
 					Steps: []string{
-						fmt.Sprintf("Book %s outbound %s→%s on %s (%s %.0f)", bestRoute.routeType, bestRoute.depCity, bestRoute.arrCity, in.Date, currency, bestRoute.price),
+						fmt.Sprintf("Book %s outbound %s→%s on %s (%s %.0f%s)", bestRoute.routeType, bestRoute.depCity, bestRoute.arrCity, in.Date, currency, fare, strings.TrimSuffix(who, " per person")),
 						fmt.Sprintf("Book one-way flight %s→%s on %s (%s %.0f)", in.Destination, in.Origin, in.ReturnDate, currency, owRetPrice),
 						fmt.Sprintf("Outbound booking: %s", bestRoute.bookingURL),
 					},

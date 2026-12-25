@@ -376,40 +376,6 @@ func TestCheapestFlightInfo_WithFlights(t *testing.T) {
 }
 
 // ============================================================
-// isIdentityPerm
-// ============================================================
-
-func TestIsIdentityPerm_True(t *testing.T) {
-	if !isIdentityPerm([]int{0, 1, 2}) {
-		t.Error("expected true for identity permutation")
-	}
-}
-
-func TestIsIdentityPerm_False(t *testing.T) {
-	if isIdentityPerm([]int{1, 0, 2}) {
-		t.Error("expected false for non-identity permutation")
-	}
-}
-
-// ============================================================
-// permutations
-// ============================================================
-
-func TestPermutations_1(t *testing.T) {
-	got := permutations(1)
-	if len(got) != 1 {
-		t.Errorf("permutations(1) length = %d, want 1", len(got))
-	}
-}
-
-func TestPermutations_3(t *testing.T) {
-	got := permutations(3)
-	if len(got) != 6 {
-		t.Errorf("permutations(3) length = %d, want 6", len(got))
-	}
-}
-
-// ============================================================
 // DetectFlightTips — smoke test
 // ============================================================
 

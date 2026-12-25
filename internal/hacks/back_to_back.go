@@ -11,6 +11,9 @@ import (
 // long-stay round-trip pricing that makes back-to-back work.
 const backToBackOverlapDays = 14
 
+// comboMinSavingsRatio is the minimum relative saving (5%) to flag a hack.
+const comboMinSavingsRatio = 0.05
+
 // detectBackToBack suggests the back-to-back ticketing strategy for frequent
 // travellers on the same route.
 //

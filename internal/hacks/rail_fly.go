@@ -48,6 +48,34 @@ var railFlyStations = []railFlyStation{
 // network calls.
 var railFlyFlightSearcher = flights.SearchFlightsWithClient
 
+// cheapestFlightInfo extracts the cheapest price, currency, and airline from a
+// search result. Returns zero price on any error or empty result. Also returns
+// the best FlightResult (or nil) so detectors that perform concrete searches
+// (rail+fly) can capture the real itinerary for candidate injection without
+// re-searching or fabricating.
+func cheapestFlightInfo(result *models.FlightSearchResult, err error) (price float64, cur string, airline string, flight *models.FlightResult) {
+	if err != nil || result == nil || !result.Success || len(result.Flights) == 0 {
+		return 0, "", "", nil
+	}
+	best := result.Flights[0]
+	for _, f := range result.Flights[1:] {
+		if f.Price > 0 && (best.Price <= 0 || f.Price < best.Price) {
+			best = f
+		}
+	}
+	if best.Price <= 0 {
+		return 0, "", "", nil
+	}
+	air := ""
+	if len(best.Legs) > 0 {
+		air = best.Legs[0].Airline
+		if air == "" {
+			air = best.Legs[0].AirlineCode
+		}
+	}
+	return best.Price, best.Currency, air, &best
+}
+
 // DetectRailFly runs the rail and fly detector on its own and settles its
 // savings against in.NaivePrice, as DetectAll does.
 func DetectRailFly(ctx context.Context, in DetectorInput) []Hack {
@@ -165,7 +193,11 @@ func detectRailFlyArbitrage(ctx context.Context, in DetectorInput) []Hack {
 	}
 
 	// A train that is not part of the ticket is paid per person, each way.
-	railLeg.Cost *= float64(in.party())
+	if railLeg.Cost > 0 && in.party() > 1 {
+		cost, who := in.groundFare(railLeg.Cost)
+		railLeg.Cost = cost
+		railLeg.Note += fmt.Sprintf(" for one, %.0f %s%s", cost, target, who)
+	}
 	ways := 1.0
 	if returnDate != "" {
 		ways = 2

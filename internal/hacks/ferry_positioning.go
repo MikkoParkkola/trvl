@@ -132,14 +132,15 @@ func detectFerryPositioning(ctx context.Context, in DetectorInput) []Hack {
 			overnightNote = " (overnight ferry — no hotel needed)"
 		}
 
+		ferry, who := in.groundFare(c.ferry.price)
 		hacks = append(hacks, Hack{
 			Type:     "ferry_positioning",
 			Title:    fmt.Sprintf("Ferry to %s then fly to %s", c.route.FerryTo, in.Destination),
 			Currency: currency,
 			Price:    c.price,
 			Description: fmt.Sprintf(
-				"Ferry %s→%s (%.0f %s per person%s) + flight %s→%s (%.0f %s) = %.0f %s in total; the fare from %s is %.0f %s.",
-				c.route.FerryFrom, c.route.FerryTo, c.ferry.price, currency, overnightNote,
+				"Ferry %s→%s (%.0f %s%s%s) + flight %s→%s (%.0f %s) = %.0f %s in total; the fare from %s is %.0f %s.",
+				c.route.FerryFrom, c.route.FerryTo, ferry, currency, who, overnightNote,
 				c.route.AirportTo, in.Destination, c.flight.price, currency,
 				c.price, currency, in.Origin, in.NaivePrice, currency,
 			),
@@ -150,7 +151,7 @@ func detectFerryPositioning(ctx context.Context, in DetectorInput) []Hack {
 				"Two separate tickets — no through-check protection",
 			},
 			Steps: []string{
-				fmt.Sprintf("Book ferry %s→%s on %s (%s: %.0f %s per person)", c.route.FerryFrom, c.route.FerryTo, in.Date, c.route.Notes, c.ferry.price, currency),
+				fmt.Sprintf("Book ferry %s→%s on %s (%s: %.0f %s%s)", c.route.FerryFrom, c.route.FerryTo, in.Date, c.route.Notes, ferry, currency, who),
 				fmt.Sprintf("Transfer from %s port to %s airport (see notes: %s)", c.route.FerryTo, c.route.AirportTo, c.route.Notes),
 				fmt.Sprintf("Book flight %s→%s on %s (%s %.0f)", c.route.AirportTo, in.Destination, c.flight.date(), currency, c.flight.price),
 				"Allow at least 3 hours between ferry arrival and flight departure",

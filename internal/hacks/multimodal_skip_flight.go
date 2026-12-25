@@ -75,6 +75,7 @@ func detectMultiModalSkipFlight(ctx context.Context, in DetectorInput) []Hack {
 	depTime := trimToHHMM(bestRoute.depTime)
 	arrTime := trimToHHMM(bestRoute.arrTime)
 
+	fare, who := in.groundFare(bestRoute.price)
 	return []Hack{{
 		Type:     "multimodal_skip_flight",
 		Title:    fmt.Sprintf("Skip the flight — take the overnight %s", bestRoute.routeType),
@@ -94,9 +95,9 @@ func detectMultiModalSkipFlight(ctx context.Context, in DetectorInput) []Hack {
 			"Carry-on only recommended to avoid lost luggage risk",
 		},
 		Steps: []string{
-			fmt.Sprintf("Book overnight %s %s→%s departing %s on %s (%.0f %s per person)",
+			fmt.Sprintf("Book overnight %s %s→%s departing %s on %s (%.0f %s%s)",
 				bestRoute.routeType, bestRoute.depCity, bestRoute.arrCity,
-				depTime, in.Date, bestRoute.price, target),
+				depTime, in.Date, fare, target, who),
 			"Skip booking a hotel for that night — arrive early morning rested",
 			fmt.Sprintf("Check booking at: %s", bestRoute.bookingURL),
 		},

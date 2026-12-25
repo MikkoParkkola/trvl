@@ -159,15 +159,16 @@ func detectMultiModalOpenJawGround(ctx context.Context, in DetectorInput) []Hack
 			overnightNote = " (the overnight leg also skips a hotel night)"
 		}
 
+		ground, who := in.groundFare(c.ground.price)
 		hacks = append(hacks, Hack{
 			Type:     "multimodal_open_jaw_ground",
 			Title:    fmt.Sprintf("Fly to %s, complete journey to %s by ground", c.hub.HubCity, cityFromCode(in.Destination)),
 			Currency: currency,
 			Price:    c.price,
 			Description: fmt.Sprintf(
-				"Flight %s→%s (%.0f %s) + ground %s→%s (%.0f %s per person) = %.0f %s in total%s; the fare %s→%s is %.0f %s.",
+				"Flight %s→%s (%.0f %s) + ground %s→%s (%.0f %s%s) =%.0f %s in total%s; the fare %s→%s is %.0f %s.",
 				in.Origin, c.hub.HubCode, c.flight.price, currency,
-				c.hub.HubCity, c.hub.DestCity, c.ground.price, currency,
+				c.hub.HubCity, c.hub.DestCity, ground, currency, who,
 				c.price, currency, overnightNote,
 				in.Origin, in.Destination, in.NaivePrice, currency,
 			),
@@ -179,7 +180,7 @@ func detectMultiModalOpenJawGround(ctx context.Context, in DetectorInput) []Hack
 			Steps: []string{
 				fmt.Sprintf("Book flight %s→%s on %s (%s %.0f)", in.Origin, c.hub.HubCode, in.Date, currency, c.flight.price),
 				fmt.Sprintf("Ground transfer on %s, at least 3 hours after landing: %s", c.ground.date(), c.hub.Notes),
-				fmt.Sprintf("Arrive at %s (%s %.0f per person for the ground leg)", c.hub.DestCity, currency, c.ground.price),
+				fmt.Sprintf("Arrive at %s (%s %.0f%s for the ground leg)", c.hub.DestCity, currency, ground, who),
 			},
 			Citations: []string{
 				googleFlightsURL(c.hub.HubCode, in.Origin, in.Date),

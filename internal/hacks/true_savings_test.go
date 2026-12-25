@@ -212,6 +212,20 @@ func TestTrueSavings_FerryConnection(t *testing.T) {
 	}
 }
 
+// A ferry that lands at 22:00 meets a flight after 01:00 the next day.
+func TestTrueSavings_ConnectionAcrossMidnight(t *testing.T) {
+	const next = "2027-05-08"
+	m := &fakeMarket{
+		flights: map[string][]models.FlightResult{"RIX>CDG|" + next + "|": fly(100, next+"T02:00", next+"T05:00", "RIX", "CDG")},
+		ground:  map[string][]models.GroundRoute{"Helsinki>Riga|" + tsOut: ride(45, tsOut+"T08:00", tsOut+"T22:00")},
+	}
+	for _, typ := range []string{"ferry_positioning", "multimodal_positioning"} {
+		if got := offer(detectType(t, m.input("HEL", "CDG", "", 400), typ)); got != 145 {
+			t.Errorf("%s: price %v, want 145", typ, got)
+		}
+	}
+}
+
 var claimedAmount = regexp.MustCompile(`(?i)(sav\w*|cheaper|discount)[^.]{0,25}\d|\d+ ?%`)
 
 // 4 and 7. Old behaviour caught: percentages, typical fares, tax tables and
@@ -262,14 +276,14 @@ func TestTrueSavings_SearchesCarryTheUsersOptions(t *testing.T) {
 		for _, route := range [][2]string{{"HEL", "CDG"}, {"AMS", "HEL"}, {"HEL", "AMS"}, {"HEL", "SPU"}} {
 			m := &fakeMarket{}
 			in := m.input(route[0], route[1], ret, 500)
-			in.Search = flights.SearchOptions{Adults: 2, CheckedBags: 1, CabinClass: models.Business}
+			in.Search = flights.SearchOptions{Adults: 2, CheckedBags: 1, CabinClass: models.Business, Airlines: []string{"AY"}}
 			_, _ = DetectAll(context.Background(), in)
 			if len(m.asked) < 2 {
 				t.Errorf("%v: only %d searches seen", route, len(m.asked))
 			}
 			for _, o := range m.asked {
-				if o.Adults != 2 || o.CheckedBags != 1 || o.CabinClass != models.Business {
-					t.Errorf("%v: search with adults %d, bags %d, cabin %v", route, o.Adults, o.CheckedBags, o.CabinClass)
+				if o.Adults != 2 || o.CheckedBags != 1 || o.CabinClass != models.Business || len(o.Airlines) != 1 || o.Currency != "EUR" {
+					t.Errorf("%v: search with adults %d, bags %d, cabin %v, airlines %v, %q", route, o.Adults, o.CheckedBags, o.CabinClass, o.Airlines, o.Currency)
 					break
 				}
 			}

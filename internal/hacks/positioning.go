@@ -87,15 +87,16 @@ func detectPositioning(ctx context.Context, in DetectorInput) []Hack {
 			continue
 		}
 
+		transit, who := in.groundFare(g.price)
 		hacks = append(hacks, Hack{
 			Type:     "positioning",
 			Title:    "Positioning flight via " + entry.City,
 			Currency: in.target(),
 			Price:    price,
 			Description: fmt.Sprintf(
-				"Fly from %s (%s) instead of %s: flight %.0f + transit %.0f per person = %s %.0f in total; the fare from %s is %.0f.",
+				"Fly from %s (%s) instead of %s: flight %.0f + transit %.0f%s = %s %.0f in total; the fare from %s is %.0f.",
 				entry.Code, entry.City, in.Origin,
-				f.price, g.price, in.target(), price, in.Origin, in.NaivePrice,
+				f.price, transit, who, in.target(), price, in.Origin, in.NaivePrice,
 			),
 			Risks: []string{
 				"Ground transit adds travel time — budget extra time to reach " + entry.City,
