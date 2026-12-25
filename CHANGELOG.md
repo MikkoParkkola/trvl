@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A Kiwi search that failed on Kiwi's side is no longer shown as "no flights". Kiwi reports such a failure inside a normal reply, which trvl did not read; on busy routes that hid Kiwi's fares in up to two searches of three. trvl now asks again, up to twice, and otherwise names Kiwi as failed (MIK-11544).
+
 ## [1.36.0] - 2026-12-25
 
 ### Added
