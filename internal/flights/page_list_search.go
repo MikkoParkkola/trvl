@@ -148,26 +148,21 @@ func SearchAirportList(ctx context.Context, origins, destinations []string, date
 			defer cancel()
 		}
 		p.url = GoogleListPageURL(from, to, date, opts)
-		client, key := listPageClient(), pageStoreKey(p.url)
-		fromStore := func() bool {
-			st, ok := storedFor(pageCtx, client, key)
-			if ok && len(st.Pairs) > 0 {
-				p.rows, p.retrievedAt = pairsMap(st.Pairs), st.RetrievedAt
-				return true
-			}
-			return false
-		}
-		if fromStore() {
+		client, key := listPageClient(), pageStoreKey("list", p.url)
+		if st, ok := storedFor(pageCtx, client, key); ok {
+			p.rows, p.retrievedAt = pairsMap(st.Pairs), st.RetrievedAt
 			break
 		}
-		pageCtx = batchexec.WithPageAdmission(pageCtx, pageAdmission(client, key, func(pg batchexec.FlightsPage) (storedPage, bool) {
+		adm, held := pageAdmission(client, key, func(pg batchexec.FlightsPage) (storedPage, bool) {
 			rows, err := decodeListPage(pg, from, to, date, opts)
 			return storedPage{Pairs: pairsOf(rows)}, err == nil && len(rows) > 0
-		}))
+		})
+		pageCtx = batchexec.WithPageAdmission(pageCtx, adm)
 		page, err := fetchGooglePage(pageCtx, client, p.url, opts.Stealth)
 		switch {
-		case errors.Is(err, batchexec.ErrPageHeld) && fromStore():
+		case errors.Is(err, batchexec.ErrPageHeld):
 			// A search ahead of this one kept the page while it waited.
+			p.rows, p.retrievedAt = pairsMap(held.Pairs), held.RetrievedAt
 		case pageAllowanceSpent(err):
 			p.err = err // the action's one page went elsewhere: not asked
 		case err != nil:

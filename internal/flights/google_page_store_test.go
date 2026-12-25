@@ -6,10 +6,12 @@ package flights
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -109,6 +111,74 @@ func TestStoredPageAnswersTheSameSearchTwice(t *testing.T) {
 	}
 	if !second.PageRetrievedAt.Equal(fetched) {
 		t.Fatalf("stored fares are dated %v, want the page's own time %v", second.PageRetrievedAt, fetched)
+	}
+}
+
+// The store keeps the page's fares whole and as Google listed them: a search
+// with a price limit must not hide the rest from the next one without it.
+func TestStoredFaresAreWholeAndUnfiltered(t *testing.T) {
+	storeEnv(t)
+	page, _ := livePage(t)
+	stub := newStoreStub(t, page, 0)
+	client := batchexec.NewTestClient(stub.url)
+	ctx := WithGoogleGrant(context.Background())
+	limited := berBcn
+	limited.MaxPrice, limited.Airlines = 1, []string{"ZZ"}
+
+	asked, err := SearchGooglePage(ctx, client, "BER", "BCN", "2026-08-18", limited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := SearchGooglePage(WithGoogleGrant(context.Background()), client, "BER", "BCN", "2026-08-18", berBcn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stub.pages.Load(); got != 1 || stored.PageRetrievedAt.IsZero() {
+		t.Fatalf("%d pages, stored at %v: want the second search answered from the store", got, stored.PageRetrievedAt)
+	}
+	live, _ := json.Marshal(asked.Flights)
+	kept, _ := json.Marshal(stored.Flights)
+	if len(asked.Flights) == 0 || string(live) != string(kept) || !reflect.DeepEqual(asked.Flights, stored.Flights) {
+		t.Errorf("stored fares differ from the page's %d rows:\n%s\n%s", len(asked.Flights), live, kept)
+	}
+}
+
+// A one-pair page and a list page of the same address hold different fields,
+// so neither may answer for the other.
+func TestPairAndListPagesNeverShareAnEntry(t *testing.T) {
+	u := GooglePageURL("BER", "BCN", "2026-08-18", berBcn)
+	if pageStoreKey("pair", u) == pageStoreKey("list", u) {
+		t.Error("a one-pair page and a list page share one stored entry")
+	}
+}
+
+// An entry dated ahead of the clock (the clock was set back) has no known age.
+func TestStoredPageFromTheFutureIsNotUsed(t *testing.T) {
+	_, now := storeEnv(t)
+	key := pageStoreKey("pair", "https://www.google.com/travel/flights?tfs=x")
+	writeStoredPage(key, storedPage{RetrievedAt: now.Add(time.Hour), Flights: []models.FlightResult{{Price: 1}}})
+	if _, ok := readStoredPage(key); ok {
+		t.Error("an entry dated an hour ahead of the clock was used")
+	}
+}
+
+// The sweep deletes only files this store names.
+func TestStoredSweepLeavesOtherFilesAlone(t *testing.T) {
+	dir, now := storeEnv(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "notes.json")
+	if err := os.WriteFile(other, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := now.Add(-24 * time.Hour)
+	if err := os.Chtimes(other, old, old); err != nil {
+		t.Fatal(err)
+	}
+	sweepPageStore(dir, *now)
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("the sweep deleted a file that is not its own: %v", err)
 	}
 }
 
@@ -359,7 +429,7 @@ func TestStoreKeepsAtMost200Entries(t *testing.T) {
 	dir, now := storeEnv(t)
 	for i := range 205 {
 		*now = now.Add(time.Second)
-		writeStoredPage(pageStoreKey("https://example.test/?tfs="+string(rune('a'+i%26))+strings.Repeat("x", i)+"&curr=EUR"),
+		writeStoredPage(pageStoreKey("pair", "https://example.test/?tfs="+string(rune('a'+i%26))+strings.Repeat("x", i)+"&curr=EUR"),
 			storedPage{RetrievedAt: *now})
 	}
 	if got := len(storedFiles(t, dir)); got != 200 {

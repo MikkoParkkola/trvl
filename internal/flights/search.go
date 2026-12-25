@@ -585,7 +585,11 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	intake.unranked, _ = dropImplausible(intake.unranked, origin, destination, opts.ReturnDate)
 
 	if googleSucceeded || kiwiSucceeded || skiplaggedSucceeded || ryanairSucceeded || wizzairSucceeded || transaviaSucceeded || easyjetSucceeded || vuelingSucceeded || norwegianSucceeded {
-		annotateFlightConfidence(mergedFlights, time.Now())
+		var googleAt time.Time // set when Google's fares came from the store
+		if googleResult != nil {
+			googleAt = googleResult.PageRetrievedAt
+		}
+		annotateFlightConfidence(mergedFlights, time.Now(), googleAt)
 		result := &models.FlightSearchResult{
 			Success:          true,
 			Count:            len(mergedFlights),
@@ -665,7 +669,8 @@ var errNoSourceAsked = errors.New("no flight source was asked: every source was 
 // fetched quote, provider reliability, and multi-source corroboration via the
 // shared fareintel scorer. Synthetic separate-ticket itineraries are flagged as
 // higher risk. Results with no usable signal are left unrated, never faked.
-func annotateFlightConfidence(flights []models.FlightResult, now time.Time) {
+// googleAt, when set, is the age Google's stored fares are scored with.
+func annotateFlightConfidence(flights []models.FlightResult, now, googleAt time.Time) {
 	labelUnpricedFlights(flights)
 	for i := range flights {
 		f := &flights[i]
@@ -673,11 +678,15 @@ func annotateFlightConfidence(flights []models.FlightResult, now time.Time) {
 		if provider == "" {
 			provider = f.CheapestSource
 		}
+		retrievedAt := now
+		if provider == "google_flights" && !googleAt.IsZero() {
+			retrievedAt = googleAt
+		}
 		c := fareintel.ScoreConfidence(fareintel.ConfidenceInput{
 			Price:           f.PriceForRanking(),
 			Currency:        f.Currency,
 			Provider:        provider,
-			RetrievedAt:     now,
+			RetrievedAt:     retrievedAt,
 			Now:             now,
 			Sources:         f.Sources,
 			SeparateTickets: f.BookDirect || f.SelfConnect,

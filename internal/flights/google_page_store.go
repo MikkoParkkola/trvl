@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -29,6 +29,13 @@ const pageStoreTTL = 3 * time.Hour
 
 // pageStoreMax bounds the folder; the oldest entries go first.
 const pageStoreMax = 200
+
+// pageStoreFormat is part of every key. Raise it when models.FlightResult's
+// JSON changes meaning, so an upgraded trvl does not read older entries.
+const pageStoreFormat = "1 "
+
+// pageStoreName is what pageStoreKey makes; nothing else is ever deleted.
+var pageStoreName = regexp.MustCompile(`^[0-9a-f]{64}\.json$`)
 
 var (
 	// pageStoreDir is ~/.trvl/cache/google-pages; tests replace it.
@@ -68,14 +75,15 @@ type storedPage struct {
 
 // pageStoreKey names the entry of one page request: the tfs value (trip type,
 // legs, every airport, dates, cabin, passengers, stops) and the currency, so
-// two different trips never share a file.
-func pageStoreKey(pageURL string) string {
+// two different trips never share a file. kind keeps a one-pair page and a list
+// page of the same address apart: their entries hold different fields.
+func pageStoreKey(kind, pageURL string) string {
 	var tfs, curr string
 	if u, err := url.Parse(pageURL); err == nil {
 		q := u.Query()
 		tfs, curr = q.Get("tfs"), q.Get("curr")
 	}
-	sum := sha256.Sum256([]byte(tfs + "\x00" + curr))
+	sum := sha256.Sum256([]byte(pageStoreFormat + kind + "\x00" + tfs + "\x00" + curr))
 	return hex.EncodeToString(sum[:]) + ".json"
 }
 
@@ -88,7 +96,7 @@ func sweepPageStore(dir string, now time.Time) []os.DirEntry {
 	}
 	var live []os.DirEntry
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+		if !e.Type().IsRegular() || !pageStoreName.MatchString(e.Name()) {
 			continue
 		}
 		info, err := e.Info()
@@ -127,7 +135,12 @@ func readStoredPage(key string) (storedPage, bool) {
 		return storedPage{}, false
 	}
 	var p storedPage
-	if json.Unmarshal(b, &p) != nil || now.Sub(p.RetrievedAt) >= pageStoreTTL {
+	if json.Unmarshal(b, &p) != nil {
+		return storedPage{}, false
+	}
+	// A time ahead of the clock means the clock was set back: the age is not
+	// known, so the entry is not used.
+	if age := now.Sub(p.RetrievedAt); age < 0 || age >= pageStoreTTL {
 		return storedPage{}, false
 	}
 	return p, true
@@ -169,17 +182,20 @@ func storedFor(ctx context.Context, client *batchexec.Client, key string) (store
 // pageAdmission keeps a served page's fares, and re-checks the store once the
 // request is admitted, so simultaneous identical searches spend one page.
 // keep turns the page into what is stored, and says whether it should be (a
-// page that fails its checks, or lists no fares, is not).
-func pageAdmission(client *batchexec.Client, key string, keep func(batchexec.FlightsPage) (storedPage, bool)) batchexec.PageAdmission {
+// page that fails its checks, or lists no fares, is not). After ErrPageHeld the
+// returned entry is the one found, so it cannot expire before it is used.
+func pageAdmission(client *batchexec.Client, key string, keep func(batchexec.FlightsPage) (storedPage, bool)) (batchexec.PageAdmission, *storedPage) {
+	held := &storedPage{}
 	if pageStoreDir() == "" {
-		return batchexec.PageAdmission{}
+		return batchexec.PageAdmission{}, held
 	}
 	return batchexec.PageAdmission{
 		Held: func() bool {
 			if client.NoCache() {
 				return false
 			}
-			_, ok := readStoredPage(key)
+			var ok bool
+			*held, ok = readStoredPage(key)
 			return ok
 		},
 		Kept: func(page batchexec.FlightsPage) {
@@ -188,7 +204,7 @@ func pageAdmission(client *batchexec.Client, key string, keep func(batchexec.Fli
 				writeStoredPage(key, p)
 			}
 		},
-	}
+	}, held
 }
 
 // retrievedAtText is a stored answer's time as the status field carries it.

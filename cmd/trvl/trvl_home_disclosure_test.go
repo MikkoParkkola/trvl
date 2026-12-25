@@ -35,7 +35,7 @@ var trvlHomeWriters = map[string]string{
 	"internal/dategrid/dategrid.go":         "search history",
 	"internal/dealquality/dealquality.go":   "search history",
 	"internal/flights/afklm/client.go":      "cached cookies and provider tokens",
-	"internal/flights/google_page_store.go": "Google Flights fares from the last 3 hours",
+	"internal/flights/google_page_store.go": "Google Flights fares reused for 3 hours",
 	"internal/flights/wizzair_selfheal.go":  "upgrade and provider self-heal bookkeeping",
 	"internal/hotelarb/hotelarb.go":         "saved trips",
 	"internal/preferences/preferences.go":   "preferences and traveller profile",
