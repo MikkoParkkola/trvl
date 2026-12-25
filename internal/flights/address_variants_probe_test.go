@@ -20,11 +20,16 @@ func TestProbeAAddressVariants(t *testing.T) {
 	title := regexp.MustCompile(`<title[^>]*>([^<]*)`)
 	var out []string
 	for _, v := range []struct{ name, from, to, gl, curr string }{
-		{"HEL-LHR plain", "HEL", "LHR", "", ""},
-		{"HEL-LHR gl=FI curr=EUR", "HEL", "LHR", "FI", "EUR"},
-		{"HEL-LHR gl=US curr=USD", "HEL", "LHR", "US", "USD"},
-		{"JFK-LAX plain", "JFK", "LAX", "", ""},
-		{"JFK-LAX gl=US curr=USD", "JFK", "LAX", "US", "USD"},
+		{"JFK-LAX", "JFK", "LAX", "", ""},
+		{"HEL-LHR", "HEL", "LHR", "", ""},
+		{"JFK-LAX", "JFK", "LAX", "", ""},
+		{"HEL-LHR", "HEL", "LHR", "", ""},
+		{"JFK-LAX/US/USD", "JFK", "LAX", "US", "USD"},
+		{"LHR-JFK", "LHR", "JFK", "", ""},
+		{"JFK-LAX", "JFK", "LAX", "", ""},
+		{"JFK-LAX/US/USD", "JFK", "LAX", "US", "USD"},
+		{"SFO-SEA", "SFO", "SEA", "", ""},
+		{"HEL-LHR", "HEL", "LHR", "", ""},
 	} {
 		u, err := url.Parse(GooglePageURL(v.from, v.to, date, SearchOptions{Adults: 1}))
 		if err != nil {
@@ -45,7 +50,7 @@ func TestProbeAAddressVariants(t *testing.T) {
 		if m := title.FindSubmatch(page.Body); m != nil {
 			head = string(m[1])
 		}
-		out = append(out, fmt.Sprintf("VARIANT %s: status=%d entries=%d title=%.60q err=%v", v.name, page.Status, entries, head, err))
+		out = append(out, fmt.Sprintf("VARIANT %s: %d n=%d %.32q err=%t", v.name, page.Status, entries, head, err != nil))
 		time.Sleep(20 * time.Second)
 	}
 	t.Error("report only\n" + strings.Join(out, "\n"))
