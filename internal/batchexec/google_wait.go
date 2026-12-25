@@ -252,6 +252,8 @@ func pageOutcome(shape FlightsPageShape) string {
 		return "unsupported"
 	case PageErrorResponse:
 		return "error_response"
+	case PageFront:
+		return "front_page"
 	case PageNoData:
 		return "no_data"
 	case PageHTTPStatus:

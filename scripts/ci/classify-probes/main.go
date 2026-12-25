@@ -487,6 +487,17 @@ func escapeControls(s string) string {
 	return b.String()
 }
 
+// failureLog is the alert text for the job log, with provider text kept from
+// giving the runner a command: "| " stops a line starting with "::", and the
+// older "##[" form, which counts anywhere in a line, is broken up.
+func failureLog(alert string) string {
+	lines := strings.Split(strings.TrimSpace(alert), "\n")
+	for i, l := range lines {
+		lines[i] = "| " + strings.ReplaceAll(escapeControls(l), "##[", "# #[")
+	}
+	return strings.Join(lines, "\n")
+}
+
 func lastSkipReason(logs []string) string {
 	for i := len(logs) - 1; i >= 0; i-- {
 		if m := skipReasonLine.FindStringSubmatch(strings.TrimRight(logs[i], "\r\n")); m != nil {
@@ -635,6 +646,9 @@ func main() {
 	}
 	if rep.Lines != "" {
 		fmt.Println(rep.Lines) // the job log shows each probe's result, skips with their reason
+	}
+	if rep.Failed {
+		fmt.Println(failureLog(rep.Alert)) // a manual run opens no issue, so its reasons are only here
 	}
 	for _, w := range []struct{ path, text string }{
 		{os.Getenv("GITHUB_STEP_SUMMARY"), rep.Summary},
