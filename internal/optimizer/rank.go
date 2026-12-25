@@ -1,26 +1,45 @@
 package optimizer
 
 import (
+	"context"
 	"math"
 	"sort"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/baggage"
+	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/hacks"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
+// convertCurrency is a variable so tests convert without the live rates.
+var convertCurrency = destinations.ConvertCurrency
+
 // priceCandidate computes all-in cost for a searched candidate.
-func priceCandidate(c *candidate, input OptimizeInput) {
-	// Ground fares are one traveller's ticket; flight fares are the party's total.
+func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	guests := float64(max(input.Guests, 1))
-	c.transferCost *= guests
+	// Ground costs come from tables, in euros for one traveller; flight fares
+	// are the party's total. ground makes them alike: the party's total in the
+	// candidate's currency. Without a rate the candidate stays unpriced, which
+	// drops it from the ranking.
+	ground := func(eur float64) (float64, bool) {
+		if eur == 0 {
+			return 0, true
+		}
+		total, got := convertCurrency(ctx, eur*guests, "EUR", strings.ToUpper(c.currency))
+		return total, got != "" && strings.EqualFold(got, c.currency)
+	}
 
 	// Pre-priced candidates (rail, ferry) already have baseCost set.
 	// No bag fees for ground transport.
 	if c.prePriced {
-		c.baseCost *= guests
-		c.allInCost = c.baseCost + c.transferCost
+		c.currency = strings.ToUpper(c.currency)
+		base, baseOK := ground(c.baseCost)
+		transfer, transferOK := ground(c.transferCost)
+		if baseOK && transferOK {
+			c.baseCost, c.transferCost = base, transfer
+			c.allInCost = base + transfer
+		}
 		return
 	}
 
@@ -43,6 +62,11 @@ func priceCandidate(c *candidate, input OptimizeInput) {
 
 	c.baseCost = bestFlight.Price
 	c.currency = bestFlight.Currency
+	transfer, ok := ground(c.transferCost)
+	if !ok {
+		return
+	}
+	c.transferCost = transfer
 
 	// Check for error fare / flash sale: the limits are for one traveller, the
 	// fare is the total for all guests.

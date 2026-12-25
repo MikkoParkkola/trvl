@@ -317,7 +317,7 @@ func TestPriceCandidate_no_flights(t *testing.T) {
 	c := &candidate{searched: true}
 	input := OptimizeInput{}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	if c.allInCost != 0 {
 		t.Errorf("expected allInCost=0 for no flights, got %f", c.allInCost)
@@ -334,7 +334,7 @@ func TestPriceCandidate_with_transfer_cost(t *testing.T) {
 	}
 	input := OptimizeInput{}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	// AllInCost should include transfer cost.
 	if c.allInCost < 130 {
@@ -353,7 +353,7 @@ func TestPriceCandidate_selects_cheapest(t *testing.T) {
 	}
 	input := OptimizeInput{}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	if c.baseCost != 150 {
 		t.Errorf("expected baseCost=150 (cheapest), got %f", c.baseCost)

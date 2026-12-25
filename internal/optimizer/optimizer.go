@@ -152,7 +152,7 @@ func Optimize(ctx context.Context, input OptimizeInput) (*OptimizeResult, error)
 	// Phase 3: PRICE candidates.
 	for _, c := range candidates {
 		if c.searched {
-			priceCandidate(c, input)
+			priceCandidate(ctx, c, input)
 		}
 	}
 
@@ -334,9 +334,8 @@ func expandCandidates(input OptimizeInput) []*candidate {
 	}
 
 	// 8. Rail competition: competitive rail corridor as ground alternative.
-	// Note: rail/ferry fares are EUR-denominated reference prices. We tag
-	// them with the input currency so they sort alongside flight results.
-	// Precision loss is acceptable — these are indicative, not bookable prices.
+	// Note: rail/ferry fares are indicative prices in euros for one traveller.
+	// currency is the one to rank them in: priceCandidate converts them into it.
 	if minFare, operators, ok := hacks.CompetitiveRailRoute(origin, dest); ok {
 		candidates = append(candidates, &candidate{
 			origin:     origin,

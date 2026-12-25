@@ -55,7 +55,7 @@ func TestTrueSavings_HiddenCityPricesOnlyPassingFlights(t *testing.T) {
 	} {
 		cand := hiddenCityCandidates(in)[0]
 		cand.searched, cand.flights = true, c.flights
-		priceCandidate(cand, in)
+		priceCandidate(t.Context(), cand, in)
 		if cand.baseCost != c.want {
 			t.Errorf("%s: base cost %v, want %v", c.name, cand.baseCost, c.want)
 		}
