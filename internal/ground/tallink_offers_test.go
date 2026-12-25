@@ -173,7 +173,7 @@ func TestAttachTallinkOffers_OnlyWithATallinkRow(t *testing.T) {
 
 	// A Tallink fare merged under another headline provider still counts.
 	merged := &models.GroundSearchResult{Success: true, Routes: []models.GroundRoute{
-		{Provider: "ferryhopper", Sources: []models.PriceSource{{Provider: "tallink"}}},
+		{Provider: "viking line", Sources: []models.PriceSource{{Provider: "tallink silja line"}}},
 	}}
 	attachTallinkOffers(ctx, merged, "Helsinki", "Stockholm", "2027-03-01")
 	if codes(merged.Offers) != "27HAPPY" {
