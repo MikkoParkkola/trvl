@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Two flight searches in quick succession are less likely to end in a 15-minute Google pause: trvl leaves at least 25 seconds between Google Flights pages from one machine. The second search waits its turn, up to 25 seconds, and says so in the terminal. A search without the time to wait shows the other sources' fares and says when Google can be asked (`retry_after`) (MIK-11547).
 
+### Fixed
+
+- A Kiwi search that failed on Kiwi's side is no longer shown as "no flights". Kiwi reports such a failure inside a normal reply, which trvl did not read; on busy routes that hid Kiwi's fares in up to two searches of three. trvl now asks again, up to twice, and otherwise names Kiwi as failed (MIK-11544).
+
 ### Added
 
 - The ITA Matrix link (`matrix_url`) now also comes with one-way trips, more than one adult, business class, airport lists and non-stop searches. First class, premium economy, one stop and every other filter still leave it out (MIK-11550).
