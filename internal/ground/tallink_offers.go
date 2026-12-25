@@ -283,11 +283,11 @@ func tallinkOffersFor(ctx context.Context, from, to, date string) []models.Groun
 func attachTallinkOffers(ctx context.Context, result *models.GroundSearchResult, from, to, date string) {
 	has := false
 	for _, r := range result.Routes {
-		if strings.EqualFold(r.Provider, "tallink") {
+		if isTallink(r.Provider) {
 			has = true
 		}
 		for _, s := range r.Sources {
-			if strings.EqualFold(s.Provider, "tallink") {
+			if isTallink(s.Provider) {
 				has = true
 			}
 		}
@@ -295,4 +295,9 @@ func attachTallinkOffers(ctx context.Context, result *models.GroundSearchResult,
 	if has {
 		result.Offers = tallinkOffersFor(ctx, from, to, date)
 	}
+}
+
+// isTallink also knows the line by the name booking sites use, "tallink silja line".
+func isTallink(provider string) bool {
+	return strings.HasPrefix(strings.ToLower(provider), "tallink")
 }

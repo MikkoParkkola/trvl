@@ -9,6 +9,7 @@
 package models
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -81,8 +82,14 @@ func FlightIdentityKey(f FlightResult) string {
 }
 
 // GroundIdentityKey is the deterministic identity of a ground connection:
-// type + endpoints + times + the operator sequence of its legs.
+// type + endpoints + times + the operator sequence of its legs. A ferry is
+// known by its line and its two cities instead (ferryIdentityKey).
 func GroundIdentityKey(r GroundRoute) string {
+	if strings.EqualFold(r.Type, "ferry") {
+		if k := ferryIdentityKey(r); k != "" {
+			return k
+		}
+	}
 	dep := canonPlaceKey(r.Departure.Station)
 	if dep == "" {
 		dep = canonPlaceKey(r.Departure.City)
@@ -101,6 +108,47 @@ func GroundIdentityKey(r GroundRoute) string {
 	return strings.ToLower(r.Type) + "|" + dep + ">" + arr +
 		"@" + canonTimeKey(r.Departure.Time) + "-" + canonTimeKey(r.Arrival.Time) +
 		"|" + strings.Join(ops, ",")
+}
+
+// ferryIdentityKey: sources name a sailing's terminal differently ("HELSINKI",
+// "Helsinki West Terminal (MYSTAR)"), so the cities, the clock times and the
+// line identify it. The line keeps two companies leaving at the same minute
+// apart (MIK-11598). A connection, whose middle boats the row may not name, and
+// a row that names only the booking site are kept by their own link, so neither
+// is merged on a guess. Empty when a city is missing.
+func ferryIdentityKey(r GroundRoute) string {
+	dep, arr := canonPlaceKey(r.Departure.City), canonPlaceKey(r.Arrival.City)
+	if dep == "" || arr == "" {
+		return ""
+	}
+	line := r.Provider
+	if len(r.Legs) == 1 && r.Legs[0].Provider != "" {
+		line = r.Legs[0].Provider
+	}
+	key := fmt.Sprintf("ferry|%s>%s@%s-%s|%s", dep, arr, clockKey(r.Departure.Time), clockKey(r.Arrival.Time), ferryLine(line))
+	if r.Transfers > 0 || line == "" || line == "ferryhopper" {
+		key += "|" + r.BookingURL
+	}
+	return key
+}
+
+// clockKey is a time as the port's clock shows it: one source gives the port's
+// offset, another none.
+func clockKey(s string) string {
+	if t, ok := ParseTemporal(s); ok {
+		return t.Format("2006-01-02T15:04")
+	}
+	return strings.ToLower(strings.TrimSpace(s))
+}
+
+// ferryLine folds the spellings of one company: "viking line" and
+// "vikingline", "tallink" and "tallink silja line".
+func ferryLine(name string) string {
+	name = strings.ToLower(strings.Join(strings.Fields(name), ""))
+	if strings.HasPrefix(name, "tallink") {
+		return "tallink"
+	}
+	return name
 }
 
 // dominantCurrency selects the currency for headline cheapest computation

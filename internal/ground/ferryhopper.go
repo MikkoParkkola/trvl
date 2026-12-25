@@ -491,12 +491,12 @@ func ferryhopperBuildRoutes(itineraries []ferryhopperItinerary) []models.GroundR
 			Departure: models.GroundStop{
 				City:    first.DeparturePort.Name,
 				Station: first.DeparturePort.Name,
-				Time:    depTime,
+				Time:    ferryhopperClock(depTime),
 			},
 			Arrival: models.GroundStop{
 				City:    last.ArrivalPort.Name,
 				Station: last.ArrivalPort.Name,
-				Time:    arrTime,
+				Time:    ferryhopperClock(arrTime),
 			},
 			Transfers:  len(itin.Segments) - 1,
 			BookingURL: ferryhopperSanitizeURL(itin.DeepLink),
@@ -506,6 +506,11 @@ func ferryhopperBuildRoutes(itineraries []ferryhopperItinerary) []models.GroundR
 	}
 	return routes
 }
+
+// ferryhopperClock drops a "Z": Ferryhopper puts it on times that are the
+// port's own clock, not UTC (Helsinki, 2026-12). The port's real offset, which
+// it has sent too, stays (MIK-11598).
+func ferryhopperClock(s string) string { return strings.TrimSuffix(s, "Z") }
 
 // ferryhopperSanitizeURL returns rawURL if it has an http or https scheme,
 // or "" otherwise. Prevents a malicious MCP response from injecting
