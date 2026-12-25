@@ -23,8 +23,9 @@ func TestDetectErrorFare_below_threshold(t *testing.T) {
 	if hacks[0].Type != "error_fare" {
 		t.Errorf("type: got %q, want error_fare", hacks[0].Type)
 	}
-	if hacks[0].Savings <= 0 {
-		t.Error("expected positive savings")
+	// The "typical" fare is a table value, not another fare: no saving.
+	if hacks[0].Savings != 0 {
+		t.Errorf("Savings = %v, want no amount", hacks[0].Savings)
 	}
 }
 
@@ -228,8 +229,9 @@ func TestDetectErrorFare_eurTarget_labelsEURAndConverts(t *testing.T) {
 	if hacks[0].Currency != "EUR" {
 		t.Errorf("Currency = %q, want EUR", hacks[0].Currency)
 	}
-	if hacks[0].Savings <= 0 {
-		t.Error("expected positive savings")
+	// The "typical" fare is a table value, not another fare: no saving.
+	if hacks[0].Savings != 0 {
+		t.Errorf("Savings = %v, want no amount", hacks[0].Savings)
 	}
 }
 
@@ -290,9 +292,9 @@ func TestDetectErrorFare_nonEURTarget_noDoubleConversion(t *testing.T) {
 	// error_fare.go); converted at the fixed fake rate, independent of the
 	// seam under test.
 	const typicalEUR = 250.0
-	wantSavings := roundSavings(typicalEUR*fakeRate - naivePriceGBP)
-	if h.Savings != wantSavings {
-		t.Errorf("Savings = %.2f, want %.2f (typicalEUR converted to GBP minus raw NaivePrice)", h.Savings, wantSavings)
+	wantDiscount := fmt.Sprintf("%.0f%%", (1-naivePriceGBP/(typicalEUR*fakeRate))*100)
+	if !strings.Contains(h.Description, wantDiscount) {
+		t.Errorf("Description = %q, want %s below the typical fare in GBP", h.Description, wantDiscount)
 	}
 }
 
@@ -360,11 +362,6 @@ func TestDetectErrorFare_nonEURTarget_JPY_classifiesCorrectly(t *testing.T) {
 
 	if naivePriceJPY > errorThreshold {
 		t.Fatalf("test precondition failed: naivePriceJPY (%.0f) must be <= errorThreshold (%.0f)", naivePriceJPY, errorThreshold)
-	}
-
-	wantSavings := roundSavings(dispTypical - naivePriceJPY)
-	if h.Savings != wantSavings {
-		t.Errorf("Savings = %.2f, want %.2f (JPY typical minus JPY price)", h.Savings, wantSavings)
 	}
 
 	wantDiscount := math.Round(((dispTypical - naivePriceJPY) / dispTypical) * 100)

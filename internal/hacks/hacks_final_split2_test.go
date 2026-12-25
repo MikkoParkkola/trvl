@@ -26,10 +26,8 @@ func TestRoutesThrough_NoLegs(t *testing.T) {
 			{Price: 100, Legs: nil},
 		},
 	}
-	// No legs means single-leg = skipped, but len(Flights)>0 so optimistic return.
-	got := routesThroughDestination(result, "AMS")
-	if !got {
-		t.Error("expected true (optimistic fallback)")
+	if routesThroughDestination(result, "AMS") {
+		t.Error("a flight without legs does not prove a stop at AMS")
 	}
 }
 
@@ -40,10 +38,8 @@ func TestRoutesThrough_OnlyOneFlightOneLeg(t *testing.T) {
 			{Price: 100, Legs: []models.FlightLeg{{ArrivalAirport: models.AirportInfo{Code: "AMS"}}}},
 		},
 	}
-	// Single-leg: cannot be hidden-city. Loop skips it, but optimistic fallback.
-	got := routesThroughDestination(result, "AMS")
-	if !got {
-		t.Error("expected true (optimistic fallback, single-leg skipped)")
+	if routesThroughDestination(result, "AMS") {
+		t.Error("a direct flight cannot be a hidden-city ticket")
 	}
 }
 
@@ -54,7 +50,7 @@ func TestBuildRailFlyHack_LufthansaRisks(t *testing.T) {
 		TrainProvider: "DB ICE", TrainMinutes: 62,
 		FareZone: "Rhineland regional",
 	}
-	h := buildRailFlyHack("FRA", "BCN", 200, "EUR", 150, "EUR", 50, station, "2026-07-08")
+	h := buildRailFlyHack("FRA", "BCN", 200, "EUR", 150, "EUR", station, "2026-07-08")
 	if h.Type != "rail_fly_arbitrage" {
 		t.Errorf("type = %q, want rail_fly_arbitrage", h.Type)
 	}
@@ -77,7 +73,7 @@ func TestBuildRailFlyHack_KLMSafe(t *testing.T) {
 		TrainProvider: "Eurostar", TrainMinutes: 60,
 		FareZone: "Belgian market",
 	}
-	h := buildRailFlyHack("AMS", "BCN", 200, "EUR", 150, "EUR", 50, station, "")
+	h := buildRailFlyHack("AMS", "BCN", 200, "EUR", 150, "EUR", station, "")
 	// KLM should have LOW risk note.
 	found := false
 	for _, r := range h.Risks {

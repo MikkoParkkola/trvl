@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
@@ -319,7 +320,7 @@ func TestMaybeShowFlightHackTips_SingleFlight(t *testing.T) {
 	}
 	// Should not panic.
 	out := captureStdoutMax(t, func() {
-		maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"NRT"}, "2026-07-01", "2026-07-08", 1, result, false)
+		maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"NRT"}, "2026-07-01", "2026-07-08", flights.SearchOptions{}, result, false)
 	})
 	_ = out // Just verify no panic.
 }

@@ -24,7 +24,7 @@ func detectTravelHacksTool() ToolDef {
 				"return_date": {Type: "string", Description: "Return date for round-trip analysis (YYYY-MM-DD); enables split and throwaway checks"},
 				"currency":    {Type: "string", Description: "Display currency (default: EUR)"},
 				"carry_on":    {Type: "boolean", Description: "Carry-on only trip — enables hidden city suggestions"},
-				"naive_price": {Type: "number", Description: "Known baseline one-way price for comparison (optional)"},
+				"naive_price": {Type: "number", Description: "Known one-way price for one passenger to compare with (optional); ignored with return_date or more than one passenger, where trvl searches the fare of that trip itself"},
 				"passengers":  {Type: "integer", Description: "Number of passengers (group split hack fires at 3+)"},
 			},
 			Required: []string{"origin", "destination", "date"},
@@ -114,6 +114,7 @@ func hacksOutputSchema() interface{} {
 					"type":        schemaString(),
 					"title":       schemaString(),
 					"description": schemaString(),
+					"price":       schemaNum(),
 					"savings":     schemaNum(),
 					"currency":    schemaString(),
 					"risks":       schemaStringArray(),
@@ -184,6 +185,9 @@ func handleDetectTravelHacks(ctx context.Context, args map[string]any, _ ElicitF
 	carryOn := argBool(args, "carry_on", false)
 	naivePrice := argFloat(args, "naive_price", 0)
 	passengers := argInt(args, "passengers", 1)
+	if returnDate != "" || passengers > 1 {
+		naivePrice = 0 // the fare of another trip; the detectors search this one's
+	}
 
 	sendProgress(progress, 0, 100, fmt.Sprintf("Analysing %s→%s for travel hacks...", origin, destination))
 

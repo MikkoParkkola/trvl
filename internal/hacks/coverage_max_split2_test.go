@@ -173,15 +173,6 @@ func TestDetectTuesdayBooking_saturdayNotExpensive(t *testing.T) {
 	}
 }
 
-// --- detectMultiTripCombo: 0% coverage, test input guard ---
-
-func TestDetectMultiTripCombo_empty(t *testing.T) {
-	h := detectMultiTripCombo(context.Background(), "", "", nil, "EUR", nil)
-	if h != nil {
-		t.Error("expected nil for empty inputs")
-	}
-}
-
 // --- routesThroughDestination tests ---
 
 func TestRoutesThroughDestination_nil(t *testing.T) {
@@ -383,14 +374,6 @@ func TestMultistopHubs_fieldsPopulated(t *testing.T) {
 				t.Errorf("destination %s: hub %q is not 3-letter code", dest, h)
 			}
 		}
-	}
-}
-
-// --- averageHotelCost constant ---
-
-func TestAverageHotelCostConstant(t *testing.T) {
-	if averageHotelCost <= 0 {
-		t.Error("averageHotelCost must be positive")
 	}
 }
 

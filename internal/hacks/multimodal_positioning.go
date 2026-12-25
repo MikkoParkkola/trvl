@@ -3,10 +3,8 @@ package hacks
 import (
 	"context"
 	"fmt"
-	"strings"
 	"sync"
 
-	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
 
@@ -101,21 +99,20 @@ var multiModalHubs = map[string][]multiModalHub{
 // multi-modal positioning hack is surfaced.
 const minSavingsFraction = 0.20
 
-// multiModalCandidate is the result of pricing one cross-modal positioning
-// route: the ground leg and the onward flight leg, both already converted
-// into the detector's requested target currency.
+// multiModalCandidate is a ground leg with a connecting flight, priced for the
+// party.
 type multiModalCandidate struct {
-	hub         multiModalHub
-	groundPrice float64
-	flightPrice float64
-	estimated   bool
+	hub    multiModalHub
+	ground tripLeg
+	flight tripLeg
+	price  float64
 }
 
 // detectMultiModalPositioning checks whether taking ground transport to a
 // nearby hub airport and flying from there is cheaper than flying directly,
 // by more than 20 %.
 func detectMultiModalPositioning(ctx context.Context, in DetectorInput) []Hack {
-	if !in.valid() || in.Date == "" {
+	if !in.priceable() {
 		return nil
 	}
 
@@ -129,26 +126,7 @@ func detectMultiModalPositioning(ctx context.Context, in DetectorInput) []Hack {
 		return nil
 	}
 
-	// All user-visible prices (direct flight, ground leg, and positioning
-	// flight leg) are converted into the requested currency before being
-	// combined; a leg that cannot be converted drops its candidate rather
-	// than mixing currencies in the total.
-	target := strings.ToUpper(strings.TrimSpace(in.currency()))
-	if target == "" {
-		target = "EUR"
-	}
-
-	// Baseline: cheapest direct flight from origin.
-	directResult, err := flights.SearchFlights(ctx, in.Origin, in.Destination, in.Date, flights.SearchOptions{SearchOverride: in.SearchOverride})
-	if err != nil || !directResult.Success || len(directResult.Flights) == 0 {
-		return nil
-	}
-	directPrice, ok := cheapestFlightPriceInTarget(ctx, directResult, target)
-	if !ok {
-		return nil
-	}
-	currency := target
-
+	currency := in.target()
 	ch := make(chan multiModalCandidate, len(hubs))
 	var wg sync.WaitGroup
 
@@ -158,24 +136,8 @@ func detectMultiModalPositioning(ctx context.Context, in DetectorInput) []Hack {
 		go func() {
 			defer wg.Done()
 
-			groundPrice, ok, estimated := groundLegPriceInTarget(ctx, &in, h.OriginCity, h.HubCity, h.GroundType, h.StaticGroundEUR, target)
-			if !ok {
-				ch <- multiModalCandidate{}
-				return
-			}
-
-			// Flight from hub to destination.
-			fr, ferr := flights.SearchFlights(ctx, h.HubCode, in.Destination, in.Date, flights.SearchOptions{SearchOverride: in.SearchOverride})
-			if ferr != nil || !fr.Success || len(fr.Flights) == 0 {
-				ch <- multiModalCandidate{}
-				return
-			}
-			flightPrice, ok := cheapestFlightPriceInTarget(ctx, fr, target)
-			if !ok {
-				ch <- multiModalCandidate{}
-				return
-			}
-			ch <- multiModalCandidate{hub: h, groundPrice: groundPrice, flightPrice: flightPrice, estimated: estimated}
+			g, f, price := in.groundThenFly(ctx, h.OriginCity, h.HubCity, h.GroundType, h.HubCode)
+			ch <- multiModalCandidate{hub: h, ground: g, flight: f, price: price}
 		}()
 	}
 
@@ -184,47 +146,37 @@ func detectMultiModalPositioning(ctx context.Context, in DetectorInput) []Hack {
 
 	var hacks []Hack
 	for c := range ch {
-		if c.flightPrice <= 0 {
-			continue
-		}
-		total := c.groundPrice + c.flightPrice
-		savings := directPrice - total
 		// Require both an absolute saving of 10 and a relative saving of 20 %.
-		if savings < 10 || savings/directPrice < minSavingsFraction {
+		if !in.saves(c.price, max(10, in.NaivePrice*minSavingsFraction)) {
 			continue
 		}
 
-		groundFareNote := ""
-		if c.estimated {
-			groundFareNote = ", estimated fare"
-		}
-
+		ground, who := in.groundFare(c.ground.price)
 		hacks = append(hacks, Hack{
 			Type:     "multimodal_positioning",
 			Title:    fmt.Sprintf("Ground to %s, then fly to %s cheaper", c.hub.HubCity, in.Destination),
 			Currency: currency,
-			Savings:  roundSavings(savings),
+			Price:    c.price,
 			Description: fmt.Sprintf(
-				"%s to %s (%.0f %s%s) + flight %s→%s (%.0f %s) = %.0f %s total, vs direct flight %.0f %s. Saves %s %.0f (%.0f%%).",
-				c.hub.OriginCity, c.hub.HubCity, c.groundPrice, currency, groundFareNote,
-				c.hub.HubCode, in.Destination, c.flightPrice, currency,
-				total, currency, directPrice, currency,
-				currency, savings, 100*savings/directPrice,
+				"%s to %s (%.0f %s%s) + flight %s→%s (%.0f %s) = %.0f %s in total; the fare from %s is %.0f %s.",
+				c.hub.OriginCity, c.hub.HubCity, ground, currency, who,
+				c.hub.HubCode, in.Destination, c.flight.price, currency,
+				c.price, currency, in.Origin, in.NaivePrice, currency,
 			),
 			Risks: []string{
 				"Two separate tickets — no through-check protection",
-				"Ground leg must arrive before flight check-in closes; allow at least 2h buffer",
+				"Ground leg must arrive before flight check-in closes; allow at least 3h buffer",
 				"Ground transport delays (traffic, weather) may cause you to miss the flight",
 				"Overnight ground legs add travel time; factor in comfort",
 			},
 			Steps: []string{
-				fmt.Sprintf("%s (%s %.0f%s)", c.hub.Notes, currency, c.groundPrice, groundFareNote),
+				fmt.Sprintf("%s (%s %.0f%s)", c.hub.Notes, currency, ground, who),
 				fmt.Sprintf("Transfer from %s to %s airport", c.hub.HubCity, c.hub.HubCode),
-				fmt.Sprintf("Book flight %s→%s on %s (%s %.0f)", c.hub.HubCode, in.Destination, in.Date, currency, c.flightPrice),
-				"Allow at least 2 hours between ground arrival and flight departure",
+				fmt.Sprintf("Book flight %s→%s on %s (%s %.0f)", c.hub.HubCode, in.Destination, c.flight.date(), currency, c.flight.price),
+				"Allow at least 3 hours between ground arrival and flight departure",
 			},
 			Citations: []string{
-				googleFlightsURL(in.Destination, c.hub.HubCode, in.Date),
+				googleFlightsURL(in.Destination, c.hub.HubCode, c.flight.date()),
 			},
 		})
 	}

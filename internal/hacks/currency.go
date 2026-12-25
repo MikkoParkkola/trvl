@@ -5,7 +5,6 @@ import (
 	"sync/atomic"
 
 	"github.com/MikkoParkkola/trvl/internal/destinations"
-	"github.com/MikkoParkkola/trvl/internal/ground"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -44,9 +43,10 @@ func currentCurrencyConverter() currencyConverter {
 // through before combining it with, or displaying it alongside, a price
 // already expressed in a different currency: a non-ok result means the
 // caller must drop the candidate rather than mix denominations or mislabel a
-// total. amount<=0 is always non-convertible (nothing to display).
+// total. amount<=0 is always non-convertible (nothing to display), and so is an
+// amount without a currency: nobody knows what it is worth.
 func convertCurrency(ctx context.Context, amount float64, from, target string) (float64, bool) {
-	if amount <= 0 {
+	if amount <= 0 || from == "" {
 		return 0, false
 	}
 	conv, gotCur := currentCurrencyConverter()(ctx, amount, from, target)
@@ -62,11 +62,7 @@ func convertCurrency(ctx context.Context, amount float64, from, target string) (
 // into target are skipped rather than shown unconverted or mislabelled.
 // Returns (0, false) when nothing is convertible.
 //
-// This is the currency.go counterpart of positioning.go's cheapestFlightPriceIn.
-// positioning.go, helpers.go and open_jaw.go still call
-// destinations.ConvertCurrency directly and predate this seam; new detectors
-// route through here instead so their currency-conversion behaviour is
-// injectable in tests via the currency seam.
+// Every detector converts through here, so tests can inject the rates.
 func cheapestFlightPriceInTarget(ctx context.Context, r *models.FlightSearchResult, target string) (float64, bool) {
 	if r == nil || !r.Success {
 		return 0, false
@@ -83,48 +79,4 @@ func cheapestFlightPriceInTarget(ctx context.Context, r *models.FlightSearchResu
 		}
 	}
 	return best, found
-}
-
-// groundLegPriceInTarget returns the cheapest ground-transport price for a
-// from/to/date/groundType search, converted into target: a live quote when
-// ground.SearchByName returns one in a convertible currency, otherwise the
-// staticEUR fallback estimate converted into target. Returns (0, false, false)
-// when neither source can be expressed in target.
-//
-// The third return value, estimated, is true when the price came from the
-// static EUR fallback rather than a live provider quote — callers surface this
-// as an "(estimated fare)" marker so the number is honest about its provenance.
-//
-// Shared by ferry_positioning.go, multimodal_positioning.go, and
-// multimodal_open_jaw_ground.go — each prices a ground leg by preferring a
-// live provider quote over a conservative static EUR estimate, and each must
-// suppress the candidate rather than mix currencies when neither converts.
-//
-// Only a live fare counts as a live quote: estimated and unavailable routes are
-// ignored, so a leg priced by them falls back to the flagged static estimate.
-// The search carries the caller's ground scope (see DetectorInput.groundScope).
-func groundLegPriceInTarget(ctx context.Context, in *DetectorInput, from, to, groundType string, staticEUR float64, target string) (price float64, ok bool, estimated bool) {
-	best, found := 0.0, false
-	opts := in.groundScope()
-	opts.Currency, opts.Type = target, groundType
-	result, err := ground.SearchByName(ctx, from, to, in.Date, opts)
-	if err == nil && result.Success {
-		for _, r := range result.Routes {
-			if r.PriceProvenance != models.PriceLive {
-				continue
-			}
-			conv, ok := convertCurrency(ctx, r.Price, r.Currency, target)
-			if !ok {
-				continue
-			}
-			if !found || conv < best {
-				best, found = conv, true
-			}
-		}
-	}
-	if found {
-		return best, true, false
-	}
-	est, converted := convertCurrency(ctx, staticEUR, "EUR", target)
-	return est, converted, converted
 }

@@ -64,22 +64,10 @@ func (b *RailFlyBundle) legCostSum() float64 {
 // round-trips) the return as a SINGLE total, returning a Hack whose saving is
 // one combined number rather than separate rail and flight figures.
 //
-// The flight fare (flightCost) is supplied by the caller (already searched); the
-// rail leg is priced via internal/ground with a deterministic groundCostBetween
-// fallback (resolveRailLegCost), so the bundle never makes the saving dishonest
-// and never requires a live call to succeed. baseline is the comparison fare
-// (e.g. the direct airport price) used to derive the single Savings figure.
-func composeRailFlyBundle(ctx context.Context, origin, destination, departDate, returnDate string, st railFlyStation, flightCost, baseline float64, flightCurrency string, scope ground.SearchOptions) Hack {
-	if flightCurrency == "" {
-		flightCurrency = "EUR"
-	}
-
-	railLeg, railOK := convertRailLeg(ctx, resolveRailLegCost(ctx, origin, st, departDate, scope), flightCurrency)
-	if !railOK {
-		// Rail leg inconvertible to the bundle currency: a single honest total is
-		// impossible, so emit no bundle rather than a mixed-denomination one.
-		return Hack{}
-	}
+// The caller supplies both prices, already in flightCurrency and for the whole
+// party: the rail leg one way, and the flight fare. baseline is the comparison
+// fare (e.g. the direct airport price).
+func composeRailFlyBundle(railLeg railLegCost, origin, destination, departDate, returnDate string, st railFlyStation, flightCost, baseline float64, flightCurrency string) Hack {
 	roundTrip := returnDate != ""
 	// bundled is true when the search origin IS the airline hub, so the Air&Rail
 	// train is included in (and protected by) the ticket.
@@ -148,7 +136,7 @@ func composeRailFlyBundle(ctx context.Context, origin, destination, departDate, 
 		ConnectionStatus:     status,
 	}
 	// The single total is the sum of every leg — one number, never two.
-	bundle.TotalCost = roundSavings(bundle.legCostSum())
+	bundle.TotalCost = roundCents(bundle.legCostSum())
 
 	returnNote := ""
 	if roundTrip {
@@ -182,83 +170,30 @@ func composeRailFlyBundle(ctx context.Context, origin, destination, departDate, 
 // (origin → flyInto) and whose return is composed as a rail leg
 // (trainOutOf → origin): fly into one city, take the train out of another.
 //
-// The return rail leg is priced via internal/ground with a deterministic
-// groundCostBetween fallback (openJawRailReturnQuote), so the hack is fully
-// offline-deterministic and the total stays a single, honest number.
-func composeOpenJawRailReturn(ctx context.Context, origin, flyInto, trainOutOf string, flightCost, baseline float64, currency, departDate, returnDate string, scope ground.SearchOptions) Hack {
-	if currency == "" {
-		currency = "EUR"
-	}
-
-	railReturn, railOK := convertRailLeg(ctx, openJawRailReturnQuote(ctx, trainOutOf, origin, returnDate, scope), currency)
-	if !railOK {
-		// Return rail leg inconvertible to the display currency: drop the open-jaw
-		// variant rather than report a mixed-denomination total. Zero Savings keeps
-		// the caller's `oj.Savings > 0` guard from surfacing it.
+// It is a tip: the one-way flight has not been searched, so there is no total.
+// Without a live train fare there is no tip either.
+func composeOpenJawRailReturn(ctx context.Context, origin, flyInto, trainOutOf, currency, departDate, returnDate string, scope ground.SearchOptions) Hack {
+	railReturn := railQuoteOrEstimate(ctx, trainOutOf, origin, returnDate, trainOutOf, origin, scope)
+	if railReturn.Estimated {
 		return Hack{}
-	}
-
-	legs := []BundleLeg{
-		{
-			Mode:     BundleLegFlight,
-			From:     origin,
-			To:       flyInto,
-			Provider: "flight",
-			Cost:     flightCost,
-			Currency: currency,
-		},
-		{
-			Mode:      BundleLegRail,
-			From:      trainOutOf,
-			To:        origin,
-			Provider:  railReturn.Provider,
-			Cost:      railReturn.Cost,
-			Currency:  railReturn.Currency,
-			Estimated: railReturn.Estimated,
-		},
-	}
-
-	bundle := &RailFlyBundle{
-		Legs:                 legs,
-		Currency:             currency,
-		ChangeWindowMinutes:  0, // independent bookings; no airline-protected connection
-		ConnectionGuaranteed: false,
-		ConnectionStatus:     "self-transfer — independent flight + rail bookings",
-	}
-	bundle.TotalCost = roundSavings(bundle.legCostSum())
-
-	railNote := railReturn.Note
-	if railNote == "" {
-		railNote = fmt.Sprintf("%.0f %s", railReturn.Cost, railReturn.Currency)
 	}
 
 	return Hack{
 		Type:     "open_jaw_rail_return",
 		Title:    fmt.Sprintf("Open-jaw: fly into %s, train out of %s back to %s", flyInto, trainOutOf, origin),
 		Currency: currency,
-		Savings:  roundSavings(baseline - bundle.TotalCost),
 		Description: fmt.Sprintf(
-			"Fly %s→%s (%.0f %s) one-way, then return by rail %s→%s (%s) = %.0f %s total. "+
+			"Fly %s→%s one-way, then return by rail %s→%s (%s per person). "+
 				"Lets you exit from a different city and skip the return flight.",
-			origin, flyInto, flightCost, currency,
-			trainOutOf, origin, railNote,
-			bundle.TotalCost, currency,
+			origin, flyInto, trainOutOf, origin, railReturn.Note,
 		),
 		Risks: []string{
 			"Outbound flight and return rail are separate bookings — lock both in together",
 			"You must make your own way to the departure rail station in " + trainOutOf,
 		},
 		Steps: []string{
-			fmt.Sprintf("Book one-way flight %s→%s on %s (%s %.0f)", origin, flyInto, departDate, currency, flightCost),
-			fmt.Sprintf("Return by train %s→%s on %s (%s)", trainOutOf, origin, returnDate, railNote),
+			fmt.Sprintf("Look up the one-way flight %s→%s on %s", origin, flyInto, departDate),
+			fmt.Sprintf("Return by train %s→%s on %s (%s per person)", trainOutOf, origin, returnDate, railReturn.Note),
 		},
-		Bundle: bundle,
 	}
-}
-
-// openJawRailReturnQuote prices the rail return leg for an open-jaw itinerary,
-// degrading to a deterministic, explicitly-labelled estimate on any ground
-// provider failure so the hack never needs a live call to be produced.
-func openJawRailReturnQuote(ctx context.Context, fromCity, toCity, date string, scope ground.SearchOptions) railLegCost {
-	return railQuoteOrEstimate(ctx, fromCity, toCity, date, fromCity, toCity, scope)
 }

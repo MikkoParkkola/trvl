@@ -93,7 +93,7 @@ func TestDetectEU261_caseInsensitive(t *testing.T) {
 }
 
 func TestDetectEU261_variousEUAirports(t *testing.T) {
-	airports := []string{"AMS", "CDG", "FRA", "LHR", "BCN", "MUC", "TLL", "PRG"}
+	airports := []string{"AMS", "CDG", "FRA", "LIS", "BCN", "MUC", "TLL", "PRG"}
 	for _, ap := range airports {
 		hacks := detectEU261(context.Background(), DetectorInput{
 			Origin:      ap,

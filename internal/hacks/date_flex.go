@@ -3,8 +3,6 @@ package hacks
 import (
 	"context"
 	"fmt"
-
-	"github.com/MikkoParkkola/trvl/internal/flights"
 )
 
 // detectDateFlex searches ±3 days around the requested departure date and
@@ -14,22 +12,10 @@ const dateFlexMinSaving = 20.0
 
 // detectDateFlex finds cheaper dates within ±3 days of the requested date.
 func detectDateFlex(ctx context.Context, in DetectorInput) []Hack {
-	if !in.valid() || in.Date == "" {
+	if !in.priceable() {
 		return nil
 	}
-
-	// Baseline price for the requested date.
-	baseResult, err := flights.SearchFlights(ctx, in.Origin, in.Destination, in.Date, flights.SearchOptions{
-		ReturnDate: in.ReturnDate,
-	})
-	if err != nil || !baseResult.Success || len(baseResult.Flights) == 0 {
-		return nil
-	}
-	basePrice := minFlightPrice(baseResult)
-	if basePrice <= 0 {
-		return nil
-	}
-	currency := flightCurrency(baseResult, in.currency())
+	currency := in.target()
 
 	// Channel to collect results from parallel searches.
 	type searchResult struct {
@@ -53,33 +39,22 @@ func detectDateFlex(ctx context.Context, in DetectorInput) []Hack {
 		returnDate := adjustReturnDate(in.ReturnDate, delta)
 
 		go func(d, ret string) {
-			altResult, err := flights.SearchFlights(ctx, in.Origin, in.Destination, d, flights.SearchOptions{
-				ReturnDate: ret,
-			})
-			if err != nil || !altResult.Success || len(altResult.Flights) == 0 {
-				ch <- searchResult{}
-				return
-			}
-			ch <- searchResult{date: d, price: minFlightPrice(altResult)}
+			ch <- searchResult{date: d, price: in.total([]float64{in.fare(ctx, in.Origin, in.Destination, d, ret)}, nil)}
 		}(altDate, returnDate)
 	}
 
 	bestDate := ""
-	bestSaving := 0.0
+	bestPrice := in.NaivePrice
 
 	for i := 0; i < pending; i++ {
 		r := <-ch
-		if r.date == "" || r.price <= 0 {
-			continue
-		}
-		saving := basePrice - r.price
-		if saving > bestSaving {
-			bestSaving = saving
+		if isMoney(r.price) && r.price < bestPrice {
+			bestPrice = r.price
 			bestDate = r.date
 		}
 	}
 
-	if bestSaving < dateFlexMinSaving || bestDate == "" {
+	if !in.saves(bestPrice, dateFlexMinSaving) {
 		return nil
 	}
 
@@ -87,10 +62,10 @@ func detectDateFlex(ctx context.Context, in DetectorInput) []Hack {
 		Type:     "date_flex",
 		Title:    "Date flexibility saves money",
 		Currency: currency,
-		Savings:  roundSavings(bestSaving),
+		Price:    bestPrice,
 		Description: fmt.Sprintf(
-			"Flying on %s instead of %s saves %s %.0f (%.0f vs %.0f).",
-			bestDate, in.Date, currency, bestSaving, basePrice-bestSaving, basePrice,
+			"Flying on %s costs %s %.0f; on %s it is %.0f.",
+			bestDate, currency, bestPrice, in.Date, in.NaivePrice,
 		),
 		Risks: []string{
 			"Verify your flexibility with any hotel/accommodation bookings",

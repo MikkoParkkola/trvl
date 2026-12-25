@@ -19,6 +19,9 @@ func priceCandidate(c *candidate, input OptimizeInput) {
 		return
 	}
 
+	if c.via != "" {
+		c.flights = hacks.FlightsStoppingAt(c.flights, c.via)
+	}
 	if len(c.flights) == 0 {
 		return
 	}

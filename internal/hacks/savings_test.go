@@ -16,9 +16,9 @@ func stubDetect(hacks []Hack) DetectFunc {
 func TestBestSaving_SurfacesCheapestRealSaving(t *testing.T) {
 	in := DetectorInput{Origin: "HEL", Destination: "AMS", Date: "2026-09-01", NaivePrice: 300, Currency: "EUR"}
 	detect := stubDetect([]Hack{
-		{Type: "positioning", Title: "Positioning", Savings: 40, Currency: "EUR", Risks: []string{"r1"}},
-		{Type: "hidden_city", Title: "Hidden city", Savings: 90, Currency: "EUR", Risks: []string{"contract risk"}, Steps: []string{"s1"}},
-		{Type: "split", Title: "Split", Savings: 20, Currency: "EUR"},
+		{Type: "positioning", Title: "Positioning", Price: 260, Savings: 40, Currency: "EUR", Risks: []string{"r1"}},
+		{Type: "hidden_city", Title: "Hidden city", Price: 210, Savings: 90, Currency: "EUR", Risks: []string{"contract risk"}, Steps: []string{"s1"}},
+		{Type: "split", Title: "Split", Price: 280, Savings: 20, Currency: "EUR"},
 	})
 
 	got := BestSaving(context.Background(), in, detect)
@@ -51,7 +51,7 @@ func TestBestSaving_NoSavingWhenNoneReal(t *testing.T) {
 	// Zero / negative savings are advisory tips, not cheaper options.
 	detect := stubDetect([]Hack{
 		{Type: "advance_purchase", Title: "Book earlier", Savings: 0},
-		{Type: "weird", Savings: -10},
+		{Type: "weird", Price: 310, Savings: -10},
 	})
 	if got := BestSaving(context.Background(), in, detect); got != nil {
 		t.Fatalf("expected nil (no real saving), got %+v", got)
@@ -63,8 +63,8 @@ func TestBestSaving_RejectsFabricatedFullFareSaving(t *testing.T) {
 	// A saving >= the whole naive fare cannot be real; it must be dropped, not
 	// surfaced as a free/negative price.
 	detect := stubDetect([]Hack{
-		{Type: "bogus", Title: "Too good", Savings: 300},
-		{Type: "bogus2", Title: "Impossible", Savings: 500},
+		{Type: "bogus", Title: "Too good", Price: 0, Savings: 300},
+		{Type: "bogus2", Title: "Impossible", Price: -200, Savings: 500},
 	})
 	if got := BestSaving(context.Background(), in, detect); got != nil {
 		t.Fatalf("expected nil (fabricated saving rejected), got %+v", got)
@@ -73,7 +73,7 @@ func TestBestSaving_RejectsFabricatedFullFareSaving(t *testing.T) {
 
 func TestBestSaving_RequiresPositiveNaivePrice(t *testing.T) {
 	in := DetectorInput{Origin: "HEL", Destination: "AMS", Date: "2026-09-01", NaivePrice: 0}
-	detect := stubDetect([]Hack{{Type: "x", Savings: 50}})
+	detect := stubDetect([]Hack{{Type: "x", Price: -50, Savings: 50}})
 	if got := BestSaving(context.Background(), in, detect); got != nil {
 		t.Fatalf("expected nil when no naive baseline, got %+v", got)
 	}
@@ -84,7 +84,7 @@ func TestBestSaving_BlankCurrencyTrustedOnlyForEUR(t *testing.T) {
 	// still emitting EUR. That assumption is honest only when the request is also
 	// EUR: the saving surfaces, labelled EUR.
 	in := DetectorInput{Origin: "HEL", Destination: "AMS", Date: "2026-09-01", NaivePrice: 200, Currency: "EUR"}
-	detect := stubDetect([]Hack{{Type: "split", Savings: 50}}) // no currency on hack
+	detect := stubDetect([]Hack{{Type: "split", Price: 150, Savings: 50}}) // no currency on hack
 	got := BestSaving(context.Background(), in, detect)
 	if got == nil || got.Currency != "EUR" {
 		t.Fatalf("Currency = %v, want EUR (blank hack trusted as EUR under migration)", got)
@@ -96,7 +96,7 @@ func TestBestSaving_DropsBlankCurrencyForNonEURRequest(t *testing.T) {
 	// value would relabel an assumed-EUR constant as GBP — a silent lie. The
 	// honest outcome is to drop it and surface nothing.
 	in := DetectorInput{Origin: "LHR", Destination: "AMS", Date: "2026-09-01", NaivePrice: 200, Currency: "GBP"}
-	detect := stubDetect([]Hack{{Type: "split", Savings: 50}}) // no currency on hack
+	detect := stubDetect([]Hack{{Type: "split", Price: 150, Savings: 50}}) // no currency on hack
 	if got := BestSaving(context.Background(), in, detect); got != nil {
 		t.Fatalf("expected nil (blank currency untrustworthy for non-EUR request), got %+v", got)
 	}
@@ -106,7 +106,7 @@ func TestBestSaving_MatchesCurrencyCaseAndWhitespace(t *testing.T) {
 	// Currency comparison must normalise case and surrounding whitespace so a
 	// detector emitting " eur " is not spuriously treated as foreign.
 	in := DetectorInput{Origin: "HEL", Destination: "AMS", Date: "2026-09-01", NaivePrice: 300, Currency: "eur"}
-	detect := stubDetect([]Hack{{Type: "split", Title: "Messy", Savings: 60, Currency: " eur "}})
+	detect := stubDetect([]Hack{{Type: "split", Title: "Messy", Price: 240, Savings: 60, Currency: " eur "}})
 	got := BestSaving(context.Background(), in, detect)
 	if got == nil {
 		t.Fatal("expected the normalised-currency hack to win, got nil")
@@ -124,45 +124,24 @@ func TestBestSaving_RejectsNonFiniteValues(t *testing.T) {
 
 	if got := BestSaving(context.Background(),
 		DetectorInput{Origin: "HEL", Destination: "AMS", Date: "2026-09-01", NaivePrice: nan, Currency: "EUR"},
-		stubDetect([]Hack{{Type: "x", Savings: 50, Currency: "EUR"}})); got != nil {
+		stubDetect([]Hack{{Type: "x", Price: 250, Savings: 50, Currency: "EUR"}})); got != nil {
 		t.Fatalf("NaN baseline: expected nil, got %+v", got)
 	}
 	if got := BestSaving(context.Background(),
 		DetectorInput{Origin: "HEL", Destination: "AMS", Date: "2026-09-01", NaivePrice: inf, Currency: "EUR"},
-		stubDetect([]Hack{{Type: "x", Savings: 50, Currency: "EUR"}})); got != nil {
+		stubDetect([]Hack{{Type: "x", Price: 250, Savings: 50, Currency: "EUR"}})); got != nil {
 		t.Fatalf("Inf baseline: expected nil, got %+v", got)
 	}
 
 	in := DetectorInput{Origin: "HEL", Destination: "AMS", Date: "2026-09-01", NaivePrice: 300, Currency: "EUR"}
 	detect := stubDetect([]Hack{
-		{Type: "poison", Title: "NaN saving", Savings: nan, Currency: "EUR"},
-		{Type: "poison2", Title: "Inf saving", Savings: inf, Currency: "EUR"},
-		{Type: "split", Title: "Real", Savings: 40, Currency: "EUR"},
+		{Type: "poison", Title: "NaN saving", Price: nan, Savings: nan, Currency: "EUR"},
+		{Type: "poison2", Title: "Inf saving", Price: inf, Savings: inf, Currency: "EUR"},
+		{Type: "split", Title: "Real", Price: 260, Savings: 40, Currency: "EUR"},
 	})
 	got := BestSaving(context.Background(), in, detect)
 	if got == nil || got.Type != "split" || got.Savings != 40 {
 		t.Fatalf("expected the finite split hack (40) to win over NaN/Inf, got %+v", got)
-	}
-}
-
-func TestBestSaving_DropsSavingThatRoundsPriceToZero(t *testing.T) {
-	// A saving that leaves a rounded resulting price of zero-or-below is not an
-	// honest lower price (100 - 99.6 -> ~0). It must be skipped so a genuinely
-	// cheaper hack can win instead of surfacing a free/zero fare.
-	in := DetectorInput{Origin: "HEL", Destination: "AMS", Date: "2026-09-01", NaivePrice: 100, Currency: "EUR"}
-	detect := stubDetect([]Hack{
-		{Type: "rounds_to_zero", Title: "99.6 off 100", Savings: 99.6, Currency: "EUR"},
-		{Type: "split", Title: "Honest", Savings: 30, Currency: "EUR"},
-	})
-	got := BestSaving(context.Background(), in, detect)
-	if got == nil {
-		t.Fatal("expected the honest 30-saving hack, got nil")
-	}
-	if got.Type != "split" || got.Savings != 30 {
-		t.Errorf("Type/Savings = %q/%v, want split/30 (rounds-to-zero hack must be dropped)", got.Type, got.Savings)
-	}
-	if got.Price <= 0 {
-		t.Errorf("Price = %v, want a positive fare", got.Price)
 	}
 }
 
@@ -172,8 +151,8 @@ func TestBestSaving_DropsForeignOnlyToNil(t *testing.T) {
 	// pick).
 	in := DetectorInput{Origin: "ARN", Destination: "AMS", Date: "2026-09-01", NaivePrice: 300, Currency: "EUR"}
 	detect := stubDetect([]Hack{
-		{Type: "positioning", Title: "SEK only", Savings: 250, Currency: "SEK"},
-		{Type: "split", Title: "USD only", Savings: 80, Currency: "USD"},
+		{Type: "positioning", Title: "SEK only", Price: 50, Savings: 250, Currency: "SEK"},
+		{Type: "split", Title: "USD only", Price: 220, Savings: 80, Currency: "USD"},
 	})
 	if got := BestSaving(context.Background(), in, detect); got != nil {
 		t.Fatalf("expected nil (all foreign-currency), got %+v", got)
@@ -189,8 +168,8 @@ func TestBestSaving_DropsForeignCurrencyHack(t *testing.T) {
 	// the SEK hack won on its raw number and yielded a nonsense Price (300-250).
 	in := DetectorInput{Origin: "ARN", Destination: "AMS", Date: "2026-09-01", NaivePrice: 300, Currency: "EUR"}
 	detect := stubDetect([]Hack{
-		{Type: "positioning", Title: "SEK hack", Savings: 250, Currency: "SEK"},
-		{Type: "split", Title: "EUR hack", Savings: 40, Currency: "EUR"},
+		{Type: "positioning", Title: "SEK hack", Price: 50, Savings: 250, Currency: "SEK"},
+		{Type: "split", Title: "EUR hack", Price: 260, Savings: 40, Currency: "EUR"},
 	})
 	got := BestSaving(context.Background(), in, detect)
 	if got == nil {

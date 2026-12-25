@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
@@ -43,12 +42,7 @@ func detectLowCostCarrier(ctx context.Context, in DetectorInput) []Hack {
 	prefs, _ := preferences.Load()
 
 	// Baseline: search all carriers.
-	baseResult, err := flights.SearchFlights(ctx, in.Origin, in.Destination, in.Date, flights.SearchOptions{
-		ReturnDate: in.ReturnDate,
-	})
-	if err != nil || !baseResult.Success || len(baseResult.Flights) == 0 {
-		return nil
-	}
+	baseResult := in.searchFlights(ctx, in.Origin, in.Destination, in.Date, in.ReturnDate)
 	basePrice := minFlightPrice(baseResult)
 	if basePrice <= 0 {
 		return nil

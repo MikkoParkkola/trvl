@@ -85,6 +85,10 @@ type candidate struct {
 	transferCost float64
 	transferTime int // minutes
 
+	// via, when set, is the airport where the traveller gets off: only flights
+	// that stop there before their last leg are priced.
+	via string
+
 	// prePriced marks candidates whose cost is known without a flight search
 	// (e.g. rail corridors, ferry cabins). These skip the SEARCH phase.
 	prePriced bool
@@ -287,7 +291,9 @@ func expandCandidates(input OptimizeInput) []*candidate {
 		"ZRH": {"MXP", "VIE", "MUC"},        // Swiss hub
 	}
 
-	if beyondCities, ok := hiddenCityBeyond[dest]; ok {
+	// Skipping the last flight cancels a return, and a checked bag travels on
+	// to the last stop, so neither traveller is offered this.
+	if beyondCities, ok := hiddenCityBeyond[dest]; ok && input.ReturnDate == "" && !input.NeedCheckedBag {
 		for _, beyond := range beyondCities {
 			if beyond == origin {
 				continue
@@ -299,6 +305,7 @@ func expandCandidates(input OptimizeInput) []*candidate {
 				returnDate: input.ReturnDate,
 				strategy:   fmt.Sprintf("Hidden city: book to %s, exit at %s", beyond, dest),
 				hackTypes:  []string{"hidden_city"},
+				via:        dest,
 			})
 		}
 	}

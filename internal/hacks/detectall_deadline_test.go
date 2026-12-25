@@ -44,7 +44,7 @@ func TestDetectAll_ReturnsAtDeadlineWithPartialFlag(t *testing.T) {
 	defer cancel()
 
 	start := time.Now()
-	found, complete := DetectAll(ctx, DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01"})
+	found, complete := DetectAll(ctx, DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01", NaivePrice: 100})
 	elapsed := time.Since(start)
 
 	if elapsed > 3*time.Second {
@@ -67,7 +67,7 @@ func TestDetectAll_CompleteWhenEveryDetectorFinishes(t *testing.T) {
 	}
 	withDetectors(t, one, one)
 
-	found, complete := DetectAll(context.Background(), DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01"})
+	found, complete := DetectAll(context.Background(), DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01", NaivePrice: 100})
 
 	if !complete {
 		t.Fatal("complete was false although every detector returned")
@@ -112,7 +112,7 @@ func TestDetectAll_AbandonedDetectorsDoNotBlockForever(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
-	_, complete := DetectAll(ctx, DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01"})
+	_, complete := DetectAll(ctx, DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01", NaivePrice: 100})
 	if complete {
 		t.Fatal("expected the sweep to be reported partial")
 	}
@@ -215,7 +215,7 @@ func TestDetectAll_BoundedWithoutACallerDeadline(t *testing.T) {
 	withDetectors(t, quick, stuck)
 
 	start := time.Now()
-	found, complete := DetectAll(context.Background(), DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01"})
+	found, complete := DetectAll(context.Background(), DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01", NaivePrice: 100})
 	elapsed := time.Since(start)
 
 	if elapsed > 5*time.Second {
@@ -255,7 +255,7 @@ func TestDetectAll_DetectorTimeoutCountsAsIncomplete(t *testing.T) {
 
 	// No caller deadline at all: the only thing cutting anything short is the
 	// per-detector allowance.
-	found, complete := DetectAll(context.Background(), DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01"})
+	found, complete := DetectAll(context.Background(), DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01", NaivePrice: 100})
 
 	if complete {
 		t.Fatal("reported complete although a detector was cut off by its own deadline; delivery is not the same as finishing")
@@ -273,7 +273,7 @@ func TestDetectAll_CompleteWhenNothingIsCutShort(t *testing.T) {
 	}
 	withDetectors(t, quick, quick, quick)
 
-	_, complete := DetectAll(context.Background(), DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01"})
+	_, complete := DetectAll(context.Background(), DetectorInput{Origin: "HEL", Destination: "BCN", Date: "2026-09-01", NaivePrice: 100})
 
 	if !complete {
 		t.Fatal("a sweep where every detector finished must report complete, or the warning appears on every ordinary search")

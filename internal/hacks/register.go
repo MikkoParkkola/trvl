@@ -24,6 +24,7 @@ func init() {
 			CarryOnOnly: req.CarryOnOnly,
 			NaivePrice:  req.NaivePrice,
 			Passengers:  req.Passengers,
+			Search:      req.Search,
 		}, nil)
 	})
 

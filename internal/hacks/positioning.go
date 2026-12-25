@@ -3,12 +3,6 @@ package hacks
 import (
 	"context"
 	"fmt"
-	"math"
-	"strings"
-
-	"github.com/MikkoParkkola/trvl/internal/destinations"
-	"github.com/MikkoParkkola/trvl/internal/flights"
-	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // nearbyAirports lists airports within ~500 km of a given origin, together
@@ -75,104 +69,34 @@ type nearbyEntry struct {
 	Description string
 }
 
-// cheapestFlightPriceIn returns the cheapest positive flight price after
-// converting every flight's price into target, together with an ok flag.
-// Flights are skipped when non-positive or when their price cannot be
-// converted into target (destinations.ConvertCurrency returns a currency
-// string != target). Returns (0, false) when nothing is convertible. Shared
-// by the currency-honesty fix across positioning.go, open_jaw.go,
-// back_to_back.go, and flight_combo.go.
-func cheapestFlightPriceIn(ctx context.Context, r *models.FlightSearchResult, target string) (float64, bool) {
-	if r == nil || !r.Success {
-		return 0, false
-	}
-	min := math.MaxFloat64
-	found := false
-	for _, f := range r.Flights {
-		if f.Price <= 0 {
-			continue
-		}
-		conv, cur := destinations.ConvertCurrency(ctx, f.Price, f.Currency, target)
-		if cur != target {
-			continue
-		}
-		if conv < min {
-			min = conv
-			found = true
-		}
-	}
-	if !found {
-		return 0, false
-	}
-	return min, found
-}
-
 // detectPositioning checks whether flying from a nearby airport is cheaper
 // even after adding ground-transit costs.
 func detectPositioning(ctx context.Context, in DetectorInput) []Hack {
-	if !in.valid() || in.Date == "" {
+	if !in.priceable() {
 		return nil
 	}
-
-	candidates, ok := nearbyAirports[in.Origin]
-	if !ok {
-		return nil
-	}
-
-	// All user-visible prices here (direct flight, alt flight, and the static
-	// EUR ground-cost estimate) are converted into the requested currency; a
-	// candidate whose price cannot be converted is skipped rather than shown
-	// unconverted or mislabelled.
-	target := strings.ToUpper(strings.TrimSpace(in.currency()))
-	if target == "" {
-		target = "EUR"
-	}
-
-	// Baseline: direct flight from origin, converted into the requested currency.
-	directResult, err := flights.SearchFlights(ctx, in.Origin, in.Destination, in.Date, flights.SearchOptions{SearchOverride: in.SearchOverride})
-	if err != nil || !directResult.Success || len(directResult.Flights) == 0 {
-		return nil
-	}
-	directPrice, ok := cheapestFlightPriceIn(ctx, directResult, target)
-	if !ok {
-		return nil
-	}
-	currency := target
 
 	var hacks []Hack
-	for _, entry := range candidates {
-		altResult, err := flights.SearchFlights(ctx, entry.Code, in.Destination, in.Date, flights.SearchOptions{SearchOverride: in.SearchOverride})
-		if err != nil || !altResult.Success || len(altResult.Flights) == 0 {
+	for _, entry := range nearbyAirports[in.Origin] {
+		// Ground fares are asked only where the flight alone already saves.
+		if !in.saves(in.fare(ctx, entry.Code, in.Destination, in.Date, ""), 10) {
 			continue
 		}
-		altPrice, ok := cheapestFlightPriceIn(ctx, altResult, target)
-		if !ok {
-			continue
-		}
-
-		// entry.GroundCost is an EUR-denominated static estimate; suppress this
-		// candidate rather than mixing currencies when it cannot be converted.
-		groundCost, gcur := destinations.ConvertCurrency(ctx, entry.GroundCost, "EUR", target)
-		if gcur != target {
+		g, f, price := in.groundThenFly(ctx, cityFromCode(in.Origin), entry.City, "", entry.Code)
+		if !in.saves(price, 10) { // require at least 10 units net saving
 			continue
 		}
 
-		totalCost := altPrice + groundCost
-		savings := directPrice - totalCost
-		if savings < 10 { // require at least 10 units net saving
-			continue
-		}
-
+		transit, who := in.groundFare(g.price)
 		hacks = append(hacks, Hack{
 			Type:     "positioning",
 			Title:    "Positioning flight via " + entry.City,
-			Currency: currency,
-			Savings:  roundSavings(savings),
+			Currency: in.target(),
+			Price:    price,
 			Description: fmt.Sprintf(
-				"Fly from %s (%s) instead of %s: flight %.0f + transit %.0f = %.0f total vs %.0f direct. Saves %s %.0f.",
+				"Fly from %s (%s) instead of %s: flight %.0f + transit %.0f%s = %s %.0f in total; the fare from %s is %.0f.",
 				entry.Code, entry.City, in.Origin,
-				altPrice, groundCost, totalCost,
-				directPrice, currency, math.Round(savings),
+				f.price, transit, who, in.target(), price, in.Origin, in.NaivePrice,
 			),
 			Risks: []string{
 				"Ground transit adds travel time — budget extra time to reach " + entry.City,
@@ -180,12 +104,12 @@ func detectPositioning(ctx context.Context, in DetectorInput) []Hack {
 				"Ground transport disruptions (strikes, traffic) may cause you to miss the flight",
 			},
 			Steps: []string{
-				fmt.Sprintf("Travel from %s to %s: %s", in.Origin, entry.City, entry.Description),
-				fmt.Sprintf("Search flights %s→%s on %s", entry.Code, in.Destination, in.Date),
-				"Allow at least 2 hours at the alternative airport for check-in",
+				fmt.Sprintf("Travel from %s to %s on %s: %s", in.Origin, entry.City, in.Date, entry.Description),
+				fmt.Sprintf("Search flights %s→%s on %s", entry.Code, in.Destination, f.date()),
+				"Allow at least 3 hours between arrival and the flight",
 			},
 			Citations: []string{
-				googleFlightsURL(in.Destination, entry.Code, in.Date),
+				googleFlightsURL(in.Destination, entry.Code, f.date()),
 			},
 		})
 	}

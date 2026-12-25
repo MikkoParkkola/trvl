@@ -71,10 +71,12 @@ func TestMIK11533_FlightTipsUseThePricedFare(t *testing.T) {
 		{Price: 0, Currency: "EUR"}, {Price: 100, Currency: "EUR"},
 	}}
 	out := captureStdout(t, func() {
-		maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"BCN"}, "2026-07-01", "", 4, result, false)
+		maybeShowFlightHackTips(context.Background(), []string{"HEL"}, []string{"BCN"}, "2026-07-01", "", flights.SearchOptions{Adults: 4}, result, false)
 	})
-	if !strings.Contains(out, "Search individually") || !strings.Contains(out, "saves EUR 60") {
-		t.Errorf("tips = %q, want the group tip on 4 x 100 EUR (saves EUR 60)", out)
+	// The group tip needs a priced fare. No fare per person was searched, so it
+	// claims no amount.
+	if !strings.Contains(out, "Search individually") || strings.Contains(out, "saves") {
+		t.Errorf("tips = %q, want the group tip without an amount", out)
 	}
 }
 

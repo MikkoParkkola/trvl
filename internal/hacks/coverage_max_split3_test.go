@@ -92,10 +92,8 @@ func TestRoutesThroughDestination_singleLeg(t *testing.T) {
 			},
 		},
 	}
-	// Single-leg flights can't be hidden-city, but function returns true optimistically
-	// when no multi-leg flight with intermediate stop is found.
-	if !routesThroughDestination(result, "AMS") {
-		t.Error("expected true (optimistic) for single-leg flight")
+	if routesThroughDestination(result, "AMS") {
+		t.Error("a direct flight cannot be a hidden-city ticket")
 	}
 }
 
@@ -128,9 +126,8 @@ func TestRoutesThroughDestination_multiLegNoMatch(t *testing.T) {
 			},
 		},
 	}
-	// No intermediate stop at AMS, but optimistic return for non-empty flights.
-	if !routesThroughDestination(result, "AMS") {
-		t.Error("expected true (optimistic fallback)")
+	if routesThroughDestination(result, "AMS") {
+		t.Error("a flight via FRA does not stop at AMS")
 	}
 }
 
@@ -565,23 +562,5 @@ func TestLoyaltyConflictNote_conflict(t *testing.T) {
 	got := loyaltyConflictNote(result, prefs)
 	if got == "" {
 		t.Error("expected loyalty conflict note")
-	}
-}
-
-// --- DetectFlightCombo cancelled context ---
-
-func TestDetectFlightCombo_cancelledContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	h := DetectFlightCombo(ctx, FlightComboInput{
-		Origin:      "HEL",
-		Destination: "BCN",
-		Trips: []TripLeg{
-			{DepartDate: "2026-06-15", ReturnDate: "2026-06-22"},
-		},
-		Currency: "EUR",
-	})
-	if h != nil {
-		t.Error("expected nil for cancelled context")
 	}
 }

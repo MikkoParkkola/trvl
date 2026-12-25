@@ -178,12 +178,9 @@ func TestBuildRailFlyHack_KLMoneWay(t *testing.T) {
 		TrainProvider: "Eurostar", TrainMinutes: 60,
 		FareZone: "Belgian market",
 	}
-	h := buildRailFlyHack("AMS", "JFK", 600.0, "EUR", 480.0, "EUR", 120.0, st, "")
+	h := buildRailFlyHack("AMS", "JFK", 600.0, "EUR", 480.0, "EUR", st, "")
 	if h.Type != "rail_fly_arbitrage" {
 		t.Errorf("Type = %q, want 'rail_fly_arbitrage'", h.Type)
-	}
-	if h.Savings != 120 {
-		t.Errorf("Savings = %v, want 120", h.Savings)
 	}
 	if len(h.Steps) == 0 {
 		t.Error("Steps must not be empty")
@@ -200,12 +197,9 @@ func TestBuildRailFlyHack_LufthansaRoundTrip(t *testing.T) {
 		TrainProvider: "DB ICE", TrainMinutes: 62,
 		FareZone: "Rhineland regional",
 	}
-	h := buildRailFlyHack("FRA", "SIN", 900.0, "EUR", 750.0, "EUR", 150.0, st, "2026-06-15")
+	h := buildRailFlyHack("FRA", "SIN", 900.0, "EUR", 750.0, "EUR", st, "2026-06-15")
 	if h.Type != "rail_fly_arbitrage" {
 		t.Errorf("Type = %q, want 'rail_fly_arbitrage'", h.Type)
-	}
-	if h.Savings != 150 {
-		t.Errorf("Savings = %v, want 150", h.Savings)
 	}
 	if len(h.Risks) == 0 {
 		t.Error("expected non-empty risks for Lufthansa AIRail")
@@ -314,36 +308,6 @@ func TestDetectLowCostCarrier_withReturnDate(t *testing.T) {
 		Date:        "2026-06-01",
 		ReturnDate:  "2026-06-08",
 	})
-	_ = h
-}
-
-// ---------------------------------------------------------------------------
-// detectMultiTripCombo — valid multi-trip path
-// ---------------------------------------------------------------------------
-
-func TestDetectMultiTripCombo_validTwoTrips(t *testing.T) {
-	testutil.RequireLiveIntegration(t)
-	// Two trips — exercises the multi-trip combo loop body.
-	// Returns nil from live API, but exercises path past the len(trips) guard.
-	trips := []TripLeg{
-		{DepartDate: "2026-06-01", ReturnDate: "2026-06-08"},
-		{DepartDate: "2026-07-01", ReturnDate: "2026-07-08"},
-	}
-	h := detectMultiTripCombo(context.Background(), "HEL", "BCN", trips, "EUR", nil)
-	_ = h
-}
-
-func TestDetectMultiTripCombo_moreThanMax(t *testing.T) {
-	testutil.RequireLiveIntegration(t)
-	// 5 trips — exercises the truncation to maxComboTrips (4).
-	trips := make([]TripLeg, 5)
-	for i := range trips {
-		trips[i] = TripLeg{
-			DepartDate: "2026-06-01",
-			ReturnDate: "2026-06-08",
-		}
-	}
-	h := detectMultiTripCombo(context.Background(), "HEL", "BCN", trips, "EUR", nil)
 	_ = h
 }
 

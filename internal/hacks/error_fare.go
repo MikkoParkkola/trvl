@@ -194,7 +194,6 @@ func detectErrorFare(ctx context.Context, in DetectorInput) []Hack {
 				"%s %.0f is %.0f%% below the typical %s %.0f for %s %s routes (%.0f km). "+
 					"This may be an error fare — airlines sometimes honour mispriced tickets. Book immediately if interested.",
 				target, dispPrice, discount, target, dispTypical, expected.label, tripType, dist),
-			Savings:  roundSavings(dispTypical - dispPrice),
 			Currency: target,
 			Steps: []string{
 				"Book immediately — error fares get corrected within hours",
@@ -221,7 +220,6 @@ func detectErrorFare(ctx context.Context, in DetectorInput) []Hack {
 			"%s %.0f is below the typical floor of %s %.0f for %s %s routes (%.0f km). "+
 				"This is likely a legitimate flash sale or promotional fare — good deal, book soon.",
 			target, dispPrice, target, dispFloor, expected.label, tripType, dist),
-		Savings:  roundSavings(dispTypical - dispPrice),
 		Currency: target,
 		Steps: []string{
 			"Book soon — flash sale inventory is limited",

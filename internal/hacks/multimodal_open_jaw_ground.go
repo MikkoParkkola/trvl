@@ -3,10 +3,7 @@ package hacks
 import (
 	"context"
 	"fmt"
-	"strings"
 	"sync"
-
-	"github.com/MikkoParkkola/trvl/internal/flights"
 )
 
 // nearbyHub describes a major airport near a regional destination. Flying into
@@ -106,29 +103,23 @@ var nearbyHubs = map[string][]nearbyHub{
 	},
 }
 
-// openJawGroundCandidate is the result of pricing one hub-then-ground route:
-// the positioning flight and the ground leg, both already converted into the
-// detector's requested target currency. hotelBonus is the hotel night an
-// overnight ground leg avoids, in target, for the description only: it is
-// never part of the saving, and 0 when the leg is not overnight or the EUR
-// estimate has no rate into target.
+// openJawGroundCandidate is a flight to a hub with a connecting ground leg,
+// priced for the party.
 type openJawGroundCandidate struct {
-	hub         nearbyHub
-	groundPrice float64
-	flightPrice float64
-	hotelBonus  float64
-	estimated   bool
+	hub    nearbyHub
+	flight tripLeg
+	ground tripLeg
+	price  float64
 }
 
 // detectMultiModalOpenJawGround checks whether flying to a nearby hub airport
 // and completing the journey by ground transport is cheaper than flying directly
 // to the destination.
 //
-// The saving is the fare gap alone: direct fare minus hub flight and ground
-// leg. An overnight leg's hotel night is described, never added (#819).
-// Threshold: the fare gap must be at least 50 in the requested currency.
+// An overnight leg's hotel night is mentioned, never priced (#819).
+// Threshold: at least 50 in the requested currency.
 func detectMultiModalOpenJawGround(ctx context.Context, in DetectorInput) []Hack {
-	if !in.valid() || in.Date == "" {
+	if !in.priceable() {
 		return nil
 	}
 
@@ -137,27 +128,7 @@ func detectMultiModalOpenJawGround(ctx context.Context, in DetectorInput) []Hack
 		return nil
 	}
 
-	// All fares (direct flight, positioning flight, ground leg) are converted
-	// into the requested currency before being combined; a leg that cannot be
-	// converted drops its candidate rather than mixing currencies in the total.
-	// The hotel-night mention is converted separately and left out without a
-	// rate.
-	target := strings.ToUpper(strings.TrimSpace(in.currency()))
-	if target == "" {
-		target = "EUR"
-	}
-
-	// Baseline: direct flight to destination.
-	directResult, err := flights.SearchFlights(ctx, in.Origin, in.Destination, in.Date, flights.SearchOptions{SearchOverride: in.SearchOverride})
-	if err != nil || !directResult.Success || len(directResult.Flights) == 0 {
-		return nil
-	}
-	directPrice, ok := cheapestFlightPriceInTarget(ctx, directResult, target)
-	if !ok {
-		return nil
-	}
-	currency := target
-
+	currency := in.target()
 	ch := make(chan openJawGroundCandidate, len(hubs))
 	var wg sync.WaitGroup
 
@@ -167,34 +138,10 @@ func detectMultiModalOpenJawGround(ctx context.Context, in DetectorInput) []Hack
 		go func() {
 			defer wg.Done()
 
-			groundPrice, ok, estimated := groundLegPriceInTarget(ctx, &in, h.HubCity, h.DestCity, "", h.StaticGroundEUR, target)
-			if !ok {
-				ch <- openJawGroundCandidate{}
-				return
-			}
-
-			// Flight from origin to hub.
-			fr, ferr := flights.SearchFlights(ctx, in.Origin, h.HubCode, in.Date, flights.SearchOptions{SearchOverride: in.SearchOverride})
-			if ferr != nil || !fr.Success || len(fr.Flights) == 0 {
-				ch <- openJawGroundCandidate{}
-				return
-			}
-			flightPrice, ok := cheapestFlightPriceInTarget(ctx, fr, target)
-			if !ok {
-				ch <- openJawGroundCandidate{}
-				return
-			}
-
-			// The hotel night is described only, so a missing EUR rate
-			// drops the mention, never the candidate.
-			hotelBonus := 0.0
-			if h.Overnight {
-				if bonus, ok := convertCurrency(ctx, averageHotelCost, "EUR", target); ok {
-					hotelBonus = bonus
-				}
-			}
-
-			ch <- openJawGroundCandidate{hub: h, groundPrice: groundPrice, flightPrice: flightPrice, hotelBonus: hotelBonus, estimated: estimated}
+			f, g, price := in.connect(in.flightLegs(ctx, in.Origin, h.HubCode, in.Date), func(day string) []tripLeg {
+				return in.groundLegs(ctx, h.HubCity, h.DestCity, day, "")
+			})
+			ch <- openJawGroundCandidate{hub: h, flight: f, ground: g, price: price}
 		}()
 	}
 
@@ -203,40 +150,27 @@ func detectMultiModalOpenJawGround(ctx context.Context, in DetectorInput) []Hack
 
 	var hacks []Hack
 	for c := range ch {
-		if c.flightPrice <= 0 {
-			continue
-		}
-
-		total := c.flightPrice + c.groundPrice
-		// The fare gap alone: a hotel night not paid is described, never
-		// added to a fare saving (#819).
-		savings := directPrice - total
-		if savings < 50 {
+		if !in.saves(c.price, 50) {
 			continue
 		}
 
 		overnightNote := ""
-		if c.hotelBonus > 0 {
-			overnightNote = fmt.Sprintf(" (the overnight leg also skips a hotel night, about %.0f %s)", c.hotelBonus, currency)
+		if c.hub.Overnight {
+			overnightNote = " (the overnight leg also skips a hotel night)"
 		}
 
-		groundFareNote := ""
-		if c.estimated {
-			groundFareNote = ", estimated fare"
-		}
-
+		ground, who := in.groundFare(c.ground.price)
 		hacks = append(hacks, Hack{
 			Type:     "multimodal_open_jaw_ground",
 			Title:    fmt.Sprintf("Fly to %s, complete journey to %s by ground", c.hub.HubCity, cityFromCode(in.Destination)),
 			Currency: currency,
-			Savings:  roundSavings(savings),
+			Price:    c.price,
 			Description: fmt.Sprintf(
-				"Flight %s→%s (%.0f %s) + ground %s→%s (%.0f %s%s) = %.0f %s total%s, vs direct %s→%s %.0f %s. Saves %s %.0f.",
-				in.Origin, c.hub.HubCode, c.flightPrice, currency,
-				c.hub.HubCity, c.hub.DestCity, c.groundPrice, currency, groundFareNote,
-				total, currency, overnightNote,
-				in.Origin, in.Destination, directPrice, currency,
-				currency, savings,
+				"Flight %s→%s (%.0f %s) + ground %s→%s (%.0f %s%s) =%.0f %s in total%s; the fare %s→%s is %.0f %s.",
+				in.Origin, c.hub.HubCode, c.flight.price, currency,
+				c.hub.HubCity, c.hub.DestCity, ground, currency, who,
+				c.price, currency, overnightNote,
+				in.Origin, in.Destination, in.NaivePrice, currency,
 			),
 			Risks: []string{
 				"Two separate bookings — if the flight is delayed you may miss your ground connection",
@@ -244,9 +178,9 @@ func detectMultiModalOpenJawGround(ctx context.Context, in DetectorInput) []Hack
 				"Checked luggage complicates ground connections — prefer carry-on",
 			},
 			Steps: []string{
-				fmt.Sprintf("Book flight %s→%s on %s (%s %.0f)", in.Origin, c.hub.HubCode, in.Date, currency, c.flightPrice),
-				fmt.Sprintf("Ground transfer: %s", c.hub.Notes),
-				fmt.Sprintf("Arrive at %s (~%s %.0f ground cost%s)", c.hub.DestCity, currency, c.groundPrice, groundFareNote),
+				fmt.Sprintf("Book flight %s→%s on %s (%s %.0f)", in.Origin, c.hub.HubCode, in.Date, currency, c.flight.price),
+				fmt.Sprintf("Ground transfer on %s, at least 3 hours after landing: %s", c.ground.date(), c.hub.Notes),
+				fmt.Sprintf("Arrive at %s (%s %.0f%s for the ground leg)", c.hub.DestCity, currency, ground, who),
 			},
 			Citations: []string{
 				googleFlightsURL(c.hub.HubCode, in.Origin, in.Date),

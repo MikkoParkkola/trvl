@@ -29,6 +29,7 @@ func ryanairGBPHack() Hack {
 	return Hack{
 		Type:     "currency_arbitrage",
 		Title:    "Book Ryanair in GBP for ~4% discount",
+		Price:    92,
 		Savings:  3,
 		Currency: "EUR",
 	}
@@ -52,7 +53,7 @@ func TestBestSaving_GroundRejectsFlightFareSaving(t *testing.T) {
 // ground fare claims a EUR 30 ticket nobody sells.
 func TestBestSaving_GroundRejectsHotelNightSaving(t *testing.T) {
 	in := detectorInputFromGround(pragueViennaBus(90))
-	night := Hack{Type: "night_transport", Title: "Overnight Bus saves hotel night", Savings: 60, Currency: "EUR"}
+	night := Hack{Type: "night_transport", Title: "Overnight Bus saves hotel night", Price: 30, Savings: 60, Currency: "EUR"}
 	if got := BestSaving(context.Background(), in, fixedHacks(night)); got != nil {
 		t.Fatalf("ground search attached a hotel-night saving as a fare: type=%s price=%v naive=%v savings=%v",
 			got.Type, got.Price, got.NaivePrice, got.Savings)
@@ -140,7 +141,7 @@ func TestCurrencyArbitrage_AppliesOnlyWhereItsNoteHolds(t *testing.T) {
 				}
 				return
 			}
-			if len(hs) != 1 || !strings.Contains(hs[0].Title, " in "+c.want+" ") {
+			if len(hs) != 1 || !strings.HasSuffix(hs[0].Title, " in "+c.want) {
 				t.Fatalf("%s to %s on %s: want one hack booking in %s, got %q", c.origin, c.dest, c.code, c.want, got)
 			}
 		})

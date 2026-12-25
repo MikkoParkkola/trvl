@@ -15,11 +15,18 @@ func openJawFlightResult(price float64, currency string) *models.FlightSearchRes
 	}
 }
 
+// openJawLeg is a one-way flight on the return date, after the morning ride.
+func openJawLeg(price float64) *models.FlightSearchResult {
+	return &models.FlightSearchResult{Success: true, Flights: fly(price, "2026-06-08T14:00", "2026-06-08T17:00", "VIE", "LHR")}
+}
+
+var openJawRide = oneRide(20, "2026-06-08T06:00", "2026-06-08T08:00")
+
 // TestDetectOpenJaw_eurTargetPassthrough covers currency honesty case (a): an
 // EUR target with EUR-denominated flights and ground costs passes through
 // labelled EUR.
 func TestDetectOpenJaw_eurTargetPassthrough(t *testing.T) {
-	hacks := detectOpenJaw(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectOpenJaw, DetectorInput{
 		Origin:      "LHR",
 		Destination: "PRG",
 		Date:        "2026-06-01",
@@ -31,8 +38,9 @@ func TestDetectOpenJaw_eurTargetPassthrough(t *testing.T) {
 				return openJawFlightResult(400, "EUR"), nil
 			}
 			// One-way outbound and one-way alt-return legs.
-			return openJawFlightResult(150, "EUR"), nil
+			return openJawLeg(150), nil
 		},
+		GroundSearchOverride: openJawRide,
 	})
 	if len(hacks) == 0 {
 		t.Fatalf("expected at least one hack, got 0")
@@ -54,7 +62,7 @@ func TestDetectOpenJaw_nonEURTargetSuppressedWhenInconvertible(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	hacks := detectOpenJaw(ctx, DetectorInput{
+	hacks := settled(ctx, detectOpenJaw, DetectorInput{
 		Origin:      "LHR",
 		Destination: "PRG",
 		Date:        "2026-06-01",
@@ -63,6 +71,7 @@ func TestDetectOpenJaw_nonEURTargetSuppressedWhenInconvertible(t *testing.T) {
 		SearchOverride: func(_ context.Context, _, _, _ string, _ flights.SearchOptions) (*models.FlightSearchResult, error) {
 			return openJawFlightResult(400, "ZZZ"), nil
 		},
+		GroundSearchOverride: openJawRide,
 	})
 	if len(hacks) != 0 {
 		t.Errorf("expected suppression when round-trip baseline is inconvertible to target, got %d hacks", len(hacks))
@@ -72,7 +81,7 @@ func TestDetectOpenJaw_nonEURTargetSuppressedWhenInconvertible(t *testing.T) {
 // TestDetectOpenJaw_hackCurrencyMatchesTarget covers case (c): whenever a
 // hack surfaces, its Currency field equals the normalized target currency.
 func TestDetectOpenJaw_hackCurrencyMatchesTarget(t *testing.T) {
-	hacks := detectOpenJaw(context.Background(), DetectorInput{
+	hacks := settled(context.Background(), detectOpenJaw, DetectorInput{
 		Origin:      "LHR",
 		Destination: "PRG",
 		Date:        "2026-06-01",
@@ -82,8 +91,9 @@ func TestDetectOpenJaw_hackCurrencyMatchesTarget(t *testing.T) {
 			if opts.ReturnDate != "" {
 				return openJawFlightResult(400, "EUR"), nil
 			}
-			return openJawFlightResult(150, "EUR"), nil
+			return openJawLeg(150), nil
 		},
+		GroundSearchOverride: openJawRide,
 	})
 	if len(hacks) == 0 {
 		t.Fatalf("expected at least one hack, got 0")

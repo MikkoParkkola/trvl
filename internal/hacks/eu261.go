@@ -8,11 +8,11 @@ import (
 // euAirports is the set of airports where EU Regulation 261/2004 applies
 // (EU/EEA departures).
 var euAirports = map[string]bool{
-	"HEL": true, "AMS": true, "CDG": true, "FRA": true, "LHR": true, "BCN": true,
+	"HEL": true, "AMS": true, "CDG": true, "FRA": true, "BCN": true,
 	"MAD": true, "FCO": true, "MXP": true, "BER": true, "VIE": true, "CPH": true,
 	"ARN": true, "OSL": true, "PRG": true, "WAW": true, "BUD": true, "ATH": true,
 	"LIS": true, "DUB": true, "BRU": true, "ZRH": true, "MUC": true, "HAM": true,
-	"ORY": true, "LGW": true, "STN": true, "BGY": true, "CIA": true, "TLL": true,
+	"ORY": true, "BGY": true, "CIA": true, "TLL": true,
 	"RIX": true, "VNO": true, "SOF": true, "OTP": true, "ZAG": true, "LJU": true,
 }
 
