@@ -161,6 +161,9 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 		Status:  okOrNoHit(len(native)),
 		Results: len(native),
 	}
+	if result != nil {
+		status.RetrievedAt = retrievedAtText(result.PageRetrievedAt)
+	}
 	if len(native) == 0 {
 		status.FixHint = "no native round-trip fare returned; composed pairs used instead"
 	}

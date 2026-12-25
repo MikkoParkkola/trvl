@@ -442,6 +442,9 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	case googleSucceeded:
 		googleStatus.Status = okOrNoHit(len(googleFlights))
 		googleStatus.Results = len(googleFlights)
+		if googleResult != nil {
+			googleStatus.RetrievedAt = retrievedAtText(googleResult.PageRetrievedAt)
+		}
 	default:
 		googleStatus.Status = models.ClassifyProviderError(googleErr)
 		googleStatus.Error = googleErr.Error()

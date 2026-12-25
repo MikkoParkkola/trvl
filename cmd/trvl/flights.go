@@ -433,6 +433,9 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 		if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {
 			fmt.Println(notes)
 		}
+		if age := models.FareAgeLines(result.ProviderStatuses, time.Now(), time.Local); age != "" {
+			fmt.Println(age)
+		}
 		printMatrixNote(os.Stdout, result)
 		printUnrankedFares(result.UnrankedFares, result.UnrankedOmitted)
 		return nil
@@ -457,6 +460,10 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 	// native Google round-trip fare the results page cannot give.
 	if notes := models.ProviderNoteLines(result.ProviderStatuses); notes != "" {
 		fmt.Println(notes)
+		fmt.Println()
+	}
+	if age := models.FareAgeLines(result.ProviderStatuses, time.Now(), time.Local); age != "" {
+		fmt.Println(age)
 		fmt.Println()
 	}
 	printMatrixNote(os.Stdout, result)

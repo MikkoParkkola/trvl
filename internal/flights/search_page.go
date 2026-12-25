@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
@@ -147,7 +148,23 @@ func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, des
 	if opts.Adults > maxPagePassengers {
 		return failedPageSearch(fmt.Errorf("google flights takes at most %d passengers, got %d", maxPagePassengers, opts.Adults))
 	}
-	page, err := fetchGooglePage(ctx, client, GooglePageURL(origin, destination, date, opts), opts.Stealth)
+	pageURL := GooglePageURL(origin, destination, date, opts)
+	key := pageStoreKey(pageURL)
+	// Before the pause and the grant: nothing is sent for a stored answer.
+	if res, ok := storedSearch(ctx, client, key, opts); ok {
+		return res, nil
+	}
+	ctx = batchexec.WithPageAdmission(ctx, pageAdmission(client, key, func(p batchexec.FlightsPage) (storedPage, bool) {
+		res, err := DecodeGooglePage(p, origin, destination, date, opts)
+		return storedPage{Flights: res.Flights}, err == nil && len(res.Flights) > 0
+	}))
+	page, err := fetchGooglePage(ctx, client, pageURL, opts.Stealth)
+	if errors.Is(err, batchexec.ErrPageHeld) {
+		// A search ahead of this one kept the page while this one waited.
+		if res, ok := storedSearch(ctx, client, key, opts); ok {
+			return res, nil
+		}
+	}
 	if pageAllowanceSpent(err) {
 		return failedPageSearch(err)
 	}
@@ -155,6 +172,18 @@ func SearchGooglePage(ctx context.Context, client *batchexec.Client, origin, des
 		return failedPageSearch(pageError(page, err))
 	}
 	return DecodeGooglePage(page, origin, destination, date, opts)
+}
+
+// storedSearch answers a one-pair search from the store of served pages.
+func storedSearch(ctx context.Context, client *batchexec.Client, key string, opts SearchOptions) (*models.FlightSearchResult, bool) {
+	p, ok := storedFor(ctx, client, key)
+	if !ok || len(p.Flights) == 0 {
+		return nil, false
+	}
+	return &models.FlightSearchResult{
+		Success: true, TripType: tripTypeForSearch(opts), Count: len(p.Flights),
+		Flights: slices.Clone(p.Flights), PageRetrievedAt: p.RetrievedAt,
+	}, true
 }
 
 // DecodeGooglePage turns one fetched results page into a search result.

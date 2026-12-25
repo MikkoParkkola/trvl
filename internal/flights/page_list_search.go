@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -51,7 +52,8 @@ type listPage struct {
 	date, returnDate string
 	url              string // the page sent: a round-trip list fare's link
 	rows             map[[2]string][]models.FlightResult
-	err              error // not served, or failed its checks: every pair on it
+	err              error     // not served, or failed its checks: every pair on it
+	retrievedAt      time.Time // set when the rows came from the store of served pages
 	// Codes not on the page and why, per side: a code left off one side
 	// (say a sixth origin) may still be on the page on the other.
 	skippedFrom, skippedTo map[string]string
@@ -85,7 +87,7 @@ func listPageFor(ctx context.Context, origin, dest, date, returnDate string) (re
 	if len(rows) == 0 {
 		return nil, true, errNoListRow
 	}
-	return &models.FlightSearchResult{Success: true, Count: len(rows), Flights: slices.Clone(rows)}, true, nil
+	return &models.FlightSearchResult{Success: true, Count: len(rows), Flights: slices.Clone(rows), PageRetrievedAt: p.retrievedAt}, true, nil
 }
 
 // onListPage splits the typed codes into those the page names (typed order,
@@ -146,8 +148,26 @@ func SearchAirportList(ctx context.Context, origins, destinations []string, date
 			defer cancel()
 		}
 		p.url = GoogleListPageURL(from, to, date, opts)
-		page, err := fetchGooglePage(pageCtx, listPageClient(), p.url, opts.Stealth)
+		client, key := listPageClient(), pageStoreKey(p.url)
+		fromStore := func() bool {
+			st, ok := storedFor(pageCtx, client, key)
+			if ok && len(st.Pairs) > 0 {
+				p.rows, p.retrievedAt = pairsMap(st.Pairs), st.RetrievedAt
+				return true
+			}
+			return false
+		}
+		if fromStore() {
+			break
+		}
+		pageCtx = batchexec.WithPageAdmission(pageCtx, pageAdmission(client, key, func(pg batchexec.FlightsPage) (storedPage, bool) {
+			rows, err := decodeListPage(pg, from, to, date, opts)
+			return storedPage{Pairs: pairsOf(rows)}, err == nil && len(rows) > 0
+		}))
+		page, err := fetchGooglePage(pageCtx, client, p.url, opts.Stealth)
 		switch {
+		case errors.Is(err, batchexec.ErrPageHeld) && fromStore():
+			// A search ahead of this one kept the page while it waited.
 		case pageAllowanceSpent(err):
 			p.err = err // the action's one page went elsewhere: not asked
 		case err != nil:
