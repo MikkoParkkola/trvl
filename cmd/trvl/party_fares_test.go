@@ -8,6 +8,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/baggage"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/trip"
 )
 
 // MIK-11941: a flight price is the total for every traveller searched for, and
@@ -54,6 +55,30 @@ func TestCabinComparison_SaysThePriceIsForTheParty(t *testing.T) {
 		})
 		if strings.Count(out, partyNote) != times || (times == 1 && strings.Index(out, partyNote) > strings.Index(out, "EUR 200")) {
 			t.Errorf("%d adults: want the note %d times, above the table:\n%s", adults, times, out)
+		}
+	}
+}
+
+func TestDetectorInput_BaselineIsTheShownFare(t *testing.T) {
+	in := detectorInput("HEL", "BCN", "2027-06-15", "", "EUR", 200, 2)
+	if in.NaivePrice != 200 || in.Passengers != 2 {
+		t.Errorf("baseline %v for %d, want the shown 200 for 2", in.NaivePrice, in.Passengers)
+	}
+}
+
+func TestPrintTripPlan_FaresAreCountedOnce(t *testing.T) {
+	models.UseColor = false
+	stubTripPlanFX(t)
+	one := func(price float64) []trip.PlanFlight { return []trip.PlanFlight{{Price: price, Currency: "EUR"}} }
+	for want, roundTrip := range map[string][]trip.PlanFlight{
+		"Flights: EUR 180 + Hotel: EUR 0 = Total EUR 180": nil,
+		"Flights: EUR 150 + Hotel: EUR 0 = Total EUR 150": one(150),
+	} {
+		plan := &trip.PlanResult{Success: true, Nights: 2, Guests: 2, OutboundFlights: one(100), ReturnFlights: one(80),
+			RoundTripFares: roundTrip, Summary: trip.PlanSummary{Currency: "EUR"}}
+		out := captureStdout(t, func() { _ = printTripPlan(cancelledTestContext(t), "EUR", plan) })
+		if !strings.Contains(out, want) {
+			t.Errorf("want %q in:\n%s", want, out)
 		}
 	}
 }

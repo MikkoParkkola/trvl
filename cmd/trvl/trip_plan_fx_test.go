@@ -60,8 +60,8 @@ func TestPrintTripPlan_AllConvertedPrintsTotal(t *testing.T) {
 			t.Errorf("printTripPlan: %v", err)
 		}
 	})
-	// Flights (50+40)x2 = 180, hotel 200, total 380.
-	if !strings.Contains(out, "Flights: EUR 180 + Hotel: EUR 200") || !strings.Contains(out, "EUR 380") {
+	// Flights 50+40 = 90 for both guests, hotel 200, total 290.
+	if !strings.Contains(out, "Flights: EUR 90 + Hotel: EUR 200") || !strings.Contains(out, "EUR 290") {
 		t.Errorf("output lacks the converted total:\n%s", out)
 	}
 }

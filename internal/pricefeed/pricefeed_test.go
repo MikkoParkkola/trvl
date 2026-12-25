@@ -44,6 +44,10 @@ func TestFlightServesCacheSavingsIndependentOfWatchStore(t *testing.T) {
 
 	res := &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{Price: 150, Currency: "EUR"}}}
 	out := Flight("AMS", "VLC", "2026-07-15", "", 1, res, now)
+	// The cached prices are for one adult: no saving on a total for two.
+	if two := Flight("AMS", "VLC", "2026-07-15", "", 2, res, now); len(two.Savings) != 0 {
+		t.Errorf("two adults: savings %+v from one-adult prices, want none", two.Savings)
+	}
 
 	var hasShift, hasProbe bool
 	for _, s := range out.Savings {

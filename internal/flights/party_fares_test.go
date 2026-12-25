@@ -58,6 +58,9 @@ func TestPartyFares_OnePersonSourcesReturnTheTotal(t *testing.T) {
 					t.Fatalf("%s %s, %d adults: %d rows, want 1", name, path, adults, len(rows))
 				}
 				f := rows[0]
+				if link := fmt.Sprintf("=%v&", people); !strings.Contains(f.BookingURL, "adults"+link) && !strings.Contains(f.BookingURL, "adultCount"+link) {
+					t.Errorf("%s %s, %d adults: booking link %s", name, path, adults, f.BookingURL)
+				}
 				if f.OriginalPrice != 10*people || f.Price != 12*people || f.ComparablePrice != comparable {
 					t.Errorf("%s %s, %d adults: original %v, price %v, comparable %v; want %v, %v, %v", name, path, adults,
 						f.OriginalPrice, f.Price, f.ComparablePrice, 10*people, 12*people, comparable)
@@ -105,7 +108,10 @@ func TestPartyFares_TransaviaTakesTheAllPassengersField(t *testing.T) {
 		host := partyServer(t, fmt.Sprintf(offer, c.total, c.all))
 		rows, err := SearchTransavia(t.Context(), "AMS", "BCN", partyDay, "EUR", SearchOptions{Adults: c.adults, transaviaHost: host})
 		if err != nil || len(rows) != 1 || rows[0].Price != c.want {
-			t.Errorf("%s: rows %+v, err %v; want one at %v", c.name, rows, err, c.want)
+			t.Fatalf("%s: rows %+v, err %v; want one at %v", c.name, rows, err, c.want)
+		}
+		if link := fmt.Sprintf("adults=%d&", max(c.adults, 1)); !strings.Contains(rows[0].BookingURL, link) {
+			t.Errorf("%s: booking link %s, want %s", c.name, rows[0].BookingURL, link)
 		}
 	}
 }
@@ -181,6 +187,17 @@ func TestAllInCostIn_CountsTheBagFeeForEveryTraveller(t *testing.T) {
 	for party, want := range map[int]float64{0: 215, 1: 215, 2: 230} {
 		if allIn, _, ok := AllInCostIn(t.Context(), 200, "EUR", "FR", false, true, nil, party); !ok || allIn != want {
 			t.Errorf("party %d: all-in = %v, ok = %v, want %v", party, allIn, ok, want)
+		}
+	}
+}
+
+func TestAllInCostIn_BagTextMatchesTheTotal(t *testing.T) {
+	saved := flightCurrencyConverter
+	t.Cleanup(func() { flightCurrencyConverter = saved })
+	flightCurrencyConverter = func(_ context.Context, amount float64, _, to string) (float64, string) { return amount * 2, to }
+	for currency, want := range map[string]string{"EUR": "+€30 carry-on", "USD": "+USD 60 carry-on"} {
+		if _, text, _ := AllInCostIn(t.Context(), 200, currency, "FR", false, true, nil, 2); text != want {
+			t.Errorf("%s, party of 2: bag text %q, want %q", currency, text, want)
 		}
 	}
 }

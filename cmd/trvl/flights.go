@@ -250,16 +250,8 @@ Examples:
 				// probe lane is separate from interactive traffic; if exhausted
 				// it refuses rather than issuing a silent fan-out.
 				if deep {
-					cheapest := cheapestFlightPrice(result.Flights)
-					in := hacks.DetectorInput{
-						Origin:      origins[0],
-						Destination: destinations[0],
-						Date:        date,
-						ReturnDate:  returnDate,
-						Currency:    result.Flights[0].Currency,
-						NaivePrice:  cheapest * float64(adults),
-						Passengers:  adults,
-					}
+					in := detectorInput(origins[0], destinations[0], date, returnDate,
+						result.Flights[0].Currency, cheapestFlightPrice(result.Flights), adults)
 					probed, st := cfprobe.Default().Probe(now, func() []hacks.Hack {
 						// Partial-sweep signalling is surfaced by `trvl hacks`;
 						// here the hacks are supplementary savings notes on a
