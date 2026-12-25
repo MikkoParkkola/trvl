@@ -69,6 +69,13 @@ func NewTestClientIn(baseURL, dir string) *Client {
 	return c
 }
 
+// NewTestClientSpaced is NewTestClientIn whose results pages are gap apart.
+func NewTestClientSpaced(baseURL, dir string, gap time.Duration) *Client {
+	c := NewTestClientIn(baseURL, dir)
+	c.pageGap = gap
+	return c
+}
+
 func (t *testRedirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// Rewrite the URL to point at the test server.
 	newURL := t.baseURL + req.URL.Path

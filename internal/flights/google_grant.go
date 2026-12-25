@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"sync/atomic"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/searchctx"
 )
 
@@ -94,11 +95,25 @@ var errGoogleNotAsked = errors.New("not asked: one Google page per search")
 // grant: a kind of search not yet given its one page (MIK-11488 RT.7).
 const noGrantNote = "not asked: this kind of search does not ask Google yet"
 
+// pageNotSent reports a results page trvl did not send, for a reason err
+// states: the action's one page was used, the list page does not hold the
+// pair, or another page went out too short a time ago. None is a Google failure.
+func pageNotSent(err error) bool {
+	return pageAllowanceSpent(err) || isListSkip(err) || pageTooSoon(err) != nil
+}
+
+// pageTooSoon returns err as a page that could not wait for its turn, or nil.
+func pageTooSoon(err error) *batchexec.PageTooSoonError {
+	var soon *batchexec.PageTooSoonError
+	errors.As(err, &soon)
+	return soon
+}
+
 // googleSkipNote is the Google status text of a search that did not ask:
 // empty when another note already says why (a date sweep's range note).
 func googleSkipNote(ctx context.Context, err error) string {
 	switch {
-	case isListSkip(err):
+	case isListSkip(err), pageTooSoon(err) != nil:
 		return err.Error()
 	case inRoundTripLeg(ctx):
 		return roundTripLegNote

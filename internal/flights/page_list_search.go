@@ -141,14 +141,10 @@ func SearchAirportList(ctx context.Context, origins, destinations []string, date
 	default:
 		// The page gets the per-provider deadline when one is set, as a
 		// single-pair search's page does (searchFlightsCore).
-		pageCtx := ctx
-		if d, ok := explicitProviderTimeout(opts.ProviderTimeout); ok {
-			var cancel context.CancelFunc
-			pageCtx, cancel = context.WithTimeout(ctx, d)
-			defer cancel()
-		}
 		p.url = GoogleListPageURL(from, to, date, opts)
 		client, key := listPageClient(), pageStoreKey("list", p.url)
+		pageCtx, cancel := googlePageCtx(ctx, client, opts.ProviderTimeout)
+		defer cancel()
 		if st, ok := storedFor(pageCtx, client, key); ok {
 			p.rows, p.retrievedAt = pairsMap(st.Pairs), st.RetrievedAt
 			break
@@ -163,8 +159,8 @@ func SearchAirportList(ctx context.Context, origins, destinations []string, date
 		case errors.Is(err, batchexec.ErrPageHeld):
 			// A search ahead of this one kept the page while it waited.
 			p.rows, p.retrievedAt = pairsMap(held.Pairs), held.RetrievedAt
-		case pageAllowanceSpent(err):
-			p.err = err // the action's one page went elsewhere: not asked
+		case pageNotSent(err):
+			p.err = err // the action's one page went elsewhere, or it is too soon
 		case err != nil:
 			p.err = pageError(page, err)
 		default:

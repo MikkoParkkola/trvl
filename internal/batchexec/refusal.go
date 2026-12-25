@@ -343,20 +343,22 @@ func defaultRefusalDir() string {
 }
 
 func (c *Client) refusalPath(key refusalKey) string {
-	if c.refusalDir == "" {
-		return ""
-	}
 	switch key {
 	case keyFlights:
-		return filepath.Join(c.refusalDir, googleFlightsRefusalFilename)
+		return c.statePath(googleFlightsRefusalFilename)
 	case keyFlightsRPC:
-		return filepath.Join(c.refusalDir, googleFlightsRPCRefusalFilename)
+		return c.statePath(googleFlightsRPCRefusalFilename)
 	}
-	return filepath.Join(c.refusalDir, googleRefusalFilename)
+	return c.statePath(googleRefusalFilename)
 }
 
 func (c *Client) readRefusalDeadline(key refusalKey) (time.Time, bool) {
-	path := c.refusalPath(key)
+	return c.readTime(c.refusalPath(key))
+}
+
+// readTime reads a time that writeTime stored in the client's refusal
+// directory; false when there is none, or no usable one.
+func (c *Client) readTime(path string) (time.Time, bool) {
 	if path == "" {
 		return time.Time{}, false
 	}
@@ -372,14 +374,17 @@ func (c *Client) readRefusalDeadline(key refusalKey) (time.Time, bool) {
 }
 
 func (c *Client) writeRefusalDeadline(key refusalKey, until time.Time) error {
-	path := c.refusalPath(key)
+	return c.writeTime(c.refusalPath(key), until)
+}
+
+func (c *Client) writeTime(path string, at time.Time) error {
 	if path == "" {
 		return nil
 	}
 	if err := os.MkdirAll(c.refusalDir, 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(until.Format(time.RFC3339Nano)), 0o600)
+	return os.WriteFile(path, []byte(at.Format(time.RFC3339Nano)), 0o600)
 }
 
 // googleRefusalWait chooses how long to stay quiet. A Retry-After header wins,
