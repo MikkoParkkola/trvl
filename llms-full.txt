@@ -311,7 +311,7 @@ Flags:
 - --deep bool: Run a budget-gated counterfactual fan-out (nearby airports, split tickets, hidden city). Issues extra provider calls, capped by a best-effort budget that never delays the primary search
 - --explain bool: Show per-factor profile match breakdown for each result
 - --format string (default table): Output format: table, json
-- --max-price int: Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default); 0 = no limit. Overrides the saved profile budget cap when set.
+- --max-price int: Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default), compared with the total for all travellers; 0 = no limit. Overrides the saved profile budget cap when set.
 - --no-geo bool: Disable geo-IP origin detection (also honored via TRVL_NO_GEO=1). Origin then resolves only from an explicit code or your saved home airport.
 - --provider string: Flight provider, or a comma-separated list of providers (merged, each under its own timeout; not google/kiwi). Empty = default (Google Flights + Kiwi + Skiplagged merge), skiplagged = Skiplagged MCP only (hidden-city + virtual-interlining defaults), afklm = Air France-KLM Offers API only (opt-in, native round-trip fares; requires credential), ryanair|wizzair|transavia|easyjet|vueling|norwegian = a single low-cost carrier only (round-trips composed as two one-way tickets; transavia/easyjet/vueling/norwegian are opt-in and require a reachable endpoint)
 - --provider-timeout duration: Time budget per provider (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT, else 20s

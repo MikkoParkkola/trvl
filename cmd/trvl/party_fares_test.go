@@ -44,6 +44,26 @@ func TestPrintFlightsTable_SaysThePriceIsForTheParty(t *testing.T) {
 	}
 }
 
+// A fare the source left out shows as "-" even where bag fees apply.
+func TestFlightsTable_UnpricedFareIsNotFree(t *testing.T) {
+	models.UseColor = false
+	withTempHome(t)
+	result := partyResult()
+	result.Flights = append(result.Flights, models.FlightResult{Currency: "EUR", Provider: "transavia",
+		Legs: []models.FlightLeg{{AirlineCode: "HV", Airline: "Transavia"}}})
+	out := captureStdout(t, func() {
+		_ = printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false, 2)
+	})
+	if !strings.Contains(out, "Cheapest: EUR 200") {
+		t.Errorf("want EUR 200 as the cheapest:\n%s", out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "Transavia") && (strings.Contains(line, "EUR") || !strings.Contains(line, " - ")) {
+			t.Errorf("unpriced fare shows an amount: %q", line)
+		}
+	}
+}
+
 func TestCabinComparison_SaysThePriceIsForTheParty(t *testing.T) {
 	models.UseColor = false
 	for adults, times := range map[int]int{1: 0, 2: 1} {
@@ -60,9 +80,17 @@ func TestCabinComparison_SaysThePriceIsForTheParty(t *testing.T) {
 }
 
 func TestDetectorInput_BaselineIsTheShownFare(t *testing.T) {
-	in := detectorInput("HEL", "BCN", "2027-06-15", "", "EUR", 200, 2)
-	if in.NaivePrice != 200 || in.Passengers != 2 {
-		t.Errorf("baseline %v for %d, want the shown 200 for 2", in.NaivePrice, in.Passengers)
+	found := []models.FlightResult{{Currency: "GBP"}, {Price: 300, Currency: "USD"}, {Price: 200, Currency: "EUR"}}
+	opts := flights.SearchOptions{Adults: 2, CabinClass: models.Business, CheckedBags: 1}
+	in, ok := detectorInput("HEL", "BCN", "2027-06-15", "", found, opts)
+	if !ok || in.NaivePrice != 200 || in.Currency != "EUR" || in.Passengers != 2 {
+		t.Errorf("baseline %v %s for %d (%v), want the cheapest 200 EUR for 2", in.NaivePrice, in.Currency, in.Passengers, ok)
+	}
+	if in.Search.CabinClass != models.Business || in.Search.CheckedBags != 1 || in.Search.Adults != 2 {
+		t.Errorf("detectors search %+v, want the user's business class, checked bag and 2 adults", in.Search)
+	}
+	if _, ok := detectorInput("HEL", "BCN", "2027-06-15", "", found[:1], opts); ok {
+		t.Error("a search with no priced flight has no baseline")
 	}
 }
 
@@ -86,6 +114,9 @@ func TestPrintTripPlan_FaresAreCountedOnce(t *testing.T) {
 func TestHelpSaysWhoAPriceIsFor(t *testing.T) {
 	if got := flightsCmd().Flag("adults").Usage; !strings.Contains(got, "total for all travellers") {
 		t.Errorf("flights --adults help = %q", got)
+	}
+	if got := flightsCmd().Flag("max-price").Usage; !strings.Contains(got, "total for all travellers") {
+		t.Errorf("flights --max-price help = %q", got)
 	}
 	if got := datesCmd().Flag("adults").Usage; !strings.Contains(got, "total for all travellers") {
 		t.Errorf("dates --adults help = %q", got)

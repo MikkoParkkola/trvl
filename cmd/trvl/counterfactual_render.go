@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/counterfactual"
-	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // printSavings renders counterfactual savings in three honest buckets:
@@ -67,15 +66,4 @@ func asOfSuffix(asOf, now time.Time) string {
 	default:
 		return fmt.Sprintf(" (as of %dd ago)", int(age.Hours())/24)
 	}
-}
-
-// cheapestFlightPrice returns the lowest positive fare in a result set, or 0.
-func cheapestFlightPrice(flights []models.FlightResult) float64 {
-	var best float64
-	for _, f := range flights {
-		if f.Price > 0 && (best == 0 || f.Price < best) {
-			best = f.Price
-		}
-	}
-	return best
 }

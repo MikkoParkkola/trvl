@@ -108,15 +108,6 @@ func TestCabinAndLengthOfStayOfflineHelpers(t *testing.T) {
 }
 
 func TestFlightSerpapiAndNudgeOfflineHelpers(t *testing.T) {
-	flights := []models.FlightResult{
-		{Price: 0},
-		{Price: 320},
-		{Price: 180},
-	}
-	if got := cheapestFlightPrice(flights); got != 180 {
-		t.Fatalf("cheapestFlightPrice = %.0f, want 180", got)
-	}
-
 	flight := models.FlightResult{Legs: []models.FlightLeg{
 		{DepartureTime: "2026-07-01T06:55:00", AirlineCode: "AY"},
 		{DepartureTime: "2026-07-01T08:40:00", AirlineCode: "AY"},

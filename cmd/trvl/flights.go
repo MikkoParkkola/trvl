@@ -249,9 +249,7 @@ Examples:
 				// MIK-6234 Tier 2: opt-in, budget-gated cold-route fan-out. The
 				// probe lane is separate from interactive traffic; if exhausted
 				// it refuses rather than issuing a silent fan-out.
-				if deep {
-					in := detectorInput(origins[0], destinations[0], date, returnDate,
-						result.Flights[0].Currency, cheapestFlightPrice(result.Flights), adults)
+				if in, priced := detectorInput(origins[0], destinations[0], date, returnDate, result.Flights, opts); deep && priced {
 					probed, st := cfprobe.Default().Probe(now, func() []hacks.Hack {
 						// Partial-sweep signalling is surfaced by `trvl hacks`;
 						// here the hacks are supplementary savings notes on a
@@ -335,7 +333,7 @@ Examples:
 	cmd.Flags().StringVar(&sortBy, "sort", "", "Sort by: cheapest, duration, departure, arrival")
 	cmd.Flags().StringSliceVar(&airlines, "airline", nil, "Filter by airline IATA code (repeatable)")
 	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers; prices are the total for all travellers")
-	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default); 0 = no limit. Overrides the saved profile budget cap when set.")
+	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default), compared with the total for all travellers; 0 = no limit. Overrides the saved profile budget cap when set.")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")
 	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every fare is converted to, compared and budgeted in (e.g. EUR, USD). Empty = your display currency (EUR by default)")
 	cmd.Flags().BoolVar(&compareCabins, "compare-cabins", false, "Compare prices across all cabin classes (economy, premium, business, first)")

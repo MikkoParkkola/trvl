@@ -391,24 +391,30 @@ func formatMiles(n int) string {
 // hacks.RailFlyStationsForHub(origin) having stations; no hardcoded hub allowlist.
 
 // detectorInput is what the detectors get after a flight search: the shown
-// fare, already the total for all adults, is the baseline of the savings.
-func detectorInput(origin, dest, date, returnDate, currency string, fare float64, adults int) hacks.DetectorInput {
+// cheapest fare, already the total for all adults, is the baseline of the
+// savings, and the detectors search with opts, the options of that search. It
+// is false when no flight has a price.
+func detectorInput(origin, dest, date, returnDate string, found []models.FlightResult, opts flights.SearchOptions) (hacks.DetectorInput, bool) {
+	i := models.CheapestPriced(found)
+	if i < 0 {
+		return hacks.DetectorInput{}, false
+	}
 	return hacks.DetectorInput{
 		Origin:      origin,
 		Destination: dest,
 		Date:        date,
 		ReturnDate:  returnDate,
-		Currency:    currency,
-		NaivePrice:  fare,
-		Passengers:  adults,
-	}
+		Currency:    found[i].Currency,
+		NaivePrice:  found[i].Price,
+		Passengers:  max(1, opts.Adults),
+		Search:      opts,
+	}, true
 }
 
 // maybeShowFlightHackTips runs applicable hack detectors after a flight search
 // and prints up to 3 compact tips sorted by savings (highest first). opts are
 // the options of that search.
 func maybeShowFlightHackTips(ctx context.Context, origins, dests []string, departDate, returnDate string, opts flights.SearchOptions, result *models.FlightSearchResult, railFly bool) {
-	passengers := max(1, opts.Adults)
 	if result == nil || !result.Success || len(result.Flights) == 0 {
 		return
 	}
@@ -417,16 +423,9 @@ func maybeShowFlightHackTips(ctx context.Context, origins, dests []string, depar
 	origin := origins[0]
 	dest := dests[0]
 
-	// The cheapest priced fare sets NaivePrice; with none there is no tip.
-	i := models.CheapestPriced(result.Flights)
-	if i < 0 {
+	input, ok := detectorInput(origin, dest, departDate, returnDate, result.Flights, opts)
+	if !ok {
 		return
-	}
-	cheapest := result.Flights[i]
-
-	currency := cheapest.Currency
-	if currency == "" {
-		currency = "EUR"
 	}
 
 	// Collect airline codes from results for fuel surcharge detection.
@@ -444,9 +443,6 @@ func maybeShowFlightHackTips(ctx context.Context, origins, dests []string, depar
 	}
 
 	// --- Zero-API-call detectors (synchronous) ---
-
-	input := detectorInput(origin, dest, departDate, returnDate, currency, cheapest.Price, passengers)
-	input.Search = opts
 
 	allHacks := hacks.DetectFlightTips(ctx, input)
 
