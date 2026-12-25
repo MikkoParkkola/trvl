@@ -43,6 +43,7 @@ func cloneGroundSearchResult(shared *models.GroundSearchResult) *models.GroundSe
 		}
 	}
 	cp.ProviderStatuses = slices.Clone(shared.ProviderStatuses)
+	cp.Offers = slices.Clone(shared.Offers)
 	cp.Completeness = shared.Completeness.Clone()
 	cp.HackSaving = shared.HackSaving.Clone()
 	cp.Destination = shared.Destination.Clone()

@@ -240,6 +240,9 @@ func searchRoundTripByName(ctx context.Context, from, to, date, returnDate strin
 		if res.HackSaving != nil && combined.HackSaving == nil {
 			combined.HackSaving = res.HackSaving
 		}
+		for _, o := range res.Offers {
+			combined.Offers = addOffer(combined.Offers, o)
+		}
 		// Carry each direction's provider outcomes into the combined envelope so a
 		// round-trip is as honest about partial failures as a one-way (otherwise a
 		// timed-out inbound provider would vanish). Direction-prefix the id to keep
@@ -704,6 +707,10 @@ func searchByNameCore(ctx context.Context, from, to, date string, opts SearchOpt
 	// synthesized option alongside the naive routes (before caching so cache
 	// hits carry it too), unless opted out or this is a nested detector search.
 	attachGroundHackSaving(ctx, result, from, to, date, opts)
+
+	// Tallink's current discount codes for this route, best-effort and only
+	// when a Tallink row exists; a code never changes a fare above.
+	attachTallinkOffers(ctx, result, from, to, date)
 
 	// Cache successful results.
 	if result.Success && !opts.NoCache {

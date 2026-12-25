@@ -1,6 +1,9 @@
 package models
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // GroundSearchResult holds the results from searching bus/train providers.
 type GroundSearchResult struct {
@@ -30,7 +33,47 @@ type GroundSearchResult struct {
 	// ProviderStatuses. When State != "complete", callers MUST NOT claim
 	// "no routes found" — some providers timed out or failed.
 	Completeness Completeness `json:"completeness,omitempty"`
-	Error        string       `json:"error,omitempty"`
+	// Offers lists the carrier discount codes that match the searched route
+	// (today: Tallink's, read from its public offers page). Additive and
+	// best-effort — absent when none match or the page cannot be read. A code
+	// never changes a fare in Routes.
+	Offers []GroundOffer `json:"offers,omitempty"`
+	Error  string        `json:"error,omitempty"`
+}
+
+// GroundOfferNote is the caveat every offer carries: a code is not a price.
+const GroundOfferNote = "Works on selected departures; not applied to the fares listed."
+
+// GroundOffer is one carrier discount code for a route, in the carrier's own words.
+type GroundOffer struct {
+	Provider   string `json:"provider"`
+	Code       string `json:"code"`
+	Title      string `json:"title,omitempty"`
+	Discount   string `json:"discount,omitempty"`    // the carrier's wording, e.g. "Save up to 50%"
+	ValidUntil string `json:"valid_until,omitempty"` // last travel date, ISO 8601 (year-month-day)
+	URL        string `json:"url"`                   // the carrier's offers page
+	Note       string `json:"note"`
+}
+
+// Line renders the offer as one human-readable line (terminal and MCP text).
+func (o GroundOffer) Line() string {
+	var parts []string
+	for _, p := range []string{o.Title, o.Discount} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if o.ValidUntil != "" {
+		parts = append(parts, "travel until "+o.ValidUntil)
+	}
+	head := "Code " + o.Code
+	if o.Provider != "" {
+		head = strings.ToUpper(o.Provider[:1]) + o.Provider[1:] + " code " + o.Code
+	}
+	if len(parts) > 0 {
+		head += ": " + strings.Join(parts, ", ")
+	}
+	return head + ". " + o.Note + " " + o.URL
 }
 
 // GroundRoute represents a single bus or train connection.

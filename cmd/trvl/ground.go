@@ -132,6 +132,9 @@ func printGroundTable(ctx context.Context, targetCurrency string, result *models
 	headers := []string{"Price", "Duration", "Type", "Provider", "Transfers", "Departs", "Arrives", "Seats"}
 	models.FormatTable(os.Stdout, headers, rows)
 
+	for _, o := range result.Offers {
+		fmt.Println(o.Line())
+	}
 	printGroundNotes(result.ProviderStatuses)
 	return nil
 }
