@@ -101,6 +101,21 @@ func detectHiddenCity(ctx context.Context, in DetectorInput) []Hack {
 	return []Hack{*best}
 }
 
+// FlightsStoppingAt returns the flights that land at city before their last
+// leg. A flight without leg data is left out: nothing shows that it stops there.
+func FlightsStoppingAt(found []models.FlightResult, city string) []models.FlightResult {
+	var out []models.FlightResult
+	for _, f := range found {
+		for i := 0; i < len(f.Legs)-1; i++ {
+			if f.Legs[i].ArrivalAirport.Code == city {
+				out = append(out, f)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // routesThroughDestination returns true when at least one flight in the result
 // has an intermediate stop at the destination airport.
 //
