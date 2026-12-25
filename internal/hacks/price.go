@@ -120,6 +120,21 @@ func oneWay(fn detectFn) detectFn {
 	}
 }
 
+// baseline is the cheapest fare in r, or 0 when some fare cannot be converted:
+// that one may be the cheapest, and a saving on a dearer fare would be false.
+func (in *DetectorInput) baseline(ctx context.Context, r *models.FlightSearchResult) float64 {
+	if r == nil {
+		return 0
+	}
+	for _, f := range r.Flights {
+		if _, ok := convertCurrency(ctx, f.Price, f.Currency, in.target()); f.Price > 0 && !ok {
+			return 0
+		}
+	}
+	price, _ := cheapestFlightPriceInTarget(ctx, r, in.target())
+	return price
+}
+
 // findBaseline searches what the user would pay when the caller did not say. It
 // reports false when time ran out. The search runs beside the wait because a
 // provider may ignore ctx, and DetectAll has to answer by its deadline.
@@ -130,7 +145,9 @@ func (in *DetectorInput) findBaseline(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, currentDetectorTimeout())
 	defer cancel()
 	found, req := make(chan float64, 1), *in
-	go func() { found <- req.fare(ctx, req.Origin, req.Destination, req.Date, req.ReturnDate) }()
+	go func() {
+		found <- req.baseline(ctx, req.searchFlights(ctx, req.Origin, req.Destination, req.Date, req.ReturnDate))
+	}()
 	select {
 	case in.NaivePrice = <-found:
 		return ctx.Err() == nil

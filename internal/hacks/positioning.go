@@ -3,10 +3,6 @@ package hacks
 import (
 	"context"
 	"fmt"
-	"math"
-
-	"github.com/MikkoParkkola/trvl/internal/destinations"
-	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // nearbyAirports lists airports within ~500 km of a given origin, together
@@ -71,38 +67,6 @@ type nearbyEntry struct {
 	GroundCost  float64 // EUR
 	GroundMins  int
 	Description string
-}
-
-// cheapestFlightPriceIn returns the cheapest positive flight price after
-// converting every flight's price into target, together with an ok flag.
-// Flights are skipped when non-positive or when their price cannot be
-// converted into target (destinations.ConvertCurrency returns a currency
-// string != target). Returns (0, false) when nothing is convertible. Shared
-// by the currency-honesty fix across positioning.go, open_jaw.go,
-// back_to_back.go, and flight_combo.go.
-func cheapestFlightPriceIn(ctx context.Context, r *models.FlightSearchResult, target string) (float64, bool) {
-	if r == nil || !r.Success {
-		return 0, false
-	}
-	min := math.MaxFloat64
-	found := false
-	for _, f := range r.Flights {
-		if f.Price <= 0 {
-			continue
-		}
-		conv, cur := destinations.ConvertCurrency(ctx, f.Price, f.Currency, target)
-		if cur != target {
-			continue
-		}
-		if conv < min {
-			min = conv
-			found = true
-		}
-	}
-	if !found {
-		return 0, false
-	}
-	return min, found
 }
 
 // detectPositioning checks whether flying from a nearby airport is cheaper
