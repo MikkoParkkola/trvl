@@ -162,20 +162,26 @@ Examples:
 	return cmd
 }
 
-// Seams for the second pass of a multi-city search; tests replace them.
+// Seams for a command's second Google pass; tests replace them.
 var (
 	// stdoutIsTerminal says whether a person reads this command's output.
 	stdoutIsTerminal = func() bool { return term.IsTerminal(int(os.Stdout.Fd())) }
 	googleLegsLeft   = (*trip.MultiCityResult).GoogleLegsLeft
-	addGoogleFares   = runGoogleFares
+	addGoogleFares   = func(ctx context.Context, r *trip.MultiCityResult, o trip.MultiCityOptions, left int) {
+		googlePass(ctx, left, "flights", func(ctx context.Context) { r.AddGoogleFares(ctx, o) })
+	}
 )
 
-// runGoogleFares runs the second pass of a multi-city search. Ctrl-C ends the
+// googlePass runs ask, a second pass that needs left more Google pages for
+// what, after a command has shown its first answer. Ctrl-C ends the
 // pass, not the command: the fares found until then are shown and it exits 0.
-func runGoogleFares(ctx context.Context, result *trip.MultiCityResult, opts trip.MultiCityOptions, left int) {
+func googlePass(ctx context.Context, left int, what string, ask func(context.Context)) {
 	wait := time.Duration(left) * batchexec.GooglePageGap
-	fmt.Printf("\nAsking Google Flights for %d more, one at a time: at least %d seconds. Ctrl-C stops and keeps the fares found so far.\n\n",
-		left, int(wait.Seconds()))
+	if left == 1 {
+		what = strings.TrimSuffix(what, "s")
+	}
+	fmt.Printf("\nAsking Google Flights for %d more %s, one at a time: at least %d seconds. Ctrl-C stops and keeps the fares found so far.\n\n",
+		left, what, int(wait.Seconds()))
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
 	defer stop()
 	context.AfterFunc(ctx, stop) // a second Ctrl-C quits at once
@@ -183,7 +189,7 @@ func runGoogleFares(ctx context.Context, result *trip.MultiCityResult, opts trip
 	ctx = batchexec.WithPageWaitNotice(ctx, func(time.Duration) {})
 	ctx, cancel := context.WithTimeout(ctx, wait+2*time.Minute)
 	defer cancel()
-	result.AddGoogleFares(ctx, opts)
+	ask(ctx)
 }
 
 func printMultiCityTable(result *trip.MultiCityResult) error {
