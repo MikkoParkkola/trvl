@@ -415,23 +415,23 @@ func setDetectorRoster(fn rosterFn) {
 
 func allDetectors() []detectFn {
 	return []detectFn{
-		detectThrowaway,
-		detectHiddenCity,
-		detectPositioning,
+		oneWay(detectThrowaway),
+		oneWay(detectHiddenCity),
+		oneWay(detectPositioning),
 		detectSplit,
 		detectNightTransport,
 		detectStopover,
 		detectDateFlex,
 		detectOpenJaw,
-		detectFerryPositioning,
+		oneWay(detectFerryPositioning),
 		detectMultiStop,
 		detectCurrencyArbitrage,
 		detectCalendarConflict,
 		detectTuesdayBooking,
 		detectLowCostCarrier,
-		detectMultiModalSkipFlight,
-		detectMultiModalPositioning,
-		detectMultiModalOpenJawGround,
+		oneWay(detectMultiModalSkipFlight),
+		oneWay(detectMultiModalPositioning),
+		oneWay(detectMultiModalOpenJawGround),
 		detectMultiModalReturnSplit,
 		detectAdvancePurchase,
 		detectGroupSplit,
@@ -490,6 +490,7 @@ func DetectAll(ctx context.Context, in DetectorInput) (hacks []Hack, complete bo
 		return nil, false
 	}
 
+	baselineDone := in.findBaseline(ctx)
 	detectors := rosterFor(in.search)
 
 	// Each detector gets a child context with a per-detector timeout so a
@@ -521,7 +522,7 @@ func DetectAll(ctx context.Context, in DetectorInput) (hacks []Hack, complete bo
 			}
 			dCtx, cancel := context.WithTimeout(ctx, currentDetectorTimeout())
 			defer cancel()
-			h := fn(dCtx, in)
+			h := settle(in, fn(dCtx, in))
 			stampBasis(h, in.search)
 			// cutShort is read after the detector returns, and that reading is
 			// deliberately conservative rather than exact. A detector that finished
@@ -609,7 +610,8 @@ func DetectAll(ctx context.Context, in DetectorInput) (hacks []Hack, complete bo
 	sweep := time.NewTimer(currentSweepTimeout())
 	defer sweep.Stop()
 
-	return collectSweep(ch, ctx.Done(), sweep.C, dispatched, len(detectors))
+	hacks, complete = collectSweep(ch, ctx.Done(), sweep.C, dispatched, len(detectors))
+	return hacks, complete && baselineDone
 }
 
 // collectSweep gathers detector results until the set is complete, the caller's
@@ -751,6 +753,9 @@ func dedupHacks(hacks []Hack) []Hack {
 				}
 			}
 		}
+		if h.Savings == 0 {
+			airport += "|" + h.Title // tips all save 0; the title tells them apart
+		}
 		return fmt.Sprintf("%s|%.0f|%s", h.Type, bucket, airport)
 	}
 
@@ -772,28 +777,18 @@ func dedupHacks(hacks []Hack) []Hack {
 	return result
 }
 
-// DetectFlightTips runs a curated subset of zero-API-call detectors suitable
-// for auto-triggering after a flight search. It returns hacks for:
-// advance_purchase, fare_breakpoint, destination_airport, and group_split.
-// Fuel surcharge requires airline codes and is handled separately via
-// DetectFuelSurcharge.
+// DetectFlightTips runs the detectors that need no search of their own, for
+// use after a flight search. DetectFuelSurcharge needs airline codes and is
+// called separately.
 func DetectFlightTips(ctx context.Context, in DetectorInput) []Hack {
-	detectors := []detectFn{
-		detectAdvancePurchase,
-		detectFareBreakpoint,
-		detectDestinationAirport,
-		detectGroupSplit,
-		detectDepartureTax,
-		detectErrorFare,
-	}
-
 	var all []Hack
-	for _, fn := range detectors {
-		if h := fn(ctx, in); len(h) > 0 {
-			all = append(all, h...)
-		}
+	for _, fn := range []detectFn{
+		detectAdvancePurchase, detectFareBreakpoint, detectDestinationAirport,
+		detectGroupSplit, detectDepartureTax, detectErrorFare,
+	} {
+		all = append(all, fn(ctx, in)...)
 	}
-	return all
+	return settle(in, all)
 }
 
 // roundSavings rounds to the nearest integer for display.
