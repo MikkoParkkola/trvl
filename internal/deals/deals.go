@@ -3,6 +3,7 @@ package deals
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -127,7 +128,10 @@ func getCachedDeals(ctx context.Context) []Deal {
 	fetchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	result, err := FetchDeals(fetchCtx, AllSources, DealFilter{HoursAgo: 72})
+	// The feeds only: Google refuses its explore service to trvl, and this runs
+	// unasked right after a flight search (MIK-11488).
+	feeds := slices.DeleteFunc(slices.Clone(AllSources), func(s string) bool { return s == googleDealSource })
+	result, err := FetchDeals(fetchCtx, feeds, DealFilter{HoursAgo: 72})
 	if err != nil || !result.Success {
 		return nil
 	}
