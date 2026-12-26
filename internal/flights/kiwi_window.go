@@ -28,7 +28,6 @@ type kiwiWindowKey struct{}
 type kiwiWindow map[string][]models.FlightResult
 
 func kiwiDayKey(origin, destination, day, currency string, opts SearchOptions) string {
-	opts.DepartureFlexDays = 0
 	return fmt.Sprint(buildKiwiSearchArgs(strings.ToUpper(origin), strings.ToUpper(destination), day, currency, opts))
 }
 
@@ -56,8 +55,11 @@ func kiwiTask(ctx context.Context, client *batchexec.Client, origin, destination
 }
 
 // withKiwiWindow asks Kiwi for the days in blocks of up to seven and returns a
-// context that carries the answers.
+// context that carries the answers. Fewer than three days are not worth a block.
 func withKiwiWindow(ctx context.Context, origin, destination string, days []time.Time, opts SearchOptions) context.Context {
+	if len(days) < 3 {
+		return ctx
+	}
 	room := kiwiWindowRoom
 	if end, ok := ctx.Deadline(); ok {
 		room = min(room, time.Until(end)/3)

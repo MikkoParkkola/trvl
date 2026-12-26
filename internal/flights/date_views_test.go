@@ -20,6 +20,7 @@ import (
 // the MCP dates tool, the trip optimizer and smart dates) is the per-day
 // sweep: it never calls the gated calendar RPC, and its days skip Google.
 func TestDefaultDateSearchIsTheSweep(t *testing.T) {
+	noKiwiWeeks(t)
 	dials := noNetwork(t)
 	marked, days := sweepDays(t)
 	res, err := SearchCalendar(context.Background(), "HEL", "BCN", CalendarOptions{FromDate: "2027-03-01", ToDate: "2027-03-03"})
@@ -130,6 +131,7 @@ func TestPassContextKeepsTheSweepStops(t *testing.T) {
 // DATES.3/4: a range with gaps names the days not searched and the days
 // searched in part, with the failing provider; a gap never reads as "no fare".
 func TestSweepNamesDaysNotFullySearched(t *testing.T) {
+	noKiwiWeeks(t)
 	stubSweepDays(t, func(_ context.Context, date string) *models.FlightSearchResult {
 		kiwiFare := models.ProviderStatus{Name: "kiwi", Status: models.StatusOK, Results: 1}
 		kiwiEmpty := models.ProviderStatus{Name: "kiwi", Status: models.StatusOK}
@@ -176,6 +178,7 @@ func TestSweepEmptyWithAFailingProviderIsFailed(t *testing.T) {
 
 // DATES.6: the range names a stopped provider once, with the reason.
 func TestSweepNamesAStoppedProviderOnce(t *testing.T) {
+	noKiwiWeeks(t)
 	stubSweepDays(t, func(_ context.Context, date string) *models.FlightSearchResult {
 		kiwi := models.ProviderStatus{ID: "kiwi", Name: "Kiwi", Status: models.StatusRateLimited, Reason: models.ReasonBlocked, Error: "HTTP 403"}
 		if date != "2027-03-01" {

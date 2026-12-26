@@ -35,6 +35,7 @@ func sweepDayWith(t *testing.T, kiwi models.ProviderStatus) *models.FlightSearch
 var kiwiEmpty = models.ProviderStatus{ID: "kiwi", Name: "Kiwi", Status: models.StatusCheckedNoHit}
 
 func sweepPartialFor(t *testing.T, kiwi models.ProviderStatus) string {
+	noKiwiWeeks(t)
 	t.Helper()
 	day := sweepDayWith(t, kiwi)
 	stubDays(t, map[string]*models.FlightSearchResult{"2027-03-01": day, "2027-03-02": day, "2027-03-03": day})
@@ -173,6 +174,7 @@ func TestSavingsPassRunsOnlyWhenAsked(t *testing.T) {
 // D: a sweep of several days, whose days each run the real savings gate,
 // makes no savings searches.
 func TestSearchDates_DaysRunNoSavingsPass(t *testing.T) {
+	noKiwiWeeks(t)
 	var days, passes atomic.Int32
 	withStubComposer(t, func(context.Context, HackComposeRequest) *models.HackSaving {
 		passes.Add(1)

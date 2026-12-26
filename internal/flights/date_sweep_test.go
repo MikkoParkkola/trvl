@@ -43,6 +43,7 @@ func sweepDays(t *testing.T) (marked, days *atomic.Int32) {
 }
 
 func TestDateSweepDaysSkipGoogleAndKeepOtherRows(t *testing.T) {
+	noKiwiWeeks(t)
 	for _, rt := range []bool{false, true} {
 		marked, days := sweepDays(t)
 		opts := DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-31", RoundTrip: rt, Duration: 7}
@@ -62,6 +63,7 @@ func TestDateSweepDaysSkipGoogleAndKeepOtherRows(t *testing.T) {
 // The calendar fallback (trip optimizer, smart dates) runs the sweep with the
 // marker set.
 func TestCalendarFallbackSweepCarriesTheMarker(t *testing.T) {
+	noKiwiWeeks(t)
 	marked, days := sweepDays(t)
 	res, _ := searchCalendarFallback(context.Background(), "HEL", "BCN", CalendarOptions{FromDate: "2027-03-01", ToDate: "2027-03-03"})
 	if days.Load() != 3 || marked.Load() != 3 || res.Note != dateSweepNote {

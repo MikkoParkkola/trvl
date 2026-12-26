@@ -43,7 +43,7 @@ func (k *kiwiWeeks) RoundTrip(req *http.Request) (*http.Response, error) {
 	payload, status := kiwiNone, http.StatusOK
 	if a := call.Params.Arguments; a.DepartureDate != "" {
 		day, err := time.Parse("02/01/2006", a.DepartureDate)
-		if err != nil || a.FlyFrom != "AMS" || a.FlyTo != "LIS" {
+		if err != nil || a.FlyFrom != strings.ToUpper(a.FlyFrom) || a.FlyTo != strings.ToUpper(a.FlyTo) {
 			return nil, fmt.Errorf("unexpected Kiwi search: %+v (%v)", a, err)
 		}
 		k.mu.Lock()
@@ -90,22 +90,45 @@ func allDays(out ...int) func(context.Context, time.Time, int, int) (string, int
 	}
 }
 
-// kiwiDateView runs a date view of days from 2027-02-01 with Kiwi as the only
-// source, and returns the searches Kiwi got and the view.
-func kiwiDateView(t *testing.T, ctx context.Context, days int, opts DateSearchOptions, answer func(context.Context, time.Time, int, int) (string, int)) ([]string, *models.DateSearchResult) {
+// serveKiwiWeeks puts the stand-in where Kiwi was. Every other source counts
+// as broken, so a real search asks Kiwi alone.
+func serveKiwiWeeks(t *testing.T, answer func(context.Context, time.Time, int, int) (string, int)) *kiwiWeeks {
 	t.Helper()
 	k := &kiwiWeeks{answer: answer}
-	client, limiter, wait, search, brk := kiwiClient, kiwiLimiter, kiwiRetryPause, searchDateFlights, flightBreaker
-	t.Cleanup(func() {
-		kiwiClient, kiwiLimiter, kiwiRetryPause, searchDateFlights, flightBreaker = client, limiter, wait, search, brk
-	})
+	client, limiter, wait, brk := kiwiClient, kiwiLimiter, kiwiRetryPause, flightBreaker
+	t.Cleanup(func() { kiwiClient, kiwiLimiter, kiwiRetryPause, flightBreaker = client, limiter, wait, brk })
 	kiwiClient, kiwiLimiter, kiwiRetryPause = &http.Client{Transport: k}, rate.NewLimiter(rate.Inf, 1), time.Millisecond
 	flightBreaker = breaker.New()
+	for _, other := range []string{"skiplagged", "ryanair", "wizzair", "transavia", "easyjet", "vueling", "norwegian"} {
+		for range breaker.DefaultThreshold {
+			flightBreaker.RecordFailure(other)
+		}
+	}
+	return k
+}
+
+// noKiwiWeeks keeps Kiwi's weeks out of a test about something else.
+func noKiwiWeeks(t *testing.T) {
+	t.Helper()
+	serveKiwiWeeks(t, func(context.Context, time.Time, int, int) (string, int) { return kiwiNone, http.StatusOK })
+}
+
+// kiwiDateView shows days from 2027-02-01. Each day asks Kiwi's own task only.
+func kiwiDateView(t *testing.T, ctx context.Context, days int, opts DateSearchOptions, answer func(context.Context, time.Time, int, int) (string, int)) ([]string, *models.DateSearchResult) {
+	t.Helper()
+	k, search := serveKiwiWeeks(t, answer), searchDateFlights
+	t.Cleanup(func() { searchDateFlights = search })
 	searchDateFlights = func(ctx context.Context, c *batchexec.Client, from, to, day string, o SearchOptions) (*models.FlightSearchResult, error) {
 		o.defaults()
+		o.ReturnDate = "" // of a round trip, the way out
 		out := runProviderTasks(ctx, []providerTask{kiwiTask(ctx, c, strings.ToUpper(from), strings.ToUpper(to), day, flightSearchCurrency(nil), o)}, 1, perProviderTimeout)[0]
 		return &models.FlightSearchResult{Success: len(out.flights) > 0, Count: len(out.flights), Flights: out.flights, ProviderStatuses: []models.ProviderStatus{out.status}}, nil
 	}
+	return k.view(t, ctx, days, opts)
+}
+
+func (k *kiwiWeeks) view(t *testing.T, ctx context.Context, days int, opts DateSearchOptions) ([]string, *models.DateSearchResult) {
+	t.Helper()
 	opts.FromDate = "2027-02-01"
 	opts.ToDate = time.Date(2027, 2, days, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
 	view, err := SearchDates(ctx, "ams", "LIS", opts)
@@ -113,6 +136,19 @@ func kiwiDateView(t *testing.T, ctx context.Context, days int, opts DateSearchOp
 		t.Fatalf("no view: %v", err)
 	}
 	return k.asked, view
+}
+
+// The days' real searches find what the week stored: same currency, same
+// options. A mismatch would ask Kiwi again for every day.
+func TestDateViewDaysReadTheWeek(t *testing.T) {
+	for _, currency := range []string{"", "USD"} {
+		k := serveKiwiWeeks(t, allDays())
+		asked, view := k.view(t, t.Context(), 7, DateSearchOptions{Adults: 2, Currency: currency})
+		wantDays(t, view, 2, upTo(7)...)
+		if want := []string{"2027-02-04 +-3"}; !sameSet(asked, want) {
+			t.Errorf("currency %q: Kiwi asked %q, want %q", currency, asked, want)
+		}
+	}
 }
 
 func wantDays(t *testing.T, view *models.DateSearchResult, adults int, days ...int) {
@@ -192,7 +228,7 @@ func TestDateViewKiwiWeekWithoutAnswer(t *testing.T) {
 		}
 	})
 	t.Run("never answers", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
 		defer cancel()
 		asked, view := kiwiDateView(t, ctx, 14, DateSearchOptions{}, func(ctx context.Context, day time.Time, side, adults int) (string, int) {
 			if side > 0 {
@@ -221,11 +257,17 @@ func TestDateViewKiwiRefusesSecondWeek(t *testing.T) {
 	if want := []string{"2027-02-04 +-3", "2027-02-11 +-3"}; !sameSet(asked, want) {
 		t.Errorf("Kiwi asked %q, want %q", asked, want)
 	}
+	if strings.Count(view.Partial, "Kiwi") != 1 {
+		t.Errorf("the refusal should be named once: %q", view.Partial)
+	}
 }
 
 // A round trip's days ask Kiwi themselves: two legs must fit in time.
 func TestRoundTripDateViewSendsNoWeek(t *testing.T) {
 	asked, _ := kiwiDateView(t, t.Context(), 7, DateSearchOptions{RoundTrip: true, Duration: 7}, allDays())
+	if len(asked) != 7 {
+		t.Errorf("Kiwi asked %q, want one search per day", asked)
+	}
 	for _, a := range asked {
 		if !strings.HasSuffix(a, "+-0") {
 			t.Errorf("Kiwi asked %q in a round-trip view", a)
