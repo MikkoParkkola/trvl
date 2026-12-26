@@ -120,7 +120,7 @@ func collectGroundResults(results <-chan providerResult) ([]models.GroundRoute, 
 			statuses = append(statuses, row)
 		case errors.As(r.err, &notice):
 			row.Status = models.ClassifyProviderError(r.err)
-			row.Reason, row.FixHint, row.Error = notice.Reason, notice.FixHint, r.err.Error()
+			row.Reason, row.FixHint, row.FixHintCode, row.Error = notice.Reason, notice.FixHint, notice.FixHintCode, r.err.Error()
 			fail(r, row)
 		case errors.Is(r.err, errPlaceLookup):
 			// Attempted but unanswered, so the search reads partial; the hint says the provider is not at fault.

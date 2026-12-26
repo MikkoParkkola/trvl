@@ -3,9 +3,13 @@ package providers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 func TestClassifyProviderError_AllCodes(t *testing.T) {
@@ -77,6 +81,15 @@ func TestClassifyProviderError_NilError(t *testing.T) {
 	}
 	if hint == "" {
 		t.Error("nil error should still return a non-empty hint")
+	}
+}
+
+// TestClassifyProviderError_NoBrowser: a missing browser is named whatever else
+// the message holds, so nobody is told to log in to a browser they do not have.
+func TestClassifyProviderError_NoBrowser(t *testing.T) {
+	code, hint := classifyProviderError(fmt.Errorf("http 403, cookie harvest: %w", ErrNoBrowserFound))
+	if code != models.FixHintNeedsBrowser || !strings.Contains(hint, "Install Chrome") {
+		t.Errorf("got %q %q, want NEEDS_BROWSER and what to install", code, hint)
 	}
 }
 

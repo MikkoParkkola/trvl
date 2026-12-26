@@ -73,3 +73,25 @@ func TestPrintGroundTable_NotesSurviveAnEmptyResult(t *testing.T) {
 		t.Errorf("empty-result output lacks the notice fix hint:\n%s", out)
 	}
 }
+
+// TestPrintGroundTable_NamesASourceThatNeedsABrowser pins that a failed source
+// is named under the table when a browser would bring it back, and only then.
+func TestPrintGroundTable_NamesASourceThatNeedsABrowser(t *testing.T) {
+	result := &models.GroundSearchResult{
+		Success: true,
+		Count:   1,
+		Routes:  []models.GroundRoute{{Provider: "db", Type: "train", Price: 19, Currency: "EUR"}},
+		ProviderStatuses: []models.ProviderStatus{
+			{ID: "trainline", Status: models.StatusRateLimited, FixHint: models.NoBrowserHint, FixHintCode: models.FixHintNeedsBrowser},
+			{ID: "other", Status: models.StatusError, FixHint: "not for the terminal"},
+		},
+	}
+	out := captureStdout(t, func() {
+		if err := printGroundTable(context.Background(), "", result); err != nil {
+			t.Fatalf("printGroundTable: %v", err)
+		}
+	})
+	if !strings.Contains(out, "Note: trainline: "+models.NoBrowserHint) || strings.Contains(out, "not for the terminal") {
+		t.Errorf("want the browser note and no other:\n%s", out)
+	}
+}

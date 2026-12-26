@@ -1,6 +1,7 @@
 package models
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -33,5 +34,14 @@ func TestProviderNoteLines(t *testing.T) {
 	}
 	if ProviderNoteLines([]ProviderStatus{{ID: "kiwi", Status: StatusCheckedHit}}) != "" {
 		t.Fatal("no limitation must give an empty note")
+	}
+}
+
+// TestProviderNoticeKeepsItsCause: the caveat carries its hint code and still
+// unwraps to the error the status is read from.
+func TestProviderNoticeKeepsItsCause(t *testing.T) {
+	err := error(&ProviderNotice{FixHint: NoBrowserHint, FixHintCode: FixHintNeedsBrowser, Err: ErrRateLimited})
+	if !errors.Is(err, ErrRateLimited) || ClassifyProviderError(err) != StatusRateLimited {
+		t.Errorf("status = %q, want the cause's %q", ClassifyProviderError(err), StatusRateLimited)
 	}
 }
