@@ -1,0 +1,28 @@
+name: Probe first answer
+
+# Throwaway branch only: times the first flight, hotel and train question.
+on:
+  push:
+    branches: [probe/first-answer]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the released program
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir released
+          gh release download v1.37.0 -p trvl_1.37.0_linux_amd64.tar.gz -D released
+          tar -xzf released/trvl_1.37.0_linux_amd64.tar.gz -C released
+          released/trvl version
+      - name: Ask the three first questions
+        run: python3 scripts/first-answer.py "$PWD/released/trvl" cloud
