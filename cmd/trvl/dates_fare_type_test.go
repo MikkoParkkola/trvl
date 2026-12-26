@@ -54,3 +54,14 @@ func TestPrintDatesTableNamesTheFareKind(t *testing.T) {
 		t.Fatalf("one-way table has a fare column:\n%s", out)
 	}
 }
+
+func TestPrintDateProgress(t *testing.T) {
+	var out strings.Builder
+	printDateProgress(&out, 4, 1, 2)
+	printDateProgress(&out, 4, 2, 2)
+	printDateProgress(&out, 0, 1, 1)
+	want := "\rChecking single days: 1 of 2, stays of 4 nights\rChecking single days: 2 of 2, stays of 4 nights\n\rChecking single days: 1 of 1\n"
+	if out.String() != want {
+		t.Errorf("got %q, want %q", out.String(), want)
+	}
+}

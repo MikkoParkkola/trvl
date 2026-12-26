@@ -106,16 +106,19 @@ func searchSingleLCC(ctx context.Context, name string, search lccSearcher, origi
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 
+	outbound = keepFittingLegs(outbound, legOpts)
+
 	flights := outbound
 	tripType := "one_way"
 	var dropped map[string]int
 	if opts.ReturnDate != "" {
 		tripType = "round_trip"
-		inbound, inErr := search(ctx, destination, origin, opts.ReturnDate, currency, legOpts)
+		backOpts := legOpts.wayBack()
+		inbound, inErr := search(ctx, destination, origin, opts.ReturnDate, currency, backOpts)
 		if inErr != nil {
 			return nil, fmt.Errorf("%s inbound %s->%s: %w", name, destination, origin, inErr)
 		}
-		flights, _, dropped = composePlausibleRoundTrips(outbound, inbound, opts, origin, destination)
+		flights, _, dropped = composePlausibleRoundTrips(outbound, keepFittingLegs(inbound, backOpts), opts, origin, destination)
 	} else {
 		// One-way: honour the caller's requested sort over the provider's order.
 		sortFlightResults(flights, opts.SortBy)

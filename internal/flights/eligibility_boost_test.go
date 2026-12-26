@@ -19,7 +19,7 @@ func TestEligibleOptions_Skiplagged_Table(t *testing.T) {
 	}{
 		{"default oneway", SearchOptions{}, true},
 		{"rt supported", SearchOptions{ReturnDate: "2026-07-20"}, true},
-		{"airlines block", SearchOptions{Airlines: []string{"BA"}}, false},
+		{"airlines are asked for", SearchOptions{Airlines: []string{"BA"}}, true},
 		{"alliances block", SearchOptions{Alliances: []string{"ONEWORLD"}}, false},
 		{"bags block", SearchOptions{CarryOnBags: 1}, false},
 		{"checked block", SearchOptions{CheckedBags: 2}, false},
@@ -50,7 +50,7 @@ func TestSearchEligible_ClientGuard_Table(t *testing.T) {
 	entries := []entry{
 		{"skiplagged shared good", skiplaggedSearchEligible, SearchOptions{}, shared, true},
 		{"skiplagged injected", skiplaggedSearchEligible, SearchOptions{}, inj, false},
-		{"skiplagged bad opts", skiplaggedSearchEligible, SearchOptions{Airlines: []string{"FR"}}, shared, false},
+		{"skiplagged bad opts", skiplaggedSearchEligible, SearchOptions{Alliances: []string{"ONEWORLD"}}, shared, false},
 		{"kiwi shared good", kiwiSearchEligible, SearchOptions{}, shared, true},
 		{"kiwi rt bad", kiwiSearchEligible, SearchOptions{ReturnDate: "2026-08-01"}, shared, false},
 		{"ryanair shared good (oneway econ)", ryanairSearchEligible, SearchOptions{}, shared, true},

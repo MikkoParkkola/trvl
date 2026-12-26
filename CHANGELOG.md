@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `trvl flights` takes `--depart`, `--arrive`, `--return-depart` and `--return-arrive` (such as `09:00-12:00`, `09:00-` or `-18:00`) and `--max-duration`. The MCP tool `search_flights` takes `depart`, `arrive`, `return_depart` and `return_arrive`; `depart_after` and `depart_before` still work (MIK-11969).
+- In a terminal, `trvl dates` says how far it is while it runs (MIK-11971).
+
+### Changed
+
+- A departure window no longer limits the return flight. Give the return flight its own window (MIK-11969).
+- Kiwi and Skiplagged are asked with the times, airline, stops and duration you want. Kiwi sends 15 trips at most, and trvl used to filter those afterwards. Naming an airline used to leave both sources out (MIK-11969).
+- `max_duration` limits each direction of a round trip on its own, not the sum of both (MIK-11969).
+- A search at one named source (`--provider`) keeps to the stops, duration, airline and times you ask for, also when that source ignores them (MIK-11969).
+
 ### Fixed
 
 - `trvl dates --round-trip` reads a whole month of return trips from Skiplagged's price calendar, and asks Kiwi once per week of departures, instead of searching every day. The slow case took more than eight minutes and left out four pairs of days in ten. The three cheapest calendar prices are searched again, prices that were not are marked "approximate" (`approximate` in JSON), and dates that neither source priced are searched one by one as before (MIK-11971).

@@ -52,6 +52,33 @@ func (o *DateSearchOptions) defaults() {
 	}
 }
 
+type dateProgressKey struct{}
+
+// WithDateProgress has fn told each time a day of a date search made with ctx
+// is finished: the nights away (0 for one-way), the days done and the days to
+// search. Calls come one at a time.
+func WithDateProgress(ctx context.Context, fn func(nights, done, total int)) context.Context {
+	return context.WithValue(ctx, dateProgressKey{}, fn)
+}
+
+// dayCounter returns the function a day's search calls when it is finished.
+func dayCounter(ctx context.Context, nights, total int) func() {
+	fn, ok := ctx.Value(dateProgressKey{}).(func(nights, done, total int))
+	if !ok {
+		return func() {}
+	}
+	var (
+		mu   sync.Mutex
+		done int
+	)
+	return func() {
+		mu.Lock()
+		defer mu.Unlock()
+		done++
+		fn(nights, done, total)
+	}
+}
+
 // SearchDates searches for the cheapest flight prices across a date range.
 //
 // It performs individual flight searches for each date in the range and
@@ -127,13 +154,31 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 	sem := make(chan struct{}, maxConcurrentDateSearches)
 	var wg sync.WaitGroup
 
+	// A day keeps its calendar price unless it is one to confirm.
+	stands := func(d time.Time) bool {
+		day := d.Format("2006-01-02")
+		return calendar[day].Price > 0 && !confirm[day]
+	}
+	toSearch := 0
+	for _, d := range searchDates {
+		if !stands(d) {
+			toSearch++
+		}
+	}
+	nights := 0
+	if opts.RoundTrip {
+		nights = opts.Duration
+	}
+	finished := dayCounter(ctx, nights, toSearch)
+
 	for i, d := range searchDates {
-		if day := d.Format("2006-01-02"); calendar[day].Price > 0 && !confirm[day] {
-			continue // the calendar's price stands
+		if stands(d) {
+			continue
 		}
 		wg.Add(1)
 		go func(idx int, date time.Time) {
 			defer wg.Done()
+			defer finished()
 
 			// Acquire semaphore slot.
 			sem <- struct{}{}

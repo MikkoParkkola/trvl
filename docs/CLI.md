@@ -39,9 +39,13 @@ Found 86 flights (one_way)
 trvl flights JFK LHR 2027-07-01 --cabin business --stops nonstop
 trvl flights AMS,EIN,ANR HEL,TKU,TLL 2027-06-15     # Multi-airport search
 trvl flights HEL BCN 2027-07-01 --return 2027-07-08
+trvl flights HEL BCN 2027-07-01 --depart 09:00-12:00 --arrive -18:00
+trvl flights HEL BCN 2027-07-01 --return 2027-07-08 --return-depart 17:00- --max-duration 420
 trvl flights HEL NRT 2027-06-15 --format json       # JSON output
 trvl flights HEL BCN 2027-07-01 --deep              # Budget-gated counterfactual fan-out
 ```
+
+**Times of day:** `--depart`, `--arrive`, `--return-depart` and `--return-arrive` take a window of local clock time: `09:00-12:00`, `09:00-` (from nine) or `-12:00` (until noon). The day is not part of it, so a flight that lands at 08:00 the next morning fits `--arrive 07:00-09:00`. Kiwi and Skiplagged get the windows, the airlines and `--max-duration` with the question and answer with flights that fit; Skiplagged takes them for the outbound flight only, and trvl drops return flights that do not fit. With `--airline`, Kiwi sends trips flown by those airlines only; the other sources also show trips where at least one flight is theirs.
 
 **`--deep` flag:** runs a budget-gated counterfactual fan-out after the primary search. It probes nearby departure airports, split-ticket options, and hidden-city routes via extra provider calls. The budget is best-effort and caps the total call count; if the budget runs out before all probes complete, the primary result is returned with a note. The flag never delays the primary search output.
 

@@ -40,10 +40,12 @@ func searchFlightsTool() ToolDef {
 				"max_stops":           {Type: "string", Description: "Maximum stops: any, nonstop, one_stop, or two_plus (default: any)"},
 				"sort_by":             {Type: "string", Description: "Sort order: cheapest, duration, departure, or arrival (default: cheapest)"},
 				"alliances":           {Type: "string", Description: "Filter by airline alliance (comma-separated): STAR_ALLIANCE, ONEWORLD, SKYTEAM (default: no filter)"},
-				"depart_after":        {Type: "string", Description: "Earliest departure time HH:MM, e.g. 06:00 (default: no filter)"},
-				"depart_before":       {Type: "string", Description: "Latest departure time HH:MM, e.g. 22:00 (default: no filter)"},
+				"depart":              {Type: "string", Description: "Departure window, local time: 09:00-12:00, 09:00- or -12:00"},
+				"arrive":              {Type: "string", Description: "Landing window, same form"},
+				"return_depart":       {Type: "string", Description: "Departure window of the return flight, same form"},
+				"return_arrive":       {Type: "string", Description: "Landing window of the return flight, same form"},
 				"max_price":           {Type: "integer", Description: "Maximum price in whole units of the ranking currency (the `currency` argument; when not given, your display currency, EUR by default), compared with the total for all travellers; 0 = no limit. Each fare is converted to that currency first, and a fare that cannot be converted is listed apart, not filtered."},
-				"max_duration":        {Type: "integer", Description: "Maximum total flight duration in minutes (0 = no limit). Server-side filter."},
+				"max_duration":        {Type: "integer", Description: "Longest travel time in minutes, layovers included; each direction of a round trip on its own (0 = no limit)"},
 				"exclude_basic":       {Type: "boolean", Description: "Exclude basic economy fares (default: false). Server-side filter."},
 				"less_emissions":      {Type: "boolean", Description: "Only show flights with lower CO2 emissions (default: false)"},
 				"carry_on_bags":       {Type: "integer", Description: "Require N carry-on bags included in price (0 = no filter, 1 = require carry-on). Server-side price recalculation."},
@@ -203,6 +205,11 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		RequireCheckedBag: argBool(args, "require_checked_bag", false),
 		FirstResult:       argBool(args, "first_result", false),
 		Currency:          argString(args, "currency"),
+	}
+
+	// depart_after and depart_before are the older way to write depart.
+	if err := opts.SetTimeWindows(argString(args, "depart"), argString(args, "arrive"), argString(args, "return_depart"), argString(args, "return_arrive")); err != nil {
+		return nil, nil, err
 	}
 
 	if cc := argString(args, "cabin_class"); cc != "" {

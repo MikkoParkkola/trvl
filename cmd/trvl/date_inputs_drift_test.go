@@ -22,15 +22,18 @@ var dateLikeFlagName = regexp.MustCompile(`(?i)date|depart|return|check-?in|chec
 // not a calendar date, each with the reason. A stale entry fails the test.
 // Key: command path + " --" + flag name.
 var notADate = map[string]string{
-	"trvl route --depart-after":  "a time of day or a full date-time, not a calendar date",
-	"trvl trips add-leg --start": "a date-time with a time of day, stored as given",
-	"trvl trips add-leg --end":   "a date-time with a time of day, stored as given",
-	"trvl deals --from":          "origin airports or cities, not a date",
-	"trvl profile add --from":    "an origin, an IATA code or a city",
-	"trvl profile add --to":      "a destination, an IATA code or a city",
-	"trvl trips add-leg --from":  "an origin city or location",
-	"trvl trips add-leg --to":    "a destination city or location",
-	"trvl when --to":             "a destination city or IATA code",
+	"trvl flights --depart":        "a time of day",
+	"trvl flights --return-depart": "a time of day",
+	"trvl flights --return-arrive": "a time of day",
+	"trvl route --depart-after":    "a time of day or a full date-time, not a calendar date",
+	"trvl trips add-leg --start":   "a date-time with a time of day, stored as given",
+	"trvl trips add-leg --end":     "a date-time with a time of day, stored as given",
+	"trvl deals --from":            "origin airports or cities, not a date",
+	"trvl profile add --from":      "an origin, an IATA code or a city",
+	"trvl profile add --to":        "a destination, an IATA code or a city",
+	"trvl trips add-leg --from":    "an origin city or location",
+	"trvl trips add-leg --to":      "a destination city or location",
+	"trvl when --to":               "a destination city or IATA code",
 }
 
 // notADatePositional is the same list for usage-line tokens. Key: command path

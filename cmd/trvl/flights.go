@@ -45,6 +45,11 @@ func flightsCmd() *cobra.Command {
 		deep           bool
 		stealth        bool
 		maxPrice       int
+		maxDuration    int
+		depart         string
+		arrive         string
+		returnDepart   string
+		returnArrive   string
 	)
 
 	cmd := &cobra.Command{
@@ -194,6 +199,10 @@ Examples:
 			// The currency the user asked for ranks, budgets and shows every
 			// fare; Google's market parameter is left alone.
 			applyCurrencyFlags(&opts, targetCurrency, maxPrice)
+			opts.MaxDuration = maxDuration
+			if err := opts.SetTimeWindows(depart, arrive, returnDepart, returnArrive); err != nil {
+				return err
+			}
 			opts.ProviderTimeout = providerTO
 			opts.SuppressedHacks = prefs.SuppressedHacks
 
@@ -332,6 +341,11 @@ Examples:
 	cmd.Flags().StringVar(&maxStops, "stops", "any", "Max stops: any, nonstop, one_stop, two_plus")
 	cmd.Flags().StringVar(&sortBy, "sort", "", "Sort by: cheapest, duration, departure, arrival")
 	cmd.Flags().StringSliceVar(&airlines, "airline", nil, "Filter by airline IATA code (repeatable)")
+	cmd.Flags().StringVar(&depart, "depart", "", "Departure time, e.g. 09:00-12:00, 09:00- or -12:00 (local time)")
+	cmd.Flags().StringVar(&arrive, "arrive", "", "Landing time, written the same way")
+	cmd.Flags().StringVar(&returnDepart, "return-depart", "", "Departure time of the return flight")
+	cmd.Flags().StringVar(&returnArrive, "return-arrive", "", "Landing time of the return flight")
+	cmd.Flags().IntVar(&maxDuration, "max-duration", 0, "Longest travel time in minutes, layovers included; each direction of a round trip on its own (0 = no limit)")
 	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers; prices are the total for all travellers")
 	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default), compared with the total for all travellers; 0 = no limit. Overrides the saved profile budget cap when set.")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")

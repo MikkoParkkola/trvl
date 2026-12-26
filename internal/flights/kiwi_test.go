@@ -89,7 +89,7 @@ func TestKiwiEligibleOptions(t *testing.T) {
 	}{
 		{"basic one-way", SearchOptions{}, true},
 		{"round trip", SearchOptions{ReturnDate: "2026-07-08"}, false},
-		{"airline filter", SearchOptions{Airlines: []string{"AY"}}, false},
+		{"airline filter", SearchOptions{Airlines: []string{"AY"}}, true},
 		{"alliance filter", SearchOptions{Alliances: []string{"ONEWORLD"}}, false},
 		{"carry on", SearchOptions{CarryOnBags: 1}, false},
 		{"checked bags", SearchOptions{CheckedBags: 1}, false},

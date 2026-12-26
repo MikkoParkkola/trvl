@@ -303,20 +303,25 @@ Status: current (not deprecated).
 Flags:
 - --adults int (default 1): Number of adult passengers; prices are the total for all travellers
 - --airline stringSlice: Filter by airline IATA code (repeatable)
+- --arrive string: Landing time, written the same way
 - --award bool: Search Flying Blue award availability instead of cash fares
 - --award-cookies string: KLM/Flying Blue Cookie header for --award (or set AFKL_KLM_COOKIES)
 - --cabin string (default economy): Cabin class: economy, premium_economy, business, first
 - --compare-cabins bool: Compare prices across all cabin classes (economy, premium, business, first)
 - --currency string: Currency every fare is converted to, compared and budgeted in (e.g. EUR, USD). Empty = your display currency (EUR by default)
 - --deep bool: Run a budget-gated counterfactual fan-out (nearby airports, split tickets, hidden city). Issues extra provider calls, capped by a best-effort budget that never delays the primary search
+- --depart string: Departure time, e.g. 09:00-12:00, 09:00- or -12:00 (local time)
 - --explain bool: Show per-factor profile match breakdown for each result
 - --format string (default table): Output format: table, json
+- --max-duration int: Longest travel time in minutes, layovers included; each direction of a round trip on its own (0 = no limit)
 - --max-price int: Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default), compared with the total for all travellers; 0 = no limit. Overrides the saved profile budget cap when set.
 - --no-geo bool: Disable geo-IP origin detection (also honored via TRVL_NO_GEO=1). Origin then resolves only from an explicit code or your saved home airport.
 - --provider string: Flight provider, or a comma-separated list of providers (merged, each under its own timeout; not google/kiwi). Empty = default (Google Flights + Kiwi + Skiplagged merge), skiplagged = Skiplagged MCP only (hidden-city + virtual-interlining defaults), afklm = Air France-KLM Offers API only (opt-in, native round-trip fares; requires credential), ryanair|wizzair|transavia|easyjet|vueling|norwegian = a single low-cost carrier only (round-trips composed as two one-way tickets; transavia/easyjet/vueling/norwegian are opt-in and require a reachable endpoint)
 - --provider-timeout duration: Time budget per provider (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT, else 20s
 - --rail-fly bool: Expand the search to rail-connected origins (KL/AF Air&Rail), surfacing cheaper rail+fly bundles even when the origin is outside the default hub list
 - --return string: Return date for round-trip (YYYY-MM-DD)
+- --return-arrive string: Landing time of the return flight
+- --return-depart string: Departure time of the return flight
 - --sort string: Sort by: cheapest, duration, departure, arrival
 - --stealth bool: Opt in to authorized first-party stealth access (Chrome HTTP/2 fingerprint) for the flight fetch. Default off. Scope-fenced: activates ONLY for hosts on the operator allowlist TRVL_STEALTH_ALLOWLIST (comma-separated; empty = never). Fail-safe: a non-allowlisted host runs the normal path. Using stealth against sites that prohibit automated access is the operator's responsibility.
 - --stops string (default any): Max stops: any, nonstop, one_stop, two_plus

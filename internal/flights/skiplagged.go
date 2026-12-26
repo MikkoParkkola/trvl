@@ -595,9 +595,27 @@ func buildSkiplaggedFlightSearchArgs(origin, destination, departureDate string, 
 		args["sort"] = "duration"
 	}
 	if len(opts.Airlines) > 0 {
-		args["preferredAirlines"] = opts.Airlines
+		args["preferredAirlines"] = strings.Split(strings.ToUpper(strings.Join(opts.Airlines, ",")), ",")
 	}
+	setSkiplaggedTimes(args, opts)
 	return args
+}
+
+// skiplaggedCarriers reads the airline codes of one direction from a card's
+// id: "HEL-BCN-2027-03-16-2027-03-20-trip=AY825-FR3077,FR6944-AY826".
+func skiplaggedCarriers(id string, direction int) string {
+	_, trip, _ := strings.Cut(id, "trip=")
+	ways := strings.Split(trip, ",")
+	if direction >= len(ways) {
+		return ""
+	}
+	var codes []string
+	for _, number := range strings.Split(ways[direction], "-") {
+		if len(number) > 2 && !slices.Contains(codes, number[:2]) {
+			codes = append(codes, number[:2])
+		}
+	}
+	return strings.Join(codes, " ")
 }
 
 // parseSkiplaggedFlights converts a sk_flights_search structuredContent
@@ -625,6 +643,8 @@ func parseSkiplaggedFlights(raw json.RawMessage) ([]models.FlightResult, error) 
 				DepartureTime:    f.Departure.DateTime,
 				ArrivalTime:      f.Arrival.DateTime,
 				Airline:          f.Airlines,
+				Duration:         parseSkiplaggedDuration(f.Duration),
+				Carriers:         skiplaggedCarriers(f.ID, 0),
 			}},
 		}
 		// When Skiplagged priced a round-trip, f.Return carries the inbound
@@ -647,6 +667,8 @@ func parseSkiplaggedFlights(raw json.RawMessage) ([]models.FlightResult, error) 
 				DepartureTime:    f.Return.Departure.DateTime,
 				ArrivalTime:      f.Return.Arrival.DateTime,
 				Airline:          f.Airlines,
+				Duration:         parseSkiplaggedDuration(f.Return.Duration),
+				Carriers:         skiplaggedCarriers(f.ID, 1),
 			})
 			fr.Stops += int(f.Return.Layovers)
 			fr.Duration += parseSkiplaggedDuration(f.Return.Duration)

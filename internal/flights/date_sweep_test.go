@@ -3,6 +3,7 @@ package flights
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -123,5 +124,32 @@ func TestSweepDayAndRealSearchDoNotShare(t *testing.T) {
 	wg.Wait()
 	if len(res.Flights) == 0 || g.pages.Load() != 1 {
 		t.Fatalf("real search beside a sweep day: %d rows, %d page requests; want rows and 1", len(res.Flights), g.pages.Load())
+	}
+}
+
+// MIK-11971 FD.5: every searched day is reported once, in order.
+func TestDateSearchSaysHowFarItIs(t *testing.T) {
+	noKiwiWeeks(t)
+	noCalendar(t)
+	for _, rt := range []bool{false, true} {
+		sweepDays(t)
+		var got []int
+		wantNights := 0
+		if rt {
+			wantNights = 4
+		}
+		ctx := WithDateProgress(t.Context(), func(nights, done, total int) {
+			if nights != wantNights || total != 10 {
+				t.Errorf("round trip %v: %d nights, %d days in all; want %d and 10", rt, nights, total, wantNights)
+			}
+			got = append(got, done)
+		})
+		opts := DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-10", RoundTrip: rt, Duration: 4}
+		if _, err := SearchDates(ctx, "HEL", "BCN", opts); err != nil {
+			t.Fatal(err)
+		}
+		if want := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}; !slices.Equal(got, want) {
+			t.Errorf("round trip %v: days done %v, want %v", rt, got, want)
+		}
 	}
 }
