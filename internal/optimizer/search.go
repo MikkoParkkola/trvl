@@ -175,7 +175,7 @@ func resolveFlexDatesViaCalendar(ctx context.Context, candidates []*candidate, i
 			c.searched = true
 			c.currency = dp.Currency
 			c.flights = []models.FlightResult{
-				{Price: dp.Price, Currency: dp.Currency},
+				{Price: dp.Price, Currency: dp.Currency, Legs: []models.FlightLeg{{Airline: dp.Airline, AirlineCode: dp.AirlineCode}}},
 			}
 		}
 	}

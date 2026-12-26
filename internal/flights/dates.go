@@ -178,6 +178,9 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 				Price:    cheapest.Price,
 				Currency: cheapest.Currency,
 			}
+			if len(cheapest.Legs) > 0 {
+				dp.Airline, dp.AirlineCode = cheapest.Legs[0].Airline, cheapest.Legs[0].AirlineCode
+			}
 			if searchOpts.ReturnDate != "" {
 				dp.ReturnDate = searchOpts.ReturnDate
 				dp.FareType, dp.Warning = dateFareKind(cheapest)

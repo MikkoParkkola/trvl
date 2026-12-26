@@ -213,3 +213,19 @@ func TestSearchDates_ADayCostsTheTotalForTheParty(t *testing.T) {
 		t.Fatalf("res = %+v, err = %v; want one day at 120", res, err)
 	}
 }
+
+// MIK-11944: a day keeps its fare's airline, so its bag fee can be added.
+func TestSearchDates_ADayKeepsItsAirline(t *testing.T) {
+	saved := searchDateFlights
+	t.Cleanup(func() { searchDateFlights = saved })
+	searchDateFlights = func(context.Context, *batchexec.Client, string, string, string, SearchOptions) (*models.FlightSearchResult, error) {
+		return &models.FlightSearchResult{Success: true, Count: 2, Flights: []models.FlightResult{
+			{Price: 90, Currency: "EUR", Legs: []models.FlightLeg{{Airline: "Finnair", AirlineCode: "AY"}}},
+			{Price: 60, Currency: "EUR", Legs: []models.FlightLeg{{Airline: "Ryanair", AirlineCode: "FR"}, {Airline: "Finnair", AirlineCode: "AY"}}},
+		}}, nil
+	}
+	res, err := SearchDates(t.Context(), "STN", "BCN", DateSearchOptions{FromDate: partyDay, ToDate: partyDay, Adults: 1})
+	if err != nil || len(res.Dates) != 1 || res.Dates[0].AirlineCode != "FR" || res.Dates[0].Airline != "Ryanair" {
+		t.Fatalf("res = %+v, err = %v; want one day with Ryanair", res, err)
+	}
+}
