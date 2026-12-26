@@ -381,8 +381,9 @@ func doFlightSearchSingleflight(ctx context.Context, key string, fn func(context
 		return nil, err
 	}
 
+	key, limit := searchctx.ForCaller(ctx, key, sharedFlightSearchTimeout+pageWaitRoom(ctx))
 	ch := flightGroup.DoChan(key, func() (any, error) {
-		sharedCtx, cancel := searchctx.DetachedWithin(ctx, sharedFlightSearchTimeout+pageWaitRoom(ctx))
+		sharedCtx, cancel := searchctx.DetachedWithin(ctx, limit)
 		defer cancel()
 		return fn(sharedCtx)
 	})

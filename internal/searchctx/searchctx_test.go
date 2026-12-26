@@ -73,3 +73,42 @@ func TestDetachedWithin_UsesOwnTimeoutInsteadOfParentDeadline(t *testing.T) {
 		t.Fatal("shared context did not time out with its own deadline")
 	}
 }
+
+// A caller with less time than a run gets one of its own that ends with it;
+// callers of one command, which end together, still share it.
+func TestForCaller(t *testing.T) {
+	short, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	long, cancelLong := context.WithTimeout(t.Context(), time.Hour)
+	defer cancelLong()
+	for name, ctx := range map[string]context.Context{"no deadline": t.Context(), "enough time": long} {
+		if key, limit := ForCaller(ctx, "k", time.Minute); key != "k" || limit != time.Minute {
+			t.Errorf("%s: %q for %v, want the shared run", name, key, limit)
+		}
+	}
+	key, limit := ForCaller(short, "k", time.Minute)
+	again, _ := ForCaller(context.WithValue(short, contextKey("x"), 1), "k", time.Minute)
+	if key == "k" || key != again || limit > time.Second {
+		t.Errorf("short on time: %q and %q for %v, want one run of its own of at most a second", key, again, limit)
+	}
+}
+
+func TestUntilAnswerEndsShortlyBefore(t *testing.T) {
+	for left, before := range map[time.Duration]time.Duration{time.Minute: 2 * time.Second, 10 * time.Second: time.Second} {
+		ctx, cancel := context.WithTimeout(t.Context(), left)
+		waiting, stop := UntilAnswer(ctx)
+		end, _ := ctx.Deadline()
+		got, _ := waiting.Deadline()
+		if d := end.Sub(got) - before; d > 0 || d < -100*time.Millisecond {
+			t.Errorf("%v left: stops %v early, want %v", left, end.Sub(got), before)
+		}
+		stop()
+		cancel()
+	}
+	if waiting, stop := UntilAnswer(t.Context()); waiting.Err() == nil {
+		if _, ok := waiting.Deadline(); ok {
+			t.Error("a search without a deadline got one")
+		}
+		stop()
+	}
+}

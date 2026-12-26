@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -128,6 +129,53 @@ func TestAProviderTimeoutDoesNotCountTheWait(t *testing.T) {
 	}
 }
 
+// MIK-11661: the other sources are asked after Google, so a page that hangs
+// leaves them time, and its turn may still be waited for as long as before.
+func TestAHangingGooglePageLeavesTimeForTheOthers(t *testing.T) {
+	for has, google := range map[time.Duration]time.Duration{
+		15 * time.Second: 10 * time.Second,
+		55 * time.Second: 45 * time.Second,
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), has)
+		paged, stop := googlePageCtx(ctx, nil, 0)
+		end, _ := paged.Deadline()
+		if got := time.Until(end); (got - google).Abs() > time.Second {
+			t.Errorf("a search of %v gives Google %v, want about %v", has, got, google)
+		}
+		if d := pageWaitUntil(paged).Sub(pageWaitUntil(ctx)).Abs(); d > time.Second {
+			t.Errorf("a search of %v: the wait for a turn moved by %v", has, d)
+		}
+		stop()
+		cancel()
+	}
+}
+
+// Two callers with 40 s that ask Google at about the same time share one run,
+// though the wait they allow uses up all the time they have.
+func TestCallersWithAboutTheSameTimeShareOneRun(t *testing.T) {
+	began, finish := make(chan struct{}, 2), make(chan struct{})
+	ask := func() {
+		ctx, cancel := context.WithTimeout(WithGoogleGrant(t.Context()), 40*time.Second)
+		defer cancel()
+		_, _ = doFlightSearchSingleflight(ctx, "about the same time", func(context.Context) (*models.FlightSearchResult, error) {
+			began <- struct{}{}
+			<-finish
+			return &models.FlightSearchResult{}, nil
+		})
+	}
+	var both sync.WaitGroup
+	both.Go(ask)
+	<-began
+	both.Go(ask)
+	select {
+	case <-began:
+		t.Error("the second caller started a run of its own")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(finish)
+	both.Wait()
+}
+
 // The wait is added to the search's time, never taken from the other sources,
 // and never outlasts the caller.
 func TestTheWaitIsAddedToTheSearchTime(t *testing.T) {
@@ -141,7 +189,7 @@ func TestTheWaitIsAddedToTheSearchTime(t *testing.T) {
 		"does not ask Google":   {false, 0, base},
 		"an MCP call of 60 s":   {true, time.Minute, base + gap},
 		"a caller with 40 s":    {true, 40 * time.Second, 40 * time.Second},
-		"a caller with 15 s":    {true, 15 * time.Second, base},
+		"a caller with 15 s":    {true, 15 * time.Second, 15 * time.Second},
 		"short, not for Google": {false, 40 * time.Second, base},
 	} {
 		ctx, cancel := t.Context(), context.CancelFunc(func() {})

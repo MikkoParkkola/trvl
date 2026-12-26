@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"github.com/MikkoParkkola/trvl/internal/scoring"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 	"github.com/MikkoParkkola/trvl/internal/trip"
 	"github.com/spf13/cobra"
 )
@@ -42,7 +42,7 @@ Examples:
 			origin := strings.ToUpper(args[0])
 			dest := strings.ToUpper(args[1])
 
-			ctx, cancel := context.WithTimeout(cmd.Context(), 120*time.Second)
+			ctx, cancel := context.WithTimeout(cmd.Context(), searchctx.CommandLimit)
 			defer cancel()
 
 			input := trip.TripCostInput{

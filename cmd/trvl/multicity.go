@@ -10,6 +10,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 	"github.com/MikkoParkkola/trvl/internal/trip"
 	"github.com/MikkoParkkola/trvl/internal/watch"
 	"github.com/spf13/cobra"
@@ -99,7 +100,7 @@ Examples:
 				return fmt.Errorf("--dates takes the departure date and, optionally, the return date: --dates START, --dates START,END or --dates START --dates END (got %d values)", len(dates))
 			}
 
-			ctx, cancel := context.WithTimeout(cmd.Context(), 120*time.Second)
+			ctx, cancel := context.WithTimeout(cmd.Context(), searchctx.CommandLimit)
 			defer cancel()
 
 			targetCurrency = strings.ToUpper(strings.TrimSpace(targetCurrency))

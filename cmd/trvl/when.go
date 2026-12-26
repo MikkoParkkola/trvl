@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 	"github.com/MikkoParkkola/trvl/internal/tripwindow"
 	"github.com/spf13/cobra"
 )
@@ -107,7 +107,7 @@ Examples:
 				return err
 			}
 
-			ctx, cancel := context.WithTimeout(cmd.Context(), 90*time.Second)
+			ctx, cancel := context.WithTimeout(cmd.Context(), searchctx.CommandLimit)
 			defer cancel()
 
 			candidates, err := tripwindow.Find(ctx, in)

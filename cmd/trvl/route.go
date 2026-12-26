@@ -11,6 +11,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"github.com/MikkoParkkola/trvl/internal/route"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 	"github.com/spf13/cobra"
 )
 
@@ -50,7 +51,7 @@ Examples:
 				date = args[2]
 			}
 
-			ctx, cancel := context.WithTimeout(cmd.Context(), 90*time.Second)
+			ctx, cancel := context.WithTimeout(cmd.Context(), searchctx.CommandLimit)
 			defer cancel()
 
 			// Apply display currency from preferences when --currency not specified.

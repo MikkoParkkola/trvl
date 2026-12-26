@@ -6,6 +6,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/breaker"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -103,6 +104,10 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 	if limit <= 0 {
 		limit = len(tasks)
 	}
+
+	// Stop waiting while the caller can still use what the others found.
+	ctx, stop := searchctx.UntilAnswer(ctx)
+	defer stop()
 
 	g := new(errgroup.Group)
 	g.SetLimit(limit)

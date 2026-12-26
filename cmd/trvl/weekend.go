@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 	"github.com/MikkoParkkola/trvl/internal/trip"
 	"github.com/spf13/cobra"
 )
@@ -47,8 +48,8 @@ Examples:
 				month = time.Now().AddDate(0, 1, 0).Format("2006-01")
 			}
 
-			// 120s: explore + up to 10 parallel hotel searches (~20s each).
-			ctx, cancel := context.WithTimeout(cmd.Context(), 120*time.Second)
+			// Explore, then up to 10 parallel hotel searches (~20s each).
+			ctx, cancel := context.WithTimeout(cmd.Context(), searchctx.CommandLimit)
 			defer cancel()
 
 			opts := trip.WeekendOptions{

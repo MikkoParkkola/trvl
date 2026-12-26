@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/hacks"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 	"github.com/spf13/cobra"
 )
 
@@ -38,7 +38,7 @@ Example:
 				}
 			}
 
-			ctx, cancel := context.WithTimeout(cmd.Context(), 90*time.Second)
+			ctx, cancel := context.WithTimeout(cmd.Context(), searchctx.CommandLimit)
 			defer cancel()
 
 			ranked := hacks.PlanNestedRT(ctx, origin, dest, w1d, w1r, w2d, w2r, hacks.DefaultLegPricer, 3)
