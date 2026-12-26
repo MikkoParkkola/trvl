@@ -1,9 +1,9 @@
 fulcrum: "1.0"
 name: trvl_optimize_multi_city
 description: >-
-  Find the cheapest routing order for visiting multiple cities. Tries all
-  permutations (up to 6 cities) and returns the optimal visit order with
-  per-segment flight prices, total cost, and savings vs the worst order.
+  Find the cheapest routing order for visiting up to 6 cities. Each flight is
+  priced on the day it leaves, with the nights spread evenly over the cities.
+  Returns the visit order with per-segment prices, dates and the total cost.
   Uses Google Flights for real-time pricing. No API key required.
 
 schema:
@@ -18,7 +18,7 @@ schema:
         description: "Comma-separated list of city IATA codes to visit (e.g., BCN,ROM,PAR)"
       depart_date:
         type: string
-        description: Date of every leg except the flight home (YYYY-MM-DD)
+        description: Date of the first flight (YYYY-MM-DD)
       return_date:
         type: string
         description: Date of the flight home (YYYY-MM-DD; the same as depart_date for a trip that returns that day)
@@ -63,6 +63,10 @@ schema:
         type: array
         items:
           type: string
+      notes:
+        type: array
+        items:
+          type: string
       error:
         type: string
 
@@ -97,6 +101,6 @@ metadata:
   read_only: true
   source: https://github.com/MikkoParkkola/trvl
   notes: >-
-    Fetches cheapest one-way flight prices for all city pairs, then tries all
-    N! permutations (max 720 for 6 cities) to find the optimal routing.
-    Price lookups are cached to minimize API calls. No API key required.
+    Up to 3 cities, every order is priced on its real days. With 4 or more,
+    the orders are ranked on one search per city pair and the best 3 are priced
+    on their real days. No API key required.

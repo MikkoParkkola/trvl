@@ -41,6 +41,7 @@ func multiCityCmd() *cobra.Command {
 		dates          datesValue
 		formatOut      string
 		targetCurrency string
+		nights         []int
 	)
 
 	cmd := &cobra.Command{
@@ -52,11 +53,16 @@ HOME is your home IATA airport code (e.g. HEL, JFK).
 The optimizer tries all permutations of the visit order to find
 the route with the lowest total flight cost.
 
-Maximum 6 cities (6! = 720 permutations).
+Each flight is priced on the day it leaves. Give the nights in each city
+with --nights; without it they are spread evenly between the two dates.
+
+Maximum 6 cities. With 4 or more, the 3 most promising orders are priced
+on their real days.
 
 Examples:
   trvl multi-city HEL --visit BCN,ROM,PAR --dates 2026-07-01,2026-07-21
   trvl multi-city JFK --visit LHR,CDG,FCO,BCN --dates 2026-08-01,2026-08-21
+  trvl multi-city HEL --visit BCN,ROM --dates 2026-07-01 --nights 4,3
   trvl multi-city HEL --visit BCN,ATH --dates 2026-06-01,2026-06-14 --format json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -104,6 +110,7 @@ Examples:
 			opts := trip.MultiCityOptions{
 				DepartDate: departDate,
 				ReturnDate: returnDate,
+				Nights:     nights,
 				Currency:   targetCurrency,
 			}
 
@@ -116,6 +123,9 @@ Examples:
 			save := func() {
 				if result == nil || !result.Success {
 					return
+				}
+				if n := len(result.Segments); n > 0 && len(nights) > 0 {
+					returnDate = result.Segments[n-1].Date
 				}
 				saveLastSearch(&LastSearch{
 					Command:        "multi-city",
@@ -141,7 +151,7 @@ Examples:
 			// A person watching gets Google's fares for the rest of the route,
 			// one page at a time. A pipe or a file gets the one answer.
 			if left := googleLegsLeft(result); left > 0 && stdoutIsTerminal() {
-				addGoogleFares(cmd.Context(), result, opts, left)
+				addGoogleFares(cmd.Context(), result, left)
 				save()
 				return printMultiCityTable(result)
 			}
@@ -150,7 +160,8 @@ Examples:
 	}
 
 	cmd.Flags().StringSliceVar(&visit, "visit", nil, "Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)")
-	cmd.Flags().Var(&dates, "dates", "Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); every leg on START, the flight home on END (or START when no END)")
+	cmd.Flags().Var(&dates, "dates", "Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); the first flight on START, the flight home on END")
+	cmd.Flags().IntSliceVar(&nights, "nights", nil, "Nights in each city, in the order of --visit (e.g. 3,2,2); default: spread evenly between the dates")
 	cmd.Flags().StringVar(&formatOut, "format", "table", "Output format: table, json")
 	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every leg is searched and priced in (e.g. EUR, USD); default: display currency preference, else EUR")
 
@@ -167,8 +178,8 @@ var (
 	// stdoutIsTerminal says whether a person reads this command's output.
 	stdoutIsTerminal = func() bool { return term.IsTerminal(int(os.Stdout.Fd())) }
 	googleLegsLeft   = (*trip.MultiCityResult).GoogleLegsLeft
-	addGoogleFares   = func(ctx context.Context, r *trip.MultiCityResult, o trip.MultiCityOptions, left int) {
-		googlePass(ctx, left, "flights", func(ctx context.Context) { r.AddGoogleFares(ctx, o) })
+	addGoogleFares   = func(ctx context.Context, r *trip.MultiCityResult, left int) {
+		googlePass(ctx, left, "flights", func(ctx context.Context) { r.AddGoogleFares(ctx) })
 	}
 )
 
@@ -201,17 +212,23 @@ func printMultiCityTable(result *trip.MultiCityResult) error {
 	if len(result.UnpricedLegs) > 0 {
 		fmt.Printf("This is the best among priced routes; no price for: %s\n\n", strings.Join(result.UnpricedLegs, ", "))
 	}
-	headline := "optimal order found"
+	headline := "cheapest order"
 	if len(result.UnpricedLegs) > 0 {
 		headline = "best among priced orders"
 	}
-	fmt.Printf("Multi-city from %s: %s (%d permutations checked)\n\n",
+	fmt.Printf("Multi-city from %s: %s (%d orders priced)\n\n",
 		result.HomeAirport, headline, result.Permutations)
 
 	// Print route.
 	route := append([]string{result.HomeAirport}, result.OptimalOrder...)
 	route = append(route, result.HomeAirport)
 	fmt.Printf("Route: %s\n\n", strings.Join(route, " -> "))
+	for _, note := range result.Notes {
+		fmt.Println(note)
+	}
+	if len(result.Notes) > 0 {
+		fmt.Println()
+	}
 
 	// Print segments.
 	headers := []string{"From", "To", "Date", "Price", "Source"}

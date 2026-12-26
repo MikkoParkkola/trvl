@@ -545,8 +545,9 @@ Status: current (not deprecated).
 
 Flags:
 - --currency string: Currency every leg is searched and priced in (e.g. EUR, USD); default: display currency preference, else EUR
-- --dates stringSlice: Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); every leg on START, the flight home on END (or START when no END)
+- --dates stringSlice: Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); the first flight on START, the flight home on END
 - --format string (default table): Output format: table, json
+- --nights intSlice: Nights in each city, in the order of --visit (e.g. 3,2,2); default: spread evenly between the dates
 - --visit stringSlice: Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)
 
 ### trvl multidest

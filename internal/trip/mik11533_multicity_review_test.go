@@ -41,7 +41,7 @@ func eur(price float64) []models.FlightResult {
 var withReturn = MultiCityOptions{DepartDate: "2027-07-01", ReturnDate: "2027-07-21"}
 
 // A leg back to the home airport is searched on the return date when one is
-// given; the other legs on the departure date.
+// given, a leg from home on the departure date.
 func TestMIK11533_MultiCityLegsHomeUseTheReturnDate(t *testing.T) {
 	seen := fakeLegs(t, func(string, string) ([]models.FlightResult, error) { return eur(100), nil })
 	if _, err := OptimizeMultiCity(t.Context(), "HEL", []string{"BCN", "ROM"}, withReturn); err != nil {
@@ -51,9 +51,11 @@ func TestMIK11533_MultiCityLegsHomeUseTheReturnDate(t *testing.T) {
 		t.Fatalf("searches = %v, want the 6 legs between HEL, BCN and ROM", *seen)
 	}
 	for _, s := range *seen {
-		want := withReturn.DepartDate
+		want := "2027-07-11" // between the cities, after 10 of the 20 nights
 		if strings.HasSuffix(s.leg, "->HEL") {
 			want = withReturn.ReturnDate
+		} else if strings.HasPrefix(s.leg, "HEL->") {
+			want = withReturn.DepartDate
 		}
 		if s.date != want {
 			t.Errorf("%s searched on %s, want %s", s.leg, s.date, want)
@@ -65,7 +67,7 @@ func TestMIK11533_MultiCityLegsHomeUseTheReturnDate(t *testing.T) {
 // each leg of the answer says which date it was priced for.
 func TestMIK11533_MultiCitySegmentsSayTheirDate(t *testing.T) {
 	fakeLegs(t, func(string, string) ([]models.FlightResult, error) { return eur(100), nil })
-	for opts, want := range map[MultiCityOptions]string{withReturn: `"date":"2027-07-21"`, {DepartDate: "2027-07-01"}: `"date":"2027-07-01"`} {
+	for want, opts := range map[string]MultiCityOptions{`"date":"2027-07-21"`: withReturn, `"date":"2027-07-01"`: {DepartDate: "2027-07-01"}} {
 		result, err := OptimizeMultiCity(t.Context(), "HEL", []string{"BCN"}, opts)
 		if err != nil || !result.Success || len(result.Segments) != 2 {
 			t.Fatalf("result = %+v, %v, want HEL, BCN, HEL priced", result, err)

@@ -49,8 +49,8 @@ func TestMIK11533_MultiCityPartialCoverageIsSaid(t *testing.T) {
 		t.Fatalf("result = %+v, %v, want the order HEL, ROM, BCN priced", result, err)
 	}
 	raw, _ := json.Marshal(result)
-	if !strings.Contains(string(raw), `"unpriced_legs"`) || len(result.UnpricedLegs) != 1 || result.UnpricedLegs[0] != "BCN->ROM (search failed)" {
-		t.Errorf("result %s, want unpriced_legs naming BCN->ROM and why", raw)
+	if !strings.Contains(string(raw), `"unpriced_legs"`) || len(result.UnpricedLegs) != 1 || result.UnpricedLegs[0] != "BCN->ROM on 2027-07-11 (search failed)" {
+		t.Errorf("result %s, want unpriced_legs naming BCN->ROM, its day and why", raw)
 	}
 }
 

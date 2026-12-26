@@ -14,24 +14,47 @@ import (
 )
 
 // searchCandidates executes flight searches for candidates within the API budget.
-// It prioritizes the baseline (direct) search first, then alternatives.
-//
-// Date-flex candidates are priced first (resolveFlexDatesViaCalendar).
+// The trip the user asked for starts first; the date-flex range
+// (resolveFlexDatesViaCalendar) runs beside it, then the alternatives.
 func searchCandidates(ctx context.Context, candidates []*candidate, client *batchexec.Client, input OptimizeInput) string {
 	budget, action := int64(input.MaxAPICalls), flights.WithGoogleGrant(ctx) // one page per run: see searchCtx
 	var used atomic.Int64
-
-	// Flex-date hint first, with at most half of the time left, so the
-	// baseline and the other candidates still have time to run.
 	sweep := flights.WithDateSweep(ctx)
+
+	// Use semaphore for concurrency control (max 4 parallel searches).
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	start := func(c *candidate) {
+		sem <- struct{}{} // acquire
+		wg.Go(func() {
+			defer func() { <-sem }() // release
+			searchCandidate(searchCtx(c, action, sweep), c, client, input)
+		})
+	}
+
+	// The asked trip needs no wait for the range, which can take half the time.
+	var asked *candidate
+	for _, c := range candidates {
+		if c.strategy == baselineStrategy && !c.searched && budget > 0 {
+			asked = c
+			start(c)
+			break
+		}
+	}
+
+	// Flex-date hint next, with at most half of the time left, so the other
+	// candidates still have time to run. It leaves the asked trip's unit.
 	hintCtx, cancelHint := halfTimeLeft(sweep)
 	note := resolveFlexDatesViaCalendar(hintCtx, candidates, input, &used, budget)
 	cancelHint()
+	if asked != nil {
+		used.Add(1)
+	}
 
 	// Sort remaining candidates: baseline (no hacks) first, then by transfer cost.
 	var remaining []*candidate
 	for _, c := range candidates {
-		if c.searched || c.prePriced {
+		if c == asked || c.searched || c.prePriced {
 			continue // already resolved (date-flex or pre-priced ground)
 		}
 		remaining = append(remaining, c)
@@ -47,10 +70,6 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 		return remaining[i].transferCost < remaining[j].transferCost
 	})
 
-	// Use semaphore for concurrency control (max 4 parallel searches).
-	sem := make(chan struct{}, 4)
-	var wg sync.WaitGroup
-
 	for _, c := range remaining {
 		if ctx.Err() != nil {
 			break
@@ -60,38 +79,36 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 			break
 		}
 
-		c := c
-		wg.Add(1)
-		sem <- struct{}{} // acquire
-
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }() // release
-
-			opts := flights.SearchOptions{
-				SortBy:   models.SortCheapest,
-				Adults:   input.Guests,
-				Currency: input.Currency, // Force consistent currency across all candidates
-			}
-			if c.returnDate != "" {
-				opts.ReturnDate = c.returnDate
-			}
-
-			result, err := candidateSearch(searchCtx(c, action, sweep), client, c.origin, c.dest, c.departDate, opts)
-			if err != nil || result == nil || !result.Success || len(result.Flights) == 0 {
-				return
-			}
-
-			c.searched = true
-			c.flights = result.Flights
-			if len(result.Flights) > 0 && result.Flights[0].Currency != "" {
-				c.currency = result.Flights[0].Currency
-			}
-		}()
+		start(c)
 	}
 
 	wg.Wait()
 	return withUnpriced(note, candidates)
+}
+
+// searchCandidate runs one candidate's flight search and keeps its fares, or
+// why there are none.
+func searchCandidate(ctx context.Context, c *candidate, client *batchexec.Client, input OptimizeInput) {
+	result, err := candidateSearch(ctx, client, c.origin, c.dest, c.departDate, flights.SearchOptions{
+		SortBy:     models.SortCheapest,
+		Adults:     input.Guests,
+		Currency:   input.Currency, // Force consistent currency across all candidates
+		ReturnDate: c.returnDate,
+	})
+	switch {
+	case err != nil:
+		c.failure = err.Error()
+	case result != nil && result.Error != "":
+		c.failure = result.Error
+	}
+	if err != nil || result == nil || !result.Success || len(result.Flights) == 0 {
+		return
+	}
+	c.searched = true
+	c.flights = result.Flights
+	if result.Flights[0].Currency != "" {
+		c.currency = result.Flights[0].Currency
+	}
 }
 
 // halfTimeLeft caps a step at half the caller's remaining deadline, if any.

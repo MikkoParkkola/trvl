@@ -41,7 +41,7 @@ func TestMultiCityAsksGoogleForMoreOnlyOnATerminal(t *testing.T) {
 			}
 			stdoutIsTerminal = func() bool { return tc.onTerminal }
 			googleLegsLeft = func(*trip.MultiCityResult) int { return tc.legs }
-			addGoogleFares = func(_ context.Context, r *trip.MultiCityResult, _ trip.MultiCityOptions, _ int) {
+			addGoogleFares = func(_ context.Context, r *trip.MultiCityResult, _ int) {
 				passes++
 				r.TotalCost, r.GoogleNotAsked = 170, nil
 			}

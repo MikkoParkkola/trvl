@@ -55,7 +55,7 @@ done
 - calculate_trip_cost(origin, destination, depart_date, return_date, [guests, currency])
 - weekend_getaway(origin, month, [max_budget, nights])
 - suggest_dates(origin, destination, target_date, [flex_days, round_trip, duration])
-- optimize_multi_city(home_airport, cities, depart_date, [return_date])
+- optimize_multi_city(home_airport, cities, depart_date, [return_date], [nights])
 - search_ground(from, to, date, [currency, type, max_price, provider, allow_browser_fallbacks])
   - type: bus|train|ferry
 - search_airport_transfers(airport_code, destination, date, [arrival_time, currency, type, max_price, provider])
