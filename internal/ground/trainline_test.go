@@ -566,7 +566,11 @@ func TestTrainlineRefusal_SaysWhatABrowserWouldDo(t *testing.T) {
 			if st.EffectiveReason() != models.ReasonBlocked || !strings.Contains(st.Error, "HTTP 403") {
 				t.Errorf("row = %+v, want a blocked row with the 403", st)
 			}
-			if coded := st.FixHintCode == models.FixHintNeedsBrowser; coded != (tc.want != "") || !strings.Contains(st.FixHint, tc.want) {
+			if tc.want == "" {
+				if st.FixHint != "" || st.FixHintCode != "" {
+					t.Errorf("hint = %q (%s), want none", st.FixHint, st.FixHintCode)
+				}
+			} else if st.FixHintCode != models.FixHintNeedsBrowser || !strings.Contains(st.FixHint, tc.want) {
 				t.Errorf("hint = %q (%s), want it to hold %q", st.FixHint, st.FixHintCode, tc.want)
 			}
 		})

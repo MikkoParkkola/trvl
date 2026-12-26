@@ -62,6 +62,19 @@ func TestFormatProviderWarning(t *testing.T) {
 			want: []string{"Fix:", "open Booking.com in a browser"},
 		},
 		{
+			// The built-in sources report failed, timeout or rate_limited,
+			// never error: Booking.com without a browser was left out here.
+			name: "a source that failed, timed out or refused counts, with its fix",
+			statuses: []models.ProviderStatus{
+				{ID: "google_hotels", Name: "Google Hotels", Status: models.StatusOK},
+				{ID: "booking", Name: "Booking.com", Status: models.StatusFailed, Error: "no browser", FixHint: models.NoBrowserHint},
+				{ID: "trivago", Name: "Trivago", Status: models.StatusTimeout, Error: "deadline exceeded"},
+				{ID: "airbnb", Name: "Airbnb", Status: models.StatusRateLimited, Error: "http 429"},
+				{ID: "blueground", Name: "Blueground", Status: models.StatusSkipped},
+			},
+			want: []string{"3 of 5 sources unavailable", "Trivago:", "Airbnb:", "Fix: Booking.com — " + models.NoBrowserHint},
+		},
+		{
 			name: "falls back to ID and status when name/error empty",
 			statuses: []models.ProviderStatus{
 				{ID: "booking", Status: "error"},

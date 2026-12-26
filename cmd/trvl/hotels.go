@@ -531,7 +531,9 @@ func formatProviderWarning(statuses []models.ProviderStatus) string {
 
 	var down, hints []string
 	for _, s := range statuses {
-		if s.Status != "error" && s.Status != "disabled" {
+		switch s.Status {
+		case models.StatusError, models.StatusDisabled, models.StatusFailed, models.StatusTimeout, models.StatusRateLimited:
+		default:
 			continue
 		}
 		label := s.Name

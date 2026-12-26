@@ -41,7 +41,23 @@ func TestProviderNoteLines(t *testing.T) {
 // unwraps to the error the status is read from.
 func TestProviderNoticeKeepsItsCause(t *testing.T) {
 	err := error(&ProviderNotice{FixHint: NoBrowserHint, FixHintCode: FixHintNeedsBrowser, Err: ErrRateLimited})
+	var notice *ProviderNotice
+	if !errors.As(err, &notice) || notice.FixHintCode != FixHintNeedsBrowser {
+		t.Errorf("notice = %+v, want the code %s", notice, FixHintNeedsBrowser)
+	}
 	if !errors.Is(err, ErrRateLimited) || ClassifyProviderError(err) != StatusRateLimited {
 		t.Errorf("status = %q, want the cause's %q", ClassifyProviderError(err), StatusRateLimited)
+	}
+}
+
+// TestProviderFailureLinesNamesTheMissingBrowser: an empty search says what to
+// install, and no other failure's hint joins the line.
+func TestProviderFailureLinesNamesTheMissingBrowser(t *testing.T) {
+	got := ProviderFailureLines([]ProviderStatus{
+		{Name: "Booking.com", Status: StatusFailed, Error: "no token", FixHint: NoBrowserHint, FixHintCode: FixHintNeedsBrowser},
+		{Name: "Trivago", Status: StatusFailed, Error: "http 500", FixHint: "not here"},
+	})
+	if !strings.Contains(got, "(no token)\n  Fix: "+NoBrowserHint) || strings.Contains(got, "not here") {
+		t.Errorf("lines = %q", got)
 	}
 }
