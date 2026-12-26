@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/logredact"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 	"github.com/MikkoParkkola/trvl/internal/selfupdate"
 
 	"github.com/MikkoParkkola/trvl/internal/credits"
@@ -50,7 +51,7 @@ const (
 	// Ground: 10-30s typical (20 parallel providers).
 	// 60s is the hard cap — kills multi-page searches and preflight cascades
 	// before they accumulate to minutes.
-	toolTimeout = 60 * time.Second
+	toolTimeout = searchctx.CommandLimit
 
 	// maxConcurrentTools limits how many tool calls execute in parallel.
 	// AI agents may spawn 8+ simultaneous searches, overwhelming upstream

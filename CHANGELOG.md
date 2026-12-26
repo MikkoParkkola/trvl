@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A return search shows a nonstop flight whenever a source returned one. trvl kept only the cheapest fares, so a dearer nonstop was often cut and the list held only long trips with changes. The nonstop now keeps a place in the list, with no extra search (MIK-11661).
 - `trvl optimize` searches the trip you asked for first, no longer after the flexible dates. When it has no price, the answer says so and why, before the other options (MIK-11661).
 - `trvl multi-city` prices each flight on the day it leaves. Every flight but the one home was priced on the departure date, so the total was for a trip nobody could take. `--nights 4,3,5` (MCP `nights`) gives the nights in each city; without it they are spread evenly between the two dates, and the answer says so. With four or more cities the three most promising orders are priced on their real days (MIK-11661).
+- A flight search that runs out of time shows what the quick sources found and names the ones that did not finish. In a long command, such as `trvl optimize` or `trvl multi-city`, a late search lost everything it had found. `route`, `trip`, `trip-cost`, `weekend`, `multi-city`, `when` and `nested` now stop after 60 seconds, as they do for AI assistants; they had 90 or 120 seconds in a terminal (MIK-11661).
 
 ## [1.37.0] - 2026-12-26
 

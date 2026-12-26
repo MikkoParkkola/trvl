@@ -96,7 +96,14 @@ func pageWaitUntil(ctx context.Context) time.Time {
 func googlePageCtx(ctx context.Context, client *batchexec.Client, timeout time.Duration) (context.Context, context.CancelFunc) {
 	d, ok := explicitProviderTimeout(timeout)
 	if !ok {
-		return ctx, func() {}
+		end, limited := ctx.Deadline()
+		if !limited {
+			return ctx, func() {}
+		}
+		// The other sources start once Google is done, so a page that hangs
+		// leaves them time to answer.
+		rest := min(10*time.Second, time.Until(end)/3)
+		return context.WithDeadline(context.WithValue(ctx, pageWaitKey{}, pageWaitUntil(ctx)), end.Add(-rest))
 	}
 	// The timeout grows by exactly the wait the page is allowed, so a page never
 	// goes out for a search that has already given up on it.

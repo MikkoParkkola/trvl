@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
+	"github.com/MikkoParkkola/trvl/internal/searchctx"
 )
 
 // A tool call must outlast a flight search that first waits for Google's turn
@@ -14,5 +15,12 @@ func TestAToolCallHasRoomForTheGoogleWait(t *testing.T) {
 	const search = 30 * time.Second
 	if need := batchexec.GooglePageGap + search; toolTimeout < need {
 		t.Fatalf("a tool call gets %v, a search that waits for Google needs %v", toolTimeout, need)
+	}
+}
+
+// MIK-11661: an assistant gets as long for a trip as the terminal does.
+func TestAToolCallHasTheTerminalsTime(t *testing.T) {
+	if toolTimeout != searchctx.CommandLimit {
+		t.Fatalf("a tool call gets %v, the terminal %v", toolTimeout, searchctx.CommandLimit)
 	}
 }
