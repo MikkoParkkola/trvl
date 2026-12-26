@@ -16,7 +16,7 @@ import (
 
 // searchNativeRoundTrip queries providers that price a return trip as a single
 // native fare (Skiplagged today) and returns only genuine round-trip itineraries
-// (FareRoundTrip, both legs present). It is rate-conscious: the composer has
+// (both legs present, one booking or separate tickets). It is rate-conscious: the composer has
 // already suppressed the one-way Skiplagged leg searches via the passed-in ctx,
 // so this is the *only* Skiplagged call for the whole round-trip search. Prices
 // are normalised to target so they sort against the composed pairs like-for-like.
@@ -25,6 +25,19 @@ import (
 // nativeSkiplagged is the Skiplagged search behind the native round trip;
 // tests swap in a fake.
 var nativeSkiplagged = SearchSkiplagged
+
+// nativeSkiplaggedID names that search's provider status.
+const nativeSkiplaggedID = "native_roundtrip:skiplagged"
+
+func nativeSkiplaggedFailure(err error) models.ProviderStatus {
+	return models.ProviderStatus{
+		ID:     nativeSkiplaggedID,
+		Name:   "Skiplagged (native round-trip)",
+		Status: models.ClassifyProviderError(err),
+		Error:  err.Error(),
+		Reason: models.ReasonOf(err),
+	}
+}
 
 func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin, destination, date, returnDate string, opts SearchOptions, target string) ([]models.FlightResult, []models.ProviderStatus) {
 	if !skiplaggedSearchEligible(client, opts) {
@@ -36,22 +49,16 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 
 	result, err := nativeSkiplagged(ctx, origin, destination, date, rtOpts)
 	if err != nil {
-		return nil, []models.ProviderStatus{{
-			ID:     "native_roundtrip:skiplagged",
-			Name:   "Skiplagged (native round-trip)",
-			Status: models.ClassifyProviderError(err),
-			Error:  err.Error(),
-			Reason: models.ReasonOf(err),
-		}}
+		return nil, []models.ProviderStatus{nativeSkiplaggedFailure(err)}
 	}
 
 	var native []models.FlightResult
 	oneWay := 0
 	if result != nil {
 		for _, f := range result.Flights {
-			// Keep only true round-trips. A one-way result here would duplicate
+			// Keep only rows with both directions, one booking or several. A one-way result here would duplicate
 			// the outbound leg already covered by composition.
-			if f.FareType == models.FareRoundTrip {
+			if f.FareType == models.FareRoundTrip || f.FareType == models.FareSplitTickets {
 				native = append(native, f)
 			} else {
 				oneWay++
@@ -61,7 +68,7 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 	native, _ = nativeFares(ctx, native, target)
 
 	status := models.ProviderStatus{
-		ID:      "native_roundtrip:skiplagged",
+		ID:      nativeSkiplaggedID,
 		Name:    "Skiplagged (native round-trip)",
 		Status:  okOrNoHit(len(native)),
 		Results: len(native),

@@ -20,6 +20,10 @@ func TestDatePriceResultFareTypeJSON(t *testing.T) {
 			DatePriceResult{Date: "2027-03-01", Price: 100, Currency: "EUR", ReturnDate: "2027-03-06", FareType: FareSplitTickets},
 			`{"date":"2027-03-01","price":100,"currency":"EUR","return_date":"2027-03-06","fare_type":"split_tickets"}`,
 		},
+		{ // MIK-11971: a calendar price that was not searched again
+			DatePriceResult{Date: "2027-03-01", Price: 80, Currency: "EUR", ReturnDate: "2027-03-06", Approximate: true},
+			`{"date":"2027-03-01","price":80,"currency":"EUR","return_date":"2027-03-06","approximate":true}`,
+		},
 		{
 			DatePriceResult{Date: "2027-03-01", Price: 60, Currency: "EUR"},
 			`{"date":"2027-03-01","price":60,"currency":"EUR"}`,

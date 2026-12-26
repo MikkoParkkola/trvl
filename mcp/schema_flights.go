@@ -133,9 +133,13 @@ func dateSearchOutputSchema() interface{} {
 					"fare_type": map[string]interface{}{
 						"type":        "string",
 						"enum":        []string{"round_trip", "split_tickets"},
-						"description": "Round trips only: one native round-trip fare, or two separate tickets.",
+						"description": "Round trips only: one native round-trip fare, or the sum of separate tickets.",
 					},
-					"warning": schemaStringDesc("Booking warning of a native round-trip fare whose price is the starting total; the return flight is chosen at booking."),
+					"approximate": map[string]interface{}{
+						"type":        "boolean",
+						"description": "True when the price comes from a price calendar and was not searched again; search the exact dates before booking.",
+					},
+					"warning": schemaStringDesc("Booking warning: separate tickets, or a native round-trip fare whose price is the starting total; the return flight is chosen at booking."),
 				},
 				"required": []string{"date", "price", "currency"},
 			}),
