@@ -168,6 +168,43 @@ func TestIsOvernightRoute_FullISO(t *testing.T) {
 			arr:  "2026-07-01T21:00",
 			want: false, // arrival too close (not after 6h)
 		},
+		{
+			name: "night bus with seconds and offsets",
+			dep:  "2027-04-13T22:30:00+03:00",
+			arr:  "2027-04-14T06:25:00+02:00",
+			want: true,
+		},
+		{
+			// Helsinki-Prague by FlixBus: 33 hours, two nights, one change.
+			name: "two nights with offsets",
+			dep:  "2027-04-13T22:30:00+03:00",
+			arr:  "2027-04-15T06:25:00+02:00",
+			want: false,
+		},
+		{
+			name: "five hours that look like seven across time zones",
+			dep:  "2027-01-13T22:30:00+01:00",
+			arr:  "2027-01-14T05:30:00+03:00",
+			want: false,
+		},
+		{
+			name: "night bus with seconds and no offset",
+			dep:  "2027-04-13T22:30:00",
+			arr:  "2027-04-14T06:25:00",
+			want: true,
+		},
+		{
+			name: "two nights",
+			dep:  "2027-04-13T22:30",
+			arr:  "2027-04-15T06:25",
+			want: false,
+		},
+		{
+			name: "late evening trip with offsets",
+			dep:  "2027-04-13T20:30:00+03:00",
+			arr:  "2027-04-13T23:10:00+03:00",
+			want: false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
