@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -270,15 +271,18 @@ func TestDateViewKiwiRefusesSecondWeek(t *testing.T) {
 	}
 }
 
-// A round trip's days ask Kiwi themselves: two legs must fit in time.
-func TestRoundTripDateViewSendsNoWeek(t *testing.T) {
+// A round-trip view asks Kiwi once for the week, by last day and nights, and
+// then each day it left unpriced.
+func TestRoundTripDateViewAsksTheWeekOnce(t *testing.T) {
+	noCalendar(t)
 	asked, _ := kiwiDateView(t, t.Context(), 7, DateSearchOptions{RoundTrip: true, Duration: 7}, allDays())
-	if len(asked) != 7 {
-		t.Errorf("Kiwi asked %q, want one search per day", asked)
+	want := []string{"2027-02-01 +-0"}
+	for day := 1; day <= 7; day++ {
+		want = append(want, fmt.Sprintf("2027-02-%02d +-0", day))
 	}
-	for _, a := range asked {
-		if !strings.HasSuffix(a, "+-0") {
-			t.Errorf("Kiwi asked %q in a round-trip view", a)
-		}
+	slices.Sort(asked)
+	slices.Sort(want)
+	if !slices.Equal(asked, want) {
+		t.Errorf("Kiwi asked %q, want %q", asked, want)
 	}
 }

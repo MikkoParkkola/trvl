@@ -20,7 +20,9 @@ func TestDateSearchOutputSchemaHasTheFareType(t *testing.T) {
 	if got, want := fare["enum"], []string{"round_trip", "split_tickets"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("fare_type enum %v, want %v", got, want)
 	}
-	if _, ok := row["warning"]; !ok {
-		t.Fatalf("date row schema has no warning: %v", row)
+	for _, field := range []string{"warning", "approximate"} {
+		if _, ok := row[field]; !ok {
+			t.Fatalf("date row schema has no %s: %v", field, row)
+		}
 	}
 }

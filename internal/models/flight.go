@@ -220,6 +220,9 @@ type DatePriceResult struct {
 	// Warning carries the provider's booking warning for a native round-trip
 	// fare whose price is the starting total, with the return chosen at booking.
 	Warning string `json:"warning,omitempty"`
+	// Approximate marks a price from a source's price calendar that no search of
+	// the day itself confirmed.
+	Approximate bool `json:"approximate,omitempty"`
 	// Airline and AirlineCode are those of the fare's first flight, for code
 	// that adds the airline's bag fee. Not part of the printed result.
 	Airline     string `json:"-"`

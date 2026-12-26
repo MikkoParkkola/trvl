@@ -330,6 +330,7 @@ var matrixCheckedOptions = []string{
 }
 
 var matrixIgnoredOptions = map[string]string{
+	"kiwiStays":        "widens a Kiwi request only; set inside the date view, never by a caller",
 	"SortBy":           "only orders trvl's own list",
 	"RankingCurrency":  "only converts the fares trvl shows; Matrix prices in its own currency",
 	"FirstResult":      "only cuts trvl's list to its first fare",

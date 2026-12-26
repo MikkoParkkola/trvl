@@ -15,12 +15,13 @@ import (
 func TestPrintDatesTableNamesTheFareKind(t *testing.T) {
 	const warning = "test warning: starting total, return picked when booking"
 	result := &models.DateSearchResult{
-		Success: true, Count: 4, DateRange: "2027-03-01 to 2027-03-04", TripType: "round_trip",
+		Success: true, Count: 5, DateRange: "2027-03-01 to 2027-03-04", TripType: "round_trip",
 		Dates: []models.DatePriceResult{
 			{Date: "2027-03-01", ReturnDate: "2027-03-06", Price: 120, Currency: "EUR", FareType: models.FareRoundTrip},
 			{Date: "2027-03-02", ReturnDate: "2027-03-07", Price: 100, Currency: "EUR", FareType: models.FareSplitTickets},
 			{Date: "2027-03-03", ReturnDate: "2027-03-08", Price: 90, Currency: "EUR", FareType: models.FareRoundTrip, Warning: warning},
 			{Date: "2027-03-04", ReturnDate: "2027-03-09", Price: 95, Currency: "EUR", FareType: models.FareRoundTrip, Warning: warning},
+			{Date: "2027-03-05", ReturnDate: "2027-03-10", Price: 99, Currency: "EUR", Approximate: true},
 		},
 	}
 	out := captureStdout(t, func() {
@@ -28,7 +29,7 @@ func TestPrintDatesTableNamesTheFareKind(t *testing.T) {
 			t.Fatalf("printDatesTable: %v", err)
 		}
 	})
-	for _, want := range []string{"Fare", "round trip, from", "two tickets", warning} {
+	for _, want := range []string{"Fare", "round trip, from", "separate tickets", "approximate", warning} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("table lacks %q:\n%s", want, out)
 		}

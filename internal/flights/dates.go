@@ -20,6 +20,9 @@ const maxConcurrentDateSearches = 3
 // so a date range can be checked offline.
 var searchDateFlights = SearchFlightsWithClient
 
+// confirmDateFlights searches a calendar day again; tests replace it too.
+var confirmDateFlights = confirmReturnDay
+
 // DateSearchOptions configures a date-range price search.
 type DateSearchOptions struct {
 	FromDate  string // Start of date range (YYYY-MM-DD); default: tomorrow
@@ -110,11 +113,24 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 		ctx = withKiwiWindow(ctx, origin, destination, searchDates, SearchOptions{Adults: opts.Adults, Currency: opts.Currency})
 	}
 
+	var fares returnFares
+	if opts.RoundTrip && opts.Duration > 0 {
+		if ctx.Value(returnFaresKey{}) == nil {
+			ctx = WithReturnPrices(ctx, origin, destination, opts, []int{opts.Duration})
+		}
+		fares, _ = ctx.Value(returnFaresKey{}).(returnFares)
+	}
+	calendar, kiwi := fares.cheapest[opts.Duration], fares.kiwi[opts.Duration]
+	confirm := calendarDaysToConfirm(fares.cheapest)[opts.Duration]
+
 	results := make([]dateResult, len(searchDates))
 	sem := make(chan struct{}, maxConcurrentDateSearches)
 	var wg sync.WaitGroup
 
 	for i, d := range searchDates {
+		if day := d.Format("2006-01-02"); calendar[day].Price > 0 && !confirm[day] {
+			continue // the calendar's price stands
+		}
 		wg.Add(1)
 		go func(idx int, date time.Time) {
 			defer wg.Done()
@@ -142,7 +158,11 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 				searchOpts.ReturnDate = returnDate.Format("2006-01-02")
 			}
 
-			result, err := searchDateFlights(ctx, client, origin, destination, dateStr, searchOpts)
+			search := searchDateFlights
+			if confirm[dateStr] {
+				search = confirmDateFlights
+			}
+			result, err := search(ctx, client, origin, destination, dateStr, searchOpts)
 			results[idx].day = sweepDay{date: dateStr, res: result, err: err}
 			if result != nil {
 				for _, st := range result.ProviderStatuses {
@@ -199,13 +219,32 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 	var dates []models.DatePriceResult
 	var fails []*dayFail
 	days := make([]sweepDay, 0, len(results))
-	for _, r := range results {
+	note := dateSweepNote
+	for i, r := range results {
+		day := searchDates[i].Format("2006-01-02")
+		if cal, ok := calendar[day]; ok {
+			var found *models.DatePriceResult
+			if r.ok {
+				found = &r.dp
+			}
+			if calendarPriceStands(cal, found, r.day.res) {
+				dates = append(dates, cal)
+				if cal.Approximate {
+					note = calendarNote
+				}
+				continue
+			}
+			if k, ok := kiwi[day]; ok && (found == nil || k.Price < found.Price) {
+				dates = append(dates, k)
+				continue
+			}
+		}
 		if r.ok {
 			dates = append(dates, r.dp)
 		}
 		fails = append(fails, r.fail)
 		if r.day.date == "" {
-			r.day.date = searchDates[len(days)].Format("2006-01-02")
+			r.day.date = day
 		}
 		days = append(days, r.day)
 	}
@@ -241,7 +280,7 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 		TripType:  tripType,
 		DateRange: dateRange,
 		Dates:     dates,
-		Note:      dateSweepNote,
+		Note:      note,
 		Partial:   partial,
 	}, nil
 }

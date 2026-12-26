@@ -27,6 +27,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -159,7 +161,8 @@ type skiplaggedFlight struct {
 	Layovers   float64                 `json:"layovers"`
 	Price      skiplaggedFlightPrice   `json:"price"`
 	DeepLink   string                  `json:"deepLink"`
-	Attributes []string                `json:"attributes"` // "hidden_city", "virtual_interlining", etc.
+	Attributes []string                `json:"attributes"` // "hidden_city", "virtual-interline", etc.
+	PriceBasis string                  `json:"priceBasis"` // "separate_tickets" when the price is a sum of bookings
 	Return     *skiplaggedFlightReturn `json:"returnFlight,omitempty"`
 }
 
@@ -180,10 +183,11 @@ type skiplaggedFlightPrice struct {
 // at the top-level response. We surface only what we can express in
 // FlightResult; richer return modeling lands in a follow-up.
 type skiplaggedFlightReturn struct {
-	Departure skiplaggedFlightTerm `json:"departure"`
-	Arrival   skiplaggedFlightTerm `json:"arrival"`
-	Duration  string               `json:"duration"`
-	Layovers  float64              `json:"layovers"`
+	Departure  skiplaggedFlightTerm `json:"departure"`
+	Arrival    skiplaggedFlightTerm `json:"arrival"`
+	Duration   string               `json:"duration"`
+	Layovers   float64              `json:"layovers"`
+	Attributes []string             `json:"attributes"`
 }
 
 // ---- MCP session management ----
@@ -426,6 +430,10 @@ func stripSSEFraming(body []byte) []byte {
 	return body
 }
 
+var skiplaggedTryAgain = regexp.MustCompile(`(?i)try again in (\d{1,4}) second`)
+
+const skiplaggedSeparateTicketsWarning = "separate tickets: the price is the sum of separate bookings; a missed connection between them is not protected"
+
 // extractSkiplaggedContent unwraps the result content from a
 // JSON-RPC response. Prefers structuredContent (typed JSON
 // matching the tool's outputSchema) and falls back to
@@ -451,7 +459,12 @@ func extractSkiplaggedContent(rpc skiplaggedRPCResponse) (json.RawMessage, error
 		if toolResult.IsError {
 			for _, c := range toolResult.Content {
 				if c.Type == "text" && c.Text != "" {
-					return nil, fmt.Errorf("skiplagged: tool error: %s", c.Text)
+					msg := "skiplagged: tool error: " + c.Text
+					// "Try again in 7 seconds." is a wait, not a failure.
+					if m := skiplaggedTryAgain.FindStringSubmatch(c.Text); m != nil {
+						return nil, &skiplaggedTransientError{msg: msg, after: parseRetryAfter(m[1])}
+					}
+					return nil, errors.New(msg)
 				}
 			}
 			return nil, fmt.Errorf("skiplagged: tool error (no message)")
@@ -618,10 +631,14 @@ func parseSkiplaggedFlights(raw json.RawMessage) ([]models.FlightResult, error) 
 		// flight and f.Price.Amount is the single native round-trip fare, which
 		// can be discounted below the sum of two one-ways. Materialise the
 		// inbound leg, tag both directions, and flag the result as a native
-		// round-trip fare so a consumer never mistakes it for two separate
-		// tickets. A one-way result (f.Return == nil) is byte-unchanged.
+		// round-trip fare, or as split tickets when Skiplagged says the price
+		// is a sum of separate bookings. A one-way result (f.Return == nil) is byte-unchanged.
 		if f.Return != nil {
 			fr.FareType = models.FareRoundTrip
+			if f.PriceBasis == "separate_tickets" {
+				fr.FareType = models.FareSplitTickets
+				fr.Warnings = append(fr.Warnings, skiplaggedSeparateTicketsWarning)
+			}
 			fr.Legs[0].Direction = "outbound"
 			fr.Legs = append(fr.Legs, models.FlightLeg{
 				Direction:        "inbound",
@@ -638,12 +655,20 @@ func parseSkiplaggedFlights(raw json.RawMessage) ([]models.FlightResult, error) 
 		// caller can detect "this is a hidden-city ticket; the
 		// passenger must skip the final leg" without re-scraping
 		// the deepLink.
-		for _, attr := range f.Attributes {
+		attributes := f.Attributes
+		if f.Return != nil {
+			for _, attr := range f.Return.Attributes {
+				if !slices.Contains(attributes, attr) {
+					attributes = append(slices.Clip(attributes), attr)
+				}
+			}
+		}
+		for _, attr := range attributes {
 			switch strings.ToLower(attr) {
 			case "hidden_city", "hidden-city", "hiddencity":
 				fr.SelfConnect = true
 				fr.Warnings = append(fr.Warnings, "hidden_city")
-			case "virtual_interlining", "virtual-interlining", "virtualinterlining":
+			case "virtual-interline", "virtual_interlining", "virtual-interlining", "virtualinterlining":
 				fr.SelfConnect = true
 				fr.Warnings = append(fr.Warnings, "virtual_interlining")
 			default:

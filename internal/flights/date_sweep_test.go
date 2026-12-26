@@ -44,6 +44,7 @@ func sweepDays(t *testing.T) (marked, days *atomic.Int32) {
 
 func TestDateSweepDaysSkipGoogleAndKeepOtherRows(t *testing.T) {
 	noKiwiWeeks(t)
+	noCalendar(t)
 	for _, rt := range []bool{false, true} {
 		marked, days := sweepDays(t)
 		opts := DateSearchOptions{FromDate: "2027-03-01", ToDate: "2027-03-31", RoundTrip: rt, Duration: 7}

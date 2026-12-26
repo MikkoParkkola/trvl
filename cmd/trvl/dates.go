@@ -74,8 +74,14 @@ Examples:
 			}
 
 			merged := &models.DateSearchResult{Success: true, TripType: tripTypeLabel(roundTrip)}
+			ctx := cmd.Context()
+			if roundTrip {
+				ctx = flights.WithReturnPrices(ctx, origin, destination, flights.DateSearchOptions{
+					FromDate: fromDate, ToDate: toDate, Adults: adults, Currency: targetCurrency,
+				}, durations)
+			}
 			for _, d := range durations {
-				result, err := runDateSearch(cmd.Context(), origin, destination, dateSearchParams{
+				result, err := runDateSearch(ctx, origin, destination, dateSearchParams{
 					fromDate:  fromDate,
 					toDate:    toDate,
 					duration:  d,
@@ -186,8 +192,8 @@ func labelStayPartial(r *models.DateSearchResult, nights int) {
 // source not asked) and the first failure's error are kept, so
 // finalizeMergedDates can tell a failed range from an empty one.
 func mergeDateResults(into, from *models.DateSearchResult) {
-	if from != nil && into.Note == "" {
-		into.Note = from.Note
+	if from != nil && !strings.Contains(into.Note, from.Note) {
+		into.Note = strings.TrimSpace(into.Note + " " + from.Note)
 	}
 	// Each stay length searched its own days; keep every gap it reports.
 	if from != nil && from.Partial != "" && !strings.Contains(into.Partial, from.Partial) {
@@ -341,8 +347,10 @@ func printDatesTable(ctx context.Context, targetCurrency string, result *models.
 // fareLabel says in words what a round-trip day's price is.
 func fareLabel(d models.DatePriceResult) string {
 	switch {
+	case d.Approximate:
+		return "approximate"
 	case d.FareType == models.FareSplitTickets:
-		return "two tickets"
+		return "separate tickets"
 	case d.FareType == models.FareRoundTrip && d.Warning != "":
 		return "round trip, from"
 	case d.FareType == models.FareRoundTrip:
