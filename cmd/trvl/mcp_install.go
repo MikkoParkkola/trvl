@@ -51,7 +51,6 @@ MCP-aware clients:
   trvl mcp install --client amazon-q        # Amazon Q Developer
   trvl mcp install --client zed             # Zed
   trvl mcp install --client lm-studio       # LM Studio
-  trvl mcp install --client --list          # show all supported clients
   trvl mcp install --dry-run                # show what would change
 
 --client claude-code also installs the trvl skill as

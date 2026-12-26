@@ -31,13 +31,15 @@ Uses API-first providers such as FlixBus, RegioJet, SNCF, Trainline, OBB,
 DB, NS, VR, Tallink, DFDS, Viking Line, Eckerö Line, and Transitous.
 Browser/curl-assisted fallbacks stay disabled unless you opt in.
 
+trvl train shows trains only and trvl bus buses only, unless --type says otherwise.
+
 FROM and TO are city names (e.g. "Prague", "Vienna", "Helsinki").
 DATE is the departure date in YYYY-MM-DD format.
 
 Examples:
   trvl ground Prague Vienna 2026-07-01
   trvl bus "Prague" "Krakow" 2026-07-01
-  trvl train Prague Vienna 2026-07-01 --type train
+  trvl train Prague Vienna 2026-07-01
   trvl ground Helsinki Tampere 2026-07-01 --provider flixbus
   trvl ground Prague Budapest 2026-07-01 --max-price 30`,
 		Args: cobra.ExactArgs(3),
@@ -50,7 +52,7 @@ Examples:
 				Currency:              currency,
 				ReturnDate:            returnDate,
 				MaxPrice:              maxPrice,
-				Type:                  typeFilter,
+				Type:                  groundType(cmd, typeFilter),
 				NoCache:               noCache,
 				AllowBrowserFallbacks: allowBrowserFallbacks,
 			}
@@ -111,6 +113,15 @@ Examples:
 	cmd.Flags().BoolVar(&allowBrowserFallbacks, "allow-browser-fallbacks", false, "Allow browser/curl/cookie-assisted provider fallbacks")
 
 	return cmd
+}
+
+// groundType is the kind of transport to show: what --type says, else what the
+// command was called (trvl train, trvl bus), else every kind.
+func groundType(cmd *cobra.Command, typeFlag string) string {
+	if name := cmd.CalledAs(); typeFlag == "" && name != "ground" {
+		return name
+	}
+	return typeFlag
 }
 
 func printGroundTable(ctx context.Context, targetCurrency string, result *models.GroundSearchResult) error {

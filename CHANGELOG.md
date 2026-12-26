@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `trvl optimize` searches the trip you asked for first, no longer after the flexible dates. When it has no price, the answer says so and why, before the other options (MIK-11661).
 - `trvl multi-city` prices each flight on the day it leaves. Every flight but the one home was priced on the departure date, so the total was for a trip nobody could take. `--nights 4,3,5` (MCP `nights`) gives the nights in each city; without it they are spread evenly between the two dates, and the answer says so. With four or more cities the three most promising orders are priced on their real days (MIK-11661).
 - A flight search that runs out of time shows what the quick sources found and names the ones that did not finish. In a long command, such as `trvl optimize` or `trvl multi-city`, a late search lost everything it had found. `route`, `trip`, `trip-cost`, `weekend`, `multi-city`, `when` and `nested` now stop after 60 seconds, as they do for AI assistants; they had 90 or 120 seconds in a terminal (MIK-11661).
+- `trvl train` shows trains only and `trvl bus` shows buses only. Both were other names for `trvl ground` and listed every kind of transport. `--type` still decides when you give it (MIK-11960).
+- The help of `trvl mcp install` no longer names a `--client --list` form that ended in an error; the help itself lists every client (MIK-11960).
 
 ## [1.37.0] - 2026-12-26
 

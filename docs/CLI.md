@@ -221,8 +221,8 @@ API routes are the default path. If you want trvl to try browser/curl/cookie-ass
 ```bash
 trvl ground Prague Vienna 2027-07-01                  # Every provider that serves the route
 trvl ground London Paris 2027-07-01                   # Eurostar + FlixBus + DB
-trvl bus Prague Krakow 2027-07-01                     # Same command, bus alias
-trvl train Prague Vienna 2027-07-01 --type train      # Trains only
+trvl bus Prague Krakow 2027-07-01                     # Buses only
+trvl train Prague Vienna 2027-07-01                   # Trains only
 trvl ground Prague Vienna 2027-07-01 --provider regiojet  # RegioJet only
 trvl ground Vienna Salzburg 2027-07-01 --provider oebb    # ÖBB Railjet (EUR 38+)
 trvl ground Helsinki Tampere 2027-07-01 --provider vr     # VR Finnish Railways (EUR 14+)
