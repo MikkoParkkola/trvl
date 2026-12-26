@@ -40,11 +40,12 @@ func legFares(from, to, day string, cheap int, first, nonstopPrice float64) []mo
 // searchReturn runs the whole round-trip search on stubbed sources.
 func searchReturn(t *testing.T, out, back, native []models.FlightResult, opts SearchOptions) []models.FlightResult {
 	t.Helper()
+	home, there := out[0].Legs[0].DepartureAirport.Code, back[0].Legs[0].DepartureAirport.Code
 	leg, skip := searchLeg, searchSkiplaggedNativeRT
 	t.Cleanup(func() { searchLeg, searchSkiplaggedNativeRT = leg, skip })
 	searchLeg = func(_ context.Context, _ *batchexec.Client, from, _, _ string, _ SearchOptions) (*models.FlightSearchResult, error) {
 		fares := out
-		if from == "BCN" {
+		if from == there {
 			fares = back
 		}
 		return &models.FlightSearchResult{Success: true, Count: len(fares), Flights: slices.Clone(fares),
@@ -54,7 +55,7 @@ func searchReturn(t *testing.T, out, back, native []models.FlightResult, opts Se
 		return slices.Clone(native), nil
 	}
 	opts.ReturnDate, opts.Currency, opts.afklmNewProvider = backDay, "EUR", noAFKLM
-	res, err := searchRoundTripComposed(WithoutGooglePage(t.Context()), batchexec.NewTestClient("http://127.0.0.1:0"), "HEL", "BCN", outDay, opts)
+	res, err := searchRoundTripComposed(WithoutGooglePage(t.Context()), batchexec.NewTestClient("http://127.0.0.1:0"), home, there, outDay, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,6 +88,30 @@ func TestReturnSearch_KeepsTheNonstop(t *testing.T) {
 			t.Errorf("%s: first is %v, want the cheapest, %v", name, got[0].Price, want)
 		}
 		assertPriceSorted(t, name, got)
+	}
+}
+
+// Three real trips searched on 2026-12-26: how many cheaper fares stood before
+// the cheapest nonstop in each direction, and the prices.
+func TestReturnSearch_KeepsTheNonstopOfThreeRealTrips(t *testing.T) {
+	for _, trip := range []struct {
+		from, to            string
+		outBefore           int
+		outFirst, outDirect float64
+		backBefore          int
+		backFirst, backDir  float64
+	}{
+		{"HEL", "BCN", 8, 86, 98, 23, 69, 161},
+		{"HEL", "LIS", 26, 99, 196, 26, 91, 201},
+		{"AMS", "ARN", 9, 83, 138, 0, 52, 52},
+	} {
+		got := searchReturn(t, legFares(trip.from, trip.to, outDay, trip.outBefore, trip.outFirst, trip.outDirect),
+			legFares(trip.to, trip.from, backDay, trip.backBefore, trip.backFirst, trip.backDir), nil, SearchOptions{})
+		if !slices.ContainsFunc(got, func(f models.FlightResult) bool {
+			return nonstopWays(f) == 2 && f.Price == trip.outDirect+trip.backDir
+		}) {
+			t.Errorf("%s-%s: nonstop both ways for %v not in the list", trip.from, trip.to, trip.outDirect+trip.backDir)
+		}
 	}
 }
 
