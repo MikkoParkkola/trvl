@@ -43,7 +43,11 @@ func TestFlightServesCacheSavingsIndependentOfWatchStore(t *testing.T) {
 	}, now)
 
 	res := &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{Price: 150, Currency: "EUR"}}}
-	out := Flight("AMS", "VLC", "2026-07-15", "", res, now)
+	out := Flight("AMS", "VLC", "2026-07-15", "", 1, res, now)
+	// The cached prices are for one adult: no saving on a total for two.
+	if two := Flight("AMS", "VLC", "2026-07-15", "", 2, res, now); len(two.Savings) != 0 {
+		t.Errorf("two adults: savings %+v from one-adult prices, want none", two.Savings)
+	}
 
 	var hasShift, hasProbe bool
 	for _, s := range out.Savings {
@@ -64,7 +68,7 @@ func TestFlightServesCacheSavingsIndependentOfWatchStore(t *testing.T) {
 
 func TestFlightMultiAirportReturnsEmpty(t *testing.T) {
 	res := &models.FlightSearchResult{Success: true, Flights: []models.FlightResult{{Price: 100, Currency: "EUR"}}}
-	if out := Flight("", "", "2026-07-15", "", res, now); out.Position != nil || out.Savings != nil {
+	if out := Flight("", "", "2026-07-15", "", 1, res, now); out.Position != nil || out.Savings != nil {
 		t.Fatalf("multi-airport (empty O/D) must return empty, got %+v", out)
 	}
 }
@@ -81,7 +85,7 @@ func TestFlightSameDaySaving(t *testing.T) {
 		{Price: 220, Currency: "EUR"}, // headline
 		{Price: 150, Currency: "EUR"}, // cheapest
 	}}
-	out := Flight("AMS", "VLC", "2026-07-15", "", res, now)
+	out := Flight("AMS", "VLC", "2026-07-15", "", 1, res, now)
 	found := false
 	for _, s := range out.Savings {
 		if s.Kind == counterfactualSameDay {

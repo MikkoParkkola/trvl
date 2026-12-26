@@ -46,6 +46,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -305,7 +306,7 @@ func SearchWizzair(ctx context.Context, origin, destination, date, currency stri
 	// past an already-working version (we'd otherwise treat the healed version as
 	// the stale one and probe its successors).
 	used := wizzResolvedVersion(host)
-	results, err := wizzSearchOnce(ctx, host, payload, date, currency)
+	results, err := wizzSearchOnce(ctx, host, payload, date, currency, opts.Party())
 	// Self-heal on a version rotation: discover the new version, swap it in, and
 	// retry once. The retry IS the end-to-end verification — it only succeeds if
 	// the discovered version actually serves a priced timetable response.
@@ -313,17 +314,17 @@ func SearchWizzair(ctx context.Context, origin, destination, date, currency stri
 		if newV, ok := wizzHeal(ctx, host, used); ok && newV != used {
 			slog.Warn("wizzair self-healed API version after rotation", "from", used, "to", newV)
 			if werr := wizzLimiter.Wait(ctx); werr == nil {
-				results, err = wizzSearchOnce(ctx, host, payload, date, currency)
+				results, err = wizzSearchOnce(ctx, host, payload, date, currency, opts.Party())
 			}
 		}
 	}
-	return results, err
+	return forParty(results, opts.Party()), err
 }
 
 // wizzSearchOnce performs one timetable request at the currently-resolved
 // version and maps the response. A rotated version surfaces as
 // ErrWizzVersionRotated (404) for the caller to optionally heal and retry.
-func wizzSearchOnce(ctx context.Context, host string, payload []byte, date, currency string) ([]models.FlightResult, error) {
+func wizzSearchOnce(ctx context.Context, host string, payload []byte, date, currency string, party int) ([]models.FlightResult, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, wizzTimetableURL(host), bytes.NewReader(payload))
 	if err != nil {
 		return nil, fmt.Errorf("wizzair: build request: %w", err)
@@ -360,7 +361,7 @@ func wizzSearchOnce(ctx context.Context, host string, payload []byte, date, curr
 
 	results := make([]models.FlightResult, 0, len(parsed.OutboundFlights))
 	for _, f := range parsed.OutboundFlights {
-		mapped, ok := mapWizzFlight(f, date, currency)
+		mapped, ok := mapWizzFlight(f, date, currency, party)
 		if ok {
 			results = append(results, mapped)
 		}
@@ -371,7 +372,7 @@ func wizzSearchOnce(ctx context.Context, host string, payload []byte, date, curr
 // mapWizzFlight converts a single Wizz timetable flight to a FlightResult,
 // keeping only the departure date that matches the requested day. Returns
 // ok=false when the flight has no departure on the requested date.
-func mapWizzFlight(f wizzFlight, wantDate, fallbackCurrency string) (models.FlightResult, bool) {
+func mapWizzFlight(f wizzFlight, wantDate, fallbackCurrency string, party int) (models.FlightResult, bool) {
 	dep := wizzPickDeparture(f.DepartureDates, wantDate)
 	if dep == "" {
 		return models.FlightResult{}, false
@@ -394,7 +395,7 @@ func mapWizzFlight(f wizzFlight, wantDate, fallbackCurrency string) (models.Flig
 		Stops:      0,
 		Provider:   "wizzair",
 		Legs:       []models.FlightLeg{leg},
-		BookingURL: wizzBookingURL(f.DepartureStation, f.ArrivalStation, dep),
+		BookingURL: wizzBookingURL(f.DepartureStation, f.ArrivalStation, dep, party),
 	}, true
 }
 
@@ -467,7 +468,7 @@ func wizzairFailureStatus(host string, err error) models.ProviderStatus {
 	return st
 }
 
-func wizzBookingURL(origin, destination, departure string) string {
+func wizzBookingURL(origin, destination, departure string, party int) string {
 	day := departure
 	if t, err := time.Parse(wizzTimeLayout, departure); err == nil {
 		day = t.Format("2006-01-02")
@@ -478,6 +479,6 @@ func wizzBookingURL(origin, destination, departure string) string {
 	q.Set("departureDate", day)
 	q.Set("origin", strings.ToUpper(origin))
 	q.Set("destination", strings.ToUpper(destination))
-	q.Set("adultCount", "1")
+	q.Set("adultCount", strconv.Itoa(party))
 	return "https" + "://" + "www.wizzair.com/en-gb/flights/select?" + q.Encode()
 }

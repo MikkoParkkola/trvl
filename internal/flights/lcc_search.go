@@ -2,6 +2,7 @@ package flights
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -39,6 +40,26 @@ func SearchLowCostCarrier(ctx context.Context, provider, origin, destination, da
 		return nil, fmt.Errorf("unrecognised low-cost carrier provider %q", provider)
 	}
 	return labelFlightLinks(searchSingleLCC(ctx, entry.name, entry.search, origin, destination, date, opts))
+}
+
+// forParty turns fares a source states for one person into the total for the
+// party: every money field a row carries.
+func forParty(rows []models.FlightResult, party int) []models.FlightResult {
+	n := float64(party)
+	for i := range rows {
+		rows[i].Price *= n
+		rows[i].OriginalPrice *= n
+		rows[i].ComparablePrice *= n
+	}
+	return rows
+}
+
+// errPartyPrice is why a source sits out a search for two or more adults: a
+// price of unknown meaning must not be ranked against totals.
+var errPartyPrice = errors.New("its answer does not say whether a price is for one traveller or for all; search with 1 adult")
+
+func partyPriceSkip(id, name string) models.ProviderStatus {
+	return models.ProviderStatus{ID: id, Name: name, Status: models.StatusSkipped, Error: errPartyPrice.Error()}
 }
 
 // labelFlightLinks labels the booking links of a result on its way out of a

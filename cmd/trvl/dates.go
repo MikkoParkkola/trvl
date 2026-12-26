@@ -106,7 +106,7 @@ Examples:
 	cmd.Flags().IntVar(&minDuration, "min-duration", 0, "Minimum stay length in nights for a flexible-duration window (round-trip)")
 	cmd.Flags().IntVar(&maxDuration, "max-duration", 0, "Maximum stay length in nights for a flexible-duration window (round-trip)")
 	cmd.Flags().BoolVar(&roundTrip, "round-trip", false, "Search round-trip prices")
-	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers")
+	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers; prices are the total for all travellers")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")
 	// --legacy chose the per-date search, which is now the only date search;
 	// it stays accepted so existing scripts keep working.

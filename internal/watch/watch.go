@@ -367,13 +367,17 @@ func RouteKey(kind, origin, destination, date string) string {
 // as RouteKey("flight", ...). A round trip gets its own kind and an
 // "outbound/return" date slot (MIK-10963): its price covers both legs, so it
 // must never land in the one-way series for its outbound date. Readers that
-// only understand kind FLIGHT (travelgraph) skip these keys.
-func FlightRouteKey(origin, destination, depart, ret string) string {
-	depart, ret = strings.TrimSpace(depart), strings.TrimSpace(ret)
-	if ret == "" {
-		return RouteKey("flight", origin, destination, depart)
+// only understand kind FLIGHT (travelgraph) skip these keys. A price is the
+// total for the party, so two or more adults get a kind of their own too.
+func FlightRouteKey(origin, destination, depart, ret string, adults int) string {
+	kind, date := "flight", strings.TrimSpace(depart)
+	if ret = strings.TrimSpace(ret); ret != "" {
+		kind, date = "flight-roundtrip", date+"/"+ret
 	}
-	return RouteKey("flight-roundtrip", origin, destination, depart+"/"+ret)
+	if adults > 1 {
+		kind += fmt.Sprintf("-%dadults", adults)
+	}
+	return RouteKey(kind, origin, destination, date)
 }
 
 // Sparkline renders a compact Unicode sparkline from price history.

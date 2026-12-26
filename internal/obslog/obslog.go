@@ -22,7 +22,7 @@ type Recorder interface {
 // FlightSearch records the cheapest fare of a flight search under
 // watch.FlightRouteKey, so a round trip keeps a series of its own. It does
 // nothing when there is no result or no positive price.
-func FlightSearch(r Recorder, origin, destination, date, returnDate string, res *models.FlightSearchResult) error {
+func FlightSearch(r Recorder, origin, destination, date, returnDate string, adults int, res *models.FlightSearchResult) error {
 	if r == nil || res == nil || len(res.Flights) == 0 {
 		return nil
 	}
@@ -30,7 +30,7 @@ func FlightSearch(r Recorder, origin, destination, date, returnDate string, res 
 	if price <= 0 {
 		return nil
 	}
-	return r.RecordObservation(watch.FlightRouteKey(origin, destination, date, returnDate), price, currency)
+	return r.RecordObservation(watch.FlightRouteKey(origin, destination, date, returnDate, adults), price, currency)
 }
 
 // HotelPrices logs the cheapest provider price from a hotel price lookup under

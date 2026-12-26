@@ -22,10 +22,22 @@ var euroAmount = regexp.MustCompile(`€(\d+(?:\.\d+)?)`)
 // adjustment is not zero and cannot be put in the fare's currency (no rate, or
 // the fare names no currency): the all-in cost is then unknown, and a caller
 // must show it as not available, not fall back to the fare alone or to the raw
-// sum.
-func AllInCostIn(ctx context.Context, price float64, currency, airlineCode string, needChecked, needCarryOn bool, ff []baggage.FFStatus) (allIn float64, breakdown string, ok bool) {
+// sum. price is the total for the party; the adjustment is one traveller's, so
+// it is counted once for each, in the total and in the breakdown.
+func AllInCostIn(ctx context.Context, price float64, currency, airlineCode string, needChecked, needCarryOn bool, ff []baggage.FFStatus, party int) (allIn float64, breakdown string, ok bool) {
 	allIn, breakdown = baggage.AllInCost(price, airlineCode, needChecked, needCarryOn, ff)
 	adjustment := allIn - price
+	if party > 1 {
+		adjustment *= float64(party)
+		allIn = price + adjustment
+		breakdown = euroAmount.ReplaceAllStringFunc(breakdown, func(match string) string {
+			amount, err := strconv.ParseFloat(match[len("€"):], 64)
+			if err != nil {
+				return match
+			}
+			return "€" + minorUnits(amount*float64(party), carryOnFeeCurrency)
+		})
+	}
 	if adjustment == 0 || strings.EqualFold(currency, carryOnFeeCurrency) {
 		return allIn, breakdown, true
 	}

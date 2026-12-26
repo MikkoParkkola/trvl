@@ -396,7 +396,7 @@ func TestPriceCandidate_withFFStatusStar(t *testing.T) {
 		NeedCheckedBag: true,
 		FFStatuses:     []FFStatus{{Alliance: "oneworld", Tier: "Gold"}},
 	}
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 	if c.allInCost <= 0 {
 		t.Error("allInCost should be positive")
 	}
@@ -419,7 +419,7 @@ func TestPriceCandidate_carryOnOnly(t *testing.T) {
 		Currency:    "EUR",
 		CarryOnOnly: true,
 	}
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 	if c.allInCost <= 0 {
 		t.Error("allInCost should be positive for carry-on only")
 	}

@@ -46,23 +46,23 @@ func TestSearchFlights_HistoryKeyFollowsTheSearch(t *testing.T) {
 	}
 
 	search("HEL", "LIS", back)
-	if n := count(watch.FlightRouteKey("HEL", "LIS", out, back)); n != 1 {
+	if n := count(watch.FlightRouteKey("HEL", "LIS", out, back, 1)); n != 1 {
 		t.Fatalf("round-trip series has %d points, want 1", n)
 	}
-	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "")); n != 0 {
+	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "", 1)); n != 0 {
 		t.Fatalf("one-way series has %d points after a round-trip search, want 0", n)
 	}
 
 	search("HEL,TLL", "LIS", "")
-	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "")); n != 0 {
+	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "", 1)); n != 0 {
 		t.Fatalf("multi-airport search logged %d points under HEL-LIS, want 0", n)
 	}
 	search("HEL", "LIS,OPO", "")
-	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "")); n != 0 {
+	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "", 1)); n != 0 {
 		t.Fatalf("multi-destination search logged %d points under HEL-LIS, want 0", n)
 	}
 	search("HEL", "LIS", "")
-	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "")); n != 1 {
+	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "", 1)); n != 1 {
 		t.Fatalf("single-airport one-way search logged %d points, want 1", n)
 	}
 }

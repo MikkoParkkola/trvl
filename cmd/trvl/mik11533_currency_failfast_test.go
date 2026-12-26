@@ -29,7 +29,7 @@ func TestMIK11533_CheapestLineSkipsAnUnpricedFirstRow(t *testing.T) {
 		},
 	}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false); err != nil {
+		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false, 1); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})
@@ -47,7 +47,7 @@ func TestMIK11533_UnrankedOnlyReplyShowsItsFares(t *testing.T) {
 		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "XYZ"}},
 	}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false); err != nil {
+		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false, 1); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})
@@ -67,7 +67,7 @@ func TestMIK11533_UnrankedFaresAreListedApartFromTheTable(t *testing.T) {
 		UnrankedFares: []models.FlightResult{{Price: 90, Currency: "XYZ"}},
 	}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false); err != nil {
+		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false, 1); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})
@@ -85,7 +85,7 @@ func TestMIK11533_AllInIsNotAvailableWhenTheFeeCannotBeConverted(t *testing.T) {
 	models.UseColor = false
 	saved := allInCostIn
 	t.Cleanup(func() { allInCostIn = saved })
-	allInCostIn = func(context.Context, float64, string, string, bool, bool, []baggage.FFStatus) (float64, string, bool) {
+	allInCostIn = func(context.Context, float64, string, string, bool, bool, []baggage.FFStatus, int) (float64, string, bool) {
 		return 0, "", false
 	}
 	result := &models.FlightSearchResult{
@@ -98,7 +98,7 @@ func TestMIK11533_AllInIsNotAvailableWhenTheFeeCannotBeConverted(t *testing.T) {
 		}},
 	}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false); err != nil {
+		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false, 1); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})
@@ -130,7 +130,7 @@ func TestMIK11533_EmptyResultNamesTheFaresAboveTheLimit(t *testing.T) {
 		BudgetNote: "2 fares above the 105 EUR limit; the cheapest is 108 EUR",
 	}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false); err != nil {
+		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false, 1); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})
@@ -149,7 +149,7 @@ func TestMIK11533_TableSaysWhyFaresAreListedApart(t *testing.T) {
 		CurrencyNote:  "no exchange rate from USD to EUR: fares listed apart, not ranked",
 	}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false); err != nil {
+		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false, 1); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})
@@ -170,7 +170,7 @@ func TestMIK11533_TableCountsTheFaresTheListHoldsBack(t *testing.T) {
 		UnrankedOmitted: 3,
 	}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false); err != nil {
+		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false, 1); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})
@@ -188,7 +188,7 @@ func TestMIK11533_ConvertedFareShowsItsOriginalAmount(t *testing.T) {
 	}
 	result := &models.FlightSearchResult{Success: true, Count: 1, TripType: "one_way", Flights: []models.FlightResult{fare}}
 	out := captureStdout(t, func() {
-		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false); err != nil {
+		if err := printFlightsTable(cancelledTestContext(t), "HEL", "AMS", result, false, 1); err != nil {
 			t.Errorf("printFlightsTable returned error: %v", err)
 		}
 	})

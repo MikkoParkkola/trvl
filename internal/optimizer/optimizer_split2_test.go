@@ -326,7 +326,7 @@ func TestPriceCandidate_prePriced(t *testing.T) {
 	}
 	input := OptimizeInput{}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	if c.allInCost != 7 {
 		t.Errorf("prePriced allInCost: got %.0f, want 7", c.allInCost)
@@ -346,7 +346,7 @@ func TestPriceCandidate_prePriced_with_transfer(t *testing.T) {
 	}
 	input := OptimizeInput{}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	if c.allInCost != 45 {
 		t.Errorf("prePriced allInCost: got %.0f, want 45 (35+10)", c.allInCost)
@@ -421,7 +421,7 @@ func TestPriceCandidate_error_fare_flagged(t *testing.T) {
 	}
 	input := OptimizeInput{}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	found := false
 	for _, h := range c.hackTypes {
@@ -447,7 +447,7 @@ func TestPriceCandidate_flash_sale_flagged(t *testing.T) {
 	}
 	input := OptimizeInput{}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	found := false
 	for _, h := range c.hackTypes {
@@ -473,7 +473,7 @@ func TestPriceCandidate_normal_price_no_error_fare(t *testing.T) {
 	}
 	input := OptimizeInput{}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	for _, h := range c.hackTypes {
 		if h == "error_fare" || h == "flash_sale" {
@@ -495,7 +495,7 @@ func TestPriceCandidate_error_fare_preserves_existing_hacks(t *testing.T) {
 	}
 	input := OptimizeInput{}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	if len(c.hackTypes) < 2 {
 		t.Fatalf("expected at least 2 hackTypes, got %v", c.hackTypes)

@@ -26,23 +26,23 @@ func TestSearchPriceFeed_FilesByTripShape(t *testing.T) {
 		return len(store.RoutePrices(key, "EUR"))
 	}
 
-	if _, ok := searchPriceFeed([]string{"HEL"}, []string{"LIS"}, out, back, res, time.Now()); !ok {
+	if _, ok := searchPriceFeed([]string{"HEL"}, []string{"LIS"}, out, back, 1, res, time.Now()); !ok {
 		t.Fatal("single-route round trip was not logged")
 	}
-	if n := count(watch.FlightRouteKey("HEL", "LIS", out, back)); n != 1 {
+	if n := count(watch.FlightRouteKey("HEL", "LIS", out, back, 1)); n != 1 {
 		t.Fatalf("round-trip series has %d points, want 1", n)
 	}
-	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "")); n != 0 {
+	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "", 1)); n != 0 {
 		t.Fatalf("one-way series has %d points after a round trip, want 0", n)
 	}
 
-	if _, ok := searchPriceFeed([]string{"HEL", "TLL"}, []string{"LIS"}, out, "", res, time.Now()); ok {
+	if _, ok := searchPriceFeed([]string{"HEL", "TLL"}, []string{"LIS"}, out, "", 1, res, time.Now()); ok {
 		t.Fatal("multi-airport search was logged")
 	}
-	if _, ok := searchPriceFeed([]string{"HEL"}, []string{"LIS"}, out, "", res, time.Now()); !ok {
+	if _, ok := searchPriceFeed([]string{"HEL"}, []string{"LIS"}, out, "", 1, res, time.Now()); !ok {
 		t.Fatal("single-route one-way search was not logged")
 	}
-	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "")); n != 1 {
+	if n := count(watch.FlightRouteKey("HEL", "LIS", out, "", 1)); n != 1 {
 		t.Fatalf("one-way series has %d points, want 1 (only the single-route search)", n)
 	}
 }

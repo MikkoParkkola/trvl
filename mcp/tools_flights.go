@@ -42,7 +42,7 @@ func searchFlightsTool() ToolDef {
 				"alliances":           {Type: "string", Description: "Filter by airline alliance (comma-separated): STAR_ALLIANCE, ONEWORLD, SKYTEAM (default: no filter)"},
 				"depart_after":        {Type: "string", Description: "Earliest departure time HH:MM, e.g. 06:00 (default: no filter)"},
 				"depart_before":       {Type: "string", Description: "Latest departure time HH:MM, e.g. 22:00 (default: no filter)"},
-				"max_price":           {Type: "integer", Description: "Maximum price in whole units of the ranking currency (the `currency` argument; when not given, your display currency, EUR by default); 0 = no limit. Each fare is converted to that currency first, and a fare that cannot be converted is listed apart, not filtered."},
+				"max_price":           {Type: "integer", Description: "Maximum price in whole units of the ranking currency (the `currency` argument; when not given, your display currency, EUR by default), compared with the total for all travellers; 0 = no limit. Each fare is converted to that currency first, and a fare that cannot be converted is listed apart, not filtered."},
 				"max_duration":        {Type: "integer", Description: "Maximum total flight duration in minutes (0 = no limit). Server-side filter."},
 				"exclude_basic":       {Type: "boolean", Description: "Exclude basic economy fares (default: false). Server-side filter."},
 				"less_emissions":      {Type: "boolean", Description: "Only show flights with lower CO2 emissions (default: false)"},
@@ -389,7 +389,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 			// The baggage fees are in euro: the shared helper converts them into
 			// the fare's currency, and reports a fee it cannot convert, for which
 			// no all-in cost is shown.
-			if allIn, breakdown, rated := flights.AllInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses); airlineCode != "" && rated {
+			if allIn, breakdown, rated := flights.AllInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses, opts.Party()); airlineCode != "" && rated {
 				if breakdown != "" {
 					enrichedFlights[i].AllInCost = allIn
 					enrichedFlights[i].BagBreakdown = breakdown
@@ -491,7 +491,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	var pricePos *pricesignal.Position
 	var cfSavings []counterfactual.Saving
 	if !multiAirportRoute(flights.ParseAirports(origin), flights.ParseAirports(dest)) {
-		pricePos, cfSavings = flightPriceSignals(primaryOrigin, primaryDest, date, opts.ReturnDate, result)
+		pricePos, cfSavings = flightPriceSignals(primaryOrigin, primaryDest, date, opts.ReturnDate, opts.Party(), result)
 	}
 
 	// Build structured response.

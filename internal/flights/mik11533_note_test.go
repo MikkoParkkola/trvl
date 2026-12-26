@@ -30,11 +30,11 @@ func TestMIK11533_BaggageBreakdownIsInTheFareCurrency(t *testing.T) {
 		}
 		return amount, from
 	}
-	allIn, breakdown, ok := AllInCostIn(t.Context(), 100, "USD", "FR", false, true, nil)
+	allIn, breakdown, ok := AllInCostIn(t.Context(), 100, "USD", "FR", false, true, nil, 1)
 	if !ok || allIn != 130 || breakdown != "+USD 30 carry-on" {
 		t.Errorf("all-in = %.0f, breakdown = %q, ok = %v, want 130 and \"+USD 30 carry-on\"", allIn, breakdown, ok)
 	}
-	if _, breakdown, _ := AllInCostIn(t.Context(), 100, "EUR", "FR", false, true, nil); breakdown != "+€15 carry-on" {
+	if _, breakdown, _ := AllInCostIn(t.Context(), 100, "EUR", "FR", false, true, nil, 1); breakdown != "+€15 carry-on" {
 		t.Errorf("a fare in EUR: breakdown = %q, want the euro text unchanged", breakdown)
 	}
 }
@@ -50,14 +50,14 @@ func TestMIK11533_BaggageBreakdownKeepsTheMinorUnits(t *testing.T) {
 	flightCurrencyConverter = func(_ context.Context, amount float64, _, to string) (float64, string) {
 		return amount * rates[to], to
 	}
-	allIn, breakdown, ok := AllInCostIn(t.Context(), 100, "USD", "FR", false, true, nil)
+	allIn, breakdown, ok := AllInCostIn(t.Context(), 100, "USD", "FR", false, true, nil, 1)
 	if !ok || breakdown != "+USD 16.5 carry-on" || allIn < 116.49 || allIn > 116.51 {
 		t.Errorf("USD: all-in = %.2f, breakdown = %q, ok = %v, want 116.50 and \"+USD 16.5 carry-on\"", allIn, breakdown, ok)
 	}
-	if _, breakdown, _ := AllInCostIn(t.Context(), 10000, "JPY", "FR", false, true, nil); breakdown != "+JPY 2415 carry-on" {
+	if _, breakdown, _ := AllInCostIn(t.Context(), 10000, "JPY", "FR", false, true, nil, 1); breakdown != "+JPY 2415 carry-on" {
 		t.Errorf("JPY: breakdown = %q, want \"+JPY 2415 carry-on\"", breakdown)
 	}
-	if _, breakdown, _ := AllInCostIn(t.Context(), 100, "KWD", "FR", false, true, nil); breakdown != "+KWD 4.995 carry-on" {
+	if _, breakdown, _ := AllInCostIn(t.Context(), 100, "KWD", "FR", false, true, nil, 1); breakdown != "+KWD 4.995 carry-on" {
 		t.Errorf("KWD: breakdown = %q, want \"+KWD 4.995 carry-on\"", breakdown)
 	}
 }

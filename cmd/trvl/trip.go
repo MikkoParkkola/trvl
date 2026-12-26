@@ -327,12 +327,12 @@ func printTripPlan(ctx context.Context, targetCurrency string, result *trip.Plan
 	}
 
 	oneWayOK := outOK && retOK
-	fTotal := (cheapOut + cheapRet) * float64(result.Guests)
+	fTotal := cheapOut + cheapRet // each fare is the total for the guests
 	hTotal := cheapHotel
 
 	// Prefer the cheaper of {two one-ways, native single-ticket round-trip}. A
 	// native round-trip fare is one bookable ticket whose price is already the
-	// full round-trip per person, so it competes directly against cheapOut+cheapRet.
+	// full round-trip total, so it competes directly against cheapOut+cheapRet.
 	// Surface it (and use it in the total) only when it is genuinely cheaper, or
 	// when a one-way leg could not be converted, so the existing split display
 	// stays the headline whenever it wins.
@@ -341,7 +341,7 @@ func printTripPlan(ctx context.Context, targetCurrency string, result *trip.Plan
 		if cheapRT, rtOK := toCur(rt.Price, rt.Currency); rtOK && cheapRT > 0 && (!oneWayOK || cheapRT < cheapOut+cheapRet) {
 			fmt.Printf("  %s Round-trip fare (1 ticket): %s — %s — %s\n\n",
 				models.Bold("🎫"), formatPrice(cheapRT, cur), rt.Airline, rt.Route)
-			fTotal = cheapRT * float64(result.Guests)
+			fTotal = cheapRT
 			oneWayOK = true
 		}
 	}

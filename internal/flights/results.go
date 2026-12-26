@@ -35,7 +35,7 @@ func mergeRankedFlights(ctx context.Context, googleFlights, kiwiFlights, skiplag
 	// Carry-on-baseline comparable price (base fare + unavoidable carry-on fee on
 	// overhead-only LCCs) so ranking is not fooled by bare LCC fares. FF benefits
 	// + checked-bag preference refine this at the MCP layer (user profile).
-	merged, unranked = baselineFees(ctx, merged)
+	merged, unranked = baselineFees(ctx, merged, opts.Party())
 	sortFlightResults(merged, opts.SortBy)
 	return merged, unranked
 }
@@ -49,7 +49,7 @@ const carryOnFeeCurrency = "EUR"
 // changed in place. A fare whose fee has no rate into its currency is not
 // priced: it is returned in unranked and left out of the first slice. Nothing
 // reads preferences or the network but the converter.
-func baselineFees(ctx context.Context, flights []models.FlightResult) (priced, unranked []models.FlightResult) {
+func baselineFees(ctx context.Context, flights []models.FlightResult, party int) (priced, unranked []models.FlightResult) {
 	priced = flights[:0:0]
 	for i := range flights {
 		f := &flights[i]
@@ -57,7 +57,7 @@ func baselineFees(ctx context.Context, flights []models.FlightResult) (priced, u
 			priced = append(priced, *f)
 			continue
 		}
-		allIn, breakdown, ok := AllInCostIn(ctx, f.Price, f.Currency, f.Legs[0].AirlineCode, false, true, nil)
+		allIn, breakdown, ok := AllInCostIn(ctx, f.Price, f.Currency, f.Legs[0].AirlineCode, false, true, nil, party)
 		if !ok {
 			unranked = append(unranked, *f)
 			continue
@@ -477,7 +477,7 @@ func easyjetSearchEligible(client *batchexec.Client, opts SearchOptions) bool {
 // is one-way nonstop economy; round-trip / non-economy / alliance filters skip
 // it. An airline filter, if present, must include easyJet (U2).
 func easyjetEligibleOptions(opts SearchOptions) bool {
-	if opts.ReturnDate != "" {
+	if opts.ReturnDate != "" || opts.Party() > 1 { // errPartyPrice
 		return false
 	}
 	if len(opts.Alliances) > 0 {
@@ -521,7 +521,7 @@ func vuelingSearchEligible(client *batchexec.Client, opts SearchOptions) bool {
 // is one-way nonstop economy; round-trip / non-economy / alliance filters skip
 // it. An airline filter, if present, must include Vueling (VY).
 func vuelingEligibleOptions(opts SearchOptions) bool {
-	if opts.ReturnDate != "" {
+	if opts.ReturnDate != "" || opts.Party() > 1 { // errPartyPrice
 		return false
 	}
 	if len(opts.Alliances) > 0 {
@@ -565,7 +565,7 @@ func norwegianSearchEligible(client *batchexec.Client, opts SearchOptions) bool 
 // here is one-way nonstop economy; round-trip / non-economy / alliance filters
 // skip it. An airline filter, if present, must include Norwegian (DY).
 func norwegianEligibleOptions(opts SearchOptions) bool {
-	if opts.ReturnDate != "" {
+	if opts.ReturnDate != "" || opts.Party() > 1 { // errPartyPrice
 		return false
 	}
 	if len(opts.Alliances) > 0 {

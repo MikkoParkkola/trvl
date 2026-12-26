@@ -465,6 +465,9 @@ func searchAFKLMNativeRoundTrip(ctx context.Context, origin, destination, date, 
 		slog.Debug("afklm: NewProvider error (non-ErrNoCredential); skipping default merge inclusion", "err", logredact.Err(err))
 		return nil, []models.ProviderStatus{afklmFailureStatus(err, "setup: "+err.Error())}
 	}
+	if opts.Party() > 1 {
+		return nil, []models.ProviderStatus{partyPriceSkip("native_roundtrip:afklm", "AFKLM (native round-trip)")}
+	}
 
 	res, err := p.SearchFlights(ctx, origin, destination, date, models.FlightSearchOptions{
 		ReturnDate: returnDate,

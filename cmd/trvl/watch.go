@@ -79,6 +79,7 @@ func watchAddCmd() *cobra.Command {
 		Use:   "add ORIGIN DESTINATION",
 		Short: "Add a price watch",
 		Long: `Add a new price watch for a flight or hotel route.
+Flight prices in a watch are for one adult.
 
 Three modes:
   Specific date:  --depart 2026-07-01        Check one date
@@ -176,7 +177,7 @@ Examples:
 	cmd.Flags().StringVar(&returnDate, "return", "", "Return/check-out date (YYYY-MM-DD)")
 	cmd.Flags().StringVar(&departFrom, "from", "", "Date range start (YYYY-MM-DD)")
 	cmd.Flags().StringVar(&departTo, "to", "", "Date range end (YYYY-MM-DD)")
-	cmd.Flags().Float64Var(&belowPrice, "below", 0, "Alert when price drops below this amount")
+	cmd.Flags().Float64Var(&belowPrice, "below", 0, "Alert when price drops below this amount (a flight price is for one adult)")
 	cmd.Flags().StringVar(&currency, "currency", "", "Currency for price alerts (e.g. EUR). Empty = API default")
 	cmd.Flags().StringVar(&watchType, "type", "flight", "Watch type: flight or hotel")
 	cmd.Flags().StringVar(&webhookURL, "webhook", "", "URL to POST JSON payload on price drop")

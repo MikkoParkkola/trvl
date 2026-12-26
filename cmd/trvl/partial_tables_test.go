@@ -25,7 +25,7 @@ func TestPrintFlightsTable_PartialCoverage(t *testing.T) {
 	models.UseColor = false
 	withTempHome(t)
 	out := captureStdout(t, func() {
-		_ = printFlightsTable(cancelledTestContext(t), "HEL", "AMS", tableFlights(tablePartialStatuses), false)
+		_ = printFlightsTable(cancelledTestContext(t), "HEL", "AMS", tableFlights(tablePartialStatuses), false, 1)
 	})
 	if !strings.Contains(out, "Partial coverage:") || !strings.Contains(out, "- Kiwi: ") {
 		t.Errorf("table must name the failed provider:\n%s", out)
@@ -35,7 +35,7 @@ func TestPrintFlightsTable_PartialCoverage(t *testing.T) {
 	}
 
 	complete := captureStdout(t, func() {
-		_ = printFlightsTable(cancelledTestContext(t), "HEL", "AMS", tableFlights(tablePartialStatuses[1:]), false)
+		_ = printFlightsTable(cancelledTestContext(t), "HEL", "AMS", tableFlights(tablePartialStatuses[1:]), false, 1)
 	})
 	if strings.Contains(complete, "Partial coverage") || !strings.Contains(complete, "Cheapest:") {
 		t.Errorf("a complete search keeps the plain cheapest line and no note:\n%s", complete)

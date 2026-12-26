@@ -48,7 +48,7 @@ type FlightResult struct {
 // The watch store, grid store, and probe cache are read independently: a watch
 // store failure still yields shift-day and Tier-1 savings (which do not depend
 // on it).
-func Flight(origin, dest, date, returnDate string, result *models.FlightSearchResult, now time.Time) FlightResult {
+func Flight(origin, dest, date, returnDate string, adults int, result *models.FlightSearchResult, now time.Time) FlightResult {
 	var out FlightResult
 	if result == nil || !result.Success || len(result.Flights) == 0 || origin == "" || dest == "" {
 		return out
@@ -57,7 +57,7 @@ func Flight(origin, dest, date, returnDate string, result *models.FlightSearchRe
 
 	// Price-position + observation logging (watch store; independent best-effort).
 	if store, err := watch.DefaultStore(); err == nil && store.Load() == nil {
-		_ = obslog.FlightSearch(store, origin, dest, date, returnDate, result)
+		_ = obslog.FlightSearch(store, origin, dest, date, returnDate, adults, result)
 		// A blank currency yields no position at all (trvl#570). RoutePrices
 		// exact-matches its argument since #564, so an empty one selects every
 		// currencyless observation on the route -- and those can be different
@@ -73,7 +73,7 @@ func Flight(origin, dest, date, returnDate string, result *models.FlightSearchRe
 		// saving at least rendered a conspicuous double space where the currency
 		// belonged, whereas a position renders normally and reads as trustworthy.
 		if cur := strings.ToUpper(strings.TrimSpace(cheapestCurrency)); cheapestPrice > 0 && cur != "" {
-			key := watch.FlightRouteKey(origin, dest, date, returnDate)
+			key := watch.FlightRouteKey(origin, dest, date, returnDate, adults)
 			p := pricesignal.Compute(store.RoutePrices(key, cur), cheapestPrice, 0)
 			out.Position = &p
 		}
@@ -86,8 +86,12 @@ func Flight(origin, dest, date, returnDate string, result *models.FlightSearchRe
 	if s := counterfactual.VsHistory(out.Position, cheapestCurrency, now); s != nil {
 		out.Savings = append(out.Savings, *s)
 	}
-	out.Savings = append(out.Savings, ShiftDay(origin, dest, date, now)...)
-	out.Savings = append(out.Savings, Tier1(origin, dest, now)...)
+	// The grid and the probe cache are filled by watches, for one adult: like
+	// the history, they say nothing about a party's total.
+	if adults <= 1 {
+		out.Savings = append(out.Savings, ShiftDay(origin, dest, date, now)...)
+		out.Savings = append(out.Savings, Tier1(origin, dest, now)...)
+	}
 	return out
 }
 

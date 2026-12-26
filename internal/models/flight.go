@@ -44,6 +44,8 @@ const (
 
 // FlightResult represents a single flight option with price and routing.
 type FlightResult struct {
+	// Price is the total for all travellers searched for, and so are
+	// OriginalPrice and ComparablePrice.
 	Price    float64 `json:"price"`
 	Currency string  `json:"currency"`
 	// OriginalPrice and OriginalCurrency are the fare as the source quoted it,

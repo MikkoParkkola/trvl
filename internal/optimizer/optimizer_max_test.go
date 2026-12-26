@@ -269,7 +269,7 @@ func TestPriceCandidate_emptyFlights(t *testing.T) {
 		flights:  []models.FlightResult{},
 	}
 	input := OptimizeInput{Currency: "EUR"}
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 	if c.allInCost != 0 {
 		t.Errorf("expected allInCost=0 for empty flights, got %.2f", c.allInCost)
 	}
@@ -284,7 +284,7 @@ func TestPriceCandidate_prePricedWithTransfer(t *testing.T) {
 		currency:     "EUR",
 	}
 	input := OptimizeInput{Currency: "EUR"}
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 	if c.allInCost != 60 {
 		t.Errorf("expected allInCost=60 for prePriced, got %.2f", c.allInCost)
 	}
@@ -298,7 +298,7 @@ func TestPriceCandidate_prePricedNoTransfer(t *testing.T) {
 		currency:  "EUR",
 	}
 	input := OptimizeInput{Currency: "EUR"}
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 	if c.allInCost != 75 {
 		t.Errorf("expected allInCost=75, got %.2f", c.allInCost)
 	}
@@ -316,7 +316,7 @@ func TestPriceCandidate_multipleFlightsSelectsCheapest(t *testing.T) {
 		},
 	}
 	input := OptimizeInput{Currency: "EUR"}
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 	if c.baseCost != 150 {
 		t.Errorf("expected baseCost=150, got %.2f", c.baseCost)
 	}

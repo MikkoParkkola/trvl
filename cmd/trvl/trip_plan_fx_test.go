@@ -60,8 +60,8 @@ func TestPrintTripPlan_AllConvertedPrintsTotal(t *testing.T) {
 			t.Errorf("printTripPlan: %v", err)
 		}
 	})
-	// Flights (50+40)x2 = 180, hotel 200, total 380.
-	if !strings.Contains(out, "Flights: EUR 180 + Hotel: EUR 200") || !strings.Contains(out, "EUR 380") {
+	// Flights 50+40 = 90 for both guests, hotel 200, total 290.
+	if !strings.Contains(out, "Flights: EUR 90 + Hotel: EUR 200") || !strings.Contains(out, "EUR 290") {
 		t.Errorf("output lacks the converted total:\n%s", out)
 	}
 }
@@ -110,8 +110,8 @@ func TestPrintTripPlan_RoundTripFareStandsInForFailedLeg(t *testing.T) {
 	r.ReturnFlights[0].Currency = "GBP"
 	r.RoundTripFares = []trip.PlanFlight{{Price: 300, Currency: "USD", Airline: "Finnair", Route: "HEL-BCN-HEL"}}
 	out := printPlan(t, "EUR", r)
-	// Round trip 150 x 2 guests, hotel 200, total 500.
-	if !strings.Contains(out, "Flights: EUR 300 + Hotel: EUR 200") || !strings.Contains(out, "EUR 500") {
+	// Round trip 150 for both guests, hotel 200, total 350.
+	if !strings.Contains(out, "Flights: EUR 150 + Hotel: EUR 200") || !strings.Contains(out, "EUR 350") {
 		t.Errorf("output lacks the round-trip total:\n%s", out)
 	}
 }

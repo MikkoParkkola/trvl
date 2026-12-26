@@ -19,6 +19,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -124,12 +125,12 @@ func SearchRyanair(ctx context.Context, origin, destination, date, currency stri
 
 	results := make([]models.FlightResult, 0, len(parsed.Fares))
 	for _, f := range parsed.Fares {
-		results = append(results, mapRyanairFare(f.Outbound, currency))
+		results = append(results, mapRyanairFare(f.Outbound, currency, opts.Party()))
 	}
-	return results, nil
+	return forParty(results, opts.Party()), nil
 }
 
-func mapRyanairFare(s ryanairSegment, fallbackCurrency string) models.FlightResult {
+func mapRyanairFare(s ryanairSegment, fallbackCurrency string, party int) models.FlightResult {
 	cur := s.Price.CurrencyCode
 	if cur == "" {
 		cur = fallbackCurrency
@@ -151,7 +152,7 @@ func mapRyanairFare(s ryanairSegment, fallbackCurrency string) models.FlightResu
 		Stops:      0,
 		Provider:   "ryanair",
 		Legs:       []models.FlightLeg{leg},
-		BookingURL: ryanairBookingURL(s.DepartureAirport.IataCode, s.ArrivalAirport.IataCode, s.DepartureDate),
+		BookingURL: ryanairBookingURL(s.DepartureAirport.IataCode, s.ArrivalAirport.IataCode, s.DepartureDate, party),
 	}
 }
 
@@ -178,13 +179,13 @@ func ryanairDuration(dep, arr string) int {
 	return mins
 }
 
-func ryanairBookingURL(origin, destination, departureDate string) string {
+func ryanairBookingURL(origin, destination, departureDate string, party int) string {
 	day := departureDate
 	if t, err := time.Parse(ryanairTimeLayout, departureDate); err == nil {
 		day = t.Format("2006-01-02")
 	}
 	q := url.Values{}
-	q.Set("adults", "1")
+	q.Set("adults", strconv.Itoa(party))
 	q.Set("dateOut", day)
 	q.Set("originIata", strings.ToUpper(origin))
 	q.Set("destinationIata", strings.ToUpper(destination))

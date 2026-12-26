@@ -196,7 +196,7 @@ func TestPriceCandidate_AllZeroPrices(t *testing.T) {
 	}
 	input := OptimizeInput{}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	if c.allInCost != 0 {
 		t.Errorf("expected allInCost=0 for all-zero prices, got %f", c.allInCost)
@@ -213,7 +213,7 @@ func TestPriceCandidate_NegativePrice(t *testing.T) {
 	}
 	input := OptimizeInput{}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	// cheapestFlight prefers positive prices.
 	if c.baseCost != 100 {
@@ -239,7 +239,7 @@ func TestPriceCandidate_WithFFStatus(t *testing.T) {
 		NeedCheckedBag: true,
 	}
 	input.defaults()
-	priceCandidate(c, input)
+	priceCandidate(t.Context(), c, input)
 
 	// With FF status, ffSavings should be >= 0 (depends on baggage module).
 	if c.ffSavings < 0 {

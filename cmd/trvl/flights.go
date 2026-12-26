@@ -242,24 +242,14 @@ Examples:
 			var pricePos *pricesignal.Position
 			var savings []counterfactual.Saving
 			now := time.Now()
-			if fr, ok := searchPriceFeed(origins, destinations, date, returnDate, result, now); ok {
+			if fr, ok := searchPriceFeed(origins, destinations, date, returnDate, opts.Party(), result, now); ok {
 				pricePos = fr.Position
 				savings = fr.Savings
 
 				// MIK-6234 Tier 2: opt-in, budget-gated cold-route fan-out. The
 				// probe lane is separate from interactive traffic; if exhausted
 				// it refuses rather than issuing a silent fan-out.
-				if deep {
-					cheapest := cheapestFlightPrice(result.Flights)
-					in := hacks.DetectorInput{
-						Origin:      origins[0],
-						Destination: destinations[0],
-						Date:        date,
-						ReturnDate:  returnDate,
-						Currency:    result.Flights[0].Currency,
-						NaivePrice:  cheapest * float64(adults),
-						Passengers:  adults,
-					}
+				if in, priced := detectorInput(origins[0], destinations[0], date, returnDate, result.Flights, opts); deep && priced {
 					probed, st := cfprobe.Default().Probe(now, func() []hacks.Hack {
 						// Partial-sweep signalling is surfaced by `trvl hacks`;
 						// here the hacks are supplementary savings notes on a
@@ -315,7 +305,7 @@ Examples:
 				return models.FormatJSON(os.Stdout, result)
 			}
 
-			if err := printFlightsTable(cmd.Context(), strings.Join(origins, ","), strings.Join(destinations, ","), result, explain); err != nil {
+			if err := printFlightsTable(cmd.Context(), strings.Join(origins, ","), strings.Join(destinations, ","), result, explain, opts.Party()); err != nil {
 				return err
 			}
 			printPricePosition(os.Stdout, pricePos)
@@ -342,8 +332,8 @@ Examples:
 	cmd.Flags().StringVar(&maxStops, "stops", "any", "Max stops: any, nonstop, one_stop, two_plus")
 	cmd.Flags().StringVar(&sortBy, "sort", "", "Sort by: cheapest, duration, departure, arrival")
 	cmd.Flags().StringSliceVar(&airlines, "airline", nil, "Filter by airline IATA code (repeatable)")
-	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers")
-	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default); 0 = no limit. Overrides the saved profile budget cap when set.")
+	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers; prices are the total for all travellers")
+	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default), compared with the total for all travellers; 0 = no limit. Overrides the saved profile budget cap when set.")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")
 	cmd.Flags().StringVar(&targetCurrency, "currency", "", "Currency every fare is converted to, compared and budgeted in (e.g. EUR, USD). Empty = your display currency (EUR by default)")
 	cmd.Flags().BoolVar(&compareCabins, "compare-cabins", false, "Compare prices across all cabin classes (economy, premium, business, first)")
@@ -405,7 +395,7 @@ func applyCurrencyFlags(opts *flights.SearchOptions, currency string, maxPrice i
 // printFlightsTable renders flight results as an ASCII table. Every fare in
 // result.Flights is already in the ranking currency (the search converts them);
 // fares that could not be converted are listed apart under the table.
-func printFlightsTable(ctx context.Context, origin, destination string, result *models.FlightSearchResult, explain bool) error {
+func printFlightsTable(ctx context.Context, origin, destination string, result *models.FlightSearchResult, explain bool, party int) error {
 	if !result.Success {
 		_, _ = fmt.Fprintf(os.Stderr, "Search failed: %s\n", result.Error)
 		return nil
@@ -448,6 +438,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 	matchedDeals := matchRouteDeals(ctx, origin, destination)
 	models.Banner(os.Stdout, "✈️", fmt.Sprintf("Flights · %s", result.TripType), bannerLines...)
 	fmt.Println()
+	printPartyNote(party)
 	// Some providers failed: say so above the table, so the list and the
 	// cheapest line below are not read as the whole market (MIK-8088).
 	partialNote := models.PartialCoverageNote(result.ProviderStatuses)
@@ -507,7 +498,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 			if airlineCode == "" {
 				continue
 			}
-			allIn, breakdown, ok := allInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses)
+			allIn, breakdown, ok := allInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses, party)
 			if !ok {
 				allInData[i] = allInInfo{unavailable: true}
 				showAllIn = true
@@ -743,9 +734,9 @@ func soloFailureResult(result *models.FlightSearchResult, provider string, err e
 // its price signals. ok is false when the search spans several airports (its
 // cheapest fare has no one route to be filed under) or found nothing.
 // returnDate keeps a round trip in its own series (MIK-10963).
-func searchPriceFeed(origins, destinations []string, date, returnDate string, result *models.FlightSearchResult, now time.Time) (pricefeed.FlightResult, bool) {
+func searchPriceFeed(origins, destinations []string, date, returnDate string, adults int, result *models.FlightSearchResult, now time.Time) (pricefeed.FlightResult, bool) {
 	if len(origins) != 1 || len(destinations) != 1 || result == nil || len(result.Flights) == 0 {
 		return pricefeed.FlightResult{}, false
 	}
-	return pricefeed.Flight(origins[0], destinations[0], date, returnDate, result, now), true
+	return pricefeed.Flight(origins[0], destinations[0], date, returnDate, adults, result, now), true
 }

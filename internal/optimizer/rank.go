@@ -1,21 +1,52 @@
 package optimizer
 
 import (
+	"context"
 	"math"
 	"sort"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/baggage"
+	"github.com/MikkoParkkola/trvl/internal/destinations"
+	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/hacks"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
+// Variables so tests convert without the live rates.
+var (
+	convertCurrency = destinations.ConvertCurrency
+	allInCostIn     = flights.AllInCostIn
+)
+
+// bagFeeLeftOut ends the strategy of a flight whose bag fee has no rate.
+const bagFeeLeftOut = " (bag fee not included: no exchange rate)"
+
 // priceCandidate computes all-in cost for a searched candidate.
-func priceCandidate(c *candidate, input OptimizeInput) {
+func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
+	guests := float64(max(input.Guests, 1))
+	// Ground costs come from tables, in euros for one traveller; flight fares
+	// are the party's total. ground makes them alike: the party's total in the
+	// candidate's currency. Without a rate the candidate stays unpriced, which
+	// drops it from the ranking.
+	ground := func(eur float64) (float64, bool) {
+		if eur == 0 {
+			return 0, true
+		}
+		total, got := convertCurrency(ctx, eur*guests, "EUR", strings.ToUpper(c.currency))
+		return total, got != "" && strings.EqualFold(got, c.currency)
+	}
+
 	// Pre-priced candidates (rail, ferry) already have baseCost set.
 	// No bag fees for ground transport.
 	if c.prePriced {
-		c.allInCost = c.baseCost + c.transferCost
+		c.currency = strings.ToUpper(c.currency)
+		base, baseOK := ground(c.baseCost)
+		transfer, transferOK := ground(c.transferCost)
+		if baseOK && transferOK {
+			c.baseCost, c.transferCost = base, transfer
+			c.allInCost = base + transfer
+		}
 		return
 	}
 
@@ -38,27 +69,47 @@ func priceCandidate(c *candidate, input OptimizeInput) {
 
 	c.baseCost = bestFlight.Price
 	c.currency = bestFlight.Currency
+	transfer, ok := ground(c.transferCost)
+	if !ok {
+		return
+	}
+	c.transferCost = transfer
 
-	// Check for error fare / flash sale.
-	isRoundTrip := c.returnDate != ""
-	if hackType, ok := hacks.CheckErrorFare(c.origin, c.dest, c.baseCost, isRoundTrip); ok {
-		c.hackTypes = append(c.hackTypes, hackType)
+	// Check for error fare / flash sale: the limits are in euros for one
+	// traveller, the fare is the total for all guests. Without a rate there is
+	// nothing to judge.
+	eur, got := convertCurrency(ctx, c.baseCost/guests, strings.ToUpper(c.currency), "EUR")
+	if c.currency != "" && got == "EUR" {
+		if hackType, ok := hacks.CheckErrorFare(c.origin, c.dest, eur, c.returnDate != ""); ok {
+			c.hackTypes = append(c.hackTypes, hackType)
+		}
 	}
 
-	// Compute baggage costs via AllInCost.
+	// Compute baggage costs via AllInCostIn.
 	ffStatuses := convertFFStatuses(input.FFStatuses)
 	airlineCode := ""
 	if len(bestFlight.Legs) > 0 {
 		airlineCode = bestFlight.Legs[0].AirlineCode
 	}
 
-	allIn, _ := baggage.AllInCost(
-		bestFlight.Price,
-		airlineCode,
-		input.NeedCheckedBag,
-		!input.CarryOnOnly, // needCarryOn = opposite of carryOnOnly
-		ffStatuses,
-	)
+	allInWith := func(statuses []baggage.FFStatus) (float64, bool) {
+		allIn, _, ok := allInCostIn(
+			ctx,
+			bestFlight.Price,
+			bestFlight.Currency,
+			airlineCode,
+			input.NeedCheckedBag,
+			!input.CarryOnOnly, // needCarryOn = opposite of carryOnOnly
+			statuses,
+			int(guests),
+		)
+		return allIn, ok
+	}
+	allIn, rated := allInWith(ffStatuses)
+	if !rated {
+		allIn = bestFlight.Price
+		c.strategy += bagFeeLeftOut
+	}
 
 	c.bagCost = allIn - bestFlight.Price
 	if c.bagCost < 0 {
@@ -66,19 +117,11 @@ func priceCandidate(c *candidate, input OptimizeInput) {
 	}
 
 	// FF savings: difference between cost without FF and cost with FF.
-	allInNoFF, _ := baggage.AllInCost(
-		bestFlight.Price,
-		airlineCode,
-		input.NeedCheckedBag,
-		!input.CarryOnOnly,
-		nil, // no FF statuses
-	)
-	c.ffSavings = allInNoFF - allIn
-	if c.ffSavings < 0 {
-		c.ffSavings = 0
+	if without, ok := allInWith(nil); ok && rated && without > allIn {
+		c.ffSavings = without - allIn
 	}
 
-	// All-in = base + bags - FF savings + transfer cost
+	// All-in = base + bags + transfer cost. The FF benefit is already in allIn.
 	c.allInCost = allIn + c.transferCost
 }
 
@@ -99,12 +142,17 @@ func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResul
 	}
 
 	// Identify baseline (the direct booking candidate) to determine the
-	// reference currency for cross-candidate comparison.
+	// reference currency for cross-candidate comparison. It goes by its name: a
+	// cheap direct fare carries an error-fare label like any other. When it has
+	// no price, the first option without a label stands in.
 	var baseline *candidate
 	for _, c := range priced {
-		if len(c.hackTypes) == 0 {
+		if strings.TrimSuffix(c.strategy, bagFeeLeftOut) == baselineStrategy {
 			baseline = c
 			break
+		}
+		if baseline == nil && len(c.hackTypes) == 0 {
+			baseline = c
 		}
 	}
 

@@ -152,7 +152,7 @@ func Optimize(ctx context.Context, input OptimizeInput) (*OptimizeResult, error)
 	// Phase 3: PRICE candidates.
 	for _, c := range candidates {
 		if c.searched {
-			priceCandidate(c, input)
+			priceCandidate(ctx, c, input)
 		}
 	}
 
@@ -334,16 +334,15 @@ func expandCandidates(input OptimizeInput) []*candidate {
 	}
 
 	// 8. Rail competition: competitive rail corridor as ground alternative.
-	// Note: rail/ferry fares are EUR-denominated reference prices. We tag
-	// them with the input currency so they sort alongside flight results.
-	// Precision loss is acceptable — these are indicative, not bookable prices.
+	// Note: rail/ferry fares are indicative prices in euros for one traveller.
+	// currency is the one to rank them in: priceCandidate converts them into it.
 	if minFare, operators, ok := hacks.CompetitiveRailRoute(origin, dest); ok {
 		candidates = append(candidates, &candidate{
 			origin:     origin,
 			dest:       dest,
 			departDate: input.DepartDate,
 			returnDate: input.ReturnDate,
-			strategy:   fmt.Sprintf("Take train (%s) — fares from €%.0f", strings.Join(operators, ", "), minFare),
+			strategy:   fmt.Sprintf("Take train (%s) — fares from €%.0f per person", strings.Join(operators, ", "), minFare),
 			hackTypes:  []string{"rail_competition", "ground_alternative"},
 			prePriced:  true,
 			baseCost:   minFare,
@@ -352,8 +351,9 @@ func expandCandidates(input OptimizeInput) []*candidate {
 		})
 	}
 
-	// 9. Ferry cabin: overnight ferry replaces a hotel night.
-	if cabinEUR, hotelSavings, operator, ok := hacks.OvernightFerryRoute(origin, dest); ok {
+	// 9. Ferry cabin: overnight ferry replaces a hotel night. The table does not
+	// say whether its price is per person or per cabin, so groups are not offered it.
+	if cabinEUR, hotelSavings, operator, ok := hacks.OvernightFerryRoute(origin, dest); ok && input.Guests <= 1 {
 		candidates = append(candidates, &candidate{
 			origin:     origin,
 			dest:       dest,
