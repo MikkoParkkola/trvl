@@ -71,6 +71,14 @@ const FixHintGoogleNotAsked = "GOOGLE_NOT_ASKED"
 // browser (MIK-11488).
 const FixHintGoogleRetryLink = "GOOGLE_RETRY_LINK"
 
+// FixHintNeedsBrowser marks a source that dropped out because it answers only
+// through a real browser and trvl had none to use: the FixHint says what to
+// install or switch on (MIK-11605).
+const FixHintNeedsBrowser = "NEEDS_BROWSER"
+
+// NoBrowserHint is the FixHint of a source that found no installed browser.
+const NoBrowserHint = "this site answers only through a real browser, and none was found on this computer. Install Chrome, Chromium, Brave or Edge, then search again"
+
 // noteCodes are the FixHint codes printed as stated limitations.
 var noteCodes = map[string]bool{
 	FixHintFilterUnsupported: true, FixHintFilterAppliedLocally: true,

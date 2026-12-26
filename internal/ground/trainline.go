@@ -362,7 +362,7 @@ func SearchTrainline(ctx context.Context, from, to, date, currency string, allow
 		firstBody, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 		_ = resp.Body.Close()
 		if !allowBrowserFallbacks {
-			return nil, fmt.Errorf("trainline: HTTP 403: %s", firstBody)
+			return nil, trainlineRefused(firstBody, trainlineSwitchOnHint)
 		}
 
 		// Tier 1 (highest confidence): a Chrome-impersonating TLS client (browser
@@ -443,7 +443,8 @@ func SearchTrainline(ctx context.Context, from, to, date, currency string, allow
 		// anti-bot challenge resolve. If it clears silently, retry with the
 		// harvested cookies — NO window. Only an interactive captcha that a
 		// headless browser cannot solve falls through to a VISIBLE window.
-		if res, rErr := trainlineResolveChallenge(ctx, trainlineHomeURL); rErr != nil {
+		res, rErr := trainlineResolveChallenge(ctx, trainlineHomeURL)
+		if rErr != nil {
 			slog.Debug("trainline headless challenge resolve failed", "err", logredact.Err(rErr))
 		} else if res != nil && res.Status == providers.ChallengeCleared {
 			if ch := cookieSliceToHeader(res.Cookies); ch != "" {
@@ -476,6 +477,9 @@ func SearchTrainline(ctx context.Context, from, to, date, currency string, allow
 			slog.Debug("trainline browser scraper failed", "err", logredact.Err(bErr))
 		}
 
+		if errors.Is(rErr, providers.ErrNoBrowserFound) {
+			return nil, trainlineRefused(firstBody, models.NoBrowserHint)
+		}
 		return nil, fmt.Errorf("trainline: HTTP 403: %s", firstBody)
 	}
 
@@ -485,6 +489,21 @@ func SearchTrainline(ctx context.Context, from, to, date, currency string, allow
 	}
 
 	return readAndParseTrainlineResponse(resp.Body, from, to, date, currency)
+}
+
+// trainlineSwitchOnHint says how to get Trainline's fares when the browser
+// route, off by default, was not tried.
+const trainlineSwitchOnHint = "this site refused the plain request. trvl can ask through a browser when you add --allow-browser-fallbacks " +
+	"(MCP allow_browser_fallbacks); that needs Chrome, Chromium, Brave or Edge on this computer"
+
+// trainlineRefused is Trainline's 403 with what the user can do about it.
+func trainlineRefused(body []byte, hint string) error {
+	return &models.ProviderNotice{
+		Reason:      models.ReasonBlocked,
+		FixHint:     hint,
+		FixHintCode: models.FixHintNeedsBrowser,
+		Err:         fmt.Errorf("trainline: HTTP 403: %s", body),
+	}
 }
 
 // trainlineViaTier1 POSTs the journey-search request through a Chrome-impersonating

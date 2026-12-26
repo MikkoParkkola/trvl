@@ -533,6 +533,50 @@ func TestSearchTrainline_NoFallbackHonest403(t *testing.T) {
 	}
 }
 
+// TestTrainlineRefusal_SaysWhatABrowserWouldDo: a refused Trainline search says
+// how to get its fares, switched on or not, and still counts as a failure
+// (MIK-11605). Another browser failure keeps the plain error.
+func TestTrainlineRefusal_SaysWhatABrowserWouldDo(t *testing.T) {
+	for name, tc := range map[string]struct {
+		allow   bool
+		resolve error
+		want    string // part of the hint; "" for none
+	}{
+		"browser route off":    {false, nil, "--allow-browser-fallbacks"},
+		"no browser installed": {true, providers.ErrNoBrowserFound, "Install Chrome"},
+		"browser tried":        {true, errStubbedFallback, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resetTrainlineSeams(t)
+			trainlineDo = func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader("no")), Header: make(http.Header)}, nil
+			}
+			trainlineResolveChallenge = func(context.Context, string) (*providers.ChallengeResult, error) { return nil, tc.resolve }
+
+			_, err := SearchTrainline(context.Background(), "Paris", "Lyon", "2027-01-20", "EUR", tc.allow)
+			results := make(chan providerResult, 1)
+			results <- providerResult{name: "trainline", err: err}
+			close(results)
+			_, failures, statuses := collectGroundResults(results)
+
+			if len(failures) != 1 || len(statuses) != 1 {
+				t.Fatalf("failures = %v, statuses = %+v, want one of each", failures, statuses)
+			}
+			st := statuses[0]
+			if st.EffectiveReason() != models.ReasonBlocked || !strings.Contains(st.Error, "HTTP 403") {
+				t.Errorf("row = %+v, want a blocked row with the 403", st)
+			}
+			if tc.want == "" {
+				if st.FixHint != "" || st.FixHintCode != "" {
+					t.Errorf("hint = %q (%s), want none", st.FixHint, st.FixHintCode)
+				}
+			} else if st.FixHintCode != models.FixHintNeedsBrowser || !strings.Contains(st.FixHint, tc.want) {
+				t.Errorf("hint = %q (%s), want it to hold %q", st.FixHint, st.FixHintCode, tc.want)
+			}
+		})
+	}
+}
+
 func TestCookieSliceToHeader(t *testing.T) {
 	tests := []struct {
 		name string

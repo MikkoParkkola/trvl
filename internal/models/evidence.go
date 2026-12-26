@@ -61,9 +61,10 @@ var ErrNotApplicable = errors.New("provider does not serve this route")
 // and FixHint tells the caller what would improve the answer. Reason is one of
 // the Reason* constants; Err is the underlying cause.
 type ProviderNotice struct {
-	Reason  string
-	FixHint string
-	Err     error
+	Reason      string
+	FixHint     string
+	FixHintCode string // optional, e.g. FixHintNeedsBrowser
+	Err         error
 }
 
 func (n *ProviderNotice) Error() string {

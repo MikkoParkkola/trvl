@@ -142,9 +142,11 @@ func printGroundTable(ctx context.Context, targetCurrency string, result *models
 // printGroundNotes prints the fix hint of every provider that answered with a
 // caveat (a ProviderNotice), also when filters left no route to show, and of a
 // provider that answered with nothing on file and a hint (Baolau's page link).
+// A failed provider is named only when a browser would bring it back.
 func printGroundNotes(statuses []models.ProviderStatus) {
 	for _, st := range statuses {
-		if (st.Status != models.StatusOK && st.Status != models.StatusCheckedNoHit) || st.FixHint == "" {
+		answered := st.Status == models.StatusOK || st.Status == models.StatusCheckedNoHit
+		if st.FixHint == "" || (!answered && st.FixHintCode != models.FixHintNeedsBrowser) {
 			continue
 		}
 		name := st.Name

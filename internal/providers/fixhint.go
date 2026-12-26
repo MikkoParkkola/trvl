@@ -3,6 +3,8 @@ package providers
 import (
 	"errors"
 	"strings"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // FixHintCode is a typed enum identifying the root cause of a provider failure.
@@ -44,6 +46,12 @@ func classifyProviderError(err error) (FixHintCode, string) {
 	if errors.Is(err, ErrDestinationRefused) {
 		return FixHintDestinationRefused,
 			"Refused by the destination policy: the provider points at a loopback, private, or link-local address. Point it at a public host, or set " + AllowLocalEnv + "=1 if this is a local mock you meant to reach."
+	}
+
+	// By sentinel, before the message text, which also holds "http 403" or
+	// "cookie" when the browser was the last thing tried.
+	if errors.Is(err, ErrNoBrowserFound) {
+		return models.FixHintNeedsBrowser, models.NoBrowserHint
 	}
 
 	switch {

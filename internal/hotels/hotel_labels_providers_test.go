@@ -15,6 +15,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/breaker"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/providers"
 )
 
 // stubGoogleHotels makes the Google fetch return hotels without any network
@@ -157,6 +158,19 @@ func TestSideProvidersGetEnglishCityGoogleGetsLocal(t *testing.T) {
 		if len(*asked) == 0 || (*asked)[0] != "Wien" {
 			t.Errorf("%s: Google fetch asked for %v, want Wien", city, *asked)
 		}
+	}
+}
+
+// TestHotelStatus_NoBrowserSaysWhatToInstall: Booking.com drops out on a
+// computer without a browser, and the row says so (MIK-11605).
+func TestHotelStatus_NoBrowserSaysWhatToInstall(t *testing.T) {
+	err := fmt.Errorf("acquire aws-waf-token: %w", providers.ErrNoBrowserFound)
+	row := hotelProviderStatusFromError("booking", "Booking.com", err)
+	if row.FixHintCode != models.FixHintNeedsBrowser || !strings.Contains(row.FixHint, "Install Chrome") {
+		t.Errorf("row = %+v, want NEEDS_BROWSER and what to install", row)
+	}
+	if row := hotelProviderStatusFromError("booking", "Booking.com", errors.New("http 500")); row.FixHint != "" {
+		t.Errorf("another failure got the browser hint: %+v", row)
 	}
 }
 

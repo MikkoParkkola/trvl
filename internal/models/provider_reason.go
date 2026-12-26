@@ -135,7 +135,8 @@ func (p ProviderStatus) MarshalJSON() ([]byte, error) {
 }
 
 // ProviderFailureLines renders each provider that did not answer as
-// "- Name: reason (error)", or "" if none failed. A search where every
+// "- Name: reason (error)", with the fix below it when a browser would bring
+// the provider back, or "" if none failed. A search where every
 // provider failed is reported through its error alone (MCP tools/call drops
 // structured output on error; the CLI returns before printing), so these
 // lines are how a user tells a block from an outage.
@@ -151,7 +152,11 @@ func ProviderFailureLines(statuses []ProviderStatus) string {
 		if name == "" {
 			name = st.ID
 		}
-		lines = append(lines, "- "+name+": "+st.EffectiveReason()+" ("+st.Error+")")
+		line := "- " + name + ": " + st.EffectiveReason() + " (" + st.Error + ")"
+		if st.FixHintCode == FixHintNeedsBrowser {
+			line += "\n  Fix: " + st.FixHint
+		}
+		lines = append(lines, line)
 	}
 	if len(lines) == 0 {
 		return ""

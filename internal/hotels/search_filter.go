@@ -12,6 +12,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/fareintel"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/providers"
 )
 
 // DefaultMaxDistanceKm is the distance cap the hotel list entry points (trvl
@@ -423,13 +424,16 @@ func hotelProviderStatusFromError(id, name string, err error) models.ProviderSta
 	if errors.Is(err, models.ErrNotApplicable) {
 		return models.ProviderStatus{ID: id, Name: name, Status: models.StatusSkipped, Reason: models.ReasonCityNotServed}
 	}
-	status := models.ClassifyProviderError(err)
-	return models.ProviderStatus{
+	row := models.ProviderStatus{
 		ID:     id,
 		Name:   name,
-		Status: status,
+		Status: models.ClassifyProviderError(err),
 		Error:  err.Error(),
 	}
+	if errors.Is(err, providers.ErrNoBrowserFound) {
+		row.FixHint, row.FixHintCode = models.NoBrowserHint, models.FixHintNeedsBrowser
+	}
+	return row
 }
 
 func coalesceProviderStatuses(statuses []models.ProviderStatus) []models.ProviderStatus {
