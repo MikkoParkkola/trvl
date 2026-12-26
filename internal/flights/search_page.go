@@ -84,6 +84,12 @@ func localPageFilters(opts SearchOptions) []string {
 	if opts.DepartAfter != "" || opts.DepartBefore != "" {
 		local = append(local, "departure time")
 	}
+	if opts.Arrive != (TimeWindow{}) {
+		local = append(local, "landing time")
+	}
+	if opts.ReturnDepart != (TimeWindow{}) || opts.ReturnArrive != (TimeWindow{}) {
+		local = append(local, "times of the return flight")
+	}
 	return local
 }
 

@@ -102,7 +102,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	}
 
 	outbound, outErr := searchLeg(legCtx, client, origin, destination, date, legOpts)
-	inbound, inErr := searchLeg(legCtx, client, destination, origin, returnDate, legOpts)
+	inbound, inErr := searchLeg(legCtx, client, destination, origin, returnDate, legOpts.wayBack())
 
 	var outFlights, inFlights []models.FlightResult
 	if outbound != nil {
@@ -208,7 +208,11 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		merged = append(merged, composed...)
 		sortFlightResults(merged, opts.SortBy)
 		if len(merged) > roundTripMaxResults {
-			merged = capRoundTripRows(merged, opts.DepartAfter, opts.DepartBefore, roundTripMaxResults)
+			earliest := ""
+			if opts.hasTimeWindow() {
+				earliest = "00:00" // every row already fits its own windows
+			}
+			merged = capRoundTripRows(merged, earliest, "", roundTripMaxResults)
 			truncated = true
 		}
 		composed = merged

@@ -40,3 +40,15 @@ func TestFlightSearchResultNoteFieldsJSON(t *testing.T) {
 		}
 	}
 }
+
+// Carriers serve the airline filter only; they add no key to a leg's JSON.
+func TestFlightLegCarriersStayOutOfTheJSON(t *testing.T) {
+	plain, err := json.Marshal(FlightLeg{Airline: "Finnair, Ryanair"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, err := json.Marshal(FlightLeg{Airline: "Finnair, Ryanair", Carriers: "AY FR"})
+	if err != nil || string(with) != string(plain) {
+		t.Errorf("leg JSON = %s, want %s (%v)", with, plain, err)
+	}
+}

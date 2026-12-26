@@ -30,6 +30,9 @@ type FlightLeg struct {
 	// the round-trip composer so consumers can distinguish the return legs from
 	// the outbound legs in the otherwise-flat Legs slice.
 	Direction string `json:"direction,omitempty"`
+	// Carriers are the airline codes ("AY FR") of every flight in a leg that stands for
+	// a whole journey, as Skiplagged's do. For filters only, so not in the JSON.
+	Carriers string `json:"-"`
 }
 
 // FareType classifies how a round-trip price was assembled. See FlightResult.FareType.

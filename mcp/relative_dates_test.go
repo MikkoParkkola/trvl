@@ -88,8 +88,9 @@ var notADateProperty = map[string]string{
 	"add_trip_leg.start_time":      "a date-time with a time of day, stored as given",
 	"add_trip_leg.end_time":        "a date-time with a time of day, stored as given",
 	"configure_provider.endpoint":  "a URL",
-	"search_flights.depart_after":  "a time of day (HH:MM)",
-	"search_flights.depart_before": "a time of day (HH:MM)",
+	"search_flights.depart":        "a time of day (HH:MM-HH:MM)",
+	"search_flights.return_depart": "a time of day (HH:MM-HH:MM)",
+	"search_flights.return_arrive": "a time of day (HH:MM-HH:MM)",
 	"search_route.depart_after":    "a time of day or a full date-time, not a calendar date",
 }
 

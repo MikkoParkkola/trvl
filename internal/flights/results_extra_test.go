@@ -257,8 +257,8 @@ func TestKiwiEligibleOptions_RoundTrip(t *testing.T) {
 
 func TestKiwiEligibleOptions_WithAirlines(t *testing.T) {
 	opts := SearchOptions{Airlines: []string{"AY"}}
-	if kiwiEligibleOptions(opts) {
-		t.Error("expected not eligible with airline filter")
+	if !kiwiEligibleOptions(opts) {
+		t.Error("Kiwi takes an airline filter, so it is asked")
 	}
 }
 

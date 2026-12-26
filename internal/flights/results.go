@@ -81,7 +81,7 @@ func filterFlightResults(flights []models.FlightResult, opts SearchOptions) []mo
 		if overBudget(f, opts) {
 			continue
 		}
-		if opts.MaxDuration > 0 && f.Duration > opts.MaxDuration {
+		if opts.MaxDuration > 0 && longestWay(f) > opts.MaxDuration {
 			continue
 		}
 		if opts.MaxStops == models.NonStop && f.Stops > 0 {
@@ -90,7 +90,7 @@ func filterFlightResults(flights []models.FlightResult, opts SearchOptions) []mo
 		if opts.MaxStops == models.OneStop && f.Stops > 1 {
 			continue
 		}
-		if !flightDepartsWithinWindow(f, opts.DepartAfter, opts.DepartBefore) {
+		if !fitsTimeWindows(f, opts) {
 			continue
 		}
 		filtered = append(filtered, f)
@@ -113,50 +113,11 @@ func filterFlightsByAirline(flights []models.FlightResult, airlines []string) []
 	if len(flights) == 0 {
 		return nil
 	}
-
-	want := make(map[string]bool, len(airlines))
-	for _, airline := range airlines {
-		code := strings.TrimSpace(strings.ToUpper(airline))
-		if code != "" {
-			want[code] = true
-		}
-	}
-	if len(want) == 0 {
-		return flights
-	}
-
-	filtered := flights[:0]
-	for _, f := range flights {
-		matched := false
-		for _, leg := range f.Legs {
-			if want[strings.ToUpper(leg.AirlineCode)] {
-				matched = true
-				break
-			}
-		}
-		if matched {
-			filtered = append(filtered, f)
-		}
-	}
-	return filtered
+	return FilterByAirline(flights, airlines)
 }
 
 func flightDepartsWithinWindow(f models.FlightResult, after, before string) bool {
-	if after == "" && before == "" {
-		return true
-	}
-	if len(f.Legs) == 0 || len(f.Legs[0].DepartureTime) < len("2006-01-02T15:04") {
-		return false
-	}
-
-	clock := f.Legs[0].DepartureTime[len("2006-01-02T"):]
-	if after != "" && clock < after {
-		return false
-	}
-	if before != "" && clock > before {
-		return false
-	}
-	return true
+	return fitsTimeWindows(f, SearchOptions{DepartAfter: after, DepartBefore: before})
 }
 
 func sortFlightResults(flights []models.FlightResult, sortBy models.SortBy) {
@@ -310,8 +271,8 @@ func skiplaggedSearchEligible(client *batchexec.Client, opts SearchOptions) bool
 
 func skiplaggedEligibleOptions(opts SearchOptions) bool {
 	// Skiplagged supports return dates, cabin class, max stops, sort, and
-	// adults — but not airline/alliance filters or baggage requirements.
-	if len(opts.Airlines) > 0 || len(opts.Alliances) > 0 {
+	// adults and airlines — but not alliance filters or baggage requirements.
+	if len(opts.Alliances) > 0 {
 		return false
 	}
 	if opts.CarryOnBags > 0 || opts.CheckedBags > 0 || opts.RequireCheckedBag {
@@ -327,7 +288,7 @@ func kiwiEligibleOptions(opts SearchOptions) bool {
 	if opts.ReturnDate != "" {
 		return false
 	}
-	if len(opts.Airlines) > 0 || len(opts.Alliances) > 0 {
+	if len(opts.Alliances) > 0 {
 		return false
 	}
 	if opts.CarryOnBags > 0 || opts.CheckedBags > 0 {

@@ -662,6 +662,7 @@ func buildKiwiSearchArgs(origin, destination, departureDate, currency string, op
 			args["returnDate"] = rd
 		}
 	}
+	setKiwiFilters(args, opts)
 	if s := opts.kiwiStays; s != nil {
 		args["departureDateTo"] = s.lastDay
 		args["nights_in_dst_from"], args["nights_in_dst_to"] = s.minNights, s.maxNights

@@ -1,6 +1,7 @@
 package flights
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -111,8 +112,10 @@ func FilterByAirline(flights []models.FlightResult, airlines []string) []models.
 	out := make([]models.FlightResult, 0, len(flights))
 	for _, f := range flights {
 		for _, leg := range f.Legs {
-			code := strings.ToUpper(strings.TrimSpace(leg.AirlineCode))
-			if _, ok := wanted[code]; ok {
+			if slices.ContainsFunc(append(strings.Fields(leg.Carriers), leg.AirlineCode), func(code string) bool {
+				_, ok := wanted[strings.ToUpper(strings.TrimSpace(code))]
+				return ok
+			}) {
 				out = append(out, f)
 				break
 			}

@@ -173,6 +173,9 @@ func TestMatrixSearchURLSuppressedBy(t *testing.T) {
 		{"exclude basic economy", func(o *SearchOptions) { o.ExcludeBasic = true }},
 		{"earliest departure", func(o *SearchOptions) { o.DepartAfter = "06:00" }},
 		{"latest departure", func(o *SearchOptions) { o.DepartBefore = "22:00" }},
+		{"landing time", func(o *SearchOptions) { o.Arrive.Before = "18:00" }},
+		{"return departure", func(o *SearchOptions) { o.ReturnDepart.After = "17:00" }},
+		{"return landing", func(o *SearchOptions) { o.ReturnArrive.Before = "23:00" }},
 		{"less emissions", func(o *SearchOptions) { o.LessEmissions = true }},
 	}
 	for _, c := range cases {
@@ -326,7 +329,7 @@ var matrixCheckedOptions = []string{
 	"ReturnDate", "CabinClass", "MaxStops", "Airlines", "Adults",
 	"DepartureFlexDays", "ReturnFlexDays", "Currency", "MaxPrice", "MaxDuration",
 	"CarryOnBags", "CheckedBags", "ExcludeBasic", "Alliances", "DepartAfter",
-	"DepartBefore", "LessEmissions", "RequireCheckedBag",
+	"DepartBefore", "Arrive", "ReturnDepart", "ReturnArrive", "LessEmissions", "RequireCheckedBag",
 }
 
 var matrixIgnoredOptions = map[string]string{

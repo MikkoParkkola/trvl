@@ -118,6 +118,9 @@ func MatrixSearchURL(origins, dests []string, date string, opts SearchOptions) (
 		{opts.ExcludeBasic, "exclude basic economy"},
 		{opts.DepartAfter != "", "earliest departure"},
 		{opts.DepartBefore != "", "latest departure"},
+		{opts.Arrive != TimeWindow{}, "landing time"},
+		{opts.ReturnDepart != TimeWindow{}, "return departure"},
+		{opts.ReturnArrive != TimeWindow{}, "return landing"},
 		{opts.LessEmissions, "less emissions"},
 	} {
 		if c.set {

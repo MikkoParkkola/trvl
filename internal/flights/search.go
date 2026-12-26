@@ -71,11 +71,14 @@ type SearchOptions struct {
 	CheckedBags int // Checked bags filter (0 = no filter, 1+ = require N checked bags included)
 	// Wire format at outer[1][10] is []any{carryOn, checked} — verified via live probe.
 	// Scalar int returns 400 Bad Request; array is required.
-	ExcludeBasic  bool     // Exclude basic economy fares
-	Alliances     []string // Alliance filter; e.g. ["STAR_ALLIANCE", "ONEWORLD", "SKYTEAM"]
-	DepartAfter   string   // Earliest departure time "HH:MM" (e.g. "06:00")
-	DepartBefore  string   // Latest departure time "HH:MM" (e.g. "22:00")
-	LessEmissions bool     // Only show flights with less emissions
+	ExcludeBasic  bool       // Exclude basic economy fares
+	Alliances     []string   // Alliance filter; e.g. ["STAR_ALLIANCE", "ONEWORLD", "SKYTEAM"]
+	DepartAfter   string     // Earliest departure time "HH:MM" (e.g. "06:00")
+	DepartBefore  string     // Latest departure time "HH:MM" (e.g. "22:00")
+	Arrive        TimeWindow // Landing time of the way out, or of a one-way trip
+	ReturnDepart  TimeWindow // Departure time of the way back
+	ReturnArrive  TimeWindow // Landing time of the way back
+	LessEmissions bool       // Only show flights with less emissions
 
 	// Client-side post-filters (applied after server response).
 	RequireCheckedBag bool // Only show flights with ≥1 free checked bag
@@ -180,7 +183,7 @@ func SearchFlights(ctx context.Context, origin, destination, date string, opts S
 // AFKLM-suppressed and an AFKLM-included request cannot collide on one cache
 // entry and serve each other's results.
 func flightSearchKey(origin, destination, date string, opts SearchOptions) string {
-	return fmt.Sprintf("flight|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%v|%v|%v|%s|%s|%s|%v|%s",
+	return fmt.Sprintf("flight|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%v|%v|%v|%s|%s|%s|%v|%s|%v|%v|%v",
 		origin, destination, date, opts.ReturnDate,
 		opts.CabinClass, opts.MaxStops, opts.SortBy, opts.Adults,
 		opts.MaxPrice, opts.MaxDuration, opts.CarryOnBags, opts.CheckedBags,
@@ -188,6 +191,7 @@ func flightSearchKey(origin, destination, date string, opts SearchOptions) strin
 		opts.ExcludeBasic, opts.LessEmissions, opts.RequireCheckedBag,
 		canonicalStringSlice(opts.Alliances), opts.DepartAfter, opts.DepartBefore,
 		opts.suppressAFKLM, providerTimeoutKey(opts.ProviderTimeout),
+		opts.Arrive, opts.ReturnDepart, opts.ReturnArrive,
 	)
 }
 

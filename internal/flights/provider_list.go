@@ -161,6 +161,8 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 					err:    err,
 				}
 			}
+			// Not every source takes every filter, so trvl holds its answer to them.
+			res.Flights = filterFlightResults(res.Flights, providerOpts)
 			status := models.ProviderStatus{ID: name, Name: name, Status: okOrNoHit(len(res.Flights)), Results: len(res.Flights)}
 			if len(res.ProviderStatuses) > 0 {
 				status = res.ProviderStatuses[0]
