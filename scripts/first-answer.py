@@ -74,7 +74,7 @@ for name, args in QUESTIONS:
     calls.clear()
     with tempfile.TemporaryDirectory() as home:
         env = {"PATH": os.environ["PATH"], "HOME": home, "HTTPS_PROXY": proxy, "HTTP_PROXY": proxy,
-               "TRVL_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "TRVL_NO_BROWSER_COOKIES": "1"}
+               "TRVL_NO_TELEMETRY": "1", "TRVL_ALLOW_PRIVATE_PROXY": "1", "DO_NOT_TRACK": "1", "TRVL_NO_BROWSER_COOKIES": "1"}
         start = time.time()
         try:
             r = subprocess.run([trvl, *args, "--format", "json"], capture_output=True, text=True, env=env, timeout=150)
