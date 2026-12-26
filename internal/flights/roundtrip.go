@@ -39,7 +39,8 @@ import (
 const (
 	// roundTripLegCandidates bounds how many of the cheapest priced one-way
 	// options from each direction are considered when pairing, capping the
-	// N(outbound) x N(inbound) combinatorial blow-up.
+	// N(outbound) x N(inbound) combinatorial blow-up. The cheapest nonstop joins
+	// them when it is dearer (topPricedFlights).
 	roundTripLegCandidates = 8
 	// roundTripMaxResults bounds the number of composed itineraries returned,
 	// sorted cheapest-total first. When more pairings exist than this, the
@@ -126,7 +127,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	composed, truncated, implComposed := composePlausibleRoundTrips(outFlights, inFlights, opts, origin, destination)
 	// Why each leg row that no shown pair uses is left out: its pairs were cut
 	// by the cap, else rejected by a plausibility rule.
-	// ponytail: pairs again (at most 8 x 8, pure) rather than threading causes
+	// ponytail: pairs again (at most 9 x 9, pure) rather than threading causes
 	// through composePlausibleRoundTrips.
 	allPairs := composeAllRoundTrips(outFlights, inFlights, opts)
 	plausiblePairs, _ := dropImplausible(allPairs, origin, destination, opts.ReturnDate)
@@ -207,13 +208,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		merged = append(merged, composed...)
 		sortFlightResults(merged, opts.SortBy)
 		if len(merged) > roundTripMaxResults {
-			// #472: window-aware truncation — keep the cheapest window-compliant
-			// native round-trip even if it falls beyond the price cutoff, so the
-			// post-search time-window filter still has a compliant native fare to
-			// surface instead of falling back to composed multi-stops. When no
-			// departure-time window is requested at the search layer this is a
-			// plain cheapest-max truncation.
-			merged = retainCompliantNativeRoundTrip(merged, opts.DepartAfter, opts.DepartBefore, roundTripMaxResults)
+			merged = capRoundTripRows(merged, opts.DepartAfter, opts.DepartBefore, roundTripMaxResults)
 			truncated = true
 		}
 		composed = merged
@@ -348,7 +343,7 @@ func composeAllRoundTrips(outbound, inbound []models.FlightResult, opts SearchOp
 // whether more existed.
 func capRoundTrips(all []models.FlightResult) (composed []models.FlightResult, truncated bool) {
 	if len(all) > roundTripMaxResults {
-		return all[:roundTripMaxResults], true
+		return capRoundTripRows(all, "", "", roundTripMaxResults), true
 	}
 	return all, false
 }
@@ -412,7 +407,8 @@ func composedProviderLabel(outbound, inbound string) string {
 }
 
 // topPricedFlights returns up to n cheapest flights that carry a usable price
-// (Price > 0 and a currency). Unpriced options are excluded so a composed total
+// (Price > 0 and a currency), and after them the cheapest nonstop when none of
+// the n is one. Unpriced options are excluded so a composed total
 // is never a sum that includes a zero.
 func topPricedFlights(flights []models.FlightResult, n int) []models.FlightResult {
 	priced := make([]models.FlightResult, 0, len(flights))
@@ -424,10 +420,17 @@ func topPricedFlights(flights []models.FlightResult, n int) []models.FlightResul
 	sort.SliceStable(priced, func(i, j int) bool {
 		return compareFlightPrices(priced[i].PriceForRanking(), priced[j].PriceForRanking()) < 0
 	})
-	if len(priced) > n {
-		priced = priced[:n]
+	if len(priced) <= n {
+		return priced
 	}
-	return priced
+	nonstop := func(f models.FlightResult) bool { return nonstopWays(f) > 0 }
+	top := priced[:n:n]
+	if !slices.ContainsFunc(top, nonstop) {
+		if i := slices.IndexFunc(priced, nonstop); i >= 0 {
+			top = append(top, priced[i])
+		}
+	}
+	return top
 }
 
 // prefixLegStatuses namespaces a leg's per-provider statuses by direction so a
