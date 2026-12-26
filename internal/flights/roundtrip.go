@@ -189,6 +189,8 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// only Google's were filtered.
 	nativeRT = filterNativeStops(nativeRT, opts.MaxStops, causes)
 	nativeUnranked = filterNativeStops(nativeUnranked, opts.MaxStops, causes)
+	nativeRT = FilterByLongLayover(nativeRT, opts.MinLayover, opts.LayoverAt)
+	nativeUnranked = FilterByLongLayover(nativeUnranked, opts.MinLayover, opts.LayoverAt)
 	causes.markDrops(nativeRT, origin, destination, returnDate)
 	causes.markDrops(nativeUnranked, origin, destination, returnDate)
 	nativeRT, implNative := dropImplausible(nativeRT, origin, destination, returnDate)

@@ -1,11 +1,14 @@
 package flights
 
 import (
+	"context"
 	"encoding/hex"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -93,5 +96,38 @@ func TestSourcesAskedForAConnectingAirport(t *testing.T) {
 	}
 	if skiplaggedEligibleOptions(opts) || skiplaggedEligibleOptions(SearchOptions{MinLayover: 90}) {
 		t.Error("Skiplagged does not say where a trip connects, so it must not be asked")
+	}
+}
+
+// A round-trip fare a source sells as one goes through the layover filter too.
+func TestLayoverFilterReachesNativeRoundTrips(t *testing.T) {
+	seg := func(from, to, dep, arr string) kiwiSegment {
+		return kiwiSegment{From: from, To: to, DepartureTime: dep, ArrivalTime: arr, Carrier: "VY", FlightNumber: "2"}
+	}
+	fare := mapKiwiItinerary(kiwiItinerary{Price: 60,
+		Outbound: &kiwiLeg{From: "AMS", To: "BCN", Segments: []kiwiSegment{seg("AMS", "BCN", "2027-04-08T07:00", "2027-04-08T09:20")}},
+		Inbound: &kiwiLeg{From: "BCN", To: "AMS", Stops: 1, Segments: []kiwiSegment{
+			seg("BCN", "MAD", "2027-04-15T10:00", "2027-04-15T11:20"),
+			seg("MAD", "AMS", "2027-04-15T13:00", "2027-04-15T15:40"),
+		}},
+	}, "EUR")
+	orig := searchSkiplaggedNativeRT
+	searchSkiplaggedNativeRT = func(context.Context, *batchexec.Client, string, string, string, string, SearchOptions, string) ([]models.FlightResult, []models.ProviderStatus) {
+		return []models.FlightResult{fare}, nil
+	}
+	t.Cleanup(func() { searchSkiplaggedNativeRT = orig })
+	for _, c := range []struct {
+		opts SearchOptions
+		kept bool
+	}{
+		{SearchOptions{LayoverAt: []string{"MAD"}, MinLayover: 90}, true},
+		{SearchOptions{LayoverAt: []string{"FRA"}}, false},
+		{SearchOptions{MinLayover: 180}, false},
+	} {
+		c.opts.ReturnDate, c.opts.afklmNewProvider = "2027-04-15", noAFKLM
+		res, err := searchRoundTripComposed(WithoutGooglePage(t.Context()), batchexec.NewTestClient("http://127.0.0.1:0"), "AMS", "BCN", "2027-04-08", c.opts)
+		if kept := err == nil && slices.ContainsFunc(res.Flights, func(f models.FlightResult) bool { return f.Provider == "kiwi" }); kept != c.kept {
+			t.Errorf("layover at %v of %d minutes: fare shown %v, want %v (%v)", c.opts.LayoverAt, c.opts.MinLayover, kept, c.kept, err)
+		}
 	}
 }

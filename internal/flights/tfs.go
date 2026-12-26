@@ -22,10 +22,9 @@ package flights
 //
 // fli sends no other parameter on the search page.
 //
-// Not mirrored from fli: carrier/alliance include and exclude (segment fields
-// 6 and 7), layover airports and bounds (15, 17, 18), multi-airport origins,
-// and the field-16 max-uint64 pin that only booking deep links carry. trvl's
-// caller has no use for them yet.
+// Not mirrored from fli: excluded carriers and alliances (segment field 7), a
+// longest layover (18), multi-airport origins, and the field-16 max-uint64 pin
+// that only booking deep links carry.
 
 import "encoding/base64"
 
