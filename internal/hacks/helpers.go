@@ -140,8 +140,8 @@ func addDays(date string, n int) string {
 // isOvernightRoute returns true when departure is in the evening and arrival
 // is the next morning — a heuristic for night buses/trains.
 func isOvernightRoute(departureISO, arrivalISO string) bool {
-	dep, err1 := time.Parse("2006-01-02T15:04", departureISO)
-	arr, err2 := time.Parse("2006-01-02T15:04", arrivalISO)
+	dep, err1 := parseLocalMinute(departureISO)
+	arr, err2 := parseLocalMinute(arrivalISO)
 	if err1 != nil || err2 != nil {
 		// Try without date part (HH:MM only strings from ground providers).
 		// Treat as overnight if dep hour >= 20 or dep hour <= 2.
@@ -156,8 +156,16 @@ func isOvernightRoute(departureISO, arrivalISO string) bool {
 	arrHour := arr.Hour()
 	nightDepart := depHour >= 19 || depHour <= 2
 	morningArrive := arrHour >= 4 && arrHour <= 13
-	spansDays := arr.After(dep.Add(6 * time.Hour))
-	return nightDepart && morningArrive && spansDays
+	took := arr.Sub(dep)
+	oneNight := took > 6*time.Hour && took < 24*time.Hour
+	return nightDepart && morningArrive && oneNight
+}
+
+// parseLocalMinute reads the local date and time of a timestamp and leaves out
+// the seconds and the UTC offset that some ground providers add.
+func parseLocalMinute(s string) (time.Time, error) {
+	const layout = "2006-01-02T15:04"
+	return time.Parse(layout, s[:min(len(s), len(layout))])
 }
 
 // parseHour extracts the hour from "HH:MM" or "YYYY-MM-DDTHH:MM" strings.

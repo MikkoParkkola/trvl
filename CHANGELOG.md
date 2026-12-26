@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- "Take the overnight bus" is suggested only for a trip of one night. trvl could not read the arrival time FlixBus sends, so a 33-hour trip from Helsinki to Prague over two nights counted as an overnight bus (MIK-11660).
+
 ## [1.37.0] - 2026-12-26
 
 ### Changed
