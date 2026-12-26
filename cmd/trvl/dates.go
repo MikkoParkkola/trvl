@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 func datesCmd() *cobra.Command {
@@ -75,6 +77,12 @@ Examples:
 
 			merged := &models.DateSearchResult{Success: true, TripType: tripTypeLabel(roundTrip)}
 			ctx := cmd.Context()
+			if term.IsTerminal(int(os.Stderr.Fd())) {
+				ctx = flights.WithDateProgress(ctx, func(nights, done, total int) { printDateProgress(os.Stderr, nights, done, total) })
+				if roundTrip {
+					_, _ = fmt.Fprintln(os.Stderr, "Reading the prices of the whole range...")
+				}
+			}
 			if roundTrip {
 				ctx = flights.WithReturnPrices(ctx, origin, destination, flights.DateSearchOptions{
 					FromDate: fromDate, ToDate: toDate, Adults: adults, Currency: targetCurrency,
@@ -165,6 +173,19 @@ func durationRange(duration, minDuration, maxDuration int) ([]int, error) {
 		out = append(out, d)
 	}
 	return out, nil
+}
+
+// printDateProgress rewrites one line in the terminal as the days are searched.
+func printDateProgress(w io.Writer, nights, done, total int) {
+	stay := ""
+	if nights > 0 {
+		stay = fmt.Sprintf(", stays of %d nights", nights)
+	}
+	end := ""
+	if done == total {
+		end = "\n"
+	}
+	_, _ = fmt.Fprintf(w, "\rChecking single days: %d of %d%s%s", done, total, stay, end)
 }
 
 // runDateSearch runs one per-date search for a single stay length.
