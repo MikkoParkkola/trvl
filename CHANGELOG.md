@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-26
+
 ### Changed
 
 - One-way date views (`trvl dates` and the cheapest-day searches built on it) need fewer Kiwi searches: trvl asks for a week of days at once, and asks a day on its own only when the week left it out.
