@@ -141,10 +141,13 @@ func (k *kiwiWeeks) view(t *testing.T, ctx context.Context, days int, opts DateS
 // The days' real searches find what the week stored: same currency, same
 // options. A mismatch would ask Kiwi again for every day.
 func TestDateViewDaysReadTheWeek(t *testing.T) {
-	for _, currency := range []string{"", "USD"} {
+	convert := flightCurrencyConverter
+	t.Cleanup(func() { flightCurrencyConverter = convert })
+	flightCurrencyConverter = func(_ context.Context, amount float64, _, to string) (float64, string) { return amount, to }
+	for _, currency := range []string{"EUR", "USD"} {
 		k := serveKiwiWeeks(t, allDays())
 		asked, view := k.view(t, t.Context(), 7, DateSearchOptions{Adults: 2, Currency: currency})
-		wantDays(t, view, 2, upTo(7)...)
+		wantDaysIn(t, currency, view, 2, upTo(7)...)
 		if want := []string{"2027-02-04 +-3"}; !sameSet(asked, want) {
 			t.Errorf("currency %q: Kiwi asked %q, want %q", currency, asked, want)
 		}
@@ -153,13 +156,18 @@ func TestDateViewDaysReadTheWeek(t *testing.T) {
 
 func wantDays(t *testing.T, view *models.DateSearchResult, adults int, days ...int) {
 	t.Helper()
+	wantDaysIn(t, "EUR", view, adults, days...)
+}
+
+func wantDaysIn(t *testing.T, currency string, view *models.DateSearchResult, adults int, days ...int) {
+	t.Helper()
 	if len(view.Dates) != len(days) {
 		t.Fatalf("%d days priced, want %d: %+v", len(view.Dates), len(days), view.Dates)
 	}
 	for i, d := range days {
 		got, day := view.Dates[i], fmt.Sprintf("2027-02-%02d", d)
-		if got.Date != day || got.Price != float64((100+d)*adults) || got.Currency != "EUR" {
-			t.Errorf("day %d: %s %.0f %s, want %s %d EUR", i, got.Date, got.Price, got.Currency, day, (100+d)*adults)
+		if got.Date != day || got.Price != float64((100+d)*adults) || got.Currency != currency {
+			t.Errorf("day %d: %s %.0f %s, want %s %d %s", i, got.Date, got.Price, got.Currency, day, (100+d)*adults, currency)
 		}
 	}
 }
