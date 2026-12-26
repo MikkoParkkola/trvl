@@ -18,24 +18,25 @@ import (
 // optimisation itself may ask.
 const maxExtraGoogleLegs = 4
 
-// legPrices is everything known about the legs of a trip, by "FROM->TO".
+// legPrices is everything known about the legs of a trip.
 type legPrices struct {
-	price  map[string]float64
-	source map[string]string // the provider whose fare the price is
-	why    map[string]string // why a leg has no price
-	google map[string]bool   // legs Google answered
-	cur    string            // the currency of every price
+	price  map[legLookup]float64
+	source map[legLookup]string // the provider whose fare the price is
+	why    map[legLookup]string // why a leg has no price
+	google map[legLookup]bool   // legs Google answered
+	asked  []legLookup          // every leg searched, in order
+	cur    string               // the currency of every price
 	// refused is set when Google was asked for a leg and did not answer it.
 	refused bool
 }
 
 func newLegPrices(cur string) *legPrices {
-	return &legPrices{cur: cur, price: map[string]float64{}, source: map[string]string{}, why: map[string]string{}, google: map[string]bool{}}
+	return &legPrices{cur: cur, price: map[legLookup]float64{}, source: map[legLookup]string{}, why: map[legLookup]string{}, google: map[legLookup]bool{}}
 }
 
 // record keeps what one leg search found. A leg searched before keeps its
 // lower price: both were on sale moments apart.
-func (p *legPrices) record(leg string, result *models.FlightSearchResult, err error, cur string, askedGoogle bool) {
+func (p *legPrices) record(leg legLookup, result *models.FlightSearchResult, err error, cur string, askedGoogle bool) {
 	if askedGoogle {
 		p.google[leg] = result != nil && models.GoogleAnswered(result.ProviderStatuses)
 		p.refused = !p.google[leg]
@@ -60,10 +61,10 @@ func (p *legPrices) record(leg string, result *models.FlightSearchResult, err er
 func (p *legPrices) describe(r *MultiCityResult) {
 	r.legs, r.GoogleNotAsked = p, nil
 	for i, s := range r.Segments {
-		leg := s.From + "->" + s.To
+		leg := s.lookup()
 		r.Segments[i].Source = p.source[leg]
 		if !p.google[leg] {
-			r.GoogleNotAsked = append(r.GoogleNotAsked, leg)
+			r.GoogleNotAsked = append(r.GoogleNotAsked, leg.String())
 		}
 	}
 }
@@ -72,35 +73,36 @@ func (p *legPrices) describe(r *MultiCityResult) {
 // when Google did not answer the last leg asked, or could not complete a route.
 func (r *MultiCityResult) GoogleLegsLeft() int { return len(r.googleAsks()) }
 
-// googleAsks lists the legs worth a Google page, as "FROM->TO". With a route:
+func (s Segment) lookup() legLookup { return legLookup{s.From, s.To, s.Date} }
+
+// googleAsks lists the legs worth a Google page. With a route:
 // its legs Google has not answered, the dearest first. Without one: the legs
 // with no price of the order that lacks the fewest.
-func (r *MultiCityResult) googleAsks() []string {
+func (r *MultiCityResult) googleAsks() []legLookup {
 	if r.legs == nil || r.legs.refused {
 		return nil
 	}
 	if !r.Success {
 		return r.legsToARoute()
 	}
-	left := slices.DeleteFunc(slices.Clone(r.Segments), func(s Segment) bool { return r.legs.google[s.From+"->"+s.To] })
+	left := slices.DeleteFunc(slices.Clone(r.Segments), func(s Segment) bool { return r.legs.google[s.lookup()] })
 	slices.SortStableFunc(left, func(a, b Segment) int { return cmp.Compare(b.Price, a.Price) })
-	var asks []string
+	var asks []legLookup
 	for _, s := range left[:min(len(left), maxExtraGoogleLegs)] {
-		asks = append(asks, s.From+"->"+s.To)
+		asks = append(asks, s.lookup())
 	}
 	return asks
 }
 
 // legsToARoute is the shortest list of legs that, once priced, completes a
 // route, or nil when Google has no fare for one of them or it is too long.
-func (r *MultiCityResult) legsToARoute() []string {
-	var best []string
-	for _, order := range permutations(r.cities) {
-		var missing []string
+func (r *MultiCityResult) legsToARoute() []legLookup {
+	var best []legLookup
+	for _, order := range r.orders {
+		var missing []legLookup
 		hopeless := false
-		stops := append(append([]string{r.HomeAirport}, order...), r.HomeAirport)
-		for i, from := range stops[:len(stops)-1] {
-			if leg := from + "->" + stops[i+1]; r.legs.price[leg] <= 0 {
+		for _, leg := range r.plan.legs(order) {
+			if r.legs.price[leg] <= 0 {
 				missing = append(missing, leg)
 				hopeless = hopeless || r.legs.google[leg]
 			}
@@ -117,15 +119,14 @@ func (r *MultiCityResult) legsToARoute() []string {
 // the cheapest, so it stays. It stops at the first leg Google does not answer,
 // or when ctx ends; what was found until then is kept. Each leg is one Google
 // page, so ctx must carry no grant.
-func (r *MultiCityResult) AddGoogleFares(ctx context.Context, opts MultiCityOptions) {
+func (r *MultiCityResult) AddGoogleFares(ctx context.Context) {
 	asks := r.googleAsks()
 	if len(asks) == 0 {
 		return
 	}
 	cur := r.legs.cur
 	for _, leg := range asks {
-		from, to, _ := strings.Cut(leg, "->")
-		result, err := searchLeg(flights.WithGoogleGrant(ctx), from, to, legDate(r.HomeAirport, to, opts), flights.SearchOptions{
+		result, err := searchLeg(flights.WithGoogleGrant(ctx), leg.from, leg.to, leg.date, flights.SearchOptions{
 			SortBy: models.SortCheapest, Adults: 1, RankingCurrency: cur,
 		})
 		if ctx.Err() != nil {
@@ -136,25 +137,24 @@ func (r *MultiCityResult) AddGoogleFares(ctx context.Context, opts MultiCityOpti
 			break
 		}
 	}
-	*r = *r.legs.route(r.HomeAirport, r.cities, opts)
+	*r = *r.legs.route(r.plan, r.orders)
 }
 
-// route is the best route the leg prices allow, with the legs they lack.
-func (p *legPrices) route(home string, cities []string, opts MultiCityOptions) *MultiCityResult {
-	result := optimizeRoute(home, cities, p.price, p.cur, opts).withLegs(p, cities)
-	legs := unpricedLegList(home, cities, p.price, p.why)
+// route is the cheapest of the orders the leg prices allow, with the legs they
+// lack.
+func (p *legPrices) route(plan tripPlan, orders [][]string) *MultiCityResult {
+	result := optimizeRoute(plan, orders, p.price, p.cur)
+	result.plan, result.orders = plan, orders
+	p.describe(result)
+	legs := p.unpriced(plan)
 	if !result.Success {
 		result.Error = "no complete route: no fare for " + capLegs(legs)
-	} else if len(legs) > 0 {
+		return result
+	}
+	result.Notes = plan.notes(result, len(orders))
+	if len(legs) > 0 {
 		// Some orders could not be priced: the route is the best among the priced ones.
 		result.UnpricedLegs = capLegList(legs)
 	}
 	return result
-}
-
-// withLegs attaches the leg prices a result was built from.
-func (r *MultiCityResult) withLegs(p *legPrices, cities []string) *MultiCityResult {
-	r.cities = cities
-	p.describe(r)
-	return r
 }

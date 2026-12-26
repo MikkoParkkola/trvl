@@ -81,7 +81,7 @@ func TestAddGoogleFaresAsksTheRestOfTheRouteDearestFirst(t *testing.T) {
 	if !slices.Equal(r.GoogleNotAsked, []string{"BCN->ROM", "ROM->HEL"}) || r.GoogleLegsLeft() != 2 || r.TotalCost != 290 {
 		t.Fatalf("first answer: not asked %v, left %d, total %v", r.GoogleNotAsked, r.GoogleLegsLeft(), r.TotalCost)
 	}
-	r.AddGoogleFares(t.Context(), ringOpts)
+	r.AddGoogleFares(t.Context())
 	if !slices.Equal(d.asked, []string{"HEL->BCN", "ROM->HEL", "BCN->ROM"}) {
 		t.Errorf("Google was asked for %v, want the dearest remaining leg first", d.asked)
 	}
@@ -101,14 +101,14 @@ func TestAddGoogleFaresAsksTheRestOfTheRouteDearestFirst(t *testing.T) {
 func TestAddGoogleFaresStopsAtARefusal(t *testing.T) {
 	d := &googleDesk{kiwi: aRing(), google: map[string]float64{"HEL->BCN": 90}, down: map[string]bool{"ROM->HEL": true}}
 	r := optimiseRing(t, d)
-	r.AddGoogleFares(t.Context(), ringOpts)
+	r.AddGoogleFares(t.Context())
 	if len(d.asked) != 2 {
 		t.Errorf("Google was asked for %v; want nothing after the refusal", d.asked)
 	}
 	if r.TotalCost != 290 || len(r.GoogleNotAsked) != 2 || r.GoogleLegsLeft() != 0 {
 		t.Errorf("total %v, not answered %v, left %d; want the first answer kept", r.TotalCost, r.GoogleNotAsked, r.GoogleLegsLeft())
 	}
-	r.AddGoogleFares(t.Context(), ringOpts)
+	r.AddGoogleFares(t.Context())
 	if len(d.asked) != 2 {
 		t.Errorf("a second call asked Google again: %v", d.asked)
 	}
@@ -130,7 +130,7 @@ func TestAddGoogleFaresKeepsTheAnswerWhenInterrupted(t *testing.T) {
 			stop()
 		}
 	}
-	r.AddGoogleFares(ctx, ringOpts)
+	r.AddGoogleFares(ctx)
 	if !r.Success || r.TotalCost != 90+80+70 || !slices.Equal(r.GoogleNotAsked, []string{"BCN->ROM"}) {
 		t.Fatalf("total %v, not asked %v; want the leg answered before the interrupt and no more", r.TotalCost, r.GoogleNotAsked)
 	}
@@ -149,7 +149,7 @@ func TestAddGoogleFaresStaysWithinFivePages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.AddGoogleFares(t.Context(), ringOpts)
+	r.AddGoogleFares(t.Context())
 	if len(d.asked) != 5 || !slices.Equal(r.GoogleNotAsked, []string{"PRG->VIE", "VIE->HEL"}) {
 		t.Fatalf("asked %v, not asked %v; want five pages and the two cheapest legs left", d.asked, r.GoogleNotAsked)
 	}
@@ -163,13 +163,14 @@ func TestALegGoogleHasNoFareForIsAnswered(t *testing.T) {
 		ProviderStatuses: []models.ProviderStatus{{ID: "google_flights", Status: models.StatusCheckedNoHit}},
 	}
 	p := newLegPrices("EUR")
-	p.record("HEL->BCN", none, nil, "EUR", true)
-	if !p.google["HEL->BCN"] || p.refused || p.price["HEL->BCN"] != 100 {
-		t.Errorf("no fares from Google: answered %v, refused %v, price %v", p.google["HEL->BCN"], p.refused, p.price["HEL->BCN"])
+	out, on := legLookup{"HEL", "BCN", "2027-07-01"}, legLookup{"BCN", "ROM", "2027-07-01"}
+	p.record(out, none, nil, "EUR", true)
+	if !p.google[out] || p.refused || p.price[out] != 100 {
+		t.Errorf("no fares from Google: answered %v, refused %v, price %v", p.google[out], p.refused, p.price[out])
 	}
-	p.record("BCN->ROM", nil, context.DeadlineExceeded, "EUR", true)
-	if p.google["BCN->ROM"] || !p.refused {
-		t.Errorf("a failed search: answered %v, refused %v", p.google["BCN->ROM"], p.refused)
+	p.record(on, nil, context.DeadlineExceeded, "EUR", true)
+	if p.google[on] || !p.refused {
+		t.Errorf("a failed search: answered %v, refused %v", p.google[on], p.refused)
 	}
 }
 
@@ -187,7 +188,7 @@ func TestGooglePagesCompleteARoute(t *testing.T) {
 	if got := r.GoogleLegsLeft(); got != 1 {
 		t.Fatalf("%d pages to a route, want 1", got)
 	}
-	r.AddGoogleFares(t.Context(), ringOpts)
+	r.AddGoogleFares(t.Context())
 	if !r.Success || r.TotalCost != 100+90+120 || r.Error != "" {
 		t.Errorf("after Google: %+v", r)
 	}
@@ -203,8 +204,8 @@ func TestNoGooglePageForALegGoogleCannotPrice(t *testing.T) {
 	delete(d.kiwi, "ROM->BCN")
 	d.install(t)
 	r, _ := OptimizeMultiCity(t.Context(), "HEL", []string{"BCN", "ROM"}, ringOpts)
-	r.AddGoogleFares(t.Context(), ringOpts) // BCN->ROM
-	r.AddGoogleFares(t.Context(), ringOpts) // ROM->BCN
+	r.AddGoogleFares(t.Context()) // BCN->ROM
+	r.AddGoogleFares(t.Context()) // ROM->BCN
 	if left := r.GoogleLegsLeft(); left != 0 || r.Success || !strings.Contains(r.Error, "no complete route") {
 		t.Errorf("%d pages left, %+v", left, r)
 	}

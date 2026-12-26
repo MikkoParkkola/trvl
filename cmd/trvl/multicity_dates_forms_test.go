@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,5 +62,21 @@ func TestMultiCityDatesForms(t *testing.T) {
 				t.Errorf("dates passed on: %q and %q, want %q and %q", got.DepartDate, got.ReturnDate, tc.depart, tc.ret)
 			}
 		})
+	}
+}
+
+// --nights reaches the search, in the order of --visit.
+func TestMultiCityNightsFlag(t *testing.T) {
+	saved := optimizeMultiCity
+	t.Cleanup(func() { optimizeMultiCity = saved })
+	var got []int
+	optimizeMultiCity = func(_ context.Context, _ string, _ []string, o trip.MultiCityOptions) (*trip.MultiCityResult, error) {
+		got = o.Nights
+		return &trip.MultiCityResult{}, nil
+	}
+	cmd := multiCityCmd()
+	cmd.SetArgs([]string{"HEL", "--visit", "BCN,ROM", "--dates", "2027-07-01", "--nights", "4,3", "--format", "json"})
+	if err := cmd.Execute(); err != nil || !slices.Equal(got, []int{4, 3}) {
+		t.Errorf("nights %v, %v, want 4 and 3", got, err)
 	}
 }

@@ -531,7 +531,7 @@ func TestPrintMultiCityTable_Success(t *testing.T) {
 
 	for _, want := range []string{
 		"Multi-city from HEL",
-		"6 permutations",
+		"6 orders priced",
 		"HEL -> BCN -> ROM -> PAR -> HEL",
 		"EUR 120",
 		"EUR 80",

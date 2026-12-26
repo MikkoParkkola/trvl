@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -16,8 +16,9 @@ import (
 
 // MultiCityOptions configures a multi-city trip optimization.
 type MultiCityOptions struct {
-	DepartDate string // YYYY-MM-DD: the date of every leg but the one home
-	ReturnDate string // YYYY-MM-DD: the date of the leg back home (DepartDate when empty)
+	DepartDate string // YYYY-MM-DD: the date of the first leg
+	ReturnDate string // YYYY-MM-DD: the date of the leg back home (empty: after Nights, or DepartDate)
+	Nights     []int  // nights in each city, as listed (empty: spread evenly up to ReturnDate)
 	Currency   string // every leg is searched and priced in it (empty: display currency preference, else EUR)
 }
 
@@ -48,10 +49,13 @@ type MultiCityResult struct {
 	// GoogleNotAsked names the legs of the route without an answer from Google
 	// Flights: one search asks it for one leg.
 	GoogleNotAsked []string `json:"google_not_asked,omitempty"`
-	Error          string   `json:"error,omitempty"`
+	// Notes say how the days were chosen and how many orders were priced on them.
+	Notes []string `json:"notes,omitempty"`
+	Error string   `json:"error,omitempty"`
 
 	legs   *legPrices // the prices behind the route, for AddGoogleFares
-	cities []string   // as the user listed them
+	plan   tripPlan
+	orders [][]string // the orders priced on their own days
 }
 
 // MarshalJSON writes a failed result without cost fields: no route was priced,
@@ -75,9 +79,10 @@ func (r MultiCityResult) MarshalJSON() ([]byte, error) {
 // permutations of visit order and returns the one with the lowest total flight
 // cost. The route is: home -> city1 -> city2 -> ... -> cityN -> home.
 //
-// For each leg, it fetches the cheapest one-way flight price. For N cities,
-// there are N! permutations (720 for N=6), each requiring N+1 price lookups.
-// To avoid excessive API calls, prices are cached in a map.
+// Each leg is priced on the day it is flown: a leg leaves a city after the
+// nights spent there. Up to three cities that is at most 18 searches. With
+// more, the orders are ranked on one search per pair of cities, and only the
+// best few are priced on their own days.
 func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string, opts MultiCityOptions) (*MultiCityResult, error) {
 	if homeAirport == "" {
 		return nil, fmt.Errorf("home airport is required")
@@ -95,12 +100,12 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 	if err != nil {
 		return nil, fmt.Errorf("depart_date %q is not a YYYY-MM-DD date", opts.DepartDate)
 	}
+	back := depart
 	if opts.ReturnDate != "" {
-		back, err := time.Parse("2006-01-02", opts.ReturnDate)
+		back, err = time.Parse("2006-01-02", opts.ReturnDate)
 		if err != nil {
 			return nil, fmt.Errorf("return_date %q is not a YYYY-MM-DD date", opts.ReturnDate)
 		}
-		// Every leg but the one home flies on depart_date, so home cannot be earlier.
 		if back.Before(depart) {
 			return nil, fmt.Errorf("return_date %s is before depart_date %s", opts.ReturnDate, opts.DepartDate)
 		}
@@ -117,6 +122,11 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 		}
 	}
 
+	plan, err := newTripPlan(homeAirport, cities, depart, back, opts)
+	if err != nil {
+		return nil, err
+	}
+
 	// One user action: the leg from home to the first city asks Google its
 	// page; the other legs are priced by the other providers (MIK-11488 RT.7).
 	action := flights.WithGoogleGrant(ctx)
@@ -124,149 +134,89 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 	// currency is no price for its leg, so the legs of a route always add up.
 	cur := flights.RankingCurrency(flights.SearchOptions{RankingCurrency: opts.Currency})
 
-	// Fetch prices concurrently with bounded parallelism.
-	var mu sync.Mutex
 	found := newLegPrices(cur)
+	orders := permutations(cities)
+	exact, ranking := plan.lookups(orders), plan.rankingLookups()
+	if len(exact) <= max(maxExactLookups, len(ranking)) {
+		found.search(action, exact, plan)
+		return found.route(plan, orders), nil
+	}
+	found.search(action, ranking, plan)
+	if best := found.cheapestOrders(plan, orders, ordersOnRealDays); len(best) > 0 {
+		orders = best
+		found.search(action, plan.lookups(orders), plan)
+	}
+	return found.route(plan, orders), nil
+}
 
+// search prices the legs not asked for yet, five at a time.
+func (p *legPrices) search(action context.Context, lookups []legLookup, plan tripPlan) {
+	var mu sync.Mutex
 	sem := make(chan struct{}, 5) // max 5 concurrent API calls
 	var wg sync.WaitGroup
-
-	for _, l := range legLookups(homeAirport, cities, opts) {
+	for _, l := range lookups {
+		if slices.Contains(p.asked, l) {
+			continue
+		}
+		p.asked = append(p.asked, l)
 		wg.Add(1)
-		go func(from, to, date string) {
+		go func() {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
 			legCtx := flights.WithoutGooglePage(action)
-			asksGoogle := from == homeAirport && to == cities[0]
+			asksGoogle := l.from == plan.home && l.to == plan.cities[0]
 			if asksGoogle {
 				legCtx = action
 			}
-			result, err := searchLeg(legCtx, from, to, date, flights.SearchOptions{
-				SortBy: models.SortCheapest, Adults: 1, RankingCurrency: cur,
+			result, err := searchLeg(legCtx, l.from, l.to, l.date, flights.SearchOptions{
+				SortBy: models.SortCheapest, Adults: 1, RankingCurrency: p.cur,
 			})
 			mu.Lock()
 			defer mu.Unlock()
-			found.record(from+"->"+to, result, err, cur, asksGoogle)
-		}(l.from, l.to, l.date)
+			p.record(l, result, err, p.cur, asksGoogle)
+		}()
 	}
 	wg.Wait()
-
-	return found.route(homeAirport, cities, opts), nil
 }
 
-// legLookup is one leg to price: between two airports, on one date.
-type legLookup struct{ from, to, date string }
-
-// legLookups lists every leg between the airports once, each with the date it
-// is searched for: a leg back home on the return date when there is one, every
-// other leg on the departure date.
-func legLookups(home string, cities []string, opts MultiCityOptions) []legLookup {
-	codes := append([]string{home}, cities...)
-	var out []legLookup
-	seen := make(map[string]bool)
-	for _, from := range codes {
-		for _, to := range codes {
-			if from == to || seen[from+"->"+to] {
-				continue
-			}
-			seen[from+"->"+to] = true
-			out = append(out, legLookup{from, to, legDate(home, to, opts)})
+// legsCost is the price of a route, and false when a leg has no fare: a route
+// through it has no price.
+func legsCost(legs []legLookup, prices map[legLookup]float64) (float64, bool) {
+	total := 0.0
+	for _, l := range legs {
+		if prices[l] <= 0 {
+			return 0, false
 		}
+		total += prices[l]
 	}
-	return out
+	return total, true
 }
 
-// legDate is the date a leg to the airport to is searched and priced for.
-func legDate(home, to string, opts MultiCityOptions) string {
-	if to == home && opts.ReturnDate != "" {
-		return opts.ReturnDate
-	}
-	return opts.DepartDate
-}
-
-// optimizeRoute finds the cheapest routing order given pre-fetched prices, all
+// optimizeRoute finds the cheapest of the orders given pre-fetched prices, all
 // in the currency cur.
-func optimizeRoute(homeAirport string, cities []string, priceCache map[string]float64, cur string, opts MultiCityOptions) *MultiCityResult {
-	bestOrder := make([]string, len(cities))
-	bestCost := math.MaxFloat64
-	worstCost := 0.0
-	permutationCount := 0
-	currentOrder := make([]string, 0, len(cities))
-	used := make([]bool, len(cities))
-
-	var visit func(last string, cost float64)
-	visit = func(last string, cost float64) {
-		if len(currentOrder) == len(cities) {
-			back := priceCache[last+"->"+homeAirport]
-			if back <= 0 {
-				return // no fare for the way home: not a route with a price
-			}
-			total := cost + back
-			permutationCount++
-			if total < bestCost {
-				bestCost = total
-				copy(bestOrder, currentOrder)
-			}
-			if total > worstCost {
-				worstCost = total
-			}
-			return
+func optimizeRoute(plan tripPlan, orders [][]string, prices map[legLookup]float64, cur string) *MultiCityResult {
+	r := &MultiCityResult{HomeAirport: plan.home}
+	for _, order := range orders {
+		total, ok := legsCost(plan.legs(order), prices)
+		if !ok {
+			continue
 		}
-
-		for i, city := range cities {
-			if used[i] {
-				continue
-			}
-			leg := priceCache[last+"->"+city]
-			if leg <= 0 {
-				continue // no fare for this leg: no route through it has a price
-			}
-			used[i] = true
-			currentOrder = append(currentOrder, city)
-			visit(city, cost+leg)
-			currentOrder = currentOrder[:len(currentOrder)-1]
-			used[i] = false
+		r.Permutations++
+		if !r.Success || total < r.TotalCost {
+			r.Success, r.TotalCost, r.OptimalOrder = true, total, order
 		}
+		r.WorstCost = max(r.WorstCost, total)
 	}
-	visit(homeAirport, 0)
-
-	if permutationCount == 0 {
-		return &MultiCityResult{
-			HomeAirport: homeAirport,
-			Error:       "no complete route: no fare for " + capLegs(unpricedLegList(homeAirport, cities, priceCache, nil)),
-		}
+	if !r.Success {
+		return r
 	}
-
-	// Build segments for the best route.
-	route := append([]string{homeAirport}, bestOrder...)
-	route = append(route, homeAirport)
-
-	// Build segments: every leg is in cur, priced for its own date.
-	var segments []Segment
-	for i := 0; i < len(route)-1; i++ {
-		key := route[i] + "->" + route[i+1]
-		segments = append(segments, Segment{
-			From:     route[i],
-			To:       route[i+1],
-			Date:     legDate(homeAirport, route[i+1], opts),
-			Price:    priceCache[key],
-			Currency: cur,
-		})
+	r.Currency, r.Savings = cur, r.WorstCost-r.TotalCost
+	for _, l := range plan.legs(r.OptimalOrder) {
+		r.Segments = append(r.Segments, Segment{From: l.from, To: l.to, Date: l.date, Price: prices[l], Currency: cur})
 	}
-
-	return &MultiCityResult{
-		Success:      true,
-		HomeAirport:  homeAirport,
-		OptimalOrder: bestOrder,
-		Segments:     segments,
-		TotalCost:    bestCost,
-		Currency:     cur,
-		WorstCost:    worstCost,
-		Savings:      worstCost - bestCost,
-		Permutations: permutationCount,
-	}
+	return r
 }
 
 // routeCost calculates the total cost of a route: home -> perm[0] -> ... -> perm[N-1] -> home.
@@ -282,20 +232,22 @@ func routeCost(home string, perm []string, prices map[string]float64) float64 {
 	return total
 }
 
-// unpricedLegList names the legs between the airports that have no fare, in a
-// fixed order, each with its reason from why when it has one.
-func unpricedLegList(home string, cities []string, priceCache map[string]float64, why map[string]string) []string {
-	codes := append([]string{home}, cities...)
+// unpriced names the legs asked for that have no fare, each with its reason,
+// and with its day when the leg can be flown on several.
+func (p *legPrices) unpriced(plan tripPlan) []string {
 	var missing []string
-	for _, from := range codes {
-		for _, to := range codes {
-			if leg := from + "->" + to; from != to && priceCache[leg] <= 0 {
-				if why[leg] != "" {
-					leg += " (" + why[leg] + ")"
-				}
-				missing = append(missing, leg)
-			}
+	for _, l := range p.asked {
+		if p.price[l] > 0 {
+			continue
 		}
+		name := l.String()
+		if plan.days > 0 && l.from != plan.home && l.to != plan.home {
+			name += " on " + l.date
+		}
+		if p.why[l] != "" {
+			name += " (" + p.why[l] + ")"
+		}
+		missing = append(missing, name)
 	}
 	return missing
 }

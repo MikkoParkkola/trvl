@@ -327,6 +327,7 @@ func multiCityOutputSchema() interface{} {
 			"savings":              schemaNum(),
 			"permutations_checked": schemaInt(),
 			"unpriced_legs":        schemaStringArray(),
+			"notes":                schemaStringArray(),
 			"google_not_asked": map[string]interface{}{
 				"type": "array", "items": schemaString(),
 				"description": "Legs of the route without an answer from Google Flights (one search asks it for one leg). Search a leg on its own with search_flights to ask Google for it.",
@@ -341,14 +342,15 @@ func optimizeMultiCityTool() ToolDef {
 	return ToolDef{
 		Name:        "optimize_multi_city",
 		Title:       "Multi-City Trip Optimizer",
-		Description: "Find the cheapest routing order for visiting multiple cities. Tries all permutations (up to 6 cities) and returns the optimal visit order with per-segment prices.",
+		Description: "Find the cheapest routing order for visiting multiple cities. Each flight is priced on the day it leaves, after the nights in each city. Up to 6 cities; with 4 or more, the 3 most promising orders are priced on their real days.",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
 				"home_airport": {Type: "string", Description: "Home airport IATA code (e.g., HEL, JFK)"},
 				"cities":       {Type: "string", Description: "Comma-separated list of city IATA codes to visit (e.g., BCN,ROM,PAR)"},
-				"depart_date":  {Type: "string", Description: "Date of every leg except the flight home (YYYY-MM-DD)"},
-				"return_date":  {Type: "string", Description: "Date of the flight home (YYYY-MM-DD, optional; depart_date when omitted)"},
+				"depart_date":  {Type: "string", Description: "Date of the first flight (YYYY-MM-DD)"},
+				"return_date":  {Type: "string", Description: "Date of the flight home (YYYY-MM-DD, optional; without it and without nights every flight is priced on depart_date)"},
+				"nights":       {Type: "array", Description: "Nights in each city, in the order of cities, e.g. [3,2,2]. Must add up to the nights between depart_date and return_date. Omitted: spread evenly.", Items: &Property{Type: "integer"}},
 			},
 			Required: []string{"home_airport", "cities", "depart_date"},
 		},
@@ -393,9 +395,15 @@ func handleOptimizeMultiCity(ctx context.Context, args map[string]any, elicit El
 		}
 	}
 
+	nights := argIntSlice(args, "nights")
+	if given, _ := args["nights"].(string); given != "" && len(nights) == 0 {
+		return nil, nil, fmt.Errorf("nights %q: give one whole number per city, e.g. [3,2,2]", given)
+	}
+
 	opts := trip.MultiCityOptions{
 		DepartDate: departDate,
 		ReturnDate: returnDate,
+		Nights:     nights,
 	}
 
 	result, err := trip.OptimizeMultiCity(ctx, home, cities, opts)
@@ -424,9 +432,12 @@ func multiCitySummary(result *trip.MultiCityResult) string {
 	route = append(route, result.HomeAirport)
 	routeStr := strings.Join(route, " -> ")
 
-	summary := fmt.Sprintf("Optimal route: %s. Total: %s %.0f.", routeStr, result.Currency, result.TotalCost)
+	summary := fmt.Sprintf("Cheapest route: %s. Total: %s %.0f.", routeStr, result.Currency, result.TotalCost)
 	if result.Savings > 0 {
 		summary += fmt.Sprintf(" Saves %s %.0f vs worst order.", result.Currency, result.Savings)
+	}
+	for _, note := range result.Notes {
+		summary += " " + note
 	}
 	if len(result.GoogleNotAsked) > 0 {
 		summary += " No Google Flights fare yet for: " + strings.Join(result.GoogleNotAsked, ", ") + "; search a leg on its own to ask Google for it."

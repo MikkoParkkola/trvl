@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `trvl optimize` with flexible dates adds the airline's bag fee to every day, not only to your own date, so another day no longer looks cheaper by the bag fee. When the airline's bag rules are not known, the option says that the bag fee is not included, and it ranks as if it had the highest fee trvl knows (MIK-11944).
 - A return search shows a nonstop flight whenever a source returned one. trvl kept only the cheapest fares, so a dearer nonstop was often cut and the list held only long trips with changes. The nonstop now keeps a place in the list, with no extra search (MIK-11661).
 - `trvl optimize` searches the trip you asked for first, no longer after the flexible dates. When it has no price, the answer says so and why, before the other options (MIK-11661).
+- `trvl multi-city` prices each flight on the day it leaves. Every flight but the one home was priced on the departure date, so the total was for a trip nobody could take. `--nights 4,3,5` (MCP `nights`) gives the nights in each city; without it they are spread evenly between the two dates, and the answer says so. With four or more cities the three most promising orders are priced on their real days (MIK-11661).
 
 ## [1.37.0] - 2026-12-26
 

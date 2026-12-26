@@ -22,7 +22,7 @@ type primaryWaits struct {
 }
 
 func newPrimaryWaits(home string, cities []string) *primaryWaits {
-	others := len(legLookups(home, cities, MultiCityOptions{DepartDate: "2026-07-01"})) - 1
+	others := (len(cities)+1)*len(cities) - 1 // every pair of airports, less the primary
 	const alongside = 5 - 1 // the optimiser's parallel legs, less the primary's own
 	// tried has room for every leg, so a leg never blocks on it.
 	return &primaryWaits{home: home, first: cities[0], need: min(others, alongside), tried: make(chan struct{}, others+1)}

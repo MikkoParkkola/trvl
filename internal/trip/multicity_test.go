@@ -235,7 +235,7 @@ func TestOptimizeRoute_TwoCities(t *testing.T) {
 		"A->H": 110,
 	}
 
-	result := optimizeRoute("H", []string{"A", "B"}, prices, "EUR", MultiCityOptions{})
+	result := routeOf(t, []string{"A", "B"}, prices)
 
 	if !result.Success {
 		t.Fatal("expected success")
@@ -281,7 +281,7 @@ func TestOptimizeRoute_SingleCity(t *testing.T) {
 		"A->H": 150,
 	}
 
-	result := optimizeRoute("H", []string{"A"}, prices, "EUR", MultiCityOptions{})
+	result := routeOf(t, []string{"A"}, prices)
 
 	if !result.Success {
 		t.Fatal("expected success")
@@ -306,7 +306,7 @@ func TestOptimizeRoute_ThreeCities(t *testing.T) {
 		"C->A": 90, "C->B": 70,
 	}
 
-	result := optimizeRoute("H", []string{"A", "B", "C"}, prices, "EUR", MultiCityOptions{})
+	result := routeOf(t, []string{"A", "B", "C"}, prices)
 
 	if !result.Success {
 		t.Fatal("expected success")
@@ -340,7 +340,7 @@ func TestOptimizeRoute_AllSamePrice(t *testing.T) {
 		"A->B": 100, "B->A": 100,
 	}
 
-	result := optimizeRoute("H", []string{"A", "B"}, prices, "EUR", MultiCityOptions{})
+	result := routeOf(t, []string{"A", "B"}, prices)
 
 	if result.TotalCost != 300 {
 		t.Errorf("total = %v, want 300", result.TotalCost)
