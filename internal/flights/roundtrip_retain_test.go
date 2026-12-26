@@ -38,7 +38,7 @@ func composedRTCur(price float64, currency string, stops int) models.FlightResul
 
 // assertPriceSorted fails the test if results is not cheapest-first per
 // compareFlightPrices/PriceForRanking — the invariant every caller of
-// retainCompliantNativeRoundTrip relies on, and the one #472's fixtures used
+// capRoundTripRows relies on, and the one #472's fixtures used
 // to violate silently (masking the order-corruption bug the sort now fixes).
 func assertPriceSorted(t *testing.T, label string, results []models.FlightResult) {
 	t.Helper()
@@ -63,7 +63,7 @@ func TestRetainCompliantNativeRoundTrip_RetainsBeyondCutoff(t *testing.T) {
 	}
 	assertPriceSorted(t, "fixture", merged)
 
-	got := retainCompliantNativeRoundTrip(merged, "10:00", "", 4)
+	got := capRoundTripRows(merged, "10:00", "", 4)
 	assertPriceSorted(t, "result", got)
 	if len(got) != 4 {
 		t.Fatalf("expected 4, got %d", len(got))
@@ -94,7 +94,7 @@ func TestRetainCompliantNativeRoundTrip_AlreadyPresent(t *testing.T) {
 	}
 	assertPriceSorted(t, "fixture", merged)
 
-	got := retainCompliantNativeRoundTrip(merged, "10:00", "", 2)
+	got := capRoundTripRows(merged, "10:00", "", 2)
 	assertPriceSorted(t, "result", got)
 	if len(got) != 2 || got[0].Price != 263 || got[1].Price != 300 {
 		t.Errorf("expected plain truncation [263,300], got %+v", got)
@@ -110,7 +110,7 @@ func TestRetainCompliantNativeRoundTrip_NoWindow(t *testing.T) {
 	}
 	assertPriceSorted(t, "fixture", merged)
 
-	got := retainCompliantNativeRoundTrip(merged, "", "", 2)
+	got := capRoundTripRows(merged, "", "", 2)
 	assertPriceSorted(t, "result", got)
 	if len(got) != 2 || got[0].Price != 290 || got[1].Price != 300 {
 		t.Errorf("no window: expected [290,300], got %+v", got)
@@ -129,7 +129,7 @@ func TestRetainCompliantNativeRoundTrip_NoneCompliant(t *testing.T) {
 	}
 	assertPriceSorted(t, "fixture", merged)
 
-	got := retainCompliantNativeRoundTrip(merged, "10:00", "", 2)
+	got := capRoundTripRows(merged, "10:00", "", 2)
 	assertPriceSorted(t, "result", got)
 	if len(got) != 2 || got[0].Price != 300 || got[1].Price != 310 {
 		t.Errorf("none compliant: expected plain [300,310], got %+v", got)
@@ -155,7 +155,7 @@ func TestRetainCompliantNativeRoundTrip_MixedCurrencyConvertedFareKeepsPairing(t
 	}
 	assertPriceSorted(t, "fixture", merged)
 
-	got := retainCompliantNativeRoundTrip(merged, "10:00", "", 4)
+	got := capRoundTripRows(merged, "10:00", "", 4)
 	assertPriceSorted(t, "result", got)
 	if len(got) != 4 {
 		t.Fatalf("expected 4, got %d", len(got))
@@ -173,7 +173,7 @@ func TestRetainCompliantNativeRoundTrip_MixedCurrencyConvertedFareKeepsPairing(t
 // #472 defect #4: normalizeFlightCurrencies leaves Price and Currency
 // untouched when conversion fails (documented fallback contract). This fare
 // simulates that failure — an unrecognised code that never got converted to
-// the search's target currency. retainCompliantNativeRoundTrip must carry it
+// the search's target currency. capRoundTripRows must carry it
 // through honestly: the numeric price must never be silently relabeled to a
 // different currency, and it must not bleed its currency onto neighbours.
 func TestRetainCompliantNativeRoundTrip_InconvertibleFareStaysHonest(t *testing.T) {
@@ -189,7 +189,7 @@ func TestRetainCompliantNativeRoundTrip_InconvertibleFareStaysHonest(t *testing.
 	}
 	assertPriceSorted(t, "fixture", merged)
 
-	got := retainCompliantNativeRoundTrip(merged, "10:00", "", 4)
+	got := capRoundTripRows(merged, "10:00", "", 4)
 	assertPriceSorted(t, "result", got)
 	if len(got) != 4 {
 		t.Fatalf("expected 4, got %d", len(got))
