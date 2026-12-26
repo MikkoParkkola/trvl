@@ -33,14 +33,22 @@ func runKiwiProvider(ctx context.Context, client *batchexec.Client, origin, dest
 	flights, err := SearchKiwiFlights(ctx, origin, destination, date, currency, opts)
 	if err != nil {
 		slog.Warn("kiwi flight search failed", "origin", origin, "destination", destination, "date", date, "error", logredact.Err(err))
-		return providerOutcome{err: err, status: models.ProviderStatus{
-			ID:     "kiwi",
-			Name:   "Kiwi",
-			Status: models.ClassifyProviderError(err),
-			Error:  err.Error(),
-			Reason: models.ReasonOf(err),
-		}}
+		return kiwiFailed(err)
 	}
+	return kiwiFound(flights)
+}
+
+func kiwiFailed(err error) providerOutcome {
+	return providerOutcome{err: err, status: models.ProviderStatus{
+		ID:     "kiwi",
+		Name:   "Kiwi",
+		Status: models.ClassifyProviderError(err),
+		Error:  err.Error(),
+		Reason: models.ReasonOf(err),
+	}}
+}
+
+func kiwiFound(flights []models.FlightResult) providerOutcome {
 	return providerOutcome{flights: flights, succeeded: true, status: models.ProviderStatus{
 		ID:      "kiwi",
 		Name:    "Kiwi",

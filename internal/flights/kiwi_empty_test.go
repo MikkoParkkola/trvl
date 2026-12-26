@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -32,6 +33,9 @@ type kiwiDesk struct {
 
 func (k *kiwiDesk) RoundTrip(req *http.Request) (*http.Response, error) {
 	asked, _ := io.ReadAll(req.Body)
+	if name := req.Header.Get("User-Agent"); name != "trvl/1.0" {
+		return nil, fmt.Errorf("asked as %q: Kiwi fails searches that do not name trvl", name)
+	}
 	payload := kiwiNone
 	if strings.Contains(string(asked), "search-flight") {
 		payload = k.replies[min(k.searches, len(k.replies)-1)]

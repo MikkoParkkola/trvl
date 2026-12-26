@@ -9,10 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- One-way date views (`trvl dates` and the cheapest-day searches built on it) need fewer Kiwi searches: trvl asks for a week of days at once, and asks a day on its own only when the week left it out.
 - Two flight searches in quick succession are less likely to end in a 15-minute Google pause: trvl leaves at least 25 seconds between Google Flights pages from one machine. The second search waits its turn, up to 25 seconds, and says so in the terminal. A search without the time to wait shows the other sources' fares and says when Google can be asked (`retry_after`) (MIK-11547).
 
 ### Fixed
 
+- Kiwi's fares are back in most searches. trvl did not say who was asking, and Kiwi failed most of those searches with "Something went wrong"; trvl now gives its name.
 - A flight search for two or more adults shows the total for all of them. Ryanair, Wizz Air and Transavia fares were for one traveller and ranked as cheapest against totals; bag fees now count once per traveller, and price history is kept per party size. easyJet, Vueling, Norwegian and Air France-KLM do not say whom their price covers, so they are skipped for two or more adults, with the reason. The trip plan no longer multiplies a total by the number of guests again. Watch alerts say their flight price is for one adult (MIK-11941).
 - With two or more adults, savings are measured against the fare shown, not a multiple of it, and nearby-day prices recorded for one adult are left out. Error-fare and flash-sale tips judge the fare per traveller, and name only the fare found: the "typical" price and the percentage below it came from a fixed table and are gone. The bag fee text shows the amount for everyone, and Ryanair, Wizz Air and Transavia booking links open with the number of adults you searched for (MIK-11941).
 - For two or more travellers, `trvl optimize` counts the bus, train or ferry to another airport, and the train fare, once for each traveller. It counted one ticket for the whole group. It offers the overnight ferry only to one traveller, because its price does not say whether it is per person or per cabin (MIK-11941).

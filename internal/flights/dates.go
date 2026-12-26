@@ -105,6 +105,10 @@ func SearchDates(ctx context.Context, origin, destination string, opts DateSearc
 	}
 
 	stops := stopsOf(ctx)
+	// A round trip pairs two legs whose times must fit: its days ask Kiwi alone.
+	if !opts.RoundTrip {
+		ctx = withKiwiWindow(ctx, origin, destination, searchDates, SearchOptions{Adults: opts.Adults, Currency: opts.Currency})
+	}
 
 	results := make([]dateResult, len(searchDates))
 	sem := make(chan struct{}, maxConcurrentDateSearches)

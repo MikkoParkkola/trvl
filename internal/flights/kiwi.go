@@ -188,8 +188,9 @@ func searchKiwiOnce(ctx context.Context, origin, destination, date, currency str
 var errKiwiSearchFailed = errors.New("kiwi: search failed on Kiwi's side")
 
 // kiwiTries and kiwiRetryPause bound how often a search Kiwi failed is asked
-// again. Measured 2026-12-25 on routes it sells: 11 of 16 first tries failed,
-// within milliseconds, and 6 of those 11 answered on the second (MIK-11544).
+// again. Measured 2026-12-25 on routes it sells, before trvl gave its name: 11
+// of 16 first tries failed within milliseconds, and 6 of those 11 answered on
+// the second (MIK-11544).
 const kiwiTries = 3
 
 var kiwiRetryPause = 2 * time.Second // tests shorten it
@@ -309,6 +310,8 @@ func kiwiRPCWithHeaders(ctx context.Context, sessionID string, payload kiwiRPCRe
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
+	// Kiwi fails most searches sent under Go's default name (MIK-11544).
+	req.Header.Set("User-Agent", "trvl/1.0")
 	if sessionID != "" {
 		req.Header.Set("mcp-session-id", sessionID)
 	}
