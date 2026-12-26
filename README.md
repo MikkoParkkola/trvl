@@ -48,7 +48,7 @@ Full head-to-head against Google Flights, KAYAK, Skyscanner, Kiwi, and other tra
 
 | Area | Highlights | Reference |
 |------|-----------|-----------|
-| **MCP tools** | 1 smart `travel` router — a natural-language tool that advertises a single tool (~412 tokens) instead of a full per-domain list (~33,500 tokens): ~98.8% smaller `tools/list` footprint. Older clients that call legacy tool names still work (66 legacy-compatible capabilities). | [MCP-TOOLS-REFERENCE.md](docs/MCP-TOOLS-REFERENCE.md) |
+| **MCP tools** | 1 smart `travel` router — a natural-language tool that advertises a single tool (~450 tokens) instead of a full per-domain list (~49,000 tokens): ~99% smaller `tools/list` footprint. Older clients that call legacy tool names still work (66 legacy-compatible capabilities). | [MCP-TOOLS-REFERENCE.md](docs/MCP-TOOLS-REFERENCE.md) |
 | **Flights** | Google Flights + Kiwi + Skiplagged merged (Google Flights is read from its public results page; see [Troubleshooting](#troubleshooting) for its limits); LCC fares, AFKLM award scan, round-trip (both legs) | [PROVIDERS.md](docs/PROVIDERS.md) |
 | **Ground** | 22 train, bus and ferry providers, mostly European. FlixBus fares also in the US, Brazil and Australia, and [Transitous](https://transitous.org/sources/) timetables, without fares, wherever its data reaches | [PROVIDERS.md](docs/PROVIDERS.md) |
 | **Hotels** | 13 keyless sources plus opt-in Airbnb, discovery → verification trust model | [PROVIDERS.md](docs/PROVIDERS.md#hotel-sources) |

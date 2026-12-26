@@ -71,7 +71,7 @@ The maintained head-to-head matrix lives in [COMPARISON.md](COMPARISON.md). It c
 | Alternative | What it is | Where trvl wins |
 |---|---|---|
 | **fli** | Python library and CLI for Google Flights data | trvl keeps the Google Flights-style workflow (Google currently refuses trvl's automated Google Flights searches; they read `blocked` and other sources answer) but adds local MCP install, hotels, ground, watches, awards, hacks, and assistant skills |
-| **Skiplagged MCP** | Official remote MCP for Skiplagged flights, hotels, and rental cars | trvl is local-first and broader across Google Flights (currently refused for automated callers), Kiwi, hotels, ground, awards, profile, and watch workflows; rental cars now ship via `trvl cars` and the `search_cars` tool (optional Skyscanner Car Hire) |
+| **Skiplagged MCP** | Official remote MCP for Skiplagged flights, hotels, and rental cars | trvl is local-first and broader across Google Flights (which sometimes refuses automated searches), Kiwi, hotels, ground, awards, profile, and watch workflows; rental cars now ship via `trvl cars` and the `search_cars` tool (optional Skyscanner Car Hire) |
 | **1Stay/stays** | Transaction-complete hotel booking MCP | trvl is broader and safer for local assistants; it deliberately stops at provider URLs and booking-readiness checks rather than taking payment/cancellation liability |
 | **Google Flights / KAYAK (web)** | Consumer search UIs | trvl is callable through MCP and adds saved local workflows; the websites retain the stronger visual browsing and payment handoff experience |
 | **ChatGPT browse + travel sites** | LLM searches and summarizes web pages | trvl provides a stable travel schema and deterministic watch, award, and provider-comparison workflows |

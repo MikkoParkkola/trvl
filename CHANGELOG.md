@@ -1822,7 +1822,8 @@ Trust & Discoverability release. The gaps surfaced by @RobertoReale's "Budget Tr
 - Single static binary, zero runtime dependencies
 - MIT license
 
-[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.36.0...HEAD
+[Unreleased]: https://github.com/MikkoParkkola/trvl/compare/v1.37.0...HEAD
+[1.37.0]: https://github.com/MikkoParkkola/trvl/compare/v1.36.0...v1.37.0
 [1.36.0]: https://github.com/MikkoParkkola/trvl/compare/v1.35.0...v1.36.0
 [1.35.0]: https://github.com/MikkoParkkola/trvl/compare/v1.34.0...v1.35.0
 [1.34.0]: https://github.com/MikkoParkkola/trvl/compare/v1.33.0...v1.34.0
