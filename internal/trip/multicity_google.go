@@ -151,7 +151,7 @@ func (p *legPrices) route(plan tripPlan, orders [][]string) *MultiCityResult {
 		result.Error = "no complete route: no fare for " + capLegs(legs)
 		return result
 	}
-	result.Notes = plan.notes(result, len(orders))
+	result.Notes = plan.notes(result)
 	if len(legs) > 0 {
 		// Some orders could not be priced: the route is the best among the priced ones.
 		result.UnpricedLegs = capLegList(legs)

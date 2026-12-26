@@ -30,6 +30,7 @@ type tripPlan struct {
 	depart time.Time
 	days   int  // from the first leg to the leg home
 	spread bool // the nights were not given
+	ranked bool // the orders were ranked first, and only the best got their own days
 }
 
 // newTripPlan reads the nights of a trip. Without them they are spread evenly
@@ -94,9 +95,9 @@ func (p tripPlan) lookups(orders [][]string) []legLookup {
 	return out
 }
 
-// ranked is a leg on the one day its pair of cities is searched for when the
+// onRankingDay is a leg on the one day its pair of cities is searched for when the
 // orders are ranked: out and home on their own days, the rest halfway.
-func (p tripPlan) ranked(l legLookup) legLookup {
+func (p tripPlan) onRankingDay(l legLookup) legLookup {
 	if l.from != p.home && l.to != p.home {
 		l.date = p.day(p.days / 2)
 	}
@@ -116,7 +117,7 @@ func (p tripPlan) rankingLookups() []legLookup {
 			if to == p.home {
 				day = p.days
 			}
-			out = append(out, p.ranked(legLookup{from, to, p.day(day)}))
+			out = append(out, p.onRankingDay(legLookup{from, to, p.day(day)}))
 		}
 	}
 	return out
@@ -132,7 +133,7 @@ func (p *legPrices) cheapestOrders(plan tripPlan, orders [][]string, n int) [][]
 	for _, order := range orders {
 		legs := plan.legs(order)
 		for i := range legs {
-			legs[i] = plan.ranked(legs[i])
+			legs[i] = plan.onRankingDay(legs[i])
 		}
 		if total, ok := legsCost(legs, p.price); ok {
 			all = append(all, priced{order, total})
@@ -148,7 +149,7 @@ func (p *legPrices) cheapestOrders(plan tripPlan, orders [][]string, n int) [][]
 
 // notes tell how the days were chosen, and that not every order was priced on
 // its own days.
-func (p tripPlan) notes(r *MultiCityResult, orders int) []string {
+func (p tripPlan) notes(r *MultiCityResult) []string {
 	var notes []string
 	if len(p.cities) > 1 && p.spread {
 		if p.days == 0 {
@@ -165,8 +166,8 @@ func (p tripPlan) notes(r *MultiCityResult, orders int) []string {
 	for i := range p.cities {
 		all *= i + 1
 	}
-	if orders < all {
-		notes = append(notes, fmt.Sprintf("Best of %d orders priced on their real days. They were picked from %d orders by fares for one day per flight, so another order can still be cheaper.", orders, all))
+	if p.ranked && r.Permutations < all {
+		notes = append(notes, fmt.Sprintf("Best of the orders priced on their real days: %d of %d. The rest were left out on fares for one day per flight, so one of them can still be cheaper.", r.Permutations, all))
 	}
 	return notes
 }

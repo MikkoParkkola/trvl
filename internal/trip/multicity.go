@@ -141,6 +141,7 @@ func OptimizeMultiCity(ctx context.Context, homeAirport string, cities []string,
 		found.search(action, exact, plan)
 		return found.route(plan, orders), nil
 	}
+	plan.ranked = true
 	found.search(action, ranking, plan)
 	if best := found.cheapestOrders(plan, orders, ordersOnRealDays); len(best) > 0 {
 		orders = best

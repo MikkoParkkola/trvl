@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/hacks"
@@ -396,8 +397,8 @@ func handleOptimizeMultiCity(ctx context.Context, args map[string]any, elicit El
 	}
 
 	nights := argIntSlice(args, "nights")
-	if given, _ := args["nights"].(string); given != "" && len(nights) == 0 {
-		return nil, nil, fmt.Errorf("nights %q: give one whole number per city, e.g. [3,2,2]", given)
+	if given := args["nights"]; !allWholeNumbers(given, len(nights)) {
+		return nil, nil, fmt.Errorf("nights %v: give one whole number per city, e.g. [3,2,2]", given)
 	}
 
 	opts := trip.MultiCityOptions{
@@ -418,6 +419,27 @@ func handleOptimizeMultiCity(ctx context.Context, args map[string]any, elicit El
 	}
 
 	return content, result, nil
+}
+
+// allWholeNumbers reports whether argIntSlice, which skips what it cannot
+// read, read every entry of given: n of them.
+func allWholeNumbers(given any, n int) bool {
+	switch v := given.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(v) == "" || n == strings.Count(v, ",")+1
+	case []any:
+		for _, e := range v {
+			if f, ok := e.(float64); ok && f != math.Trunc(f) {
+				return false
+			}
+		}
+		return n == len(v)
+	case []int:
+		return true
+	}
+	return false
 }
 
 func multiCitySummary(result *trip.MultiCityResult) string {

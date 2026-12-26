@@ -127,13 +127,20 @@ func TestALongTripPricesItsBestOrdersOnTheirDays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Ranked: 50, 55 and 60 for three orders, 500 for the rest. On their own
-	// days the third is the cheapest.
+	// The three orders rank in this order, by their first leg; the flights
+	// between the cities make the last one the cheapest on its own days.
 	price := map[legLookup]float64{}
 	for i, stops := range []string{"BCN ROM PAR VIE", "ROM PAR VIE BCN", "PAR VIE BCN ROM"} {
 		for _, l := range plan.legs(order(stops)) {
-			price[plan.ranked(l)] = 10
-			price[l] = float64(40 - 10*i)
+			switch {
+			case l.from == "HEL":
+				price[l] = float64(10 + i)
+			case l.to == "HEL":
+				price[l] = 10
+			default:
+				price[plan.onRankingDay(l)] = 10
+				price[l] = float64(40 - 10*i)
+			}
 		}
 	}
 	seen := fakeLegs(t, func(leg, date string) ([]models.FlightResult, error) {
@@ -153,7 +160,7 @@ func TestALongTripPricesItsBestOrdersOnTheirDays(t *testing.T) {
 	if want := []string{"07-01", "07-06", "07-08", "07-10", "07-13"}; !slices.Equal(datesOf(r), want) {
 		t.Errorf("legs on %v, want %v", datesOf(r), want)
 	}
-	if len(r.Notes) != 1 || !strings.HasPrefix(r.Notes[0], "Best of 3 orders priced on their real days.") {
+	if len(r.Notes) != 1 || !strings.HasPrefix(r.Notes[0], "Best of the orders priced on their real days: 3 of 24.") {
 		t.Errorf("notes %q, want the best of 3 said", r.Notes)
 	}
 	if limit := 20 + 3*3; len(*seen) > limit {
