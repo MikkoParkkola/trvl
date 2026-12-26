@@ -4,7 +4,8 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Shipped
 
-- **v1.36.0** (2026-12-25): current release line. Google Flights fares are reused for 3 hours, with their age; ground search names Tallink's current discount codes; a ferry search lists each sailing once and prefers live departures over the built-in timetable; Google's front page in place of results is named as such. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.37.0** (2026-12-26): current release line. Kiwi's fares are back in most searches; a search for a group shows the group's total; a saving is always measured against a live price; multi-city and trip planning ask every flight source again; Google Flights pages from one machine are at least 25 seconds apart; the ITA Matrix link comes with more kinds of search. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.36.0** (2026-12-25): Google Flights fares are reused for 3 hours, with their age; ground search names Tallink's current discount codes; a ferry search lists each sailing once and prefers live departures over the built-in timetable; Google's front page in place of results is named as such. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.35.0** (2026-12-25): The room and price tools take guests, children's ages and rooms and say which party they priced; hotel searches for families no longer count the children twice; a round trip on fixed dates carries a link to the same search on ITA Matrix; a Google Flights miss says when Google can be asked again and links the page; `search_hotels` keeps its hotel list when one row has a very long room list; a failed `--format json` flight search prints one JSON object.
 - **v1.34.0** (2026-12-24): Google flight search can return fares again, though Google sometimes answers with a bot check (trvl reads Google's public results page); flight, round-trip, multi-city and find prices rank and add up in one currency; multi-city prices the flight home on the return date; date views price day by day; watch alerts pass their text to the desktop notifier as data.
 - **v1.33.0** (2026-12-14): Price drops arrive as MCP events; each OAuth subject sees only its own watches; an MCP server counts tool use and sends the counts with the daily heartbeat; `trvl airports` and `trvl capabilities` are new; ground stops carry provider ids and coordinates; flight, hotel and deal results drop entries that cannot be real. See [CHANGELOG.md](CHANGELOG.md).
@@ -44,7 +45,7 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Next
 
-v1.36.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
+v1.37.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
 
 ## Meta
 
