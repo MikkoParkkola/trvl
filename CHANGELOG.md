@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- One-way date views (`trvl dates` and the cheapest-day searches built on it) show Kiwi's fares for more days. trvl asks Kiwi for a week of days in one search and asks a day on its own only when the week left it out; before, it sent one search per day and many of them failed.
 - Two flight searches in quick succession are less likely to end in a 15-minute Google pause: trvl leaves at least 25 seconds between Google Flights pages from one machine. The second search waits its turn, up to 25 seconds, and says so in the terminal. A search without the time to wait shows the other sources' fares and says when Google can be asked (`retry_after`) (MIK-11547).
 
 ### Fixed

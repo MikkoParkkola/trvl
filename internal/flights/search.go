@@ -464,9 +464,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	// order so the merged status list and downstream merge stay deterministic
 	// regardless of completion order.
 	tasks := []providerTask{
-		{name: "kiwi", local: !kiwiSearchEligible(client, opts), run: func(ctx context.Context) providerOutcome {
-			return runKiwiProvider(ctx, client, origin, destination, date, currency, opts)
-		}},
+		kiwiTask(ctx, client, origin, destination, date, currency, opts),
 		{name: "skiplagged", local: !skiplaggedSearchEligible(client, opts), run: func(ctx context.Context) providerOutcome {
 			return runSkiplaggedProvider(ctx, client, origin, destination, date, opts)
 		}},
