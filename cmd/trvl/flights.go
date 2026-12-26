@@ -345,7 +345,7 @@ Examples:
 	cmd.Flags().StringVar(&arrive, "arrive", "", "Landing time, written the same way")
 	cmd.Flags().StringVar(&returnDepart, "return-depart", "", "Departure time of the return flight")
 	cmd.Flags().StringVar(&returnArrive, "return-arrive", "", "Landing time of the return flight")
-	cmd.Flags().IntVar(&maxDuration, "max-duration", 0, "Longest trip in minutes, layovers included (0 = no limit)")
+	cmd.Flags().IntVar(&maxDuration, "max-duration", 0, "Longest travel time in minutes, layovers included; each direction of a round trip on its own (0 = no limit)")
 	cmd.Flags().IntVar(&adults, "adults", 1, "Number of adult passengers; prices are the total for all travellers")
 	cmd.Flags().IntVar(&maxPrice, "max-price", 0, "Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default), compared with the total for all travellers; 0 = no limit. Overrides the saved profile budget cap when set.")
 	cmd.Flags().StringVar(&format, "format", "table", "Output format: table, json")

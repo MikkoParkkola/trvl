@@ -595,7 +595,7 @@ func buildSkiplaggedFlightSearchArgs(origin, destination, departureDate string, 
 		args["sort"] = "duration"
 	}
 	if len(opts.Airlines) > 0 {
-		args["preferredAirlines"] = opts.Airlines
+		args["preferredAirlines"] = strings.Split(strings.ToUpper(strings.Join(opts.Airlines, ",")), ",")
 	}
 	setSkiplaggedTimes(args, opts)
 	return args

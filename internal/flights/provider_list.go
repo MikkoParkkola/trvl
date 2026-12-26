@@ -165,6 +165,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 			res.Flights = filterFlightResults(res.Flights, providerOpts)
 			status := models.ProviderStatus{ID: name, Name: name, Status: okOrNoHit(len(res.Flights)), Results: len(res.Flights)}
 			if len(res.ProviderStatuses) > 0 {
+				res.ProviderStatuses[0].Results = len(res.Flights)
 				status = res.ProviderStatuses[0]
 			}
 			return providerOutcome{flights: res.Flights, status: status, succeeded: true, result: res}
