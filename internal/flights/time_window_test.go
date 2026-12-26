@@ -184,7 +184,7 @@ func TestNamedProviderIsHeldToTheFilters(t *testing.T) {
 			}})
 			rows[len(rows)-1].Legs[0].AirlineCode = r.code
 		}
-		return &models.FlightSearchResult{Success: true, Flights: rows}, nil
+		return &models.FlightSearchResult{Success: true, Flights: rows, ProviderStatuses: []models.ProviderStatus{{ID: "skiplagged", Status: "ok", Results: len(rows)}}}, nil
 	}
 	opts := SearchOptions{Airlines: []string{"AY"}, Currency: "EUR"}
 	if err := opts.SetTimeWindows("09:00-12:00", "", "", ""); err != nil {
@@ -196,6 +196,9 @@ func TestNamedProviderIsHeldToTheFilters(t *testing.T) {
 	}
 	if len(res.Flights) != 1 || res.Flights[0].Legs[0].DepartureTime != "2027-03-16T10:05" {
 		t.Errorf("got %+v, want only the Finnair flight at 10:05", res.Flights)
+	}
+	if len(res.ProviderStatuses) != 1 || res.ProviderStatuses[0].Results != 1 {
+		t.Errorf("status %+v counts flights that were filtered out", res.ProviderStatuses)
 	}
 }
 

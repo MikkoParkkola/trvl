@@ -45,7 +45,7 @@ func searchFlightsTool() ToolDef {
 				"return_depart":       {Type: "string", Description: "Departure window of the return flight, same form"},
 				"return_arrive":       {Type: "string", Description: "Landing window of the return flight, same form"},
 				"max_price":           {Type: "integer", Description: "Maximum price in whole units of the ranking currency (the `currency` argument; when not given, your display currency, EUR by default), compared with the total for all travellers; 0 = no limit. Each fare is converted to that currency first, and a fare that cannot be converted is listed apart, not filtered."},
-				"max_duration":        {Type: "integer", Description: "Maximum total flight duration in minutes (0 = no limit). Server-side filter."},
+				"max_duration":        {Type: "integer", Description: "Longest travel time in minutes, layovers included; each direction of a round trip on its own (0 = no limit)"},
 				"exclude_basic":       {Type: "boolean", Description: "Exclude basic economy fares (default: false). Server-side filter."},
 				"less_emissions":      {Type: "boolean", Description: "Only show flights with lower CO2 emissions (default: false)"},
 				"carry_on_bags":       {Type: "integer", Description: "Require N carry-on bags included in price (0 = no filter, 1 = require carry-on). Server-side price recalculation."},

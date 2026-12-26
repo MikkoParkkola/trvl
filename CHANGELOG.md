@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A departure window no longer limits the return flight. Give the return flight its own window (MIK-11969).
 - Kiwi and Skiplagged are asked with the times, airline, stops and duration you want. Kiwi sends 15 trips at most, and trvl used to filter those afterwards. Naming an airline used to leave both sources out (MIK-11969).
+- `max_duration` limits each direction of a round trip on its own, not the sum of both (MIK-11969).
 - A search at one named source (`--provider`) keeps to the stops, duration, airline and times you ask for, also when that source ignores them (MIK-11969).
 - Google Flights itself is asked for the airline, alliance and connecting airport you want, so fitting flights beyond its usual first rows are found (MIK-11968).
 
