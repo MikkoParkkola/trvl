@@ -39,7 +39,9 @@ func searchCtx(c *candidate, action, sweep context.Context) context.Context {
 // types can never take the page by accident.
 const baselineStrategy = "Direct booking"
 
-// withUnpriced adds the flex days that ended with no price (the sweep priced
+// withUnpriced adds what has no price. The trip the user asked for comes first,
+// with the reason: without it the other options have nothing to be compared
+// with. Then the flex days that ended with no price (the sweep priced
 // none of them, the one-by-one search failed, or the budget did not reach
 // them) to the note, so an omitted day is not read as a day with no fares.
 func withUnpriced(note string, candidates []*candidate) string {
@@ -49,12 +51,21 @@ func withUnpriced(note string, candidates []*candidate) string {
 			days = append(days, c.departDate)
 		}
 	}
-	if len(days) == 0 {
-		return note
+	var parts []string
+	for _, c := range candidates {
+		if c.strategy == baselineStrategy && !c.searched {
+			reason := c.failure
+			if reason == "" {
+				reason = "no source returned a fare"
+			}
+			parts = append(parts, "The trip you asked for ("+c.origin+" to "+c.dest+", "+c.departDate+") has no price: "+strings.TrimSuffix(reason, ".")+".")
+		}
 	}
-	out := "flex dates not priced: " + strings.Join(days, ", ") + "."
-	if note == "" {
-		return out
+	if note != "" {
+		parts = append(parts, note)
 	}
-	return note + " " + out
+	if len(days) > 0 {
+		parts = append(parts, "flex dates not priced: "+strings.Join(days, ", ")+".")
+	}
+	return strings.Join(parts, " ")
 }

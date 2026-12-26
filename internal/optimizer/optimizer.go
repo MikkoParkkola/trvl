@@ -95,6 +95,7 @@ type candidate struct {
 
 	// Populated during SEARCH phase.
 	searched bool
+	failure  string // why the search gave no fares, when it said so
 	flights  []models.FlightResult
 	currency string
 
