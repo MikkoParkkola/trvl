@@ -218,13 +218,15 @@ func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResul
 		// Compute savings vs baseline (only when currencies match).
 		if baseline != nil && baseline.allInCost > 0 &&
 			strings.EqualFold(c.currency, baseline.currency) {
-			missing := max(c.unknownBagFee-baseline.unknownBagFee, 0)
-			opt.SavingsVsBaseline = math.Round(baseline.allInCost - opt.AllInCost - missing)
-			if baseline.unknownBagFee > 0 {
-				// Its real price is higher by an unknown amount: a loss against
-				// it is not certain either.
-				opt.SavingsVsBaseline = max(opt.SavingsVsBaseline, 0)
+			// When one of the two has an unknown bag fee, only a certain
+			// difference is shown: the saving left if this option's fee is the
+			// highest, or the loss left if the baseline's is. When both have
+			// one, the fares are compared and both options say what is missing.
+			saving := baseline.allInCost - opt.AllInCost - max(c.unknownBagFee-baseline.unknownBagFee, 0)
+			if saving < 0 {
+				saving = min(saving+max(baseline.unknownBagFee-c.unknownBagFee, 0), 0)
 			}
+			opt.SavingsVsBaseline = math.Round(saving)
 		}
 
 		result.Options[i] = opt

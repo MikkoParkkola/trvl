@@ -77,23 +77,34 @@ func TestFlexBag_NoBagChangesNothing(t *testing.T) {
 }
 
 // The direct booking's own bag fee is the unknown one: an option with every
-// fee in it ranks first, and neither a saving nor a loss is claimed.
-func TestFlexBag_UnknownBaselineClaimsNoDifference(t *testing.T) {
+// fee in it can rank first, and only a certain difference is shown.
+func TestFlexBag_UnknownBaselineShowsOnlyACertainDifference(t *testing.T) {
 	in := OptimizeInput{Guests: 1, NeedCheckedBag: true, Currency: "EUR", MaxResults: 5}
-	fare := func(strategy, airline string) *candidate {
+	fare := func(strategy, airline string, price float64) *candidate {
 		c := &candidate{origin: "HEL", dest: "BCN", strategy: strategy, searched: true,
-			flights: []models.FlightResult{{Price: 200, Currency: "EUR", Legs: []models.FlightLeg{{AirlineCode: airline}}}}}
+			flights: []models.FlightResult{{Price: price, Currency: "EUR", Legs: []models.FlightLeg{{AirlineCode: airline}}}}}
 		priceCandidate(t.Context(), c, in)
 		return c
 	}
-	res := rankCandidates([]*candidate{fare(baselineStrategy, ""), fare("Fly another day", "AY")}, in)
-	if o := res.Options[0]; o.Strategy != "Fly another day" || o.SavingsVsBaseline != 0 {
-		t.Errorf("first option %+v, want the other day with no saving", o)
-	}
-	res = rankCandidates([]*candidate{fare(baselineStrategy, ""), fare("Fly another day", "FR")}, in)
-	for _, o := range res.Options {
-		if o.SavingsVsBaseline != 0 {
-			t.Errorf("%+v, want no saving and no loss", o)
+	const other = "Fly another day"
+	for _, c := range []struct {
+		price, saves float64
+		first        bool
+	}{
+		{190, 10, true},    // cheaper even if the direct booking's bag were free
+		{220, 0, true},     // cheaper or dearer, depending on the unknown fee
+		{400, -150, false}, // dearer even with the highest known fee, 50
+	} {
+		res := rankCandidates([]*candidate{fare(baselineStrategy, "", 200), fare(other, "AY", c.price)}, in)
+		for _, o := range res.Options {
+			if o.Strategy == other && (o.SavingsVsBaseline != c.saves || (o.Rank == 1) != c.first) {
+				t.Errorf("%v: %+v, want saving %v, first %v", c.price, o, c.saves, c.first)
+			}
 		}
+	}
+	// Both unknown: the fares are compared, and both options say so.
+	res := rankCandidates([]*candidate{fare(baselineStrategy, "", 200), fare(other, "", 190)}, in)
+	if o := res.Options[0]; o.SavingsVsBaseline != 10 || o.Strategy != other+bagFeeUnknown || res.Baseline.Strategy != baselineStrategy+bagFeeUnknown {
+		t.Errorf("both unknown: %+v against %+v, want a saving of 10 and both notes", o, res.Baseline)
 	}
 }
