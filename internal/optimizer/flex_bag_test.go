@@ -1,0 +1,99 @@
+package optimizer
+
+import (
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
+
+// flexBagResult ranks the direct booking on the user's own day (Ryanair, 100)
+// against one other day of the date search.
+func flexBagResult(t *testing.T, in OptimizeInput, day models.DatePriceResult) (*OptimizeResult, BookingOption) {
+	t.Helper()
+	day.Date, day.Currency = "2027-03-09", "EUR"
+	stubFlexCalendar(t, &models.DateSearchResult{Success: true, Count: 1, Dates: []models.DatePriceResult{day}})
+	in.Origin, in.Destination, in.DepartDate, in.FlexDays = "HEL", "BCN", "2027-03-10", 3
+	in.Currency, in.MaxResults = "EUR", 5
+	flex := flexCandidate(day.Date)
+	flex.strategy = "Fly another day"
+	direct := &candidate{origin: "HEL", dest: "BCN", departDate: in.DepartDate, strategy: baselineStrategy, searched: true,
+		flights: []models.FlightResult{{Price: 200, Currency: "EUR", Legs: []models.FlightLeg{{AirlineCode: "FR"}}}}}
+	var used atomic.Int64
+	resolveFlexDatesViaCalendar(t.Context(), []*candidate{flex}, in, &used, 15)
+	if used.Load() != 7 {
+		t.Errorf("%d lookups, want 7", used.Load())
+	}
+	for _, c := range []*candidate{direct, flex} {
+		priceCandidate(t.Context(), c, in)
+	}
+	res := rankCandidates([]*candidate{direct, flex}, in)
+	for _, o := range res.Options {
+		if strings.HasPrefix(o.Strategy, "Fly another day") {
+			return res, o
+		}
+	}
+	t.Fatalf("other day missing: %+v", res)
+	return nil, BookingOption{}
+}
+
+// Old behaviour caught: the other day had no airline, so its bag fee was
+// missing and it looked cheaper by that fee.
+func TestFlexBag_KnownAirlineGetsItsFee(t *testing.T) {
+	for guests := 1; guests <= 2; guests++ {
+		in := OptimizeInput{Guests: guests, NeedCheckedBag: true}
+		res, o := flexBagResult(t, in, models.DatePriceResult{Price: 200, Airline: "Ryanair", AirlineCode: "FR"})
+		if o.BagCost <= 0 || o.BagCost != res.Baseline.BagCost || o.SavingsVsBaseline != 0 || strings.Contains(o.Strategy, "bag fee") {
+			t.Errorf("%d guests: %+v, want the direct booking's bag fee %v and no saving", guests, o, res.Baseline.BagCost)
+		}
+		if o.Legs[0].Airline != "Ryanair" {
+			t.Errorf("airline %q, want Ryanair", o.Legs[0].Airline)
+		}
+	}
+}
+
+func TestFlexBag_UnknownAirlineSaysSoAndRanksWithTheHighestFee(t *testing.T) {
+	in := OptimizeInput{Guests: 1, NeedCheckedBag: true}
+	for price, wantFirst := range map[float64]bool{205: false, 100: true} {
+		res, o := flexBagResult(t, in, models.DatePriceResult{Price: price, Airline: "Some Air"})
+		if !strings.Contains(o.Strategy, "bag fee not included") || o.AllInCost != price {
+			t.Errorf("%v: %+v, want the bare fare and a note", price, o)
+		}
+		if (o.Rank == 1) != wantFirst || (o.SavingsVsBaseline > 0) != wantFirst {
+			t.Errorf("%v: rank %d, saves %v; want first %v", price, o.Rank, o.SavingsVsBaseline, wantFirst)
+		}
+		if most := res.Baseline.AllInCost - price; o.SavingsVsBaseline >= most {
+			t.Errorf("%v: saves %v, want less than %v because a fee is missing", price, o.SavingsVsBaseline, most)
+		}
+	}
+}
+
+func TestFlexBag_NoBagChangesNothing(t *testing.T) {
+	res, o := flexBagResult(t, OptimizeInput{Guests: 1, CarryOnOnly: true}, models.DatePriceResult{Price: 195, Airline: "Some Air"})
+	if o.Rank != 1 || o.SavingsVsBaseline != 5 || o.Strategy != "Fly another day" || res.Baseline.BagCost != 0 {
+		t.Errorf("%+v, want the plain fare first, saving 5", o)
+	}
+}
+
+// The direct booking's own bag fee is the unknown one: an option with every
+// fee in it ranks first, and neither a saving nor a loss is claimed.
+func TestFlexBag_UnknownBaselineClaimsNoDifference(t *testing.T) {
+	in := OptimizeInput{Guests: 1, NeedCheckedBag: true, Currency: "EUR", MaxResults: 5}
+	fare := func(strategy, airline string) *candidate {
+		c := &candidate{origin: "HEL", dest: "BCN", strategy: strategy, searched: true,
+			flights: []models.FlightResult{{Price: 200, Currency: "EUR", Legs: []models.FlightLeg{{AirlineCode: airline}}}}}
+		priceCandidate(t.Context(), c, in)
+		return c
+	}
+	res := rankCandidates([]*candidate{fare(baselineStrategy, ""), fare("Fly another day", "AY")}, in)
+	if o := res.Options[0]; o.Strategy != "Fly another day" || o.SavingsVsBaseline != 0 {
+		t.Errorf("first option %+v, want the other day with no saving", o)
+	}
+	res = rankCandidates([]*candidate{fare(baselineStrategy, ""), fare("Fly another day", "FR")}, in)
+	for _, o := range res.Options {
+		if o.SavingsVsBaseline != 0 {
+			t.Errorf("%+v, want no saving and no loss", o)
+		}
+	}
+}

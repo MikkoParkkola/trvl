@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - "Take the overnight bus" is suggested only for a trip of one night. trvl could not read the arrival time FlixBus sends, so a 33-hour trip from Helsinki to Prague over two nights counted as an overnight bus (MIK-11660).
+- `trvl optimize` with flexible dates adds the airline's bag fee to every day, not only to your own date, so another day no longer looks cheaper by the bag fee. When the airline's bag rules are not known, the option says that the bag fee is not included, and it ranks as if it had the highest fee trvl knows (MIK-11944).
 
 ## [1.37.0] - 2026-12-26
 

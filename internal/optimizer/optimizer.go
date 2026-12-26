@@ -103,6 +103,9 @@ type candidate struct {
 	bagCost   float64
 	ffSavings float64
 	allInCost float64
+	// unknownBagFee is the most the bags could add when the airline's bag rules
+	// are not known. It is not in allInCost; the ranking counts it.
+	unknownBagFee float64
 }
 
 // defaults fills zero-value fields with sensible defaults.

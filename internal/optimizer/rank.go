@@ -19,8 +19,25 @@ var (
 	allInCostIn     = flights.AllInCostIn
 )
 
-// bagFeeLeftOut ends the strategy of a flight whose bag fee has no rate.
-const bagFeeLeftOut = " (bag fee not included: no exchange rate)"
+// These end the strategy of a flight whose bag fee has no rate, or whose
+// airline's bag rules are not known.
+const (
+	bagFeeNote    = " (bag fee not included: "
+	bagFeeLeftOut = bagFeeNote + "no exchange rate)"
+	bagFeeUnknown = bagFeeNote + "airline's bag rules not known)"
+)
+
+// dearestBagAirline is the airline with the highest known fee for these bags,
+// or "" when no airline charges for them.
+func dearestBagAirline(needChecked, needCarryOn bool) string {
+	code, most := "", 1.0
+	for _, a := range baggage.All() {
+		if cost, _ := baggage.AllInCost(1, a.Code, needChecked, needCarryOn, nil); cost > most {
+			code, most = a.Code, cost
+		}
+	}
+	return code
+}
 
 // priceCandidate computes all-in cost for a searched candidate.
 func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
@@ -92,23 +109,32 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 		airlineCode = bestFlight.Legs[0].AirlineCode
 	}
 
-	allInWith := func(statuses []baggage.FFStatus) (float64, bool) {
+	needCarryOn := !input.CarryOnOnly
+	allInWith := func(airlineCode string, statuses []baggage.FFStatus) (float64, bool) {
 		allIn, _, ok := allInCostIn(
 			ctx,
 			bestFlight.Price,
 			bestFlight.Currency,
 			airlineCode,
 			input.NeedCheckedBag,
-			!input.CarryOnOnly, // needCarryOn = opposite of carryOnOnly
+			needCarryOn,
 			statuses,
 			int(guests),
 		)
 		return allIn, ok
 	}
-	allIn, rated := allInWith(ffStatuses)
+	allIn, rated := allInWith(airlineCode, ffStatuses)
 	if !rated {
 		allIn = bestFlight.Price
 		c.strategy += bagFeeLeftOut
+	}
+	if _, known := baggage.Get(airlineCode); !known {
+		if dearest := dearestBagAirline(input.NeedCheckedBag, needCarryOn); dearest != "" {
+			c.strategy += bagFeeUnknown
+			if most, ok := allInWith(dearest, nil); ok {
+				c.unknownBagFee = most - bestFlight.Price
+			}
+		}
 	}
 
 	c.bagCost = allIn - bestFlight.Price
@@ -117,7 +143,7 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	}
 
 	// FF savings: difference between cost without FF and cost with FF.
-	if without, ok := allInWith(nil); ok && rated && without > allIn {
+	if without, ok := allInWith(airlineCode, nil); ok && rated && without > allIn {
 		c.ffSavings = without - allIn
 	}
 
@@ -147,7 +173,7 @@ func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResul
 	// no price, the first option without a label stands in.
 	var baseline *candidate
 	for _, c := range priced {
-		if strings.TrimSuffix(c.strategy, bagFeeLeftOut) == baselineStrategy {
+		if name, _, _ := strings.Cut(c.strategy, bagFeeNote); name == baselineStrategy {
 			baseline = c
 			break
 		}
@@ -165,13 +191,14 @@ func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResul
 	}
 
 	// Sort: same-currency candidates by all-in cost first, then cross-currency.
+	// A fare whose bag fee is not known counts with the highest known fee.
 	sort.SliceStable(priced, func(i, j int) bool {
 		iMatch := strings.EqualFold(priced[i].currency, refCurrency)
 		jMatch := strings.EqualFold(priced[j].currency, refCurrency)
 		if iMatch != jMatch {
 			return iMatch // same-currency sorts before cross-currency
 		}
-		return priced[i].allInCost < priced[j].allInCost
+		return priced[i].allInCost+priced[i].unknownBagFee < priced[j].allInCost+priced[j].unknownBagFee
 	})
 
 	n := input.MaxResults
@@ -191,7 +218,13 @@ func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResul
 		// Compute savings vs baseline (only when currencies match).
 		if baseline != nil && baseline.allInCost > 0 &&
 			strings.EqualFold(c.currency, baseline.currency) {
-			opt.SavingsVsBaseline = math.Round(baseline.allInCost - opt.AllInCost)
+			missing := max(c.unknownBagFee-baseline.unknownBagFee, 0)
+			opt.SavingsVsBaseline = math.Round(baseline.allInCost - opt.AllInCost - missing)
+			if baseline.unknownBagFee > 0 {
+				// Its real price is higher by an unknown amount: a loss against
+				// it is not certain either.
+				opt.SavingsVsBaseline = max(opt.SavingsVsBaseline, 0)
+			}
 		}
 
 		result.Options[i] = opt

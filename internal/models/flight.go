@@ -220,6 +220,10 @@ type DatePriceResult struct {
 	// Warning carries the provider's booking warning for a native round-trip
 	// fare whose price is the starting total, with the return chosen at booking.
 	Warning string `json:"warning,omitempty"`
+	// Airline and AirlineCode are those of the fare's first flight, for code
+	// that adds the airline's bag fee. Not part of the printed result.
+	Airline     string `json:"-"`
+	AirlineCode string `json:"-"`
 }
 
 // DateSearchResult is the top-level response for a date range price search.

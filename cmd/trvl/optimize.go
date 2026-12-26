@@ -150,6 +150,11 @@ func printOptimizeResults(result *optimizer.OptimizeResult, destCode string, pre
 				best.Currency, best.SavingsVsBaseline,
 				pct,
 			))
+		} else if best.Strategy != result.Baseline.Strategy && strings.Contains(result.Baseline.Strategy, "bag fee not included") {
+			models.Summary(os.Stdout, fmt.Sprintf(
+				"No saving shown: the direct booking (%s %.0f) leaves out its bag fee",
+				result.Baseline.Currency, result.Baseline.AllInCost,
+			))
 		} else {
 			models.Summary(os.Stdout, fmt.Sprintf(
 				"Direct booking is already the cheapest: %s %.0f",
