@@ -54,8 +54,8 @@ func searchFlightsTool() ToolDef {
 				"currency":            {Type: "string", Description: "Currency every fare is converted to, compared and budgeted in (ISO 4217, e.g. USD, EUR, JPY); it is also sent to Google as the market. Empty = your display currency (EUR by default)."},
 				// Mental-model filter args — parity with plan_flight_bundle/hunt_interactive
 				// so agents using the lower-level search_flights still get Mikko's filter stack.
-				"min_layover_minutes": {Type: "integer", Description: "Only keep flights with a layover of at least N minutes (0 = no duration constraint). Post-fetch filter."},
-				"layover_at":          {Type: "array", Items: &Property{Type: "string"}, Description: "Restrict qualifying layovers to these IATA codes (empty = any airport). Post-fetch filter."},
+				"min_layover_minutes": {Type: "integer", Description: "Only keep flights with a layover of at least N minutes (0 = no duration constraint)"},
+				"layover_at":          {Type: "array", Items: &Property{Type: "string"}, Description: "Restrict qualifying layovers to these IATA codes (empty = any airport)"},
 				"no_early_connection": {Type: "boolean", Description: "Drop flights whose post-overnight leg departs before preferences.early_connection_floor (default 10:00)."},
 				"lounge_required":     {Type: "boolean", Description: "Drop flights where a layover airport lacks lounge coverage from user's cards."},
 				"first_result":        {Type: "boolean", Description: "Return only the first result with a valid price after sorting. Combine with sort_by to get e.g. the shortest priced flight (duration) or cheapest. Default: false."},
@@ -196,6 +196,8 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		MaxDuration:       argInt(args, "max_duration", 0),
 		ExcludeBasic:      argBool(args, "exclude_basic", false),
 		Alliances:         argStringSlice(args, "alliances"),
+		LayoverAt:         argStringSlice(args, "layover_at"),
+		MinLayover:        argInt(args, "min_layover_minutes", 0),
 		Airlines:          argStringSlice(args, "airline"),
 		DepartAfter:       argString(args, "depart_after"),
 		DepartBefore:      argString(args, "depart_before"),
@@ -308,12 +310,9 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	flights.ApplySharedFlightPolicy(ctx, result, prefs, explicitMaxPrice)
 
 	// The ITA Matrix link of the final request (MIK-11550). It is left out
-	// under any limit Matrix cannot carry: the layover and lounge filters and
-	// the saved budget or time window.
+	// under any limit Matrix cannot carry: the lounge filter and the saved
+	// budget or time window here, the rest in the request itself.
 	matrixLimits := flights.SavedLimitNames(prefs, explicitMaxPrice)
-	if argInt(args, "min_layover_minutes", 0) > 0 || len(argStringSlice(args, "layover_at")) > 0 {
-		matrixLimits = append(matrixLimits, "layover filter")
-	}
 	if argBool(args, "lounge_required", false) {
 		matrixLimits = append(matrixLimits, "lounge access")
 	}
@@ -333,11 +332,6 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		if len(opts.Airlines) > 0 {
 			result.Flights = flights.FilterByAirline(result.Flights, opts.Airlines)
 			result.UnrankedFares = flights.FilterByAirline(result.UnrankedFares, opts.Airlines)
-			result.Count = len(result.Flights)
-		}
-		if mins := argInt(args, "min_layover_minutes", 0); mins > 0 || len(argStringSlice(args, "layover_at")) > 0 {
-			result.Flights = flights.FilterByLongLayover(result.Flights, mins, argStringSlice(args, "layover_at"))
-			result.UnrankedFares = flights.FilterByLongLayover(result.UnrankedFares, mins, argStringSlice(args, "layover_at"))
 			result.Count = len(result.Flights)
 		}
 		if argBool(args, "lounge_required", false) {

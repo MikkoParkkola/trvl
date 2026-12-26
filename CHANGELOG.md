@@ -10,12 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `trvl flights` takes `--depart`, `--arrive`, `--return-depart` and `--return-arrive` (such as `09:00-12:00`, `09:00-` or `-18:00`) and `--max-duration`. The MCP tool `search_flights` takes `depart`, `arrive`, `return_depart` and `return_arrive`; `depart_after` and `depart_before` still work (MIK-11969).
+- `trvl flights` takes `--alliance` and `--layover-at` (MIK-11968).
 
 ### Changed
 
 - A departure window no longer limits the return flight. Give the return flight its own window (MIK-11969).
 - Kiwi and Skiplagged are asked with the times, airline, stops and duration you want. Kiwi sends 15 trips at most, and trvl used to filter those afterwards. Naming an airline used to leave both sources out (MIK-11969).
 - A search at one named source (`--provider`) keeps to the stops, duration, airline and times you ask for, also when that source ignores them (MIK-11969).
+- Google Flights itself is asked for the airline, alliance and connecting airport you want, so fitting flights beyond its usual first rows are found (MIK-11968).
 
 ### Fixed
 

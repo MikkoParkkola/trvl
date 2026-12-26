@@ -123,7 +123,7 @@ func TestStoredFaresAreWholeAndUnfiltered(t *testing.T) {
 	client := batchexec.NewTestClient(stub.url)
 	ctx := WithGoogleGrant(context.Background())
 	limited := berBcn
-	limited.MaxPrice, limited.Airlines = 1, []string{"ZZ"}
+	limited.MaxPrice, limited.MaxDuration = 1, 1 // trvl applies both; an airline makes another page
 
 	asked, err := SearchGooglePage(ctx, client, "BER", "BCN", "2026-08-18", limited)
 	if err != nil {

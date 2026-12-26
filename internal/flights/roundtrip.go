@@ -72,6 +72,8 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	legOpts := opts
 	legOpts.ReturnDate = ""
 	legOpts.FirstResult = false
+	// A layover on either way will do, so the pair is held to it, not each leg.
+	legOpts.LayoverAt, legOpts.MinLayover = nil, 0
 	// The price limit is the round trip's total, held to the pairs below; a leg
 	// searched with it would leave no quote to explain an empty result with.
 	legOpts.MaxPrice = 0
@@ -339,6 +341,7 @@ func composeAllRoundTrips(outbound, inbound []models.FlightResult, opts SearchOp
 		return nil
 	}
 
+	all = FilterByLongLayover(all, opts.MinLayover, opts.LayoverAt)
 	sortFlightResults(all, opts.SortBy)
 	return all
 }

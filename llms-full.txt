@@ -303,6 +303,7 @@ Status: current (not deprecated).
 Flags:
 - --adults int (default 1): Number of adult passengers; prices are the total for all travellers
 - --airline stringSlice: Filter by airline IATA code (repeatable)
+- --alliance stringSlice: Only this alliance: STAR_ALLIANCE, ONEWORLD or SKYTEAM (repeatable)
 - --arrive string: Landing time, written the same way
 - --award bool: Search Flying Blue award availability instead of cash fares
 - --award-cookies string: KLM/Flying Blue Cookie header for --award (or set AFKL_KLM_COOKIES)
@@ -313,6 +314,7 @@ Flags:
 - --depart string: Departure time, e.g. 09:00-12:00, 09:00- or -12:00 (local time)
 - --explain bool: Show per-factor profile match breakdown for each result
 - --format string (default table): Output format: table, json
+- --layover-at stringSlice: Restrict layovers to these airports
 - --max-duration int: Longest trip in minutes, layovers included (0 = no limit)
 - --max-price int: Maximum flight price in whole units of the ranking currency (--currency; when not given, your display currency, EUR by default), compared with the total for all travellers; 0 = no limit. Overrides the saved profile budget cap when set.
 - --no-geo bool: Disable geo-IP origin detection (also honored via TRVL_NO_GEO=1). Origin then resolves only from an explicit code or your saved home airport.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
@@ -24,10 +25,18 @@ func GooglePageURL(origin, destination, date string, opts SearchOptions) string 
 // (MIK-11488). tfs carries the itinerary, passengers, cabin and stop ceiling;
 // hl, gl and curr are the only other parameters the page needs.
 func GoogleListPageURL(origins, destinations []string, date string, opts SearchOptions) string {
-	seg := tfsSegment{Origins: origins, Dests: destinations, Date: date, MaxStops: pageStopCeiling(opts.MaxStops)}
+	seg := tfsSegment{
+		Origins: origins, Dests: destinations, Date: date, MaxStops: pageStopCeiling(opts.MaxStops),
+		Carriers: pageCarriers(opts),
+	}
+	if opts.ReturnDate == "" {
+		seg.LayoverAt, seg.MinWait = upperCodes(opts.LayoverAt), opts.MinLayover
+	}
 	segments := []tfsSegment{seg}
 	if opts.ReturnDate != "" {
-		segments = append(segments, tfsSegment{Origins: destinations, Dests: origins, Date: opts.ReturnDate, MaxStops: seg.MaxStops})
+		back := seg
+		back.Origins, back.Dests, back.Date = destinations, origins, opts.ReturnDate
+		segments = append(segments, back)
 	}
 	travellers := min(max(opts.Adults, 1), maxPagePassengers)
 	passengers := make([]int, travellers)
@@ -47,6 +56,29 @@ func GoogleListPageURL(origins, destinations []string, date string, opts SearchO
 		q.Set("curr", opts.Currency)
 	}
 	return batchexec.FlightsPageURL + "?" + q.Encode()
+}
+
+// pageCarriers is the page's list of airlines. Google reads airlines and
+// alliances in one list as "any of these", so with both asked for it gets the
+// airlines, the narrower limit, and trvl checks the alliance.
+func pageCarriers(opts SearchOptions) []string {
+	if len(opts.Airlines) > 0 {
+		return upperCodes(opts.Airlines)
+	}
+	return upperCodes(opts.Alliances)
+}
+
+// upperCodes puts codes in one form and order, so equal filters make equal
+// requests.
+func upperCodes(codes []string) []string {
+	var out []string
+	for _, c := range codes {
+		if c = strings.ToUpper(strings.TrimSpace(c)); c != "" {
+			out = append(out, c)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // unsupportedPageFilters names the requested filters the results page cannot
@@ -75,11 +107,12 @@ func localPageFilters(opts SearchOptions) []string {
 	if opts.MaxDuration > 0 {
 		local = append(local, "duration")
 	}
-	if len(opts.Airlines) > 0 {
-		local = append(local, "airlines")
-	}
-	if len(opts.Alliances) > 0 {
+	if len(opts.Airlines) > 0 && len(opts.Alliances) > 0 {
 		local = append(local, "alliances")
+	}
+	// Google would hold both ways to a layover; trvl asks for one on either.
+	if opts.ReturnDate != "" && (len(opts.LayoverAt) > 0 || opts.MinLayover > 0) {
+		local = append(local, "layovers")
 	}
 	if opts.DepartAfter != "" || opts.DepartBefore != "" {
 		local = append(local, "departure time")

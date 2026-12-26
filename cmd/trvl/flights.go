@@ -50,6 +50,8 @@ func flightsCmd() *cobra.Command {
 		arrive         string
 		returnDepart   string
 		returnArrive   string
+		alliances      []string
+		layoverAt      []string
 	)
 
 	cmd := &cobra.Command{
@@ -200,6 +202,14 @@ Examples:
 			// fare; Google's market parameter is left alone.
 			applyCurrencyFlags(&opts, targetCurrency, maxPrice)
 			opts.MaxDuration = maxDuration
+			opts.LayoverAt = layoverAt
+			for _, a := range alliances {
+				a = strings.ReplaceAll(strings.ToUpper(strings.TrimSpace(a)), " ", "_")
+				if len(baggage.AllianceMembers(a)) == 0 {
+					return fmt.Errorf("unknown alliance %q (STAR_ALLIANCE, ONEWORLD or SKYTEAM)", a)
+				}
+				opts.Alliances = append(opts.Alliances, a)
+			}
 			if err := opts.SetTimeWindows(depart, arrive, returnDepart, returnArrive); err != nil {
 				return err
 			}
@@ -341,6 +351,8 @@ Examples:
 	cmd.Flags().StringVar(&maxStops, "stops", "any", "Max stops: any, nonstop, one_stop, two_plus")
 	cmd.Flags().StringVar(&sortBy, "sort", "", "Sort by: cheapest, duration, departure, arrival")
 	cmd.Flags().StringSliceVar(&airlines, "airline", nil, "Filter by airline IATA code (repeatable)")
+	cmd.Flags().StringSliceVar(&alliances, "alliance", nil, "Only this alliance: STAR_ALLIANCE, ONEWORLD or SKYTEAM (repeatable)")
+	cmd.Flags().StringSliceVar(&layoverAt, "layover-at", nil, "Restrict layovers to these airports")
 	cmd.Flags().StringVar(&depart, "depart", "", "Departure time, e.g. 09:00-12:00, 09:00- or -12:00 (local time)")
 	cmd.Flags().StringVar(&arrive, "arrive", "", "Landing time, written the same way")
 	cmd.Flags().StringVar(&returnDepart, "return-depart", "", "Departure time of the return flight")
