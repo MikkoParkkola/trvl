@@ -20,11 +20,12 @@ type Day struct {
 	places []string
 	byDate map[[3]string][]Ticket
 	byDep  map[[2]string][]Ticket // tickets with a departure instant, in its order
+	best   map[asked]Trip
 }
 
 // NewDay sorts tickets for the checker.
 func NewDay(search string, tickets []Ticket) *Day {
-	d := &Day{Search: search, byDate: map[[3]string][]Ticket{}, byDep: map[[2]string][]Ticket{}}
+	d := &Day{Search: search, byDate: map[[3]string][]Ticket{}, byDep: map[[2]string][]Ticket{}, best: map[asked]Trip{}}
 	seen := map[string]bool{}
 	for _, t := range tickets {
 		seen[t.From], seen[t.To] = true, true

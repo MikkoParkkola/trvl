@@ -68,7 +68,23 @@ func wayCost(way []Ticket, from, to string) int64 {
 }
 
 // Best gives the cheapest trip for a question, and false when there is none.
+// It remembers its answers, so a Day is not for use by several goroutines here.
 func (d *Day) Best(q Question, s Scope) (Trip, bool) {
+	key := asked{q, s}
+	if t, ok := d.best[key]; ok {
+		return t, len(t.Out) > 0
+	}
+	t, ok := d.search(q, s)
+	d.best[key] = t
+	return t, ok
+}
+
+type asked struct {
+	q Question
+	s Scope
+}
+
+func (d *Day) search(q Question, s Scope) (Trip, bool) {
 	if s != ScopeTogether {
 		return d.cheapest(q, s, -flexDays, flexDays, -flexDays, flexDays)
 	}
