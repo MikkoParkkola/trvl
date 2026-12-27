@@ -9,6 +9,7 @@ import (
 func TestFlightsRefusesUnreadableFilters(t *testing.T) {
 	for want, args := range map[string][]string{
 		`unknown alliance "MOONWORLD"`: {"--alliance", "moonworld"},
+		"invalid --layover-at":         {"--layover-at", "frankfurt"},
 		"is not a time window":         {"--depart", "morning"},
 		"needs a return date":          {"--return-depart", "09:00-"},
 	} {

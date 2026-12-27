@@ -202,7 +202,13 @@ Examples:
 			// fare; Google's market parameter is left alone.
 			applyCurrencyFlags(&opts, targetCurrency, maxPrice)
 			opts.MaxDuration = maxDuration
-			opts.LayoverAt = layoverAt
+			for _, code := range layoverAt {
+				code = strings.ToUpper(strings.TrimSpace(code))
+				if err := models.ValidateIATA(code); err != nil {
+					return fmt.Errorf("invalid --layover-at: %w", err)
+				}
+				opts.LayoverAt = append(opts.LayoverAt, code)
+			}
 			for _, a := range alliances {
 				a = strings.ReplaceAll(strings.ToUpper(strings.TrimSpace(a)), " ", "_")
 				if len(baggage.AllianceMembers(a)) == 0 {

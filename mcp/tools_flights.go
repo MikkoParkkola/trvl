@@ -209,6 +209,12 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		Currency:          argString(args, "currency"),
 	}
 
+	for _, code := range opts.LayoverAt {
+		if err := models.ValidateIATA(strings.ToUpper(strings.TrimSpace(code))); err != nil {
+			return nil, nil, fmt.Errorf("invalid layover_at: %w", err)
+		}
+	}
+
 	// depart_after and depart_before are the older way to write depart.
 	if err := opts.SetTimeWindows(argString(args, "depart"), argString(args, "arrive"), argString(args, "return_depart"), argString(args, "return_arrive")); err != nil {
 		return nil, nil, err
