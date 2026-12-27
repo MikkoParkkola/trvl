@@ -198,6 +198,11 @@ func TestFareTruthReplay(t *testing.T) {
 			t.Fatal("stopped: the reason is in error.txt in the folder")
 		}
 	}
+	for _, old := range []string{"report.txt", "offers.json", "error.txt"} {
+		if err := os.Remove(filepath.Join(dir, old)); err != nil && !os.IsNotExist(err) {
+			must(err)
+		}
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, "questions.json"))
 	must(err)
 	var questions []faretruth.Question
@@ -210,6 +215,9 @@ func TestFareTruthReplay(t *testing.T) {
 			must(err)
 		}
 		offers = append(offers, replay(t, days[q.Search], q))
+	}
+	if t.Failed() {
+		t.Fatal("no report: a question failed or asked the network")
 	}
 	raw, err = json.Marshal(offers)
 	must(err)

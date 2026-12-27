@@ -88,15 +88,25 @@ func (r *Result) add(day *Day, o Offer, s Scope) {
 	}
 }
 
-// holds says whether a trip is one that the day holds and the scope allows: its
-// tickets are recorded, and a day made of them alone gives the same trip.
+// holds says whether a trip is one that the scope allows, flown in its order
+// with tickets of this day.
 func (d *Day) holds(q Question, s Scope, t Trip) bool {
-	tickets := slices.Concat(t.Out, t.Back)
-	for _, k := range tickets {
-		if !slices.Contains(d.On(k.From, k.To, k.Date), k) {
-			return false
+	in := func(way []Ticket, from, to, date string, first, last int) bool {
+		return slices.ContainsFunc(d.ways(from, to, date, s, first, last), func(w []Ticket) bool { return slices.Equal(w, way) })
+	}
+	if q.Return == "" {
+		return len(t.Back) == 0 && in(t.Out, q.From, q.To, q.Depart, -flexDays, flexDays)
+	}
+	if len(t.Out) == 0 || len(t.Back) == 0 || !t.Out[0].timed() || !t.Back[0].timed() || t.Back[0].Dep <= t.Out[len(t.Out)-1].Arr {
+		return false
+	}
+	if s != ScopeTogether {
+		return in(t.Out, q.From, q.To, q.Depart, -flexDays, flexDays) && in(t.Back, q.To, q.From, q.Return, -flexDays, flexDays)
+	}
+	for shift := -flexDays; shift <= flexDays; shift++ {
+		if in(t.Out, q.From, q.To, q.Depart, shift, shift) && in(t.Back, q.To, q.From, q.Return, shift, shift) {
+			return true
 		}
 	}
-	got, ok := NewDay(d.Search, tickets).Best(q, s)
-	return ok && len(got.Out) == len(t.Out) && len(got.Back) == len(t.Back) && got.Cost(q) == t.Cost(q)
+	return false
 }

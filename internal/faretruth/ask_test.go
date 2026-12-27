@@ -68,8 +68,9 @@ func TestReport(t *testing.T) {
 	got := Report(map[string]*Day{day.Search: day}, []Offer{
 		{Question: q, Status: Answered, Trip: best, Units: 8, Shown: 100.06},
 		{Question: q, Status: Answered, Trip: exact, Units: 8, Shown: 150},
+		{Question: q, Status: Unanswered, Units: 8},
 	})
-	for _, want := range []string{"all", "one way", "50.0%", "(1 of 2)", "16 searches, 8.0 a question", "1 shown totals differ"} {
+	for _, want := range []string{"all", "one way", "33.3% (1 of 3)", "24 searches, 8.0 a question", "1 shown totals differ"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("report lacks %q:\n%s", want, got)
 		}
@@ -89,6 +90,22 @@ func TestScore_OfferMustBeRecorded(t *testing.T) {
 	for s, r := range Score(map[string]*Day{day.Search: day}, []Offer{{Question: q, Status: Answered, Trip: made}}) {
 		if r.Outside != 1 || r.Found != 0 {
 			t.Errorf("scope %v: an offer that is not in the record was scored %+v", s, r)
+		}
+	}
+}
+
+func TestScore_ChangeMustBeFlownInOrder(t *testing.T) {
+	t.Parallel()
+	first, second := ticket("JFK", "ORD", 10, 8, 10, 10000), ticket("ORD", "LAX", 10, 14, 17, 10000)
+	day := NewDay("2022-04-20", []Ticket{first, second})
+	q := Question{Search: day.Search, From: "JFK", To: "LAX", Depart: date(10)}
+	for _, tt := range []struct {
+		out   []Ticket
+		found int
+	}{{[]Ticket{first, second}, 1}, {[]Ticket{second, first}, 0}} {
+		r := Score(map[string]*Day{day.Search: day}, []Offer{{Question: q, Status: Answered, Trip: Trip{Out: tt.out}}})[ScopeAll]
+		if r.Found != tt.found || r.Outside != 1-tt.found {
+			t.Errorf("%v scored %+v, want found %d", tt.out, r, tt.found)
 		}
 	}
 }
