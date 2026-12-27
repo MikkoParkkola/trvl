@@ -19,7 +19,7 @@ type Day struct {
 	Search string
 	places []string
 	byDate map[[3]string][]Ticket
-	byDep  map[[2]string][]Ticket // tickets with a departure instant, in its order
+	byDep  map[[2]string][]Ticket // tickets with both instants, by departure
 	best   map[asked]Trip
 }
 
@@ -31,7 +31,7 @@ func NewDay(search string, tickets []Ticket) *Day {
 		seen[t.From], seen[t.To] = true, true
 		day, pair := [3]string{t.From, t.To, t.Date}, [2]string{t.From, t.To}
 		d.byDate[day] = append(d.byDate[day], t)
-		if t.Dep != 0 {
+		if t.timed() {
 			d.byDep[pair] = append(d.byDep[pair], t)
 		}
 	}
@@ -95,7 +95,8 @@ func Slice(r io.Reader, dir string) ([]string, error) {
 	for {
 		rec, err := in.Read()
 		if errors.Is(err, io.EOF) {
-			return days, flush()
+			err = flush()
+			return days, err
 		}
 		if err != nil {
 			return nil, fmt.Errorf("fare record: %w", err)

@@ -1,5 +1,7 @@
 package faretruth
 
+import "slices"
+
 // Status says what a search gave for a question.
 type Status string
 
@@ -16,7 +18,8 @@ type Offer struct {
 	Status   Status
 	Trip     Trip
 	Units    int     // how much of its budget the search used
-	Shown    float64 // the total the search showed, for comparison only
+	Ground   float64 // the search's own cost of getting to another airport, for comparison only
+	Shown    float64 // the total the search showed, likewise
 }
 
 // Result counts offers against the cheapest trips of one scope.
@@ -28,10 +31,14 @@ type Result struct {
 
 // Share is the part of all questions for which the cheapest trip was offered.
 func (r Result) Share() float64 {
-	return ratio(float64(r.Found), r.Found+r.Missed+r.Outside+r.Unanswered+r.Unclear)
+	return ratio(float64(r.Found), r.Asked())
 }
 
-// MeanGap is how far the offers inside the scope lie above the cheapest, on average.
+// Asked is the number of questions.
+func (r Result) Asked() int { return r.Found + r.Missed + r.Outside + r.Unanswered + r.Unclear }
+
+// MeanGap is how far the offers inside the scope lie above the cheapest, on
+// average, with a found trip as 0.
 func (r Result) MeanGap() float64 { return ratio(r.gaps, r.Found+r.Missed) }
 
 func ratio(sum float64, n int) float64 {
@@ -81,9 +88,15 @@ func (r *Result) add(day *Day, o Offer, s Scope) {
 	}
 }
 
-// holds says whether a trip is one that the scope allows: a day made of its
-// tickets alone gives a trip, and that trip is the same.
+// holds says whether a trip is one that the day holds and the scope allows: its
+// tickets are recorded, and a day made of them alone gives the same trip.
 func (d *Day) holds(q Question, s Scope, t Trip) bool {
-	got, ok := NewDay(d.Search, append(append([]Ticket{}, t.Out...), t.Back...)).Best(q, s)
+	tickets := slices.Concat(t.Out, t.Back)
+	for _, k := range tickets {
+		if !slices.Contains(d.On(k.From, k.To, k.Date), k) {
+			return false
+		}
+	}
+	got, ok := NewDay(d.Search, tickets).Best(q, s)
 	return ok && len(got.Out) == len(t.Out) && len(got.Back) == len(t.Back) && got.Cost(q) == t.Cost(q)
 }

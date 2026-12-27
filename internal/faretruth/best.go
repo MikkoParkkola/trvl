@@ -5,6 +5,7 @@ package faretruth
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"time"
 )
@@ -28,6 +29,10 @@ type Ticket struct {
 	Cents          int64
 	Airline        string
 }
+
+// timed says that the ticket may be used where times are compared. One without
+// both instants is good only for a one-way trip on its own.
+func (t Ticket) timed() bool { return t.Dep != 0 && t.Arr != 0 }
 
 // Question asks for a trip as seen on one search day. Return is empty for one way.
 type Question struct{ Search, From, To, Depart, Return string }
@@ -119,14 +124,16 @@ func (d *Day) cheapest(q Question, s Scope, outFrom, outTo, backFrom, backTo int
 	// Both lists in the order of time: for each way home, the cheapest way out
 	// that has landed before it leaves.
 	landed := func(w []Ticket) int64 { return w[len(w)-1].Arr }
-	backs := d.ways(q.To, q.From, q.Return, s, backFrom, backTo)
+	untimed := func(w []Ticket) bool { return !w[0].timed() }
+	outs = slices.DeleteFunc(outs, untimed)
+	backs := slices.DeleteFunc(d.ways(q.To, q.From, q.Return, s, backFrom, backTo), untimed)
 	sort.SliceStable(outs, func(i, j int) bool { return landed(outs[i]) < landed(outs[j]) })
 	sort.SliceStable(backs, func(i, j int) bool { return backs[i][0].Dep < backs[j][0].Dep })
 	var best Trip
 	found, next, out, outCost := false, 0, -1, int64(math.MaxInt64)
 	for _, b := range backs {
 		for ; next < len(outs) && landed(outs[next]) < b[0].Dep; next++ {
-			if c := wayCost(outs[next], q.From, q.To); landed(outs[next]) != 0 && c < outCost {
+			if c := wayCost(outs[next], q.From, q.To); c < outCost {
 				out, outCost = next, c
 			}
 		}
@@ -175,7 +182,7 @@ func (d *Day) appendChanges(ways [][]Ticket, from, to, date string) [][]Ticket {
 		}
 		onward := d.leaving(via, to)
 		for _, a := range d.On(from, via, date) {
-			if a.Arr == 0 {
+			if !a.timed() {
 				continue
 			}
 			i := sort.Search(len(onward), func(i int) bool { return onward[i].Dep >= a.Arr+minChange })

@@ -69,12 +69,26 @@ func TestReport(t *testing.T) {
 		{Question: q, Status: Answered, Trip: best, Units: 8, Shown: 100.06},
 		{Question: q, Status: Answered, Trip: exact, Units: 8, Shown: 150},
 	})
-	for _, want := range []string{"all", "one way", "50.0%", "16 searches", "1 shown totals differ"} {
+	for _, want := range []string{"all", "one way", "50.0%", "(1 of 2)", "16 searches, 8.0 a question", "1 shown totals differ"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("report lacks %q:\n%s", want, got)
 		}
 	}
 	if strings.Contains(got, "return ") {
 		t.Errorf("no return was asked:\n%s", got)
+	}
+}
+
+func TestScore_OfferMustBeRecorded(t *testing.T) {
+	t.Parallel()
+	day := askDay("2022-04-20")
+	q := Question{Search: day.Search, From: "BOS", To: "ATL", Depart: "2022-05-10"}
+	made, _ := day.Best(q, ScopeTogether)
+	made.Out = []Ticket{made.Out[0]}
+	made.Out[0].Cents = 1
+	for s, r := range Score(map[string]*Day{day.Search: day}, []Offer{{Question: q, Status: Answered, Trip: made}}) {
+		if r.Outside != 1 || r.Found != 0 {
+			t.Errorf("scope %v: an offer that is not in the record was scored %+v", s, r)
+		}
 	}
 }

@@ -51,6 +51,26 @@ func (r *recorded) answer(from, to, depart, back string) (models.FlightResult, b
 	return models.FlightResult{Price: price, Currency: "USD", Legs: []models.FlightLeg{{Airline: code, AirlineCode: code}}}, true
 }
 
+// trip tells which answer an option was made of. An option does not say the
+// return day, so only one answer may show the same; and it has one flight leg
+// today, so an option with more is unclear until this can put them together.
+func (r *recorded) trip(o BookingOption) (faretruth.Trip, faretruth.Status) {
+	var flown []Leg
+	for _, leg := range o.Legs {
+		if leg.Type == "flight" {
+			flown = append(flown, leg)
+		}
+	}
+	if len(flown) == 1 {
+		if trips := r.trips[shown(flown[0].From, flown[0].To, flown[0].Date, flown[0].Price)]; len(trips) == 1 {
+			for _, trip := range trips {
+				return trip, faretruth.Answered
+			}
+		}
+	}
+	return faretruth.Trip{}, faretruth.Unclear
+}
+
 func shown(from, to, depart string, price float64) string {
 	raw, _ := json.Marshal([]any{from, to, depart, price})
 	return string(raw)
@@ -97,20 +117,15 @@ func replay(t *testing.T, day *faretruth.Day, q faretruth.Question) faretruth.Of
 		FlexDays: 3, Guests: 1, Currency: "USD", CarryOnOnly: true,
 	})
 	offer.Units = r.units
-	if err != nil || got == nil || len(got.Options) == 0 {
+	if err != nil {
+		t.Error("the search refused a question") // no details: the set may be sealed
+	}
+	if got == nil || len(got.Options) == 0 {
 		return offer
 	}
 	first := got.Options[0]
-	offer.Status, offer.Shown = faretruth.Unclear, first.AllInCost
-	for _, leg := range first.Legs {
-		// An option does not say the return day, so the ticket is told by the
-		// answers given: only one may show the same.
-		if trips := r.trips[shown(leg.From, leg.To, leg.Date, leg.Price)]; leg.Type == "flight" && len(trips) == 1 {
-			for _, trip := range trips {
-				offer.Status, offer.Trip = faretruth.Answered, trip
-			}
-		}
-	}
+	offer.Ground, offer.Shown = first.TransferCost, first.AllInCost
+	offer.Trip, offer.Status = r.trip(first)
 	return offer
 }
 
@@ -148,6 +163,14 @@ func TestFareTruthReplay_KnownDay(t *testing.T) {
 	if got.Shown != 240 || got.Units != 13 {
 		t.Errorf("shown %v with %d searches, want 240 with 13", got.Shown, got.Units)
 	}
+	r := &recorded{trips: map[string]map[string]faretruth.Trip{shown("BOS", "ATL", "2022-05-10", 200): {"": got.Trip}}}
+	leg := Leg{Type: "flight", From: "BOS", To: "ATL", Date: "2022-05-10", Price: 200}
+	if _, status := r.trip(BookingOption{Legs: []Leg{leg}}); status != faretruth.Answered {
+		t.Error("one flight with one matching answer must be told")
+	}
+	if _, status := r.trip(BookingOption{Legs: []Leg{leg, leg}}); status != faretruth.Unclear {
+		t.Error("a second flight must make the option unclear, not be scored by one of them")
+	}
 	scores := faretruth.Score(map[string]*faretruth.Day{day.Search: day}, []faretruth.Offer{got})
 	if scores[faretruth.ScopeTogether].Found != 1 || scores[faretruth.ScopeDates].Missed != 1 {
 		t.Errorf("scores %+v, want found with dates together, missed with each date alone", scores)
@@ -160,34 +183,37 @@ func TestFareTruthReplay_KnownDay(t *testing.T) {
 }
 
 // TestFareTruthReplay answers the questions of a folder made with cmd/fare-truth
-// (days/*.csv, questions.json) and writes report.txt there. The test itself says
-// only that it ran, so a sealed set stays sealed.
+// (days/*.csv, questions.json) and writes report.txt and offers.json there. The
+// test itself says only that it ran, so a sealed set stays sealed. Run it without
+// a network: the refusal here covers only the default HTTP client.
 func TestFareTruthReplay(t *testing.T) {
 	dir := os.Getenv("TRVL_FARE_TRUTH_DIR")
 	if dir == "" {
 		t.Skip("TRVL_FARE_TRUTH_DIR names no folder of recorded fares")
 	}
 	replaySetup(t)
+	must := func(err error) {
+		if err != nil {
+			_ = os.WriteFile(filepath.Join(dir, "error.txt"), []byte(err.Error()), 0o600)
+			t.Fatal("stopped: the reason is in error.txt in the folder")
+		}
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, "questions.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(err)
 	var questions []faretruth.Question
-	if err := json.Unmarshal(raw, &questions); err != nil {
-		t.Fatal(err)
-	}
+	must(json.Unmarshal(raw, &questions))
 	days := map[string]*faretruth.Day{}
 	var offers []faretruth.Offer
 	for _, q := range questions {
 		if days[q.Search] == nil {
-			if days[q.Search], err = faretruth.ReadDay(filepath.Join(dir, "days", q.Search+".csv")); err != nil {
-				t.Fatal(err)
-			}
+			days[q.Search], err = faretruth.ReadDay(filepath.Join(dir, "days", q.Search+".csv"))
+			must(err)
 		}
 		offers = append(offers, replay(t, days[q.Search], q))
 	}
-	if err := os.WriteFile(filepath.Join(dir, "report.txt"), []byte(faretruth.Report(days, offers)), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	raw, err = json.Marshal(offers)
+	must(err)
+	must(os.WriteFile(filepath.Join(dir, "offers.json"), raw, 0o600))
+	must(os.WriteFile(filepath.Join(dir, "report.txt"), []byte(faretruth.Report(days, offers)), 0o600))
 	t.Logf("answered %d questions", len(offers))
 }

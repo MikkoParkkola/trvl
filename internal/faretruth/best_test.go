@@ -45,7 +45,7 @@ func allowed(q Question, s Scope, t Trip) bool {
 		}
 		if len(legs) == 2 {
 			wait := legs[1].Dep - legs[0].Arr
-			if s != ScopeAll || legs[0].Arr == 0 || legs[1].Dep == 0 || legs[0].To != legs[1].From || wait < 3*hour || wait > 12*hour {
+			if s != ScopeAll || !hasTimes(legs) || legs[0].To != legs[1].From || wait < 3*hour || wait > 12*hour {
 				return 0, false
 			}
 		}
@@ -57,11 +57,35 @@ func allowed(q Question, s Scope, t Trip) bool {
 		return ok && len(t.Back) == 0
 	}
 	back, ok := direction(q.To, q.From, q.Return, t.Back)
-	landed, leaves := t.Out[len(t.Out)-1].Arr, int64(0)
-	if ok {
-		leaves = t.Back[0].Dep
+	return ok && (s != ScopeTogether || out == back) && hasTimes(t.Out) && hasTimes(t.Back) &&
+		t.Back[0].Dep > t.Out[len(t.Out)-1].Arr
+}
+
+func hasTimes(legs []Ticket) bool {
+	for _, l := range legs {
+		if l.Dep == 0 || l.Arr == 0 {
+			return false
+		}
 	}
-	return ok && (s != ScopeTogether || out == back) && landed != 0 && leaves > landed
+	return true
+}
+
+// price adds up a trip apart from Cost, which the search uses too.
+func price(q Question, t Trip) int64 {
+	var sum int64
+	for _, l := range append(append([]Ticket{}, t.Out...), t.Back...) {
+		sum += l.Cents
+	}
+	ends := [][2]string{{t.Out[0].From, q.From}, {t.Out[len(t.Out)-1].To, q.To}}
+	if len(t.Back) > 0 {
+		ends = append(ends, [2]string{t.Back[0].From, q.To}, [2]string{t.Back[len(t.Back)-1].To, q.From})
+	}
+	for _, e := range ends {
+		if e[0] != e[1] {
+			sum += 2500
+		}
+	}
+	return sum
 }
 
 // everyTrip tries every combination of the raw tickets.
@@ -76,7 +100,7 @@ func everyTrip(raw []Ticket, q Question, s Scope) (int64, bool) {
 	best, found := int64(0), false
 	try := func(t Trip) {
 		if allowed(q, s, t) {
-			if c := t.Cost(q); !found || c < best {
+			if c := price(q, t); !found || c < best {
 				best, found = c, true
 			}
 		}
@@ -112,7 +136,7 @@ func check(t *testing.T, name string, raw []Ticket, q Question) {
 		if ok != exists {
 			t.Fatalf("%s, scope %v: found=%v, a trip exists=%v", name, s, ok, exists)
 		}
-		if ok && (got.Cost(q) != want || !allowed(q, s, got)) {
+		if ok && (price(q, got) != want || got.Cost(q) != want || !allowed(q, s, got)) {
 			t.Fatalf("%s, scope %v: cost %d for %+v, want %d and an allowed trip", name, s, got.Cost(q), got, want)
 		}
 	}
@@ -145,6 +169,8 @@ func TestBest_NamedWorlds(t *testing.T) {
 		{"return leaves before landing", []Ticket{ticket("JFK", "LAX", 13, 8, 14, 1000), ticket("LAX", "JFK", 13, 9, 17, 1000)}, ret, 0},
 		{"return day moved alone", []Ticket{direct, ticket("LAX", "JFK", 14, 8, 16, 30000), ticket("LAX", "JFK", 16, 8, 16, 10000)}, ret, 60000},
 		{"tie", []Ticket{direct, ticket("JFK", "LAX", 11, 8, 14, 50000)}, oneWay, 50000},
+		{"tie with a change that is too short", []Ticket{first, ticket("ORD", "LAX", 10, 12, 16, 40000), direct}, oneWay, 50000},
+		{"no landing time before a return", []Ticket{direct, {From: "JFK", To: "LAX", Date: date(10), Arr: at(10, 14), Cents: 100}, ticket("LAX", "JFK", 14, 8, 16, 10000)}, ret, 60000},
 		{"four days off", []Ticket{ticket("JFK", "LAX", 14, 8, 14, 1000)}, oneWay, 0},
 		{"no ticket", nil, oneWay, 0},
 	}
@@ -172,6 +198,9 @@ func TestBest_RandomWorldsMatchTryingEverything(t *testing.T) {
 			tk := ticket(from, to, 6+rng.Intn(12), dep, dep+float64(2+rng.Intn(6)), int64(1000*(1+rng.Intn(40))))
 			if rng.Intn(12) == 0 {
 				tk.Arr = 0
+			}
+			if rng.Intn(12) == 0 {
+				tk.Dep = 0
 			}
 			raw = append(raw, tk)
 		}

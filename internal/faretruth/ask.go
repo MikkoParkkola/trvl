@@ -14,23 +14,26 @@ func Ask(days []*Day, seed uint64, n int) ([]Question, error) {
 	draw := rand.New(rand.NewPCG(seed, 0)) // #nosec G404 -- repeatable on purpose, guards nothing
 	var questions []Question
 	taken := map[Question]bool{}
+	dates := make([][]string, len(days))
+	for i, day := range days {
+		if dates[i] = day.dates(); len(dates[i]) == 0 {
+			return nil, fmt.Errorf("day %s holds no tickets", day.Search)
+		}
+	}
 	for tries := 0; len(questions) < n; tries++ {
 		if len(days) == 0 || tries > 200*n {
 			return nil, fmt.Errorf("the days hold only %d of %d questions", len(questions), n)
 		}
 		i := len(questions)
-		day := days[i%len(days)]
-		dates := day.dates()
-		if len(dates) == 0 {
-			return nil, fmt.Errorf("day %s holds no tickets", day.Search)
-		}
+		which := i / 2 % len(days) // a one-way and a return question, then the next day
+		day := days[which]
 		q := Question{
 			Search: day.Search,
 			From:   day.places[draw.IntN(len(day.places))],
 			To:     day.places[draw.IntN(len(day.places))],
-			Depart: dates[draw.IntN(len(dates))],
+			Depart: dates[which][draw.IntN(len(dates[which]))],
 		}
-		if i/len(days)%2 == 1 {
+		if i%2 == 1 {
 			depart, err := time.Parse(time.DateOnly, q.Depart)
 			if err != nil {
 				return nil, err
