@@ -174,12 +174,13 @@ func crashStart(logs []string) int {
 // leafFailures lists what actually failed: failing tests without failing
 // subtests, plus packages that failed with no failing test (build errors and
 // panics), plus a placeholder when go test exited non-zero with no parsed
-// failure (passes and skips may still have been parsed).
+// failure (passes and skips may still have been parsed). Whatever holds a crash
+// report is always listed.
 func (run *probeRun) leafFailures(exitCode string) []key {
 	all := append([]key(nil), run.fails...)
 	var broken []string
 	for p := range run.brokenPkgs {
-		if !run.testFailPkgs[p] {
+		if !run.testFailPkgs[p] || crashStart(run.logs[key{p, ""}]) >= 0 {
 			broken = append(broken, p)
 		}
 	}
@@ -189,7 +190,7 @@ func (run *probeRun) leafFailures(exitCode string) []key {
 	}
 	var leaf []key
 	for _, f := range all {
-		if !hasFailingSubtest(all, f) {
+		if !hasFailingSubtest(all, f) || crashStart(run.logs[f]) >= 0 {
 			leaf = append(leaf, f)
 		}
 	}

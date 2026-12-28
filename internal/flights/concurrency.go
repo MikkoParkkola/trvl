@@ -122,7 +122,7 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 			// No upstream call: a skip beats "circuit broken", a remembered
 			// answer cannot lose a race to a deadline, and neither is a live
 			// answer for the breaker to count.
-			outcomes[i] = task.run(ctx)
+			outcomes[i] = runRecovered(ctx, task)
 			continue
 		}
 		if st, ok := stops.stopped(task.name); ok {

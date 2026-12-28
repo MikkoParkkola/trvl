@@ -133,6 +133,7 @@ func TestRunProviderTasks_Empty(t *testing.T) {
 // an unexpected answer ends as that provider's failure, not as the end of the
 // program, and its peers still answer.
 func TestRunProviderTasks_PanicIsAFailedOutcome(t *testing.T) {
+	t.Cleanup(func() { flightBreaker.RecordSuccess("panics") }) // shared across tests
 	tasks := []providerTask{
 		{name: "panics", run: func(context.Context) providerOutcome { panic("index out of range") }},
 		{name: "answers", run: func(context.Context) providerOutcome {

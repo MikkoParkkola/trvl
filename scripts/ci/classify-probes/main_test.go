@@ -186,3 +186,27 @@ func TestCrashTextOnThePackageReachesTheRunningTest(t *testing.T) {
 		t.Errorf("title=%q alert=%q", rep.Title, rep.Alert)
 	}
 }
+
+// A crash after an earlier failure, between tests or in a parent whose subtest
+// failed, is still quoted.
+func TestCrashAfterAnEarlierFailureIsStillShown(t *testing.T) {
+	for name, stream := range map[string]string{
+		"between tests": `{"Action":"run","Package":"x/flights","Test":"TestAProbe"}
+{"Action":"fail","Package":"x/flights","Test":"TestAProbe"}
+{"Action":"output","Package":"x/flights","Output":"panic: boom\n"}
+{"Action":"fail","Package":"x/flights"}`,
+		"in the parent": `{"Action":"run","Package":"x/flights","Test":"TestAProbe"}
+{"Action":"run","Package":"x/flights","Test":"TestAProbe/one"}
+{"Action":"fail","Package":"x/flights","Test":"TestAProbe/one"}
+{"Action":"output","Package":"x/flights","Test":"TestAProbe","Output":"panic: boom\n"}
+{"Action":"fail","Package":"x/flights"}`,
+	} {
+		rep, err := classify(strings.NewReader(stream), "1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(rep.Alert, "panic: boom") {
+			t.Errorf("%s: alert = %q, want the crash text", name, rep.Alert)
+		}
+	}
+}
