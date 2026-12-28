@@ -151,3 +151,16 @@ func TestMarkedSkipReasonWinsAndControlCharsAreEscaped(t *testing.T) {
 		t.Errorf("escaped reason missing:\n%q", rep.Lines)
 	}
 }
+
+// A crash in a goroutine of the code under test ends the package while the test
+// is still running: no fail event names the test, and the crash text sits in
+// its output, above a stack longer than the quoted part.
+func TestCrashDuringATestNamesItAndShowsTheCause(t *testing.T) {
+	rep := classifyFixture(t, "crash_during_test.json", "2")
+	if !rep.Failed || rep.Title != "Live probe failure: flights (TestFlightsProbe)" {
+		t.Fatalf("failed=%v title=%q", rep.Failed, rep.Title)
+	}
+	if !strings.Contains(rep.Alert, "panic: test reached the live currency converter") {
+		t.Errorf("alert = %q, want the crash text", rep.Alert)
+	}
+}

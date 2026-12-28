@@ -3,6 +3,7 @@ package flights
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -125,5 +126,24 @@ func TestRunProviderTasks_RespectsConcurrencyLimit(t *testing.T) {
 func TestRunProviderTasks_Empty(t *testing.T) {
 	if out := runProviderTasks(t.Context(), nil, 6, time.Second); len(out) != 0 {
 		t.Errorf("empty tasks should yield empty outcomes, got %d", len(out))
+	}
+}
+
+// TestRunProviderTasks_PanicIsAFailedOutcome: a provider client that crashes on
+// an unexpected answer ends as that provider's failure, not as the end of the
+// program, and its peers still answer.
+func TestRunProviderTasks_PanicIsAFailedOutcome(t *testing.T) {
+	tasks := []providerTask{
+		{name: "panics", run: func(context.Context) providerOutcome { panic("index out of range") }},
+		{name: "answers", run: func(context.Context) providerOutcome {
+			return providerOutcome{succeeded: true, status: models.ProviderStatus{ID: "answers", Status: models.StatusOK}}
+		}},
+	}
+	out := runProviderTasks(t.Context(), tasks, 6, time.Second)
+	if st := out[0].status; out[0].err == nil || st.ID != "panics" || st.Status != models.StatusFailed || !strings.Contains(st.Error, "index out of range") {
+		t.Errorf("crashed provider's outcome = %+v, want a failed status that names the crash", out[0])
+	}
+	if !out[1].succeeded {
+		t.Error("the other provider should still answer")
 	}
 }

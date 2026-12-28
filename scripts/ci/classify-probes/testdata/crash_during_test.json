@@ -1,0 +1,46 @@
+{"Action": "run", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFiltersProbe"}
+{"Action": "pass", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFiltersProbe", "Elapsed": 0.2}
+{"Action": "run", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "panic: test reached the live currency converter: USD -> EUR\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 0\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 1\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 2\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 3\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 4\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 5\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 6\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 7\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 8\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 9\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 10\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 11\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 12\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 13\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 14\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 15\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 16\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 17\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 18\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 19\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 20\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 21\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 22\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 23\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 24\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 25\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 26\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 27\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 28\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 29\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 30\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 31\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 32\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 33\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 34\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 35\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 36\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 37\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 38\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 39\n"}
+{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Output": "FAIL\tgithub.com/MikkoParkkola/trvl/internal/flights\t90.871s\n"}
+{"Action": "fail", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Elapsed": 90.871}

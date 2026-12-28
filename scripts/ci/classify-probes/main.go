@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -65,6 +66,7 @@ type probeRun struct {
 	status       map[key]string      // every test's outcome: pass, skip or fail
 	brokenPkgs   map[string]bool     // packages that failed as a whole
 	testFailPkgs map[string]bool     // packages with at least one failing test
+	running      map[key]bool        // tests that started and have not ended
 	logs         map[key][]string    // output lines per test (or package)
 	buildLogs    map[string][]string // compiler output per import path
 	trace        []string            // allowlisted events, one JSON object each
@@ -75,6 +77,7 @@ func readEvents(r io.Reader) (*probeRun, error) {
 		brokenPkgs:   map[string]bool{},
 		status:       map[key]string{},
 		testFailPkgs: map[string]bool{},
+		running:      map[key]bool{},
 		logs:         map[key][]string{},
 		buildLogs:    map[string][]string{},
 	}
@@ -92,6 +95,12 @@ func readEvents(r io.Reader) (*probeRun, error) {
 func (run *probeRun) add(ev event) {
 	run.addTrace(ev)
 	k := key{ev.Package, ev.Test}
+	switch ev.Action {
+	case "run":
+		run.running[k] = true
+	case "pass", "fail", "skip":
+		delete(run.running, k)
+	}
 	switch ev.Action {
 	case "output":
 		run.logs[k] = append(run.logs[k], ev.Output)
@@ -142,7 +151,18 @@ func (run *probeRun) leafFailures(exitCode string) []key {
 	}
 	sort.Strings(broken)
 	for _, p := range broken {
-		all = append(all, key{p, ""})
+		// A crash outside the test's own goroutine kills the package before the
+		// test's fail event; its output belongs to the tests still running.
+		n := len(all)
+		for k := range run.running {
+			if k.pkg == p {
+				all = append(all, k)
+			}
+		}
+		if len(all) == n {
+			all = append(all, key{p, ""})
+		}
+		sort.Slice(all[n:], func(i, j int) bool { return all[n+i].test < all[n+j].test })
 	}
 	var leaf []key
 	for _, f := range all {
@@ -541,12 +561,24 @@ func render(run *probeRun, leaf, throttled []key) report {
 	}
 }
 
-// failureSection is one failure's heading and the end of its output, capped
-// at 1500 characters (not bytes).
+// failureSection is one failure's heading and the end of its output, or the
+// start of a crash, whose cause comes before a long stack. Capped at 15 lines
+// and 1500 characters (not bytes).
 func failureSection(l key, logs []string) []string {
-	tail := strings.TrimSpace(strings.Join(lastN(logs, 15), ""))
-	if r := []rune(tail); len(r) > 1500 {
-		tail = string(r[len(r)-1500:])
+	crash := slices.IndexFunc(logs, func(s string) bool {
+		return strings.HasPrefix(s, "panic: ") || strings.HasPrefix(s, "fatal error: ")
+	})
+	var tail string
+	if crash >= 0 {
+		tail = strings.TrimSpace(strings.Join(logs[crash:min(crash+15, len(logs))], ""))
+		if r := []rune(tail); len(r) > 1500 {
+			tail = string(r[:1500])
+		}
+	} else {
+		tail = strings.TrimSpace(strings.Join(lastN(logs, 15), ""))
+		if r := []rune(tail); len(r) > 1500 {
+			tail = string(r[len(r)-1500:])
+		}
 	}
 	name := l.test
 	if name == "" {
