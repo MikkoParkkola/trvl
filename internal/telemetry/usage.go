@@ -21,6 +21,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	capabilities "github.com/MikkoParkkola/telemetry/capabilities"
 )
 
 // Outcome is how one counted call ended.
@@ -273,7 +275,8 @@ func usagePlatformOK(goos string) bool {
 }
 
 // ConfigureUsage sets the build version that decides whether usage is recorded
-// and sent. The names it may record are the approved list (capabilities.json);
+// and sent. The names it may record are the approved list the shared
+// telemetry contract module carries;
 // any other name is counted as "other". Call it at start; a later call replaces
 // the earlier one.
 func ConfigureUsage(version string) {
@@ -290,7 +293,7 @@ func ConfigureUsage(version string) {
 		},
 		// A test binary never writes; otherwise the one usageEnabled rule decides.
 		Enabled:      func() bool { return !testing.Testing() && usageEnabled(version, runtime.GOOS) },
-		Capabilities: usageCapabilitySet(),
+		Capabilities: capabilities.ApprovedSet(),
 		Version:      version,
 		Runtime:      runtime.GOOS + "/" + runtime.GOARCH + "/" + runtime.Version(),
 	})

@@ -66,7 +66,6 @@ jobs:
       - name: Check test-only helpers stay out of production
         run: scripts/ci/check-test-only-helpers.sh
       - name: Test the heartbeat receiver
-        run: node --test workers/heartbeat/src/index.test.js
       - name: Test the npm installer and launcher
         run: node --test npm/bin/install.test.js npm/bin/trvl-mcp.test.js
 

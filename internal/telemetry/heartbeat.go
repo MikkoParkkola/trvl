@@ -430,7 +430,7 @@ func installDate(dir string, now time.Time) string {
 const dayLayout = "2006-01-02"
 
 // validDay accepts a real calendar day in the 2006-01-02 layout, nothing else;
-// the same rule as cmd/trvl-telemetry and the Worker receiver.
+// the same rule as the shared reference receiver (MikkoParkkola/telemetry).
 func validDay(day string) bool {
 	parsed, err := time.Parse(dayLayout, day)
 	return err == nil && parsed.Format(dayLayout) == day
