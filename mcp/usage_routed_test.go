@@ -2,12 +2,11 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"sort"
 	"testing"
+
+	capabilities "github.com/MikkoParkkola/telemetry/capabilities"
 
 	"github.com/MikkoParkkola/trvl/internal/telemetry"
 )
@@ -102,14 +101,7 @@ func TestCountOnlyCountsAPanickingHandler(t *testing.T) {
 }
 
 func TestCountedCapabilitiesAreTheSharedApprovedList(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "internal", "telemetry", "capabilities.json"))
-	if err != nil {
-		t.Fatalf("read capabilities: %v", err)
-	}
-	var listed []string
-	if err := json.Unmarshal(data, &listed); err != nil {
-		t.Fatalf("parse capabilities: %v", err)
-	}
+	listed := capabilities.UsageCapabilities()
 	registered := append(NewServer().CountedCapabilities(), "other")
 	sort.Strings(registered)
 	sort.Strings(listed)

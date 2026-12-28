@@ -8,4 +8,3 @@ CHANGELOG.md # reason: append-only public release history stays root-visible for
 internal/ground/ferryhopper_ports.txt # reason: generated port list (one Ferryhopper get_ports name per line), regenerate with go run ./scripts/ferryhopper-ports
 llms-full.txt # reason: generated reference of every command, flag and JSON field; regenerate with go test ./cmd/trvl -run LLMSTxt -update, never edit by hand
 THIRD-PARTY-LICENSES # reason: generated licence texts of the compiled-in modules, one section per module; regenerate with go run ./scripts/licenses, never edit by hand
-workers/heartbeat/contract.json # reason: generated-style conformance fixture (one JSON test case per line-pair); contract cases grow per supported project, regenerate with the worker contract test

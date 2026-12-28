@@ -2,13 +2,12 @@ package telemetry
 
 import (
 	"context"
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/MikkoParkkola/telemetry/contract"
 )
 
 func TestUsageURLIsTheHeartbeatEndpointOverrideIncluded(t *testing.T) {
@@ -66,17 +65,7 @@ func TestUsageTickSendsAtStartThenOnEveryTickAndStopsWithItsContext(t *testing.T
 // to the shared corpus: the receiver must accept every day the client may
 // still send, with a day to spare.
 func TestUsageRetentionStaysInsideTheReceiversWindow(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "workers", "heartbeat", "contract.json"))
-	if err != nil {
-		t.Fatalf("read corpus: %v", err)
-	}
-	var rows []struct {
-		Body   string `json:"body"`
-		Status int    `json:"status"`
-	}
-	if err := json.Unmarshal(data, &rows); err != nil {
-		t.Fatalf("parse corpus: %v", err)
-	}
+	rows := contract.Cases()
 	accepted, rejected := false, false
 	for _, row := range rows {
 		if !strings.Contains(row.Body, `"event":"usage"`) {

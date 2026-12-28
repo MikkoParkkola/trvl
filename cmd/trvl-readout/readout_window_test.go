@@ -3,9 +3,10 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"strings"
 	"testing"
+
+	"github.com/MikkoParkkola/telemetry/contract"
 )
 
 func TestReturnUseCountsInstallsOnTwoOrMoreDays(t *testing.T) {
@@ -79,21 +80,10 @@ func TestNDJSONKeepsTrvlUsageOnly(t *testing.T) {
 }
 
 // The readout must read every usage string the receiver accepts: the shared
-// corpus of both receivers is the reference (a stricter readout would drop
-// real data without a word).
+// contract corpus (MikkoParkkola/telemetry) is the reference (a stricter
+// readout would drop real data without a word).
 func TestEveryUsageStringTheCorpusAcceptsIsRead(t *testing.T) {
-	raw, err := os.ReadFile("../../workers/heartbeat/contract.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cases []struct {
-		Name   string `json:"name"`
-		Body   string `json:"body"`
-		Status int    `json:"status"`
-	}
-	if err := json.Unmarshal(raw, &cases); err != nil {
-		t.Fatal(err)
-	}
+	cases := contract.Cases()
 	checked := 0
 	for _, c := range cases {
 		if c.Status != 204 {

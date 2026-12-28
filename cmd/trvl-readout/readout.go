@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MikkoParkkola/trvl/internal/telemetry"
+	capabilities "github.com/MikkoParkkola/telemetry/capabilities"
 )
 
 // Row is one stored usage report.
@@ -105,7 +105,7 @@ func ParseUsage(usage string) ([]Entry, bool) {
 	var entries []Entry
 	for _, part := range strings.Split(usage, ",") {
 		f := strings.Split(part, ":")
-		if len(f) != 4 || !telemetry.AnyProjectCapability(f[0]) || seen[f[0]] {
+		if len(f) != 4 || !capabilities.AnyProjectCapability(f[0]) || seen[f[0]] {
 			return nil, false
 		}
 		calls, ok1 := number(f[1])
