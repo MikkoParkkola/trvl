@@ -249,13 +249,22 @@ func DecodeGooglePage(page batchexec.FlightsPage, origin, destination, date stri
 	if merr := rowsDepartOn(parsed, date); merr != nil {
 		return failedPageSearch(merr)
 	}
-	link := buildFlightBookingURL(origin, destination, date, "", "")
+	link := pageLink(origin, destination, date, opts)
 	for i := range parsed {
 		parsed[i].Provider, parsed[i].BookingURL = "google_flights", link
 	}
 	result := &models.FlightSearchResult{Success: true, TripType: tripTypeForSearch(opts), Flights: parsed}
 	result.Count = len(result.Flights)
 	return result, nil
+}
+
+// pageLink is the link of a fare from the page. With filters it is the page
+// itself: a plain search may not list the fare.
+func pageLink(origin, destination, date string, opts SearchOptions) string {
+	if len(pageCarriers(opts)) > 0 || len(opts.LayoverAt) > 0 || opts.MinLayover > 0 {
+		return GooglePageURL(origin, destination, date, opts)
+	}
+	return buildFlightBookingURL(origin, destination, date, "", "")
 }
 
 func failedPageSearch(err error) (*models.FlightSearchResult, error) {

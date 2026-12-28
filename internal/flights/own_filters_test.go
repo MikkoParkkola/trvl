@@ -131,3 +131,45 @@ func TestLayoverFilterReachesNativeRoundTrips(t *testing.T) {
 		}
 	}
 }
+
+// A leg through the wanted airport must reach the pairing even when more
+// cheaper legs than the shortlist holds do not touch it.
+func TestAFittingLegIsNotLostToCheaperOnes(t *testing.T) {
+	leg := func(from, to string) models.FlightLeg {
+		return models.FlightLeg{DepartureAirport: models.AirportInfo{Code: from}, ArrivalAirport: models.AirportInfo{Code: to}, LayoverMinutes: 120}
+	}
+	flight := func(price float64, legs ...models.FlightLeg) models.FlightResult {
+		return models.FlightResult{Price: price, Currency: "EUR", Legs: legs}
+	}
+	var out []models.FlightResult
+	for i := range roundTripLegCandidates + 2 {
+		out = append(out, flight(float64(100+i), leg("HEL", "IST"), leg("IST", "BKK")))
+	}
+	out = append(out, flight(490, leg("HEL", "DOH"), leg("DOH", "BKK")))
+	in := []models.FlightResult{flight(300, leg("BKK", "HEL"))}
+
+	got := composeAllRoundTrips(out, in, SearchOptions{ReturnDate: "2027-03-23", LayoverAt: []string{"DOH"}})
+	if len(got) != 1 || got[0].Price != 790 {
+		t.Errorf("round trips via DOH = %+v, want the one at 790", got)
+	}
+}
+
+// The link opens the search that found the fare, filters included.
+func TestAFilteredFareLinksToTheFilteredPage(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		opts SearchOptions
+	}{
+		{"no filter", SearchOptions{}},
+		{"layover", SearchOptions{LayoverAt: []string{"DOH"}}},
+		{"alliance", SearchOptions{Alliances: []string{"ONEWORLD"}}},
+	} {
+		want := GooglePageURL("HEL", "BKK", "2027-03-10", c.opts)
+		if c.name == "no filter" {
+			want = buildFlightBookingURL("HEL", "BKK", "2027-03-10", "", "")
+		}
+		if got := pageLink("HEL", "BKK", "2027-03-10", c.opts); got != want {
+			t.Errorf("%s: link = %s, want %s", c.name, got, want)
+		}
+	}
+}

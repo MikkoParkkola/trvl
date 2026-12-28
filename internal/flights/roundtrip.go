@@ -313,8 +313,8 @@ func composePlausibleRoundTrips(outbound, inbound []models.FlightResult, opts Se
 // composeAllRoundTrips is every pairing, cheapest total first, with no cap, so a
 // caller can judge them before the cap decides which survive.
 func composeAllRoundTrips(outbound, inbound []models.FlightResult, opts SearchOptions) []models.FlightResult {
-	out := topPricedFlights(outbound, roundTripLegCandidates)
-	in := topPricedFlights(inbound, roundTripLegCandidates)
+	out := legShortlist(outbound, opts)
+	in := legShortlist(inbound, opts)
 	if len(out) == 0 || len(in) == 0 {
 		return nil
 	}
@@ -413,6 +413,24 @@ func composedProviderLabel(outbound, inbound string) string {
 		inbound = "unknown"
 	}
 	return fmt.Sprintf("composed (%s + %s)", outbound, inbound)
+}
+
+// legShortlist is the cheapest legs of one direction. With a layover filter the
+// cheapest fitting legs come on top of the cheapest others: one fitting leg
+// makes the pair fit.
+func legShortlist(legs []models.FlightResult, opts SearchOptions) []models.FlightResult {
+	if opts.MinLayover == 0 && len(opts.LayoverAt) == 0 {
+		return topPricedFlights(legs, roundTripLegCandidates)
+	}
+	var fitting, others []models.FlightResult
+	for _, leg := range legs {
+		if len(FilterByLongLayover([]models.FlightResult{leg}, opts.MinLayover, opts.LayoverAt)) > 0 {
+			fitting = append(fitting, leg)
+		} else {
+			others = append(others, leg)
+		}
+	}
+	return append(topPricedFlights(fitting, roundTripLegCandidates), topPricedFlights(others, roundTripLegCandidates)...)
 }
 
 // topPricedFlights returns up to n cheapest flights that carry a usable price
