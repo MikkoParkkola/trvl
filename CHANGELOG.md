@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.38.0] - 2026-12-28
+
 ### Added
 
 - `trvl flights` takes `--depart`, `--arrive`, `--return-depart` and `--return-arrive` (such as `09:00-12:00`, `09:00-` or `-18:00`) and `--max-duration`. The MCP tool `search_flights` takes `depart`, `arrive`, `return_depart` and `return_arrive`; `depart_after` and `depart_before` still work (MIK-11969).
