@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When one flight source sends an answer that crashes trvl's reader for it, that source is reported as failed and the others still answer. Before, trvl stopped.
 - `trvl dates --round-trip` reads a whole month of return trips from Skiplagged's price calendar, and asks Kiwi once per week of departures, instead of searching every day. The slow case took more than eight minutes and left out four pairs of days in ten. The three cheapest calendar prices are searched again, prices that were not are marked "approximate" (`approximate` in JSON), and dates that neither source priced are searched one by one as before (MIK-11971).
 - A Skiplagged return fare made of separate bookings says "separate tickets". trvl showed it as one round-trip fare, and did not mark changes between airlines as at your own risk (MIK-11971).
 - trvl says when a source is missing because it needs a browser. Booking.com and Trainline answer only through Chrome, Chromium, Brave or Edge, which a server or container often does not have. They then dropped out with an error code, or in `trvl ground` with nothing at all. The answer now says what to install, and for Trainline that `--allow-browser-fallbacks` switches that way of asking on (MIK-11605).

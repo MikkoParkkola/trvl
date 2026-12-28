@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -65,6 +66,7 @@ type probeRun struct {
 	status       map[key]string      // every test's outcome: pass, skip or fail
 	brokenPkgs   map[string]bool     // packages that failed as a whole
 	testFailPkgs map[string]bool     // packages with at least one failing test
+	running      map[key]bool        // tests under way: started, not paused, not ended
 	logs         map[key][]string    // output lines per test (or package)
 	buildLogs    map[string][]string // compiler output per import path
 	trace        []string            // allowlisted events, one JSON object each
@@ -75,6 +77,7 @@ func readEvents(r io.Reader) (*probeRun, error) {
 		brokenPkgs:   map[string]bool{},
 		status:       map[key]string{},
 		testFailPkgs: map[string]bool{},
+		running:      map[key]bool{},
 		logs:         map[key][]string{},
 		buildLogs:    map[string][]string{},
 	}
@@ -92,6 +95,12 @@ func readEvents(r io.Reader) (*probeRun, error) {
 func (run *probeRun) add(ev event) {
 	run.addTrace(ev)
 	k := key{ev.Package, ev.Test}
+	switch ev.Action {
+	case "run", "cont":
+		run.running[k] = true
+	case "pass", "fail", "skip", "pause":
+		delete(run.running, k)
+	}
 	switch ev.Action {
 	case "output":
 		run.logs[k] = append(run.logs[k], ev.Output)
@@ -123,20 +132,55 @@ func (run *probeRun) addFail(ev event, k key) {
 		return
 	}
 	run.brokenPkgs[ev.Package] = true
+	run.failRunning(ev.Package)
 	if ev.FailedBuild != "" {
 		run.logs[k] = append(append([]string(nil), run.buildLogs[ev.FailedBuild]...), run.logs[k]...)
 	}
 }
 
+// failRunning marks the tests a failed package left unfinished as failed. A
+// crash outside a test's own goroutine ends the package before the test's fail
+// event. Go may attach the crash text to the package or to a parent test, so a
+// test whose own output lacks it gets a copy.
+func (run *probeRun) failRunning(pkg string) {
+	var crash []string
+	for k, logs := range run.logs {
+		if i := crashStart(logs); k.pkg == pkg && i >= 0 {
+			crash = logs[i:]
+		}
+	}
+	for k := range run.running {
+		if k.pkg != pkg {
+			continue
+		}
+		if crashStart(run.logs[k]) < 0 {
+			run.logs[k] = append(run.logs[k], crash...)
+		}
+		run.fails = append(run.fails, k)
+		run.status[k] = "fail"
+		run.testFailPkgs[pkg] = true
+		delete(run.running, k)
+	}
+	slices.SortFunc(run.fails, func(a, b key) int { return strings.Compare(a.pkg+a.test, b.pkg+b.test) })
+}
+
+// crashStart is the index of the line a Go crash report starts with, or -1.
+func crashStart(logs []string) int {
+	return slices.IndexFunc(logs, func(s string) bool {
+		return strings.HasPrefix(s, "panic: ") || strings.HasPrefix(s, "fatal error: ")
+	})
+}
+
 // leafFailures lists what actually failed: failing tests without failing
 // subtests, plus packages that failed with no failing test (build errors and
 // panics), plus a placeholder when go test exited non-zero with no parsed
-// failure (passes and skips may still have been parsed).
+// failure (passes and skips may still have been parsed). Whatever holds a crash
+// report is always listed.
 func (run *probeRun) leafFailures(exitCode string) []key {
 	all := append([]key(nil), run.fails...)
 	var broken []string
 	for p := range run.brokenPkgs {
-		if !run.testFailPkgs[p] {
+		if !run.testFailPkgs[p] || crashStart(run.logs[key{p, ""}]) >= 0 {
 			broken = append(broken, p)
 		}
 	}
@@ -146,7 +190,7 @@ func (run *probeRun) leafFailures(exitCode string) []key {
 	}
 	var leaf []key
 	for _, f := range all {
-		if !hasFailingSubtest(all, f) {
+		if !hasFailingSubtest(all, f) || crashStart(run.logs[f]) >= 0 {
 			leaf = append(leaf, f)
 		}
 	}
@@ -541,12 +585,22 @@ func render(run *probeRun, leaf, throttled []key) report {
 	}
 }
 
-// failureSection is one failure's heading and the end of its output, capped
-// at 1500 characters (not bytes).
+// failureSection is one failure's heading and the end of its output, or the
+// start of a crash, whose cause comes before a long stack. Capped at 15 lines
+// and 1500 characters (not bytes).
 func failureSection(l key, logs []string) []string {
-	tail := strings.TrimSpace(strings.Join(lastN(logs, 15), ""))
-	if r := []rune(tail); len(r) > 1500 {
-		tail = string(r[len(r)-1500:])
+	crash := crashStart(logs)
+	var tail string
+	if crash >= 0 {
+		tail = strings.TrimSpace(strings.Join(logs[crash:min(crash+15, len(logs))], ""))
+		if r := []rune(tail); len(r) > 1500 {
+			tail = string(r[:1500])
+		}
+	} else {
+		tail = strings.TrimSpace(strings.Join(lastN(logs, 15), ""))
+		if r := []rune(tail); len(r) > 1500 {
+			tail = string(r[len(r)-1500:])
+		}
 	}
 	name := l.test
 	if name == "" {
