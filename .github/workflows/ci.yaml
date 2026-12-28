@@ -214,9 +214,9 @@ jobs:
         with:
           # The action runs `docker run IMAGE:VERSION` and VERSION defaults to
           # "latest", so the commit pin above does not pin the scanner. This is
-          # the v3.100.2 image index digest; when Dependabot moves the action,
+          # the v3.101.0 image index digest; when Dependabot moves the action,
           # move this to the matching release (#755).
-          version: "3.100.2@sha256:95a65156437eb1a8c5504806f2cea2052a2d0ca08d105a44eae22017fe979332"
+          version: "3.101.0@sha256:690ced359cf0dbb746e191ec3e418e0624aeb7af919944128137ce5220e0bdbf"
           extra_args: --only-verified
           # The action derives the range itself for push and pull_request; a
           # merge-queue group passes its own range (empty for other events).

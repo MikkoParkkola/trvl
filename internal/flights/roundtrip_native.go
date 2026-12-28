@@ -155,9 +155,9 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 		target = RankingCurrency(opts)
 	}
 	native, converted := nativeFares(ctx, native, target)
-	// The results page carries no price, duration, airline, alliance or time
-	// filter (MIK-11488), so the native fares get the same local filters the
-	// one-way rows get in the merge. The budget is held to the converted fares
+	// The results page carries no price, duration or time filter (MIK-11488),
+	// so the native fares get the same local filters the one-way rows get in
+	// the merge. The budget is held to the converted fares
 	// only; a fare with no rate is not compared with it.
 	native = append(filterFlightResults(native[:converted:converted], opts), native[converted:]...)
 

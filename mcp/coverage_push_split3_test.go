@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -584,3 +585,15 @@ func TestHandleNearbyPlaces_WithCategory(t *testing.T) {
 }
 
 // --- handleWatchRoomAvailability (0% coverage) ---
+
+// A connecting airport that is no airport code stops the search with a reason,
+// before any source is asked.
+func TestHandleSearchFlights_InvalidLayoverAt(t *testing.T) {
+	_, _, err := handleSearchFlights(t.Context(), map[string]any{
+		"origin": "HEL", "destination": "JFK", "departure_date": futureDate(),
+		"layover_at": []any{"frankfurt"},
+	}, nil, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "invalid layover_at") {
+		t.Errorf("err = %v, want the layover_at that cannot be read", err)
+	}
+}

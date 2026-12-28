@@ -99,6 +99,7 @@ func filterFlightResults(flights []models.FlightResult, opts SearchOptions) []mo
 	if len(opts.Airlines) > 0 {
 		filtered = filterFlightsByAirline(filtered, opts.Airlines)
 	}
+	filtered = FilterByLongLayover(filtered, opts.MinLayover, opts.LayoverAt)
 	if opts.RequireCheckedBag {
 		filtered = filterFlightsWithCheckedBag(filtered)
 	}
@@ -271,8 +272,9 @@ func skiplaggedSearchEligible(client *batchexec.Client, opts SearchOptions) bool
 
 func skiplaggedEligibleOptions(opts SearchOptions) bool {
 	// Skiplagged supports return dates, cabin class, max stops, sort, and
-	// adults and airlines — but not alliance filters or baggage requirements.
-	if len(opts.Alliances) > 0 {
+	// adults and airlines — but not alliance filters or baggage requirements,
+	// and its rows do not say where a trip connects.
+	if len(opts.Alliances) > 0 || len(opts.LayoverAt) > 0 || opts.MinLayover > 0 {
 		return false
 	}
 	if opts.CarryOnBags > 0 || opts.CheckedBags > 0 || opts.RequireCheckedBag {

@@ -174,7 +174,10 @@ func setKiwiFilters(args map[string]any, opts SearchOptions) {
 		args["max_fly_duration"] = (opts.MaxDuration + 59) / 60
 	}
 	if len(opts.Airlines) > 0 {
-		args["select_airlines"] = strings.ToUpper(strings.Join(opts.Airlines, ","))
+		args["select_airlines"] = strings.Join(upperCodes(opts.Airlines), ",")
+	}
+	if at := upperCodes(opts.LayoverAt); len(at) > 0 {
+		args["stopover_airports"] = strings.Join(at, ",")
 	}
 	switch opts.MaxStops {
 	case models.NonStop:

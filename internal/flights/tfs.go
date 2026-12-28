@@ -22,10 +22,9 @@ package flights
 //
 // fli sends no other parameter on the search page.
 //
-// Not mirrored from fli: carrier/alliance include and exclude (segment fields
-// 6 and 7), layover airports and bounds (15, 17, 18), multi-airport origins,
-// and the field-16 max-uint64 pin that only booking deep links carry. trvl's
-// caller has no use for them yet.
+// Not mirrored from fli: excluded carriers and alliances (segment field 7), a
+// longest layover (18), multi-airport origins, and the field-16 max-uint64 pin
+// that only booking deep links carry.
 
 import "encoding/base64"
 
@@ -49,8 +48,11 @@ const (
 	tfsSegDate     = 2  // length-delimited, departure date YYYY-MM-DD
 	tfsSegLeg      = 4  // length-delimited, pinned physical flight, repeated
 	tfsSegMaxStops = 5  // varint, stop ceiling: 0 = nonstop, 1 = at most one stop; absent = any
+	tfsSegCarrier  = 6  // length-delimited, airline IATA code or alliance name, e.g. "AY", "ONEWORLD"; repeated
 	tfsSegOrigin   = 13 // length-delimited, tfsPlace message for the departure airport
 	tfsSegDest     = 14 // length-delimited, tfsPlace message for the arrival airport
+	tfsSegLayover  = 15 // length-delimited, IATA code of an airport the trip may connect at, repeated
+	tfsSegMinWait  = 17 // varint, shortest layover in minutes
 )
 
 // Place (segment fields 13 and 14) sub-fields.
@@ -101,6 +103,10 @@ type tfsSegment struct {
 	Date     string // YYYY-MM-DD
 	MaxStops *int   // nil = any; 0 = nonstop; 1 = at most one stop
 	Legs     []tfsLeg
+
+	Carriers  []string // airline codes or alliance names; empty = any
+	LayoverAt []string // airports the trip may connect at; empty = any
+	MinWait   int      // shortest layover in minutes; 0 = any
 }
 
 // tfsLeg pins one physical flight inside a segment. On a round trip, pinning
@@ -147,6 +153,9 @@ func encodeTfsSegment(s tfsSegment) []byte {
 	if s.MaxStops != nil {
 		b = appendVarintField(b, tfsSegMaxStops, varint(*s.MaxStops))
 	}
+	for _, c := range s.Carriers {
+		b = appendBytesField(b, tfsSegCarrier, []byte(c))
+	}
 	for _, l := range s.Legs {
 		var leg []byte
 		leg = appendBytesField(leg, tfsLegOrigin, []byte(l.Origin))
@@ -161,6 +170,12 @@ func encodeTfsSegment(s tfsSegment) []byte {
 	}
 	for _, d := range s.Dests {
 		b = appendBytesField(b, tfsSegDest, encodeTfsPlace(d))
+	}
+	for _, a := range s.LayoverAt {
+		b = appendBytesField(b, tfsSegLayover, []byte(a))
+	}
+	if s.MinWait > 0 {
+		b = appendVarintField(b, tfsSegMinWait, varint(s.MinWait))
 	}
 	return b
 }

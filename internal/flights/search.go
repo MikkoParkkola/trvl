@@ -72,6 +72,8 @@ type SearchOptions struct {
 	// Wire format at outer[1][10] is []any{carryOn, checked} — verified via live probe.
 	// Scalar int returns 400 Bad Request; array is required.
 	ExcludeBasic  bool       // Exclude basic economy fares
+	LayoverAt     []string   // Airports a layover must be at; empty = any
+	MinLayover    int        // Shortest layover in minutes that counts as one (0 = any)
 	Alliances     []string   // Alliance filter; e.g. ["STAR_ALLIANCE", "ONEWORLD", "SKYTEAM"]
 	DepartAfter   string     // Earliest departure time "HH:MM" (e.g. "06:00")
 	DepartBefore  string     // Latest departure time "HH:MM" (e.g. "22:00")
@@ -183,7 +185,7 @@ func SearchFlights(ctx context.Context, origin, destination, date string, opts S
 // AFKLM-suppressed and an AFKLM-included request cannot collide on one cache
 // entry and serve each other's results.
 func flightSearchKey(origin, destination, date string, opts SearchOptions) string {
-	return fmt.Sprintf("flight|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%v|%v|%v|%s|%s|%s|%v|%s|%v|%v|%v",
+	return fmt.Sprintf("flight|%s|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|%s|%v|%v|%v|%s|%s|%s|%v|%s|%v|%v|%v|%s|%d",
 		origin, destination, date, opts.ReturnDate,
 		opts.CabinClass, opts.MaxStops, opts.SortBy, opts.Adults,
 		opts.MaxPrice, opts.MaxDuration, opts.CarryOnBags, opts.CheckedBags,
@@ -192,6 +194,7 @@ func flightSearchKey(origin, destination, date string, opts SearchOptions) strin
 		canonicalStringSlice(opts.Alliances), opts.DepartAfter, opts.DepartBefore,
 		opts.suppressAFKLM, providerTimeoutKey(opts.ProviderTimeout),
 		opts.Arrive, opts.ReturnDepart, opts.ReturnArrive,
+		canonicalStringSlice(opts.LayoverAt), opts.MinLayover,
 	)
 }
 

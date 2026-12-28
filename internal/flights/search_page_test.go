@@ -388,11 +388,11 @@ func TestNativeRoundTripFaresAreFilteredLocally(t *testing.T) {
 // gives Google's row count before filtering (MIK-11488).
 func TestLocallyAppliedFiltersAreStated(t *testing.T) {
 	_, rows := livePage(t)
-	code, hint := pageFilterNote(SearchOptions{MaxPrice: 1, Airlines: []string{"AY"}}, rows)
+	code, hint := pageFilterNote(SearchOptions{MaxPrice: 1, MaxDuration: 60, Airlines: []string{"AY"}}, rows)
 	if code != models.FixHintFilterAppliedLocally {
 		t.Fatalf("code = %q, want %q", code, models.FixHintFilterAppliedLocally)
 	}
-	for _, want := range []string{"applied by trvl to the rows Google returned, not by Google", "price", "airlines", fmt.Sprintf("Google returned %d rows before filtering", len(rows))} {
+	for _, want := range []string{"applied by trvl to the rows Google returned, not by Google", "price", "duration", fmt.Sprintf("Google returned %d rows before filtering", len(rows))} {
 		if !strings.Contains(hint, want) {
 			t.Fatalf("hint %q lacks %q", hint, want)
 		}

@@ -107,6 +107,7 @@ func MatrixSearchURL(origins, dests []string, date string, opts SearchOptions) (
 	}{
 		{len(opts.Airlines) > 0, "airlines"},
 		{len(opts.Alliances) > 0, "alliances"},
+		{len(opts.LayoverAt) > 0 || opts.MinLayover > 0, "layover filter"},
 		{opts.DepartureFlexDays != 0, "flexible departure"},
 		{opts.ReturnFlexDays != 0, "flexible return"},
 		{opts.Currency != "", "currency"},
