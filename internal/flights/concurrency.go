@@ -2,6 +2,9 @@ package flights
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
+	"runtime/debug"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/breaker"
@@ -92,8 +95,8 @@ type providerTask struct {
 // Failure isolation: a task that errors or times out never cancels its peers —
 // each task gets its own timeout context derived from ctx, and the errgroup is
 // only used for bounded concurrency (the group func always returns nil, so one
-// provider's failure does not tear down the others). A task that panics or
-// times out yields a typed timeout/failed outcome via its own logic; the harness
+// provider's failure does not tear down the others). A task that panics
+// yields a failed outcome (runRecovered); the harness
 // itself records a deadline outcome when the per-task context expires before the
 // task returns.
 func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perTaskTimeout time.Duration) []providerOutcome {
@@ -119,7 +122,7 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 			// No upstream call: a skip beats "circuit broken", a remembered
 			// answer cannot lose a race to a deadline, and neither is a live
 			// answer for the breaker to count.
-			outcomes[i] = task.run(ctx)
+			outcomes[i] = runRecovered(ctx, task)
 			continue
 		}
 		if st, ok := stops.stopped(task.name); ok {
@@ -151,7 +154,7 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 			defer cancel()
 
 			done := make(chan providerOutcome, 1)
-			go func() { done <- task.run(tctx) }()
+			go func() { done <- runRecovered(tctx, task) }()
 
 			select {
 			case out := <-done:
@@ -190,6 +193,23 @@ func runProviderTasks(ctx context.Context, tasks []providerTask, limit int, perT
 	}
 	_ = g.Wait()
 	return outcomes
+}
+
+// runRecovered runs a task and turns a crash into that provider's failure: its
+// client parses answers trvl does not control, and one bad answer must not end
+// the program.
+func runRecovered(ctx context.Context, task providerTask) (out providerOutcome) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Debug("flight provider crashed", "provider", task.name, "panic", r, "stack", string(debug.Stack()))
+			err := fmt.Errorf("%s crashed on an unexpected answer: %v", task.name, r)
+			out = providerOutcome{
+				status: models.ProviderStatus{ID: task.name, Name: task.name, Status: models.StatusFailed, Error: err.Error()},
+				err:    err,
+			}
+		}
+	}()
+	return task.run(ctx)
 }
 
 // recordBreakerOutcome feeds a live outcome back to the breaker: a failure

@@ -151,3 +151,62 @@ func TestMarkedSkipReasonWinsAndControlCharsAreEscaped(t *testing.T) {
 		t.Errorf("escaped reason missing:\n%q", rep.Lines)
 	}
 }
+
+// A crash in a goroutine of the code under test ends the package while the test
+// is still running, so no fail event names the test. The fixture is a captured
+// go test -json stream: an earlier test failed, another is still queued, and a
+// subtest of the crashing test was throttled.
+func TestCrashDuringATestNamesItAndShowsTheCause(t *testing.T) {
+	rep := classifyFixture(t, "crash_during_test.json", "1")
+	if !rep.Failed || rep.Title != "Live probe failure: flights (TestEarlierProbe, TestFlightsProbe)" {
+		t.Fatalf("failed=%v title=%q", rep.Failed, rep.Title)
+	}
+	if !strings.Contains(rep.Alert, "panic: test reached the live currency converter") {
+		t.Errorf("alert = %q, want the crash text", rep.Alert)
+	}
+	if !strings.Contains(rep.Lines, "FAIL flights.TestFlightsProbe") {
+		t.Errorf("lines = %q, want the crashed probe as FAIL", rep.Lines)
+	}
+	if strings.Contains(rep.Nights, "TestFlightsProbe") {
+		t.Errorf("nights = %q, want the crashed probe in neither list", rep.Nights)
+	}
+}
+
+// Go attaches crash text to the package when no single test is on top; the
+// interrupted test still gets the cause.
+func TestCrashTextOnThePackageReachesTheRunningTest(t *testing.T) {
+	const stream = `{"Action":"run","Package":"x/flights","Test":"TestAProbe"}
+{"Action":"output","Package":"x/flights","Output":"panic: boom\n"}
+{"Action":"fail","Package":"x/flights"}`
+	rep, err := classify(strings.NewReader(stream), "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rep.Title, "TestAProbe") || !strings.Contains(rep.Alert, "panic: boom") {
+		t.Errorf("title=%q alert=%q", rep.Title, rep.Alert)
+	}
+}
+
+// A crash after an earlier failure, between tests or in a parent whose subtest
+// failed, is still quoted.
+func TestCrashAfterAnEarlierFailureIsStillShown(t *testing.T) {
+	for name, stream := range map[string]string{
+		"between tests": `{"Action":"run","Package":"x/flights","Test":"TestAProbe"}
+{"Action":"fail","Package":"x/flights","Test":"TestAProbe"}
+{"Action":"output","Package":"x/flights","Output":"panic: boom\n"}
+{"Action":"fail","Package":"x/flights"}`,
+		"in the parent": `{"Action":"run","Package":"x/flights","Test":"TestAProbe"}
+{"Action":"run","Package":"x/flights","Test":"TestAProbe/one"}
+{"Action":"fail","Package":"x/flights","Test":"TestAProbe/one"}
+{"Action":"output","Package":"x/flights","Test":"TestAProbe","Output":"panic: boom\n"}
+{"Action":"fail","Package":"x/flights"}`,
+	} {
+		rep, err := classify(strings.NewReader(stream), "1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(rep.Alert, "panic: boom") {
+			t.Errorf("%s: alert = %q, want the crash text", name, rep.Alert)
+		}
+	}
+}
