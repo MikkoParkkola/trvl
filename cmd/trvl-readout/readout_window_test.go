@@ -113,3 +113,21 @@ func TestEveryUsageStringTheCorpusAcceptsIsRead(t *testing.T) {
 		t.Fatal("the corpus holds no accepted usage row: the test checks nothing")
 	}
 }
+
+// The readout consumes rows the receivers already accepted, and those can
+// belong to any reporting project, so it must validate against the union of
+// every project's approved capabilities -- not against trvl's list alone.
+func TestParseUsageAcceptsEveryReportingProject(t *testing.T) {
+	if _, ok := ParseUsage("ipv6_bypass:4:0:1"); !ok {
+		t.Fatal("the readout rejects a nowifi technique row the receiver accepts")
+	}
+	if _, ok := ParseUsage("search_flights:3:1:1"); !ok {
+		t.Fatal("the readout rejects a trvl row it always accepted")
+	}
+	if _, ok := ParseUsage("search_flights:3:1:1,ipv6_bypass:2:0:0"); !ok {
+		t.Fatal("the readout rejects a mixed trvl and nowifi row")
+	}
+	if _, ok := ParseUsage("not_a_tool:1:0:0"); ok {
+		t.Fatal("the readout parses a capability no project may report")
+	}
+}

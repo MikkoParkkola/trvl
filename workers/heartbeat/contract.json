@@ -3,55 +3,127 @@
     "name": "minimal body keeps every optional field empty",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "",
+      "machine_id": ""
+    }
   },
   {
     "name": "all fields stored",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"1.2.3\",\"runtime\":\"linux/amd64/go1\",\"install_id\":\"abc\",\"install_date\":\"2026-11-12\",\"machine_id\":\"0123456789abcdef0123456789abcdef\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"1.2.3","runtime":"linux/amd64/go1","install_id":"abc","install_date":"2026-11-12","machine_id":"0123456789abcdef0123456789abcdef"}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "1.2.3",
+      "runtime": "linux/amd64/go1",
+      "install_id": "abc",
+      "install_date": "2026-11-12",
+      "machine_id": "0123456789abcdef0123456789abcdef"
+    }
   },
   {
     "name": "escaped characters decode",
     "body": "{\"project\":\"\\u0074rvl\",\"event\":\"heartbeat\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "",
+      "machine_id": ""
+    }
   },
   {
     "name": "trailing newline after the body is accepted",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\"}\n",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "",
+      "machine_id": ""
+    }
   },
   {
     "name": "empty strings and nulls mean not sent",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"\",\"machine_id\":null}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "",
+      "machine_id": ""
+    }
   },
   {
     "name": "duplicate key: the last string wins",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_id\":\"a\",\"install_id\":\"b\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"b","install_date":"","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "b",
+      "install_date": "",
+      "machine_id": ""
+    }
   },
   {
     "name": "duplicate key: a later null erases the earlier string",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"2026-01-01\",\"install_date\":null}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "",
+      "machine_id": ""
+    }
   },
   {
     "name": "duplicate key: a later string replaces an earlier null",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"machine_id\":null,\"machine_id\":\"0123456789abcdef0123456789abcdef\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":"0123456789abcdef0123456789abcdef"}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "",
+      "machine_id": "0123456789abcdef0123456789abcdef"
+    }
   },
   {
     "name": "duplicate key: an earlier bad value is replaced by a good one",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"2026-02-31\",\"install_date\":\"2026-02-28\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"2026-02-28","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "2026-02-28",
+      "machine_id": ""
+    }
   },
   {
     "name": "duplicate key: a later bad value is rejected",
@@ -72,13 +144,29 @@
     "name": "year 0050 is a real day",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"0050-01-01\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"0050-01-01","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "0050-01-01",
+      "machine_id": ""
+    }
   },
   {
     "name": "year 0000 leap day is accepted",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"0000-02-29\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"0000-02-29","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "0000-02-29",
+      "machine_id": ""
+    }
   },
   {
     "name": "year 0100 is not a leap year",
@@ -141,13 +229,29 @@
     "name": "duplicate key: a valid string replaces an earlier non-string",
     "body": "{\"project\":\"trvl\",\"event\":1,\"event\":\"heartbeat\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "",
+      "machine_id": ""
+    }
   },
   {
     "name": "leap day 2024-02-29 is accepted",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"install_date\":\"2024-02-29\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"","runtime":"","install_id":"","install_date":"2024-02-29","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "2024-02-29",
+      "machine_id": ""
+    }
   },
   {
     "name": "install day with a leading space is rejected",
@@ -168,7 +272,15 @@
     "name": "an escaped lone surrogate is stored as U+FFFD",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"\\ud800\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"\ufffd","runtime":"","install_id":"","install_date":"","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "�",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "",
+      "machine_id": ""
+    }
   },
   {
     "name": "raw bytes: malformed UTF-8 is rejected",
@@ -199,19 +311,43 @@
     "name": "an escaped surrogate pair is stored as one character",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"\\ud83d\\ude00\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"\ud83d\ude00","runtime":"","install_id":"","install_date":"","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "😀",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "",
+      "machine_id": ""
+    }
   },
   {
     "name": "an unpaired high surrogate before a letter is stored as U+FFFD",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"\\ud800a\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"\ufffda","runtime":"","install_id":"","install_date":"","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "�a",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "",
+      "machine_id": ""
+    }
   },
   {
     "name": "a reversed surrogate pair is stored as two U+FFFD",
     "body": "{\"project\":\"trvl\",\"event\":\"heartbeat\",\"version\":\"\\udc00\\ud800\"}",
     "status": 204,
-    "record": {"project":"trvl","event":"heartbeat","version":"\ufffd\ufffd","runtime":"","install_id":"","install_date":"","machine_id":""}
+    "record": {
+      "project": "trvl",
+      "event": "heartbeat",
+      "version": "��",
+      "runtime": "",
+      "install_id": "",
+      "install_date": "",
+      "machine_id": ""
+    }
   },
   {
     "name": "content type: a quoted semicolon in a parameter is accepted",
@@ -529,6 +665,29 @@
     "body_code": "usage_invalid"
   },
   {
+    "name": "usage: a nowifi technique report is accepted",
+    "body": "{\"project\":\"nowifi\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"ipv6_bypass:2:0:1,cna_useragent_spoof:1:0:0\"}",
+    "status": 204
+  },
+  {
+    "name": "usage: nowifi may not report a trvl capability",
+    "body": "{\"project\":\"nowifi\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:1:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: trvl may not report a nowifi technique",
+    "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"ipv6_bypass:1:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
+    "name": "usage: a nowifi technique on a trvl-capability-shaped unknown name is rejected",
+    "body": "{\"project\":\"nowifi\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"not_a_technique:1:0:0\"}",
+    "status": 422,
+    "body_code": "usage_invalid"
+  },
+  {
     "name": "usage: an install_id that is not 32 lowercase hex is rejected",
     "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abc\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
     "status": 422,
@@ -549,19 +708,40 @@
     "name": "usage: what is stored is exactly the six fields, version and runtime dropped",
     "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"fedcba9876543210\",\"usage\":\"search_flights:3:1:1\",\"version\":\"9.9.9\",\"runtime\":\"linux/amd64/go1\"}",
     "status": 204,
-    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"fedcba9876543210","usage":"search_flights:3:1:1"}
+    "stored": {
+      "project": "trvl",
+      "event": "usage",
+      "install_id": "0123456789abcdef0123456789abcdef",
+      "usage_day": "{{today-1}}",
+      "usage_nonce": "fedcba9876543210",
+      "usage": "search_flights:3:1:1"
+    }
   },
   {
     "name": "usage: after a duplicate key the stored usage is the last value",
     "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:1:0:0\",\"usage\":\"other:2:1:0,search_hotels:5:0:5\"}",
     "status": 204,
-    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"0123456789abcdef","usage":"other:2:1:0,search_hotels:5:0:5"}
+    "stored": {
+      "project": "trvl",
+      "event": "usage",
+      "install_id": "0123456789abcdef0123456789abcdef",
+      "usage_day": "{{today-1}}",
+      "usage_nonce": "0123456789abcdef",
+      "usage": "other:2:1:0,search_hotels:5:0:5"
+    }
   },
   {
     "name": "usage: the stored day is the day sent, not the receive day",
     "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"abcdefabcdefabcdefabcdefabcdefab\",\"usage_day\":\"{{today-7}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"get_weather:99999:0:99999\"}",
     "status": 204,
-    "stored": {"project":"trvl","event":"usage","install_id":"abcdefabcdefabcdefabcdefabcdefab","usage_day":"{{today-7}}","usage_nonce":"0123456789abcdef","usage":"get_weather:99999:0:99999"}
+    "stored": {
+      "project": "trvl",
+      "event": "usage",
+      "install_id": "abcdefabcdefabcdefabcdefabcdefab",
+      "usage_day": "{{today-7}}",
+      "usage_nonce": "0123456789abcdef",
+      "usage": "get_weather:99999:0:99999"
+    }
   },
   {
     "name": "usage: a missing project is a usage rule failure",
@@ -597,13 +777,27 @@
     "name": "usage: every optional heartbeat field set, and still only six fields are stored",
     "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"version\":\"1.33.0\",\"runtime\":\"darwin/arm64/go1.27.4\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"install_date\":\"2026-11-12\",\"machine_id\":\"fedcba9876543210fedcba9876543210\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"search_flights:3:1:1\"}",
     "status": 204,
-    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"0123456789abcdef","usage":"search_flights:3:1:1"}
+    "stored": {
+      "project": "trvl",
+      "event": "usage",
+      "install_id": "0123456789abcdef0123456789abcdef",
+      "usage_day": "{{today-1}}",
+      "usage_nonce": "0123456789abcdef",
+      "usage": "search_flights:3:1:1"
+    }
   },
   {
     "name": "usage: a request mostly made of capability entries is accepted and stored whole",
     "body": "{\"project\":\"trvl\",\"event\":\"usage\",\"install_id\":\"0123456789abcdef0123456789abcdef\",\"usage_day\":\"{{today-1}}\",\"usage_nonce\":\"0123456789abcdef\",\"usage\":\"add_booking:99999:0:99999,add_trip_leg:99999:0:99999,arbitrage_report:99999:0:99999,assess_trip:99999:0:99999,build_profile:99999:0:99999,calculate_points_value:99999:0:99999,calculate_trip_cost:99999:0:99999,check_visa:99999:0:99999,check_watches:99999:0:99999,coalesce_trip:99999:0:99999,configure_provider:99999:0:99999,create_trip:99999:0:99999,destination_info:99999:0:99999,detect_accommodation_hacks:99999:0:99999,detect_travel_hacks:99999:0:99999,export_ics:99999:0:99999,find_interactive:99999:0:99999,find_trip_window:99999:0:99999,get_baggage_rules:99999:0:99999,get_preferences:99999:0:99999,get_trip:99999:0:99999,get_weather:99999:0:99999,hotel_prices:99999:0:99999,hotel_reviews:99999:0:99999,hotel_rooms:99999:0:99999,interview_trip:99999:0:99999,list_opportunity_watches:99999:0:99999,list_providers:99999:0:99999,list_trips:99999:0:99999,list_watches:99999:0:99999,local_events:99999:0:99999,lookup_airports:99999:0:99999,mark_trip_booked:99999:0:99999,nearby_places:99999:0:99999,onboard_profile:99999:0:99999,optimize_booking:99999:0:99999,optimize_multi_city:99999:0:99999,optimize_nested_rt:99999:0:99999,optimize_trip_dates:99999:0:99999,other:99999:0:99999\"}",
     "status": 204,
-    "stored": {"project":"trvl","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"{{today-1}}","usage_nonce":"0123456789abcdef","usage":"add_booking:99999:0:99999,add_trip_leg:99999:0:99999,arbitrage_report:99999:0:99999,assess_trip:99999:0:99999,build_profile:99999:0:99999,calculate_points_value:99999:0:99999,calculate_trip_cost:99999:0:99999,check_visa:99999:0:99999,check_watches:99999:0:99999,coalesce_trip:99999:0:99999,configure_provider:99999:0:99999,create_trip:99999:0:99999,destination_info:99999:0:99999,detect_accommodation_hacks:99999:0:99999,detect_travel_hacks:99999:0:99999,export_ics:99999:0:99999,find_interactive:99999:0:99999,find_trip_window:99999:0:99999,get_baggage_rules:99999:0:99999,get_preferences:99999:0:99999,get_trip:99999:0:99999,get_weather:99999:0:99999,hotel_prices:99999:0:99999,hotel_reviews:99999:0:99999,hotel_rooms:99999:0:99999,interview_trip:99999:0:99999,list_opportunity_watches:99999:0:99999,list_providers:99999:0:99999,list_trips:99999:0:99999,list_watches:99999:0:99999,local_events:99999:0:99999,lookup_airports:99999:0:99999,mark_trip_booked:99999:0:99999,nearby_places:99999:0:99999,onboard_profile:99999:0:99999,optimize_booking:99999:0:99999,optimize_multi_city:99999:0:99999,optimize_nested_rt:99999:0:99999,optimize_trip_dates:99999:0:99999,other:99999:0:99999"}
+    "stored": {
+      "project": "trvl",
+      "event": "usage",
+      "install_id": "0123456789abcdef0123456789abcdef",
+      "usage_day": "{{today-1}}",
+      "usage_nonce": "0123456789abcdef",
+      "usage": "add_booking:99999:0:99999,add_trip_leg:99999:0:99999,arbitrage_report:99999:0:99999,assess_trip:99999:0:99999,build_profile:99999:0:99999,calculate_points_value:99999:0:99999,calculate_trip_cost:99999:0:99999,check_visa:99999:0:99999,check_watches:99999:0:99999,coalesce_trip:99999:0:99999,configure_provider:99999:0:99999,create_trip:99999:0:99999,destination_info:99999:0:99999,detect_accommodation_hacks:99999:0:99999,detect_travel_hacks:99999:0:99999,export_ics:99999:0:99999,find_interactive:99999:0:99999,find_trip_window:99999:0:99999,get_baggage_rules:99999:0:99999,get_preferences:99999:0:99999,get_trip:99999:0:99999,get_weather:99999:0:99999,hotel_prices:99999:0:99999,hotel_reviews:99999:0:99999,hotel_rooms:99999:0:99999,interview_trip:99999:0:99999,list_opportunity_watches:99999:0:99999,list_providers:99999:0:99999,list_trips:99999:0:99999,list_watches:99999:0:99999,local_events:99999:0:99999,lookup_airports:99999:0:99999,mark_trip_booked:99999:0:99999,nearby_places:99999:0:99999,onboard_profile:99999:0:99999,optimize_booking:99999:0:99999,optimize_multi_city:99999:0:99999,optimize_nested_rt:99999:0:99999,optimize_trip_dates:99999:0:99999,other:99999:0:99999"
+    }
   },
   {
     "name": "usage: a later null erases the earlier install_id",

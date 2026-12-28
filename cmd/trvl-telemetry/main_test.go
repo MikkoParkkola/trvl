@@ -485,3 +485,40 @@ func TestReferenceReceiverMatchesWorkerContract(t *testing.T) {
 		}
 	}
 }
+
+// TestUsageProjectGate locks the per-project usage gate: trvl reports the
+// shared approved list, nowifi reports exactly its generated technique list,
+// and any other project may not report usage at all. Before this gate the
+// receiver accepted trvl only, silently dropping every nowifi heartbeat
+// report.
+func TestUsageProjectGate(t *testing.T) {
+	post := func(t *testing.T, c *collector, body string) int {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/v1/heartbeat", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		c.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	usageBody := func(project, usage string) string {
+		return `{"project":"` + project + `","event":"usage","install_id":"0123456789abcdef0123456789abcdef","usage_day":"2026-12-10","usage_nonce":"0123456789abcdef","usage":"` + usage + `"}`
+	}
+	c := newCollector(&bytes.Buffer{})
+	c.now = func() time.Time { return fixedNow }
+	tests := []struct {
+		name   string
+		body   string
+		status int
+	}{
+		{"nowifi reports its technique", usageBody("nowifi", "ipv6_bypass:4:0:1"), http.StatusNoContent},
+		{"nowifi reports several techniques", usageBody("nowifi", "ipv6_bypass:4:0:1,mac_clone_idle:2:0:0"), http.StatusNoContent},
+		{"trvl keeps the shared list", usageBody("trvl", "search_flights:3:1:1"), http.StatusNoContent},
+		{"nowifi may not report trvl-only capabilities", usageBody("nowifi", "search_flights:1:0:0"), http.StatusUnprocessableEntity},
+		{"an unknown project may not report usage", usageBody("hubble", "ipv6_bypass:1:0:0"), http.StatusUnprocessableEntity},
+	}
+	for _, tc := range tests {
+		if got := post(t, c, tc.body); got != tc.status {
+			t.Errorf("%s: status = %d, want %d", tc.name, got, tc.status)
+		}
+	}
+}
