@@ -1,46 +1,86 @@
-{"Action": "run", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFiltersProbe"}
-{"Action": "pass", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFiltersProbe", "Elapsed": 0.2}
-{"Action": "run", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "panic: test reached the live currency converter: USD -> EUR\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 0\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 1\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 2\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 3\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 4\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 5\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 6\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 7\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 8\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 9\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 10\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 11\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 12\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 13\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 14\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 15\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 16\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 17\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 18\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 19\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 20\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 21\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 22\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 23\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 24\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 25\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 26\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 27\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 28\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 29\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 30\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 31\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 32\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 33\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 34\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 35\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 36\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 37\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 38\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Test": "TestFlightsProbe", "Output": "\tstack frame 39\n"}
-{"Action": "output", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Output": "FAIL\tgithub.com/MikkoParkkola/trvl/internal/flights\t90.871s\n"}
-{"Action": "fail", "Package": "github.com/MikkoParkkola/trvl/internal/flights", "Elapsed": 90.871}
+{"Time":"2026-12-28T01:13:28.329646Z","Action":"start","Package":"example.com/flights"}
+{"Time":"2026-12-28T01:13:28.549052Z","Action":"run","Package":"example.com/flights","Test":"TestEarlierProbe"}
+{"Time":"2026-12-28T01:13:28.549495Z","Action":"output","Package":"example.com/flights","Test":"TestEarlierProbe","Output":"=== RUN   TestEarlierProbe\n","OutputType":"frame"}
+{"Time":"2026-12-28T01:13:28.549591Z","Action":"output","Package":"example.com/flights","Test":"TestEarlierProbe","Output":"    a_test.go:15: earlier failure\n","OutputType":"error"}
+{"Time":"2026-12-28T01:13:28.549641Z","Action":"output","Package":"example.com/flights","Test":"TestEarlierProbe","Output":"--- FAIL: TestEarlierProbe (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-28T01:13:28.549664Z","Action":"fail","Package":"example.com/flights","Test":"TestEarlierProbe","Elapsed":0}
+{"Time":"2026-12-28T01:13:28.549702Z","Action":"run","Package":"example.com/flights","Test":"TestQueuedProbe"}
+{"Time":"2026-12-28T01:13:28.549713Z","Action":"output","Package":"example.com/flights","Test":"TestQueuedProbe","Output":"=== RUN   TestQueuedProbe\n","OutputType":"frame"}
+{"Time":"2026-12-28T01:13:28.549974Z","Action":"output","Package":"example.com/flights","Test":"TestQueuedProbe","Output":"=== PAUSE TestQueuedProbe\n","OutputType":"frame"}
+{"Time":"2026-12-28T01:13:28.550084Z","Action":"pause","Package":"example.com/flights","Test":"TestQueuedProbe"}
+{"Time":"2026-12-28T01:13:28.5502Z","Action":"run","Package":"example.com/flights","Test":"TestFlightsProbe"}
+{"Time":"2026-12-28T01:13:28.550223Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"=== RUN   TestFlightsProbe\n","OutputType":"frame"}
+{"Time":"2026-12-28T01:13:28.550269Z","Action":"run","Package":"example.com/flights","Test":"TestFlightsProbe/skipped"}
+{"Time":"2026-12-28T01:13:28.550418Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe/skipped","Output":"=== RUN   TestFlightsProbe/skipped\n","OutputType":"frame"}
+{"Time":"2026-12-28T01:13:28.551106Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe/skipped","Output":"    a_test.go:20: throttled\n"}
+{"Time":"2026-12-28T01:13:28.551242Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe/skipped","Output":"--- SKIP: TestFlightsProbe/skipped (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-28T01:13:28.551276Z","Action":"skip","Package":"example.com/flights","Test":"TestFlightsProbe/skipped","Elapsed":0}
+{"Time":"2026-12-28T01:13:28.613057Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"panic: test reached the live currency converter: USD -\u003e EUR\n"}
+{"Time":"2026-12-28T01:13:28.613138Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\n"}
+{"Time":"2026-12-28T01:13:28.613157Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"goroutine 11 [running]:\n"}
+{"Time":"2026-12-28T01:13:28.613178Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.613191Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:10\n"}
+{"Time":"2026-12-28T01:13:28.6135Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0xb2d61bc2908?)\n"}
+{"Time":"2026-12-28T01:13:28.613523Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x50\n"}
+{"Time":"2026-12-28T01:13:28.613533Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.613543Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.613553Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0x100441b80?)\n"}
+{"Time":"2026-12-28T01:13:28.613615Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.613626Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.613636Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.613645Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0xb2d61bc2908?)\n"}
+{"Time":"2026-12-28T01:13:28.613655Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.613664Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.613674Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.613683Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0x100491a24?)\n"}
+{"Time":"2026-12-28T01:13:28.613693Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.613702Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.613713Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.613723Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0xb2d61b86160?)\n"}
+{"Time":"2026-12-28T01:13:28.613736Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.613748Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.613758Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.61377Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0xb2d61adcea8?)\n"}
+{"Time":"2026-12-28T01:13:28.613781Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.613795Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.613806Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.613815Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0xb2d61adcf18?)\n"}
+{"Time":"2026-12-28T01:13:28.613823Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.613833Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.613842Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.613871Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0x1?)\n"}
+{"Time":"2026-12-28T01:13:28.613882Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.613892Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.613913Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.613929Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0xb2d61adcf38?)\n"}
+{"Time":"2026-12-28T01:13:28.613942Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.613954Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.613965Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.613975Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0xb2d61adcf58?)\n"}
+{"Time":"2026-12-28T01:13:28.613984Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.613994Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.614015Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.614026Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0xb2d61adcf58?)\n"}
+{"Time":"2026-12-28T01:13:28.614043Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.614054Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.614065Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.614114Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0xb2d61adcfa8?)\n"}
+{"Time":"2026-12-28T01:13:28.61414Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.614156Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.614168Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.614186Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0x100441ed0?)\n"}
+{"Time":"2026-12-28T01:13:28.614197Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.614208Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.614273Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.614295Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0xb2d61adcf88?)\n"}
+{"Time":"2026-12-28T01:13:28.614322Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.614354Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.614369Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.61438Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(0xb2d61bc2908?)\n"}
+{"Time":"2026-12-28T01:13:28.614451Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12 +0x30\n"}
+{"Time":"2026-12-28T01:13:28.614472Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"example.com/flights.deep(...)\n"}
+{"Time":"2026-12-28T01:13:28.614483Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:12\n"}
+{"Time":"2026-12-28T01:13:28.614493Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"created by example.com/flights.TestFlightsProbe in goroutine 9\n"}
+{"Time":"2026-12-28T01:13:28.614505Z","Action":"output","Package":"example.com/flights","Test":"TestFlightsProbe","Output":"\t/src/a_test.go:21 +0x3c\n"}
+{"Time":"2026-12-28T01:13:28.61503Z","Action":"output","Package":"example.com/flights","Output":"FAIL\texample.com/flights\t0.283s\n","OutputType":"frame"}
+{"Time":"2026-12-28T01:13:28.615081Z","Action":"fail","Package":"example.com/flights","Elapsed":0.285}

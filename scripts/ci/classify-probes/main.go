@@ -66,7 +66,7 @@ type probeRun struct {
 	status       map[key]string      // every test's outcome: pass, skip or fail
 	brokenPkgs   map[string]bool     // packages that failed as a whole
 	testFailPkgs map[string]bool     // packages with at least one failing test
-	running      map[key]bool        // tests that started and have not ended
+	running      map[key]bool        // tests under way: started, not paused, not ended
 	logs         map[key][]string    // output lines per test (or package)
 	buildLogs    map[string][]string // compiler output per import path
 	trace        []string            // allowlisted events, one JSON object each
@@ -96,9 +96,9 @@ func (run *probeRun) add(ev event) {
 	run.addTrace(ev)
 	k := key{ev.Package, ev.Test}
 	switch ev.Action {
-	case "run":
+	case "run", "cont":
 		run.running[k] = true
-	case "pass", "fail", "skip":
+	case "pass", "fail", "skip", "pause":
 		delete(run.running, k)
 	}
 	switch ev.Action {
@@ -132,9 +132,43 @@ func (run *probeRun) addFail(ev event, k key) {
 		return
 	}
 	run.brokenPkgs[ev.Package] = true
+	run.failRunning(ev.Package)
 	if ev.FailedBuild != "" {
 		run.logs[k] = append(append([]string(nil), run.buildLogs[ev.FailedBuild]...), run.logs[k]...)
 	}
+}
+
+// failRunning marks the tests a failed package left unfinished as failed. A
+// crash outside a test's own goroutine ends the package before the test's fail
+// event. Go may attach the crash text to the package or to a parent test, so a
+// test whose own output lacks it gets a copy.
+func (run *probeRun) failRunning(pkg string) {
+	var crash []string
+	for k, logs := range run.logs {
+		if i := crashStart(logs); k.pkg == pkg && i >= 0 {
+			crash = logs[i:]
+		}
+	}
+	for k := range run.running {
+		if k.pkg != pkg {
+			continue
+		}
+		if crashStart(run.logs[k]) < 0 {
+			run.logs[k] = append(run.logs[k], crash...)
+		}
+		run.fails = append(run.fails, k)
+		run.status[k] = "fail"
+		run.testFailPkgs[pkg] = true
+		delete(run.running, k)
+	}
+	slices.SortFunc(run.fails, func(a, b key) int { return strings.Compare(a.pkg+a.test, b.pkg+b.test) })
+}
+
+// crashStart is the index of the line a Go crash report starts with, or -1.
+func crashStart(logs []string) int {
+	return slices.IndexFunc(logs, func(s string) bool {
+		return strings.HasPrefix(s, "panic: ") || strings.HasPrefix(s, "fatal error: ")
+	})
 }
 
 // leafFailures lists what actually failed: failing tests without failing
@@ -151,18 +185,7 @@ func (run *probeRun) leafFailures(exitCode string) []key {
 	}
 	sort.Strings(broken)
 	for _, p := range broken {
-		// A crash outside the test's own goroutine kills the package before the
-		// test's fail event; its output belongs to the tests still running.
-		n := len(all)
-		for k := range run.running {
-			if k.pkg == p {
-				all = append(all, k)
-			}
-		}
-		if len(all) == n {
-			all = append(all, key{p, ""})
-		}
-		sort.Slice(all[n:], func(i, j int) bool { return all[n+i].test < all[n+j].test })
+		all = append(all, key{p, ""})
 	}
 	var leaf []key
 	for _, f := range all {
@@ -565,9 +588,7 @@ func render(run *probeRun, leaf, throttled []key) report {
 // start of a crash, whose cause comes before a long stack. Capped at 15 lines
 // and 1500 characters (not bytes).
 func failureSection(l key, logs []string) []string {
-	crash := slices.IndexFunc(logs, func(s string) bool {
-		return strings.HasPrefix(s, "panic: ") || strings.HasPrefix(s, "fatal error: ")
-	})
+	crash := crashStart(logs)
 	var tail string
 	if crash >= 0 {
 		tail = strings.TrimSpace(strings.Join(logs[crash:min(crash+15, len(logs))], ""))
