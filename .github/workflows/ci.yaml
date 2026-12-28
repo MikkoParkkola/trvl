@@ -65,7 +65,6 @@ jobs:
         run: scripts/ci/check-home-isolation.sh
       - name: Check test-only helpers stay out of production
         run: scripts/ci/check-test-only-helpers.sh
-      - name: Test the heartbeat receiver
       - name: Test the npm installer and launcher
         run: node --test npm/bin/install.test.js npm/bin/trvl-mcp.test.js
 
