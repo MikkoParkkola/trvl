@@ -500,6 +500,27 @@ test("usage: the approved set is the 73 capabilities plus other, and the Worker 
   }
 });
 
+test("usage: the nowifi approved set is the 47 technique ids, and the Worker accepts each", async () => {
+  const techniques = JSON.parse(
+    readFileSync(new URL("../../../internal/telemetry/nowifi-techniques.json", import.meta.url), "utf8"),
+  );
+  assert.equal(techniques.length, 47);
+  assert.equal(new Set(techniques).size, 47);
+  assert.ok(techniques.includes("ipv6_bypass"));
+  assert.ok(techniques.includes("smart_crack"));
+  assert.ok(!techniques.includes("search_flights"));
+  for (const name of techniques) {
+    const { res } = await postUsage({ project: "nowifi", usage: `${name}:1:0:0` });
+    assert.equal(res.status, 204, name);
+  }
+  // A trvl capability is not approved for nowifi, and a nowifi technique is
+  // not approved for trvl: the sets are per project.
+  let cross = await postUsage({ project: "nowifi", usage: "search_flights:1:0:0" });
+  assert.equal(cross.res.status, 422);
+  cross = await postUsage({ project: "trvl", usage: "ipv6_bypass:1:0:0" });
+  assert.equal(cross.res.status, 422);
+});
+
 test("a storage failure returns 500 and does not echo the payload", async () => {
   const env = {
     HEARTBEAT: {
