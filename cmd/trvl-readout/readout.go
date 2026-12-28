@@ -94,8 +94,9 @@ func number(s string) (int, bool) {
 }
 
 // ParseUsage reads `capability:calls:empty:errors,...` by the rules the
-// receivers apply: approved names, each once, calls at least 1, empty plus
-// errors no more than calls, every count at most 99999.
+// receivers apply: names approved for some reporting project, each once,
+// calls at least 1, empty plus errors no more than calls, every count at
+// most 99999.
 func ParseUsage(usage string) ([]Entry, bool) {
 	if usage == "" {
 		return nil, false
@@ -104,7 +105,7 @@ func ParseUsage(usage string) ([]Entry, bool) {
 	var entries []Entry
 	for _, part := range strings.Split(usage, ",") {
 		f := strings.Split(part, ":")
-		if len(f) != 4 || !telemetry.ApprovedCapability(f[0]) || seen[f[0]] {
+		if len(f) != 4 || !telemetry.AnyProjectCapability(f[0]) || seen[f[0]] {
 			return nil, false
 		}
 		calls, ok1 := number(f[1])

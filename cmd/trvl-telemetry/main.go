@@ -67,9 +67,9 @@ type heartbeat struct {
 	Usage      string `json:"usage,omitempty"`
 }
 
-// A usage report's capability names are checked with
-// telemetry.ApprovedCapability: the one list in internal/telemetry, which the
-// Worker imports as well (workers/heartbeat/src/index.js).
+// A usage report's capability names are checked against its own project's
+// approved set (telemetry.ProjectCapabilities, mirrored by the worker's
+// PROJECT_CAPABILITIES in workers/heartbeat/src/index.js).
 
 // usageInvalid is the exact response body, with no trailing newline, that marks
 // a usage report as permanently unacceptable.
@@ -120,7 +120,8 @@ func validUsageFields(hb heartbeat, keyPresent bool, now time.Time) bool {
 	if hb.Event != "usage" {
 		return !keyPresent
 	}
-	if hb.Project != "trvl" || !machineIDPattern.MatchString(hb.InstallID) ||
+	approved, ok := telemetry.ProjectCapabilities(hb.Project)
+	if !ok || !machineIDPattern.MatchString(hb.InstallID) ||
 		!usageNoncePattern.MatchString(hb.UsageNonce) || !validDay(hb.UsageDay) {
 		return false
 	}
@@ -129,20 +130,20 @@ func validUsageFields(hb heartbeat, keyPresent bool, now time.Time) bool {
 	if day.Before(today.AddDate(0, 0, -15)) || day.After(today.AddDate(0, 0, 1)) {
 		return false
 	}
-	return validUsageEntries(hb.Usage)
+	return validUsageEntries(hb.Usage, approved)
 }
 
 // validUsageEntries checks `capability:calls:empty:errors` entries separated by
 // commas: approved names, each at most once, integers 0..99999 with no sign or
 // leading zero, calls at least 1, and empty plus errors no more than calls.
-func validUsageEntries(usage string) bool {
+func validUsageEntries(usage string, approved map[string]bool) bool {
 	if usage == "" {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, entry := range strings.Split(usage, ",") {
 		parts := strings.Split(entry, ":")
-		if len(parts) != 4 || !telemetry.ApprovedCapability(parts[0]) || seen[parts[0]] {
+		if len(parts) != 4 || !approved[parts[0]] || seen[parts[0]] {
 			return false
 		}
 		seen[parts[0]] = true
