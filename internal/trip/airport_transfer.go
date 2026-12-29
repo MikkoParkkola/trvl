@@ -15,6 +15,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/ground"
+	"github.com/MikkoParkkola/trvl/internal/logredact"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -298,7 +299,7 @@ func transitStart(ctx context.Context, deps airportTransferDeps, airport models.
 	}
 	stop, err := deps.airportStation(ctx, airport)
 	if err != nil {
-		slog.Debug("airport station lookup", "airport", airport.Code, "error", err)
+		slog.Debug("airport station lookup", "airport", airport.Code, "error", logredact.Err(err))
 		// The longitude gives the clock to within an hour or two; the filter
 		// on the real departure time follows the search.
 		hours := int(math.Round(airport.Longitude / 15))
