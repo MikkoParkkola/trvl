@@ -136,7 +136,11 @@ func printGroundTable(ctx context.Context, targetCurrency string, result *models
 	}
 
 	providerCount, provList, rows := prepareGroundRows(ctx, targetCurrency, result.Routes)
-	models.Banner(os.Stdout, "🚂", fmt.Sprintf("Ground Transport · %d providers", providerCount),
+	plural := "providers"
+	if providerCount == 1 {
+		plural = "provider"
+	}
+	models.Banner(os.Stdout, "🚂", fmt.Sprintf("Ground Transport · %d %s", providerCount, plural),
 		fmt.Sprintf("Found %d routes (%s)", result.Count, strings.Join(provList, ", ")))
 	fmt.Println()
 

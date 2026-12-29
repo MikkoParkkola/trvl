@@ -1,6 +1,6 @@
 # trvl
 
-> Google Flights + Hotels from your terminal. Free, no API keys.
+> Flights, hotels, trains, buses and ferries from your terminal. Free, no API keys.
 
 Generated for trvl 1.38.0 (the newest release in CHANGELOG.md). Do not edit by hand: it is rendered from the command tree and the JSON tags of the result types by `go test ./cmd/trvl -run LLMSTxt -update`, and a test fails when it is stale. When something was added: see CHANGELOG.md.
 
@@ -76,7 +76,7 @@ Flags:
 
 ### trvl baggage
 
-Usage: trvl baggage [AIRLINE_CODE]
+Usage: trvl baggage [AIRLINE]
 
 Show airline baggage allowance rules
 
@@ -1452,7 +1452,7 @@ Flags:
 - --budget float64: Maximum total budget (0 = no limit)
 - --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
 - --format string (default table): Output format: table, json
-- --month string: Month to search (e.g. july-2026, 2026-07); default: next month
+- --month string: Month to search (e.g. 2026-07, or by name as july-YYYY); default: next month
 - --nights int (default 2): Number of nights (default: 2)
 
 ### trvl when

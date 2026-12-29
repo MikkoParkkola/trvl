@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -32,12 +33,8 @@ Examples:
 				return err
 			}
 			f, _ := cmd.Flags().GetString("format")
-			if f == "json" {
-				return models.FormatJSON(os.Stdout, res)
-			}
-			if !res.Success {
-				_, _ = fmt.Fprintf(os.Stderr, "Air quality lookup failed: %s\n", res.Error)
-				return nil
+			if f == "json" || !res.Success {
+				return endLookup(os.Stdout, f, res, "air quality", res.Error)
 			}
 			models.Banner(os.Stdout, "💨", fmt.Sprintf("Air quality · %s", res.City),
 				fmt.Sprintf("%s AQI %.0f — %s", weather.AQIEmoji(res.AQI), res.AQI, res.Category))
@@ -64,7 +61,7 @@ func sunCmd() *cobra.Command {
 		Use:   "sun CITY",
 		Short: "Show sunrise, sunset & twilight for a city (free, no API key)",
 		Long: `Fetch sunrise, sunset, solar noon and civil twilight for any city using
-sunrise-sunset.org (free, no API key). Times are UTC.
+sunrise-sunset.org (free, no API key). Times are the city's own local time.
 
 Examples:
   trvl sun "Funchal"
@@ -79,12 +76,8 @@ Examples:
 				return err
 			}
 			f, _ := cmd.Flags().GetString("format")
-			if f == "json" {
-				return models.FormatJSON(os.Stdout, res)
-			}
-			if !res.Success {
-				_, _ = fmt.Fprintf(os.Stderr, "Sun-times lookup failed: %s\n", res.Error)
-				return nil
+			if f == "json" || !res.Success {
+				return endLookup(os.Stdout, f, res, "sun times", res.Error)
 			}
 			printSunTimes(os.Stdout, res)
 			return nil
@@ -92,6 +85,19 @@ Examples:
 	}
 	cmd.Flags().StringVar(&date, "date", "", "Date (YYYY-MM-DD); default today")
 	return cmd
+}
+
+// endLookup writes res when JSON was asked for, and returns the lookup's
+// failure so that the command ends with an error status.
+func endLookup(w io.Writer, format string, res any, what, failure string) error {
+	var failed error
+	if failure != "" {
+		failed = fmt.Errorf("%s lookup failed: %s", what, failure)
+	}
+	if format == "json" {
+		return errors.Join(models.FormatJSON(w, res), afterOwnJSON(failed))
+	}
+	return failed
 }
 
 // printSunTimes writes the sun times table. An event that does not happen that
@@ -102,9 +108,16 @@ func printSunTimes(w io.Writer, res *weather.SunTimesResult) {
 		if t == "" {
 			return "none"
 		}
-		return t
+		at, err := time.Parse(time.RFC3339, t)
+		if err != nil {
+			return t
+		}
+		if day := at.Format(time.DateOnly); res.Date != "" && day != res.Date {
+			return at.Format("15:04") + " on " + day // after midnight, in a bright summer night
+		}
+		return at.Format("15:04")
 	}
-	models.Banner(w, "🌅", fmt.Sprintf("Sun times · %s (UTC)", res.City))
+	models.Banner(w, "🌅", "Sun times · "+res.City, fmt.Sprintf("%s, local time (%s)", res.Date, res.TimeZone))
 	_, _ = fmt.Fprintln(w)
 	switch res.SunStatus {
 	case "polar_night":

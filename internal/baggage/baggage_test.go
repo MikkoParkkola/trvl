@@ -149,3 +149,14 @@ func TestFormatKg(t *testing.T) {
 		}
 	}
 }
+
+func TestFindByNameOrCode(t *testing.T) {
+	for in, want := range map[string]string{
+		"ay": "AY", "Finnair": "AY", "BRITISH airways": "BA", " klm ": "KL", "turkish": "TK", "easyJet": "U2",
+		"air": "", "a": "", "": "", "Pan Am": "",
+	} {
+		if ab, ok := Find(in); ab.Code != want || ok != (want != "") {
+			t.Errorf("Find(%q) = %q, %v; want %q", in, ab.Code, ok, want)
+		}
+	}
+}

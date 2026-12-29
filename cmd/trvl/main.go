@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -26,6 +27,7 @@ func main() {
 
 	startTelemetry()
 
+	helpFirstUse(rootCmd, time.Now())
 	if !executeReportingJSON(rootCmd, os.Stdout) {
 		os.Exit(1)
 	}

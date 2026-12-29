@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/baggage"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -17,12 +16,13 @@ func baggageCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "baggage [AIRLINE_CODE]",
+		Use:   "baggage [AIRLINE]",
 		Short: "Show airline baggage allowance rules",
 		Long: `Look up baggage rules for airlines — carry-on limits, checked bag fees, LCC restrictions.
 
 Examples:
-  trvl baggage KL                 # KLM rules
+  trvl baggage finnair            # by name
+  trvl baggage KL                 # by code: KLM rules
   trvl baggage FR                 # Ryanair (LCC) rules
   trvl baggage --all              # list all airlines
   trvl baggage --all --format json
@@ -51,10 +51,9 @@ Examples:
 			}
 
 			// Single airline lookup
-			code := strings.ToUpper(args[0])
-			ab, ok := baggage.Get(code)
+			ab, ok := baggage.Find(args[0])
 			if !ok {
-				return fmt.Errorf("unknown airline code %q — use --all to see available airlines", code)
+				return fmt.Errorf("unknown airline %q — use --all to see available airlines", args[0])
 			}
 			if format == "json" {
 				return models.FormatJSON(os.Stdout, ab)

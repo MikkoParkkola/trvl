@@ -4,6 +4,7 @@ package baggage
 import (
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // AirlineBaggage holds carry-on and checked baggage rules for an airline.
@@ -277,6 +278,28 @@ var database = map[string]AirlineBaggage{
 func Get(airlineCode string) (AirlineBaggage, bool) {
 	ab, ok := database[airlineCode]
 	return ab, ok
+}
+
+// Find returns the rules for an airline by its code or its name, in any letter
+// case. The start of a name is enough when it fits one airline.
+func Find(airline string) (AirlineBaggage, bool) {
+	airline = strings.TrimSpace(airline)
+	if ab, ok := Get(strings.ToUpper(airline)); ok {
+		return ab, true
+	}
+	var found []AirlineBaggage
+	for _, ab := range database {
+		if strings.EqualFold(ab.Name, airline) {
+			return ab, true
+		}
+		if len(airline) >= 3 && strings.HasPrefix(strings.ToLower(ab.Name), strings.ToLower(airline)) {
+			found = append(found, ab)
+		}
+	}
+	if len(found) != 1 {
+		return AirlineBaggage{}, false
+	}
+	return found[0], true
 }
 
 // All returns all known airline baggage rules, sorted by airline code.
