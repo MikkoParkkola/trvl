@@ -15,11 +15,13 @@ var (
 )
 
 var restaurantsCmd = &cobra.Command{
-	Use:   "restaurants LAT LON",
+	Use:   "restaurants PLACE | LAT LON",
 	Short: "Search restaurants and places nearby using Google Maps",
-	Long:  "Search Google Maps for restaurants and places near the given coordinates. Works without any API key.",
-	Args:  cobra.ArbitraryArgs,
-	RunE:  runRestaurants,
+	Long:  "Search Google Maps for restaurants and places near a place, given by name or by coordinates. Works without any API key.",
+	Example: `  trvl restaurants Rome
+  trvl restaurants 41.38 2.17 --query sushi`,
+	Args: cobra.ArbitraryArgs,
+	RunE: runRestaurants,
 }
 
 func init() {
@@ -28,7 +30,7 @@ func init() {
 }
 
 func runRestaurants(cmd *cobra.Command, args []string) error {
-	lat, lon, err := parseLatLonArgs(args)
+	lat, lon, err := placeArgs(cmd, args)
 	if err != nil {
 		return err
 	}

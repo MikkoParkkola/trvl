@@ -195,3 +195,19 @@ func TestLookup_UStoSchengen(t *testing.T) {
 		t.Errorf("got status %q, want visa-free", r.Requirement.Status)
 	}
 }
+
+func TestLookupTakesCountryNames(t *testing.T) {
+	for typed, want := range map[string]string{
+		"Finland": "FI", " south korea ": "KR", "UK": "GB", "usa": "US", "Czechia": "CZ", "T\u00fcrkiye": "TR", "jp": "JP",
+	} {
+		if got := Lookup(typed, "TH"); !got.Success || got.Requirement.Passport != want {
+			t.Errorf("passport %q read as %q (%s), want %q", typed, got.Requirement.Passport, got.Error, want)
+		}
+		if got := Lookup("SE", typed); !got.Success || got.Requirement.Destination != want {
+			t.Errorf("destination %q read as %q (%s), want %q", typed, got.Requirement.Destination, got.Error, want)
+		}
+	}
+	if got := Lookup("Atlantis", "TH"); got.Success {
+		t.Error("an unknown name must be refused")
+	}
+}

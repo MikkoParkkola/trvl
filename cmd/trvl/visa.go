@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -18,16 +19,19 @@ func visaCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "visa",
+		Use:   "visa [PASSPORT DESTINATION]",
 		Short: "Check visa and entry requirements for a passport→destination pair",
-		Long: `Look up visa requirements between countries using ISO country codes.
+		Long: `Look up visa requirements between countries, by name or ISO country code.
 
 Examples:
+  trvl visa FI JP
+  trvl visa Finland "South Korea"
   trvl visa --passport FI --destination JP
   trvl visa --passport US --destination TH
   trvl visa --passport GB --destination CN --format json
   trvl visa --list                             # list all supported country codes`,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		Args: cobra.MaximumNArgs(2),
+		RunE: func(_ *cobra.Command, args []string) error {
 			if listAll {
 				codes := visa.ListCountries()
 				if format == "json" {
@@ -50,8 +54,14 @@ Examples:
 				return nil
 			}
 
+			if len(args) > 0 {
+				if len(args) != 2 || passport != "" || destination != "" {
+					return fmt.Errorf("give the passport country, then the destination, for example: trvl visa FI JP")
+				}
+				passport, destination = args[0], args[1]
+			}
 			if passport == "" || destination == "" {
-				return fmt.Errorf("both --passport and --destination are required (use ISO country codes, e.g. FI, JP, US)")
+				return fmt.Errorf("give the passport country and the destination, for example: trvl visa FI JP")
 			}
 
 			result := visa.Lookup(passport, destination)
@@ -61,16 +71,15 @@ Examples:
 			}
 
 			if !result.Success {
-				_, _ = fmt.Fprintf(os.Stderr, "Error: %s\n", result.Error)
-				return nil
+				return errors.New(result.Error)
 			}
 
 			return printVisaResult(result)
 		},
 	}
 
-	cmd.Flags().StringVar(&passport, "passport", "", "Passport country code (ISO 3166-1 alpha-2, e.g. FI)")
-	cmd.Flags().StringVar(&destination, "destination", "", "Destination country code (ISO 3166-1 alpha-2, e.g. JP)")
+	cmd.Flags().StringVar(&passport, "passport", "", "Passport country, name or code (e.g. FI)")
+	cmd.Flags().StringVar(&destination, "destination", "", "Destination country, name or code (e.g. JP)")
 	cmd.Flags().BoolVar(&listAll, "list", false, "List all supported country codes")
 	return cmd
 }
