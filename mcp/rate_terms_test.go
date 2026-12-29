@@ -100,7 +100,7 @@ func TestOfferAndVerifiedRate_NoHotelLinkFallback(t *testing.T) {
 	if len(offers) != 1 || offers[0].ProviderURL != "" {
 		t.Errorf("offer link = %+v, want none: the hotel link is another seller's", offers)
 	}
-	if v := verifiedRateOf(leadingRates(hotel, []hotels.RoomType{room}, rateTermsNeed, now), now); v == nil || v.BookingURL != "" {
+	if v := verifiedRateOf(leadingRates(hotel, []hotels.RoomType{room}, rateTermsNeed, now)); v == nil || v.BookingURL != "" {
 		t.Errorf("verified rate = %+v, want no booking link", v)
 	}
 }
@@ -136,7 +136,7 @@ func TestOfferAndVerifiedRate_UseOwnRoomLink(t *testing.T) {
 	if len(offers) != 1 || offers[0].ProviderURL != "https://www.hotels.com/ho1" {
 		t.Errorf("offer link = %+v, want the room's own Hotels.com link", offers)
 	}
-	if v := verifiedRateOf(leadingRates(hotel, []hotels.RoomType{room}, rateTermsNeed, now), now); v == nil || v.BookingURL != "https://www.hotels.com/ho1" {
+	if v := verifiedRateOf(leadingRates(hotel, []hotels.RoomType{room}, rateTermsNeed, now)); v == nil || v.BookingURL != "https://www.hotels.com/ho1" {
 		t.Errorf("verified rate = %+v, want the room's own link", v)
 	}
 }

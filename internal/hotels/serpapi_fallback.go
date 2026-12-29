@@ -422,8 +422,8 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 					rate.Benefits = firstNonEmptyBookingString(rate.Benefits, offer.Benefits)
 				}
 				named := roomOption
-				if rate.TotalRate.Extracted > 0 || rate.RatePerNight.Extracted > 0 {
-					// The room's price is its lowest rate's, not this one's.
+				if len(roomOption.Rates) > 1 || rate.TotalRate.Extracted > 0 || rate.RatePerNight.Extracted > 0 {
+					// The room's price is one of its rates', not surely this one's.
 					named.TotalRate, named.RatePerNight = serpapi.Rate{}, serpapi.Rate{}
 				}
 				if rate.Link != "" {

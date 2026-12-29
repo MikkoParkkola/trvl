@@ -228,7 +228,7 @@ func hotelVerifiedRateSchema() map[string]interface{} {
 		"properties": map[string]interface{}{
 			"provider":            schemaString(),
 			"room_name":           schemaString(),
-			"price":               schemaNumDesc("Comparable price used for ranking; total_price when available, otherwise room nightly/display price."),
+			"price":               schemaNumDesc("The seller's own price: total_price when available, otherwise the price per night."),
 			"nightly_price":       schemaNumDesc("Nightly room price when the provider exposes it separately."),
 			"total_price":         schemaNumDesc("Total stay price when the provider exposes it separately."),
 			"taxes_and_fees":      schemaNumDesc("Tax and fee amount when exposed separately by the provider."),

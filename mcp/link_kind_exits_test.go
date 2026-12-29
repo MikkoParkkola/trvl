@@ -31,12 +31,12 @@ func TestVerifiedRateLabelsItsLink(t *testing.T) {
 		ProviderURL: "https://www.booking.com/hotel/it/three.html?checkin=2026-07-01&checkout=2026-07-03",
 	}
 	three := models.HotelResult{Name: "Hotel Three"}
-	v := verifiedRateOf(leadingRates(three, []hotels.RoomType{room}, models.AccommodationNeed{}, now), now)
+	v := verifiedRateOf(leadingRates(three, []hotels.RoomType{room}, models.AccommodationNeed{}, now))
 	if v == nil || v.BookingURLKind != models.BookingURLOffer {
 		t.Fatalf("rate = %+v, want kind offer for a dated Booking.com property page", v)
 	}
 	room.ProviderURL = ""
-	if v := verifiedRateOf(leadingRates(three, []hotels.RoomType{room}, models.AccommodationNeed{}, now), now); v == nil || v.BookingURLKind != "" {
+	if v := verifiedRateOf(leadingRates(three, []hotels.RoomType{room}, models.AccommodationNeed{}, now)); v == nil || v.BookingURLKind != "" {
 		t.Errorf("no link, yet rate = %+v", v)
 	}
 }

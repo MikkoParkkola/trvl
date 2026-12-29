@@ -81,3 +81,10 @@ func TestInventoryOptionsApartByRefundTerms(t *testing.T) {
 		}
 	}
 }
+
+func TestSerpAPIUnpricedRateTakesNoSiblingsPrice(t *testing.T) {
+	rooms := nestedRates(t, serpapi.PriceOption{TotalRate: stayFor(500)}, serpapi.PriceOption{FreeCancellation: true})
+	if len(rooms) != 1 || rooms[0].FreeCancellation != nil {
+		t.Errorf("rooms = %+v; want only the rate that states a price", rooms)
+	}
+}

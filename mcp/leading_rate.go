@@ -5,7 +5,6 @@ import (
 	"math"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -102,8 +101,9 @@ func nightsOf(need models.AccommodationNeed, groups []roomInventoryGroup) float6
 			if quote.NightlyPrice <= 0 || quote.TotalPrice <= 0 {
 				continue
 			}
-			n := math.Round(quote.TotalPrice / quote.NightlyPrice)
-			if n < 1 || (nights > 0 && n != nights) {
+			ratio := quote.TotalPrice / quote.NightlyPrice
+			n := math.Round(ratio)
+			if n < 1 || math.Abs(ratio-n) > 0.05 || (nights > 0 && n != nights) {
 				return 0
 			}
 			nights = n
@@ -128,12 +128,12 @@ func offersOf(rates []judgedRate) []models.AccommodationOffer {
 func (h *hotelWithDetails) priceRooms(need models.AccommodationNeed) {
 	rates := leadingRates(h.HotelResult, h.RoomTypes, need, h.checkedAt)
 	h.AccommodationOffers = offersOf(rates)
-	h.VerifiedRate = verifiedRateOf(rates, h.checkedAt)
+	h.VerifiedRate = verifiedRateOf(rates)
 }
 
 // verifiedRateOf is the best of the rooms' leading rates. It keeps the seller's
 // own currency, since it has no field to say an amount was converted.
-func verifiedRateOf(rates []judgedRate, checkedAt time.Time) *hotelVerifiedRate {
+func verifiedRateOf(rates []judgedRate)*hotelVerifiedRate {
 	if len(rates) == 0 {
 		return nil
 	}
@@ -152,7 +152,7 @@ func verifiedRateOf(rates []judgedRate, checkedAt time.Time) *hotelVerifiedRate 
 		BookingURLKind:     offer.BookingURLKind,
 		PriceBasis:         offer.PriceBasis,
 		PriceConfidence:    offer.PriceConfidence,
-		RetrievedAt:        checkedAt,
+		RetrievedAt:        quote.CheckedAt,
 		Freshness:          offer.Freshness,
 		CancellationPolicy: quote.CancellationPolicy,
 		Board:              quote.Board,
