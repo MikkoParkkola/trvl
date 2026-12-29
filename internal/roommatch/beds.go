@@ -16,25 +16,56 @@ type bed struct {
 // choice is the sets of beds the guest may get; one of them will be there.
 type choice [][]bed
 
-// readBeds reads the beds that one sentence promises.
-func readBeds(line []hit, where field) choice {
+// maxSets is the most sets of beds one offer may leave open. No seller lists
+// more, and it bounds the work on a hostile text.
+const maxSets = 8
+
+// readBeds reads the beds that one sentence promises. It fails when the
+// sentence speaks of a bed and does not make clear which.
+func readBeds(line []hit, where field) (choice, bool) {
 	nouns := bedNouns(line)
 	var out choice
-	lastOr := -1
+	clear, lastOr := true, -1
 	for i := range line {
 		h := &line[i]
-		// "Of" is Dutch for "or" when it comes straight after a bed.
-		if h.class == or || h.word == "of" && i > 0 && (line[i-1].class == bedKind || line[i-1].class == bedWord) {
-			lastOr = i
-		}
-		if h.class != bedKind {
+		switch h.class {
+		case or, filler:
+			// "Of" is Dutch for "or" when it comes straight after a bed.
+			if h.class == or || h.word == "of" && i > 0 && (line[i-1].class == bedKind || line[i-1].class == bedWord) {
+				lastOr = i
+			}
+			continue
+		case unknown: // "a king bed or hammock"
+			if where == inText && lastOr > 0 && lastOr >= i-2 && (line[lastOr-1].class == bedKind || line[lastOr-1].class == bedWord) {
+				clear = false
+			}
+			continue
+		case oddBed:
+			if where != inName && (h.value != "extra" || !has(line, onOffer) && !has(line, hedge)) {
+				clear = false
+			}
+			continue
+		case bedWord, bedTopic:
+			// "A comfortable bed" says nothing, "two beds" says too little.
+			counted := i > 0 && line[i-1].class == number && !h.used && next(line, i) != bedKind
+			if where == inText && (h.mood != plain || counted) {
+				clear = false
+			}
+			continue
+		case bedKind:
+		default:
 			continue
 		}
 		kind, _, _ := strings.Cut(h.value, " ")
+		if sizeOfSofa(line, i, nouns) {
+			h.used = true
+			continue
+		}
 		if where == inText && nouns[i] == "" && (kind != "twin" || next(line, i) != unit) {
 			continue // "this double room" speaks of guests
 		}
-		if denied(line, i) {
+		if h.mood != plain {
+			clear = false
 			continue
 		}
 		b := bed{kind: kind, n: 1, assumed: true}
@@ -46,7 +77,7 @@ func readBeds(line []hit, where field) choice {
 		}
 		h.used = true
 		first := i
-		if i > 0 && line[i-1].class == bedWord {
+		if i > 0 && (line[i-1].class == bedWord || kind == "sofa" && sizeOfSofa(line, i-1, nouns)) {
 			first--
 			line[first].used = true
 		}
@@ -58,12 +89,25 @@ func readBeds(line []hit, where field) choice {
 			line[first-1].used = true
 		}
 		if len(out) == 0 || lastOr >= max(0, i-4) {
+			if len(out) == maxSets {
+				return nil, false
+			}
 			out = append(out, nil)
 			lastOr = -1
 		}
-		out[len(out)-1] = addBed(out[len(out)-1], b)
+		beds, ok := addBed(out[len(out)-1], b)
+		out[len(out)-1], clear = beds, clear && ok
 	}
-	return out.settle()
+	return out.settle(), clear
+}
+
+// sizeOfSofa reports whether line[i] is the size of the sofa bed beside it, as
+// in "king size sofa bed", and no bed of its own.
+func sizeOfSofa(line []hit, i int, nouns []string) bool {
+	sofa := func(j int) bool {
+		return j >= 0 && j < len(line) && line[j].class == bedKind && line[j].value == "sofa bed"
+	}
+	return line[i].class == bedKind && nouns[i] == "" && (sofa(i-1) || sofa(i+1))
 }
 
 // bedNouns says for each kind of bed whether the offer calls it a "bed" or
@@ -99,20 +143,17 @@ func bedNouns(line []hit) []string {
 	return nouns
 }
 
-// addBed adds b to one set of beds. "Queen room with two queen beds" has two.
-func addBed(beds []bed, b bed) []bed {
+// addBed adds b to one set of beds. "Queen room with two queen beds" has two;
+// "1 king bed and 1 king bed" may have one or two, and fails.
+func addBed(beds []bed, b bed) ([]bed, bool) {
 	for i, old := range beds {
-		if old.kind != b.kind {
-			continue
-		}
-		if both, ok := sameBed(old, b); ok {
+		if old.kind == b.kind {
+			both, ok := sameBed(old, b)
 			beds[i] = both
-		} else {
-			beds[i].n = 0
+			return beds, ok && (old.assumed || b.assumed)
 		}
-		return beds
 	}
-	return append(beds, b)
+	return append(beds, b), true
 }
 
 // sameBed joins two mentions of one kind if the numbers allow it.
@@ -126,44 +167,19 @@ func sameBed(a, b bed) (bed, bool) {
 // settle writes a choice in one way only, whatever words it came from.
 func (c choice) settle() choice {
 	var out choice
-	sofa := bed{kind: "sofa"}
-	hasSofa := false
 	for _, beds := range c {
-		main := slices.DeleteFunc(slices.Clone(beds), func(b bed) bool { return b.kind == sofa.kind })
-		alone := len(main) < len(beds)
-		hasSofa = hasSofa || alone && len(main) == 0
-		if len(main) == 0 {
-			continue
-		}
 		// Sellers call a queen bed "grand lit", and also any other double bed.
-		if i := slices.IndexFunc(main, func(b bed) bool { return b.kind == "grand-lit" }); i >= 0 {
-			queen := slices.Clone(main)
-			queen[i].kind, main[i].kind = "queen", "double"
-			out = append(out, withSofa(queen, alone))
+		if i := slices.IndexFunc(beds, func(b bed) bool { return b.kind == "grand-lit" }); i >= 0 {
+			queen := slices.Clone(beds)
+			queen[i].kind, beds[i].kind = "queen", "double"
+			slices.SortFunc(queen, compareBeds)
+			out = append(out, queen)
 		}
-		out = append(out, withSofa(main, alone))
-	}
-	if hasSofa { // "3 king beds | 1 sofa bed" has the sofa bed beside the others
-		if len(out) == 0 {
-			return choice{{sofa}}
-		}
-		for i := range out {
-			if out[i][len(out[i])-1].kind != sofa.kind {
-				out[i] = append(out[i], sofa)
-			}
-		}
+		slices.SortFunc(beds, compareBeds)
+		out = append(out, beds)
 	}
 	slices.SortFunc(out, func(a, b []bed) int { return slices.CompareFunc(a, b, compareBeds) })
 	return slices.CompactFunc(out, func(a, b []bed) bool { return slices.CompareFunc(a, b, compareBeds) == 0 })
-}
-
-// withSofa sorts a set of beds and puts the sofa bed last.
-func withSofa(beds []bed, sofa bool) []bed {
-	slices.SortFunc(beds, compareBeds)
-	if sofa {
-		beds = append(beds, bed{kind: "sofa"})
-	}
-	return beds
 }
 
 func compareBeds(a, b bed) int {
@@ -201,70 +217,58 @@ func joinSets(x, y []bed) ([]bed, bool) {
 			return nil, false
 		}
 		joined[i] = both
-		if b.kind != "sofa" {
-			matched++
-		}
+		matched++
 	}
-	return joined, matched == min(mainBeds(x), mainBeds(y))
+	return joined, matched == min(len(x), len(y))
 }
 
-func mainBeds(beds []bed) int {
-	if n := len(beds); n > 0 && beds[n-1].kind == "sofa" {
-		return n - 1
-	}
-	return len(beds)
+// counted reports whether the offer itself gives a number of beds.
+func (c choice) counted() bool {
+	return slices.ContainsFunc(c, func(beds []bed) bool {
+		return slices.ContainsFunc(beds, func(b bed) bool { return !b.assumed })
+	})
 }
 
-// together puts the beds of two bedrooms into one offer.
-func (c choice) together(d choice) choice {
-	var out choice
-	for _, x := range c {
-		for _, y := range d {
-			beds := slices.Clone(x)
-			for _, b := range y {
-				beds = addBed(beds, b)
-			}
-			out = append(out, beds)
-		}
-	}
-	return out.settle()
-}
-
-// compareChoices compares what two offers promise about the bed.
+// compareChoices compares two known choices of beds.
 func compareChoices(a, b choice) verdict {
-	if len(a) == 0 && len(b) == 0 {
-		return silent
+	worst := max(worstMatch(a, b), worstMatch(b, a))
+	if worst < differ && len(a) == len(b) {
+		return worst
 	}
-	if len(a) == 0 || len(b) == 0 {
-		return oneSided
+	for _, x := range a {
+		for _, y := range b {
+			if compareSets(x, y) != differ {
+				return unsure
+			}
+		}
 	}
-	worst, possible := agree, false
+	return differ
+}
+
+// worstMatch finds the set in a that b has the least equal for.
+func worstMatch(a, b choice) verdict {
+	worst := agree
 	for _, x := range a {
 		best := differ
 		for _, y := range b {
 			best = min(best, compareSets(x, y))
 		}
-		possible = possible || best != differ
 		worst = max(worst, best)
-	}
-	switch {
-	case !possible:
-		return differ
-	case len(a) != len(b) || worst == differ:
-		return unsure
 	}
 	return worst
 }
 
 func compareSets(x, y []bed) verdict {
-	sofaX, sofaY := mainBeds(x) < len(x), mainBeds(y) < len(y)
-	x, y = x[:mainBeds(x)], y[:mainBeds(y)]
+	x, sofaX := splitSofa(x)
+	y, sofaY := splitSofa(y)
 	if len(x) > len(y) {
 		x, y = y, x
 	}
 	out := agree
-	if sofaX != sofaY {
+	if len(sofaX) != len(sofaY) {
 		out = oneSided
+	} else if !slices.Equal(sofaX, sofaY) {
+		out = unsure
 	}
 	for _, a := range x {
 		i := slices.IndexFunc(y, func(b bed) bool { return b.kind == a.kind })
@@ -278,10 +282,20 @@ func compareSets(x, y []bed) verdict {
 	switch {
 	case len(x) == len(y):
 		return out
-	case len(x) == 0:
-		return oneSided
-	case slices.ContainsFunc(y, func(b bed) bool { return b.n == 0 }):
-		return unsure // "double queen" may be two queens
+	case len(x) == 0, slices.ContainsFunc(y, func(b bed) bool { return b.n == 0 }):
+		return unsure // only a sofa bed; or "double queen", which may be two queens
 	}
 	return differ // the number of beds counts: one king is not a king and two twins
+}
+
+// splitSofa takes the sofa bed out of a set.
+func splitSofa(beds []bed) (others, sofa []bed) {
+	for _, b := range beds {
+		if b.kind == "sofa" {
+			sofa = append(sofa, b)
+		} else {
+			others = append(others, b)
+		}
+	}
+	return others, sofa
 }

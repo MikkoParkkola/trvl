@@ -24,11 +24,11 @@ func newToken(word string) token {
 	return token{word, false}
 }
 
-// letters that Unicode does not take apart into a plain letter and an accent.
-var plain = strings.NewReplacer("ß", "ss", "ø", "o", "Ø", "O", "æ", "ae", "ł", "l", "Ł", "L", " w/", " with ")
+// plainLetters are for letters that Unicode does not take apart into a plain letter and an accent.
+var plainLetters = strings.NewReplacer("ß", "ss", "ø", "o", "Ø", "O", "æ", "ae", "ł", "l", "Ł", "L", " w/", " with ")
 
 func split(s string) []token {
-	runes := []rune(norm.NFKD.String(plain.Replace(s)))
+	runes := []rune(norm.NFKD.String(plainLetters.Replace(s)))
 	at := func(i int) rune {
 		if i < 0 || i >= len(runes) {
 			return ' '
@@ -59,7 +59,7 @@ func split(s string) []token {
 			if at(i+1) != 's' || unicode.IsLetter(at(i+2)) { // "l'atelier" is two words, "john's" one
 				flush()
 			}
-		case (r == '-' || r == '–') && betweenDigits:
+		case (r == '-' || r == '–') && (betweenDigits || at(i-1) == ' ' && at(i+1) == ' ' && unicode.IsDigit(at(i-2)) && unicode.IsDigit(at(i+2))):
 			flush()
 			out = append(out, token{word: "to"})
 		case r == '|' || r == '/':
@@ -95,6 +95,7 @@ type hit struct {
 	n      int     // for a number that counts something
 	size   float64 // for any number
 	used   bool    // a fact was read from it
+	mood   mood
 }
 
 // sentences looks every phrase up, the longest first.
@@ -122,23 +123,14 @@ func look(tokens []token) hit {
 	case "|":
 		return hit{entry: entry{class: or}, word: "|", words: 1}
 	}
-	for n := min(longest, len(tokens)); n > 0; n-- {
-		phrase, plural := first.word, first.plural
-		for _, t := range tokens[1:n] {
-			phrase += " " + t.word
-			plural = plural || t.plural
-		}
-		if e, ok := phrases[phrase]; ok && !kindFollows(e, tokens, n) {
-			h := hit{entry: e, word: phrase, words: n, plural: plural}
-			if e.class == number {
-				h.n, _ = strconv.Atoi(e.value)
-				h.size = float64(h.n)
-			}
-			return h
-		}
+	h := longestPhrase(tokens)
+	if h.words > 1 && kindFollows(h, tokens) {
+		h = longestPhrase(tokens[:1])
 	}
-	h := hit{word: first.word, words: 1}
-	if size, ok := parseNumber(first.word); ok {
+	if h.class == number {
+		h.n, _ = strconv.Atoi(h.value)
+		h.size = float64(h.n)
+	} else if size, ok := parseNumber(first.word); ok && h.class == unknown {
 		h.class, h.size = number, size
 		if size == float64(int(size)) {
 			h.n = int(size)
@@ -147,16 +139,32 @@ func look(tokens []token) hit {
 	return h
 }
 
-// kindFollows reports whether the first n tokens are a phrase like "dos camas",
-// a twin room when it stands alone, and the words after it name the bed: "dos
-// camas dobles". Then the number, the bed and its kind are read one by one.
-func kindFollows(e entry, tokens []token, n int) bool {
-	if e.class != bedKind || strings.Contains(e.value, " ") || n == 1 || n == len(tokens) ||
-		phrases[tokens[n-1].word].class != bedWord {
+// longestPhrase finds the longest phrase of the lexicon that tokens start
+// with, or else gives the first word as unknown.
+func longestPhrase(tokens []token) hit {
+	for n := min(longest, len(tokens)); n > 0; n-- {
+		phrase, plural := tokens[0].word, tokens[0].plural
+		for _, t := range tokens[1:n] {
+			phrase += " " + t.word
+			plural = plural || t.plural
+		}
+		if e, ok := phrases[phrase]; ok {
+			return hit{entry: e, word: phrase, words: n, plural: plural}
+		}
+	}
+	return hit{word: tokens[0].word, words: 1}
+}
+
+// kindFollows reports whether h is a phrase like "dos camas", a twin room when
+// it stands alone, and the words after it name the bed: "dos camas dobles".
+// Then the number, the bed and its kind are read one by one.
+func kindFollows(h hit, tokens []token) bool {
+	if h.class != bedKind || strings.Contains(h.value, " ") || h.words == len(tokens) ||
+		phrases[tokens[h.words-1].word].class != bedWord {
 		return false
 	}
 	// The kind may be a phrase that starts at the bed: "camas individuales".
-	return look(tokens[n-1:]).class == bedKind || look(tokens[n:]).class == bedKind
+	return longestPhrase(tokens[h.words-1:]).class == bedKind || longestPhrase(tokens[h.words:]).class == bedKind
 }
 
 // parseNumber reads "1,044" and "1.044" as thousands and "22.1" and "22,1" as

@@ -62,7 +62,7 @@ func answer(in io.Reader, out io.Writer) error {
 
 func read(o offer) roommatch.Room {
 	size := o.FloorSize
-	if size != "" && strings.Trim(size, "0123456789.") == "" {
+	if size != "" && strings.Trim(size, "0123456789.,") == "" {
 		size += " sq ft"
 	}
 	return roommatch.Read(roommatch.Offer{Name: o.Name, Bed: o.Bed, Text: o.Description, Size: size})

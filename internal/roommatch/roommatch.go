@@ -45,8 +45,8 @@ const (
 	silent   verdict = iota // neither promises anything
 	agree                   // both promise the same
 	oneSided                // only one promises it, or promises more
-	unsure
-	differ // no room can keep both promises
+	unsure                  // one of them is not understood, or leaves it open
+	differ                  // no room can keep both promises
 )
 
 // Compare says whether a and b are the same room. Each list holds every room
@@ -113,7 +113,7 @@ func isOneName(a, b Room, listA, listB []Room) bool {
 // nameIsShared reports whether another room has all the words of r's name.
 func nameIsShared(r Room, list []Room) bool {
 	return slices.ContainsFunc(list, func(other Room) bool {
-		return other.all != r.all && holdsAll(other.name, r.name)
+		return other.tooLong || other.all != r.all && holdsAll(other.name, r.name)
 	})
 }
 
@@ -132,41 +132,35 @@ func holdsAll(all, some []string) bool {
 // from it as theirs does: the other word, with this bed and kind of unit.
 func sellsBoth(list []Room, mine, theirs Room, get func(Room) fact) bool {
 	return slices.ContainsFunc(list, func(r Room) bool {
-		return get(r).state == said && slices.Equal(get(r).words, get(theirs).words) &&
+		return !get(r).unclear && slices.Equal(get(r).words, get(theirs).words) &&
 			compareUnit(r, mine) <= agree &&
-			compareBedding(r, mine) != differ && compareBedding(r, theirs) != differ
+			compareBedding(r, mine) <= agree && compareBedding(r, theirs) != differ
 	})
-}
-
-// byState compares what is not a plain promise on both sides. It is not done
-// when both are.
-func byState(a, b state, silentA, silentB bool) (v verdict, done bool) {
-	switch {
-	case a == clash || b == clash:
-		return unsure, true
-	case (a == open || silentA) && (b == open || silentB):
-		return silent, true
-	case a == open || b == open:
-		return unsure, true
-	case silentA || silentB:
-		return oneSided, true
-	}
-	return agree, false
 }
 
 // compareWords compares two facts; other is the verdict on different words.
 func compareWords(a, b fact, other verdict) verdict {
-	v, done := byState(a.state, b.state, len(a.words) == 0, len(b.words) == 0)
-	if done || slices.Equal(a.words, b.words) {
-		return v
+	switch {
+	case a.unclear || b.unclear:
+		return unsure
+	case len(a.words) == 0 && len(b.words) == 0:
+		return silent
+	case len(a.words) == 0 || len(b.words) == 0:
+		return oneSided
+	case slices.Equal(a.words, b.words):
+		return agree
 	}
 	return other
 }
 
 func compareBedding(a, b Room) verdict {
-	v, done := byState(a.bedState, b.bedState, len(a.beds) == 0, len(b.beds) == 0)
-	if done {
-		return v
+	switch {
+	case a.bedsUnclear || b.bedsUnclear:
+		return unsure
+	case len(a.beds) == 0 && len(b.beds) == 0:
+		return silent
+	case len(a.beds) == 0 || len(b.beds) == 0:
+		return oneSided
 	}
 	return compareChoices(a.beds, b.beds)
 }
@@ -185,9 +179,6 @@ func compareUnit(a, b Room) verdict {
 
 func compareView(a, b Room, soldApart func(func(Room) fact) bool) verdict {
 	v := compareWords(a.view, b.view, differ)
-	if v == silent && a.unreadView != b.unreadView {
-		return oneSided
-	}
 	if v != differ || a.view.has(noWindow) || b.view.has(noWindow) {
 		return v
 	}
@@ -210,27 +201,31 @@ func compareGrade(a, b Room, soldApart func(func(Room) fact) bool) verdict {
 
 func compareAccess(a, b Room) verdict {
 	v := compareWords(a.access, b.access, unsure)
-	if v == unsure && a.access.state == said && b.access.state == said && a.access.has("no") != b.access.has("no") {
+	if v == unsure && !a.access.unclear && !b.access.unclear && a.access.has("no") != b.access.has("no") {
 		return differ
 	}
 	return v
 }
 
+// compareFeatures looks at a feature only when one side has it in the name or
+// says the room is without it.
 func compareFeatures(a, b Room) verdict {
-	v := silent
+	out := silent
 	for _, side := range [][2]Room{{a, b}, {b, a}} {
-		for _, f := range side[0].promised.words {
-			if side[1].denied.has(f) && !side[0].denied.has(f) && !side[1].promised.has(f) {
+		mine, theirs := side[0], side[1]
+		for _, f := range append(slices.Clone(mine.named.words), mine.denied.words...) {
+			unclear := func(r Room) bool { return r.foggy.has(f) || r.promised.has(f) && r.denied.has(f) }
+			switch {
+			case unclear(mine) || unclear(theirs):
+				out = max(out, unsure)
+			case mine.denied.has(f) && theirs.promised.has(f), mine.named.has(f) && theirs.denied.has(f):
 				return differ
-			}
-		}
-		for _, f := range side[0].named.words {
-			if !side[1].promised.has(f) {
-				v = oneSided
+			case mine.named.has(f) && !theirs.promised.has(f):
+				out = max(out, oneSided)
 			}
 		}
 	}
-	return v
+	return out
 }
 
 // sizesDiffer compares the closest sizes of two ranges: they differ when the

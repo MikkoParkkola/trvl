@@ -12,13 +12,13 @@ const (
 	number
 	or         // also "|" and "/"
 	stop       // punctuation inside a sentence
-	not        // denies what follows it
-	vague      // the sentence speaks of some rooms, or of an extra on request
-	noPromise  // the sentence says something is not guaranteed
-	this       // "this suite" in a text speaks of the room on offer
+	not        // denies something in its clause; "after": only what follows it
+	hedge      // the sentence promises nothing: some rooms, on request, not guaranteed
+	onOffer    // makes an extra bed something to ask for
 	bedKind    // value: the kind, plus "bed" or "beds" when the phrase says so
 	bedWord    // value: "bed" or "beds"
 	bedTopic   // "bed type", which names no bed
+	oddBed     // a bed the rules do not compare; value "extra" when it can be a term
 	place      // what a view can be of
 	viewWord   // needs a place next to it, or after it when the value is "overlooking"
 	view       // value: a whole view in one phrase
@@ -37,7 +37,7 @@ const (
 	persons    // after a number
 	metres     // square metres, after a number
 	feet       // square feet, after a number
-	outdoors   // a size in this sentence is not the room's
+	outdoors   // a size next to it is not the room's
 	translated // value: the English word for a word of the hotel's own
 )
 
@@ -53,7 +53,7 @@ var lexicon = []struct {
 	{and, "", "and, with, plus, et, avec, und, mit, met, en, y, con, e, ja, com, och, med"},
 	{filler, "", "room rate, room only, bed count, nombre de lit, sankyjen maara, number of bed, size, sized, only"},
 	{filler, "", "breakfast, breakfast included, free breakfast, breakfast buffet, petit dejeuner, petit dejeuner inclus, petit dejeuner compris, fruhstuck, inklusive fruhstuck, inkl fruhstuck, ontbijt, inclusief ontbijt, ontbijt inbegrepen, desayuno, desayuno incluido, colazione, colazione inclusa, aamiainen, aamiainen sisaltyy, sisaltaa aamiaisen, pequeno almoco, cafe da manha, frukost, frukost ingar, half board, full board, all inclusive, non refundable, nonrefundable, refundable, free cancellation, pay at property"},
-	{filler, "", "refrigerator, fridge, mini fridge, microwave, minibar, air conditioning, air conditioned, wifi, free wifi, wi fi, free wi fi, tv, comfort bedding, spacious, cosy, cozy, beautiful, charming, comfortable"},
+	{filler, "", "flat screen, flat panel, refrigerator, fridge, mini fridge, microwave, minibar, air conditioning, air conditioned, wifi, free wifi, wi fi, free wi fi, tv, comfort bedding, spacious, cosy, cozy, beautiful, charming, comfortable"},
 	{number, "1", "one, yksi, um, uma, ett"},
 	{number, "2", "two, deux, zwei, twee, dos, due, kaksi, dois, duas, tva"},
 	{number, "3", "three, trois, drei, drie, tres, tre, kolme"},
@@ -61,10 +61,11 @@ var lexicon = []struct {
 	{number, "5", "five, cinq, funf, vijf, cinco, cinque, viisi, fem"},
 	{number, "6", "six, sechs, zes, seis, sei, kuusi, sex"},
 	{or, "", "or, ou, oder, o, u, tai, eller"},
-	{not, "", "no, not, without, sans, pas de, ohne, kein, keine, zonder, geen, sin, senza, ilman, ei, sem, nao, utan, ingen, inte"},
-	{vague, "", "some, certain, most, may, might, on request, upon request, several, optional, certaines, sur demande, einige, auf anfrage, sommige, op aanvraag, alguna, algunas, bajo peticion, alcune, su richiesta, joissakin, pyynnosta, algun, alguns, sob consulta, vissa, pa begaran"},
-	{noPromise, "", "not guaranteed, cannot be guaranteed, can not be guaranteed, not be guaranteed, cannot guarantee, no guarantee, not guarantee, subject to availability, based on availability, depending on availability, upon availability, may vary, non garanti, non garantie, pas garanti, pas garantie, selon disponibilite, nicht garantiert, nicht garantieren, nach verfugbarkeit, niet gegarandeerd, niet garanderen, no garantizado, no garantizada, no se garantiza, segun disponibilidad, non garantito, non garantita, secondo disponibilita, ei taata, ei voida taata, nao garantido, nao garantida, sujeito a disponibilidade, inte garanteras, garanteras inte, i man av tillgang"},
-	{this, "", "this, these, ce, cette, diese, dieses, dieser, deze, dit, este, esta, questo, questa, tama, denna, detta"},
+	{not, "", "no, not, nicht, niet, ei, nao, inte"},
+	{not, "after", "without, sans, pas de, ohne, kein, keine, zonder, geen, sin, senza, ilman, sem, utan, ingen"},
+	{hedge, "", "some, certain, most, may, might, on request, upon request, several, optional, certaines, sur demande, einige, auf anfrage, sommige, op aanvraag, alguna, algunas, bajo peticion, alcune, su richiesta, joissakin, pyynnosta, algun, alguns, sob consulta, vissa, pa begaran"},
+	{hedge, "", "not guaranteed, cannot be guaranteed, can not be guaranteed, not be guaranteed, cannot guarantee, no guarantee, not guarantee, subject to availability, based on availability, depending on availability, upon availability, may vary, non garanti, non garantie, pas garanti, pas garantie, selon disponibilite, nicht garantiert, nicht garantieren, nach verfugbarkeit, niet gegarandeerd, niet garanderen, no garantizado, no garantizada, no se garantiza, segun disponibilidad, non garantito, non garantita, secondo disponibilita, ei taata, ei voida taata, nao garantido, nao garantida, sujeito a disponibilidade, inte garanteras, garanteras inte, i man av tillgang"},
+	{onOffer, "", "available, charge, surcharge, fee"},
 
 	{bedTopic, "bed type", "bed type, bed preference, bed configuration, bedding, type de lit, bettentyp, bedtype, tipo de cama, tipo di letto, vuodetyyppi, sangtyp"},
 	{bedWord, "bed", "bed, lit, bett, cama, letto, sanky, sang"},
@@ -81,7 +82,9 @@ var lexicon = []struct {
 	{bedKind, "twin", "twin, zweibettzimmer, dos camas, deux lit, twee bedden, due letti, tvabaddsrum, jumeaux"},
 	{bedKind, "twin bed", "single bed, lit simple, lit 1 place, lit une place, einzelbett, eenpersoonsbed, cama individual, letto singolo, yhden hengen sanky, cama de solteiro, enkelsang"},
 	{bedKind, "twin beds", "lits jumeaux, letti singoli, einzelbetten, eenpersoonsbedden, yhden hengen sankya, enkelsangar, camas individuales"},
-	{bedKind, "sofa bed", "sofa bed, sofabed, sleeper sofa, sofa sleeper, pull out sofa, double sofa bed, twin sofa bed, queen sofa bed, king sofa bed, single sofa bed, full sofa bed, queen sleeper sofa, canape lit, canape convertible, schlafsofa, schlafcouch, slaapbank, sofa cama, divano letto, vuodesohva, baddsoffa"},
+	{oddBed, "futon", "futon, bunk, bunk bed, daybed, day bed, murphy bed, wall bed, trundle, trundle bed"},
+	{oddBed, "extra", "extra bed, rollaway, rollaway bed"},
+	{bedKind, "sofa bed", "sofa bed, sofabed, sleeper sofa, sofa sleeper, pull out sofa, single sofa bed, full sofa bed, canape lit, canape convertible, schlafsofa, schlafcouch, slaapbank, sofa cama, divano letto, vuodesohva, baddsoffa"},
 
 	{place, "sea", "sea, ocean, mer, meer, zee, mar, mare, meri, merelle, hav, havet"},
 	{place, "seafront", "oceanfront, ocean front, sea front, seafront"},
@@ -144,14 +147,14 @@ var lexicon = []struct {
 	{grade, "grand", "grand, grande"},
 	{grade, "presidential", "presidential, presidentielle, presidencial, presidenziale"},
 
-	{access, "yes", "accessible, disability access, disabled access, disabled, handicap, handicapped, wheelchair, wheelchair accessible, accessible room, disability, ada, pmr, mobilite reduite, barrierefrei, behindertengerecht, rolstoeltoegankelijk, mindervaliden, adaptada, adaptada discapacitado, para discapacitado, disabili, per disabili, esteeton, liikuntaesteisille, acessivel, handikappanpassat"},
+	{access, "yes", "accessible, disability access, disabled access, disabled, handicap, handicapped, wheelchair, wheelchair accessible, disability, ada, pmr, mobilite reduite, barrierefrei, behindertengerecht, rolstoeltoegankelijk, mindervaliden, adaptada, adaptada discapacitado, para discapacitado, disabili, per disabili, esteeton, liikuntaesteisille, acessivel, handikappanpassat"},
 	{access, "no", "not accessible, not wheelchair accessible, not suitable for wheelchair, not adapted for wheelchair, nicht barrierefrei, non accessible"},
 	{access, "mobility", "mobility, mobility access, mobility accessible, accessible mobility"},
 	{access, "hearing", "hearing, hearing access, hearing accessible, hearing impaired"},
 	{access, "roll-in shower", "roll in shower, douche a l italienne accessible"},
 	{access, "transfer shower", "transfer shower"},
 	{smoking, "no", "non smoking, no smoking, nonsmoking, smoke free, smoking is not allowed, smoking is not permitted, smoking not allowed, smoking not permitted, smoking is prohibited, non fumeur, nichtraucher, nichtraucherzimmer, rookvrij, niet roken, no fumador, no fumadores, non fumatori, non fumatore, savuton, nao fumante, nao fumador, rokfri, rokfritt"},
-	{smoking, "yes", "smoking, smoking allowed, smoking room, smoking is allowed, smoking permitted, smoking is permitted, fumeur, raucher, raucherzimmer, roken toegestaan, fumador, fumadores, fumatori, tupakointi sallittu, fumante, rokning tillaten"},
+	{smoking, "yes", "smoking, smoking allowed, smoking is allowed, smoking permitted, smoking is permitted, fumeur, raucher, raucherzimmer, roken toegestaan, fumador, fumadores, fumatori, tupakointi sallittu, fumante, rokning tillaten"},
 
 	{feature, "balcony", "balcony, balcon, balkon, balcone, parveke, parvekkeella, varanda, balkong"},
 	{feature, "terrace", "terrace, terrasse, terras, terraza, terrazza, terassi, terraco, terrass"},
@@ -159,7 +162,7 @@ var lexicon = []struct {
 	{feature, "fireplace", "fireplace, cheminee, kamin, open haard, chimenea, camino, takka, lareira, oppen spis"},
 	{feature, "kitchen", "kitchen, kitchenette, cuisine, kuche, kochnische, keuken, cocina, cucina, angolo cottura, keittio, keittionurkkaus, cozinha, kok, pentry"},
 	{feature, "private pool", "private pool, own pool, piscine privee, privater pool, eigener pool, prive zwembad, piscina privada, piscina privata, oma uima allas, egen pool"},
-	{feature, "corner", "corner, corner room, corner suite, d angle, eckzimmer, hoekkamer, esquina, angolo, kulmahuone, hornrum"},
+	{feature, "corner", "corner, d angle, eckzimmer, hoekkamer, esquina, angolo, kulmahuone, hornrum"},
 
 	{guests, "1", "single, einzelzimmer, eenpersoonskamer, chambre simple, individual, singola, yhden hengen, solteiro, enkelrum"},
 	{guests, "3", "triple, dreibettzimmer, driepersoonskamer, tripla, kolmen hengen, triplo, trebaddsrum"},

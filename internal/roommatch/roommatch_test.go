@@ -235,7 +235,7 @@ func TestOtherFacts(t *testing.T) {
 		{a: room("Deluxe King Room"), b: room("Deluxe King Suite"), want: Different, why: byUnit},
 		{a: room("Deluxe King"), b: room("Deluxe King Suite"), want: NotSure, why: byUnit},
 		{a: room("Deluxe King Room", "This apartment has a desk."), b: room("Deluxe King Room"), want: NotSure, why: byUnit},
-		{a: room("Deluxe King", "This suite has a desk."), b: room("Deluxe King Room"), want: Different, why: byUnit},
+		{a: room("Deluxe King", "This suite has a desk."), b: room("Deluxe King Room"), want: NotSure, why: byUnit},
 		{a: room("Queen Studio"), b: room("Queen Studio Suite"), want: NotSure, why: byUnit},
 		{a: room("King Suite, 1 Bedroom"), b: room("Two-Bedroom King Suite"), want: Different, why: byUnit},
 		{a: room("King Suite"), b: room("One Bedroom King Suite"), want: NotSure, why: byUnit},
@@ -397,7 +397,7 @@ func TestUnknownWordOnOneSideIsNeverSame(t *testing.T) {
 		}
 	}
 	check(t, pair{a: room("Deluxe King Room"), b: room("Deluxe King Room, Annex"), want: NotSure, why: byWords})
-	check(t, pair{a: room("Heron"), b: room("Heron, Annex, view not guaranteed"), want: NotSure, why: byWords})
+	check(t, pair{a: room("Heron"), b: room("Heron, Annex, view not guaranteed"), want: NotSure, why: byView})
 }
 
 // A phrase listed twice would be read by whichever line comes last.

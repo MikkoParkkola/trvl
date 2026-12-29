@@ -9,18 +9,12 @@ import (
 // page and not an offer.
 const maxField = 4 << 10
 
-type state int
-
-const (
-	said  state = iota // the words say what is promised; no words, no promise
-	open               // the seller says it is not guaranteed
-	clash              // the offer contradicts itself, or cannot be read
-)
-
 // fact is what one offer promises about one thing.
 type fact struct {
-	words []string // sorted
-	state state
+	words []string // sorted; none when the offer is silent
+	// unclear is for what is mentioned and not understood: a denial or a hedge,
+	// a choice, a second value, a word no list has. It is not silence.
+	unclear bool
 }
 
 func (f *fact) add(word string) {
@@ -31,11 +25,22 @@ func (f *fact) add(word string) {
 
 func (f fact) has(word string) bool { return slices.Contains(f.words, word) }
 
-// settle marks a contradiction: two values where the fact can have one, or
+// settle finds a contradiction: two values where the fact can have one, or
 // where the given word rules out any other.
 func (f *fact) settle(alone string) {
 	if len(f.words) > 1 && (alone == "" || f.has(alone)) {
-		f.state = clash
+		f.unclear = true
+	}
+}
+
+// read takes a word at its value when the sentence promises it and is clear.
+// A loose word that repeats what is known already does no harm.
+func (f *fact) read(word string, m mood, clear bool) {
+	switch {
+	case m == plain && clear:
+		f.add(word)
+	case m != plain || !f.has(word):
+		f.unclear = true
 	}
 }
 
@@ -51,14 +56,12 @@ const (
 type Room struct {
 	tooLong bool
 
-	beds     choice
-	bedState state
+	beds        choice
+	bedsUnclear bool
 
 	view, unit, bedrooms, bathroom, grade, access, smoking, guests fact
 
-	unreadView bool // the text promises a view of something no word list has
-
-	promised, denied, named fact // features
+	promised, denied, named, foggy fact // features
 
 	low, high float64 // square metres, 0 when silent
 	sizeClash bool
@@ -71,10 +74,12 @@ type Room struct {
 
 // Read reads an offer once, for any number of comparisons.
 func Read(o Offer) Room {
-	var r Room
 	for _, s := range []string{o.Name, o.Bed, o.Text, o.Size} {
-		r.tooLong = r.tooLong || len(s) > maxField
+		if len(s) > maxField {
+			return Room{tooLong: true}
+		}
 	}
+	var r Room
 	r.readField(o.Name, inName)
 	r.setName()
 	r.readField(o.Bed, inBed)
@@ -109,6 +114,9 @@ func (r *Room) setName() {
 			r.name = append(r.name, fmt.Sprint(b.n, " ", b.kind))
 		}
 	}
+	if r.high > 0 {
+		r.name = append(r.name, fmt.Sprintf("%.1f to %.1f m2", r.low, r.high))
+	}
 	r.name = append(r.name, r.unread...)
 	slices.Sort(r.name)
 	slices.Sort(r.unread)
@@ -118,68 +126,39 @@ func (r *Room) setName() {
 func (r *Room) readField(s string, where field) {
 	var beds choice
 	for _, line := range sentences(s) {
-		if where == inText && has(line, vague) {
-			continue
-		}
-		if has(line, noPromise) {
-			r.disclaim(line)
-			if where == inName {
-				r.keepUnread(line)
-			}
-			continue
-		}
-		found := readBeds(line, where)
-		if joined, ok := beds.refine(found); ok {
+		setMoods(line, where)
+		found, ok := readBeds(line, where)
+		joined, fits := beds.refine(found)
+		// Two sentences that both count beds may speak of two bedrooms.
+		if !ok || !fits || len(joined) > maxSets || where == inText && beds.counted() && found.counted() {
+			r.bedsUnclear = true
+		} else {
 			beds = joined
-		} else { // two sentences, two bedrooms
-			beds = beds.together(found)
 		}
 		readSize(r, line, where)
 		readViews(r, line, where)
 		r.readWords(line, where)
 		if where == inName {
 			r.keepUnread(line)
-		} else if where == inBed && len(beds) == 0 && (has(line, unknown) || has(line, bedWord)) {
-			r.bedState = clash
+		} else if where == inBed && slices.ContainsFunc(line, isLeft) {
+			r.bedsUnclear = true
 		}
 	}
 	joined, ok := r.beds.refine(beds)
-	if !ok {
-		r.bedState = clash
+	if !ok || len(joined) > maxSets {
+		r.bedsUnclear = true
 		return
 	}
 	r.beds = joined
 }
 
+// isLeft reports whether h says something that no fact was read from.
+func isLeft(h hit) bool {
+	return !h.used && !slices.Contains([]class{stop, filler, or, and, persons, onOffer}, h.class)
+}
+
 func has(line []hit, c class) bool {
 	return slices.ContainsFunc(line, func(h hit) bool { return h.class == c })
-}
-
-// disclaim takes back what the sentence calls not guaranteed.
-func (r *Room) disclaim(line []hit) {
-	for _, h := range line {
-		switch h.class {
-		case bedKind, bedWord, bedTopic:
-			r.bedState = max(r.bedState, open)
-		case viewWord, view:
-			r.view.state = open
-		case access:
-			r.access.state = open
-		case smoking:
-			r.smoking.state = open
-		}
-	}
-}
-
-// denied reports a "no" or "without" shortly before line[i].
-func denied(line []hit, i int) bool {
-	for j := i - 1; j >= max(0, i-4) && line[j].class != stop; j-- {
-		if line[j].class == not {
-			line[j].used = true
-			return true
-		}
-	}
-	return false
 }
 
 // next is the class after line[i], or unknown at the end.
@@ -190,51 +169,59 @@ func next(line []hit, i int) class {
 	return unknown
 }
 
+// roomFollows reports whether line[i] describes a room: "deluxe suite",
+// "executive king room".
+func roomFollows(line []hit, i int) bool {
+	for i++; i < len(line) && (line[i].class == grade || line[i].class == bedKind); i++ {
+	}
+	return i < len(line) && (line[i].class == unit || line[i].class == chambre)
+}
+
 // readWords reads the facts that one phrase and its neighbours settle.
 func (r *Room) readWords(line []hit, where field) {
 	for i := range line {
 		h := &line[i]
-		if h.used || where == inBed && h.class != atMost {
+		if h.used {
 			continue
 		}
-		roomFollows := next(line, i) == unit || next(line, i) == chambre
+		describes := roomFollows(line, i)
 		// In running text a single word may speak of anything.
-		clear := where == inName || h.words > 1 || roomFollows
+		clear := where != inText || h.words > 1 || describes
 		h.used = true
 		switch {
 		case h.class == unit && where == inName:
 			r.unit.add(h.value)
 		case h.class == chambre && where == inName:
 			r.unit.add("room")
-		case h.class == unit && h.value != "room" && speaksOfThis(line, i):
-			r.readUnitInText(h.value)
-		case h.class == number && h.n == 1 && next(line, i) == bedroom && where == inText:
-			// "One bedroom has a king bed" may be one of several.
+		case h.class == unit && h.value != "room":
+			// A text may call the room a suite, or speak of another one.
+			r.unit.read(h.value, plain, false)
 		case h.class == number && h.n > 0 && (next(line, i) == bedroom || next(line, i) == chambre && where == inName):
-			r.bedrooms.add(fmt.Sprint(h.n, " bedrooms"))
+			// "One bedroom has a king bed" may be one of several.
+			r.bedrooms.read(fmt.Sprint(h.n, " bedrooms"), h.mood, where == inName || h.n > 1)
 			line[i+1].used = true
 		case h.class == number && where == inName && next(line, i) == persons:
 			// "for 2 persons" may be the number searched for, and says nothing.
 		case h.class == bathroom:
-			r.bathroom.add(h.value + " bathroom")
+			r.bathroom.read(h.value+" bathroom", h.mood, true)
 		case h.class == grade && where == inName:
 			r.grade.add(h.value)
-		case h.class == grade && roomFollows && len(r.grade.words) == 0:
-			r.grade.add(h.value)
-		case h.class == access && clear:
-			if h.value != "no" && denied(line, i) {
-				r.access.add("no")
-				break
-			}
-			if h.value != "no" {
+		case h.class == grade && describes:
+			r.grade.read(h.value, h.mood, len(r.grade.words) == 0)
+		case h.class == access:
+			if h.value != "no" && h.mood == plain && clear {
 				r.access.add("yes")
 			}
-			r.access.add(h.value)
-		case h.class == smoking && (clear || h.value == "no"):
-			r.smoking.add("smoking " + h.value)
+			if h.mood == denied && h.words > 1 {
+				r.access.add("no")
+			} else {
+				r.access.read(h.value, h.mood, clear)
+			}
+		case h.class == smoking:
+			r.smoking.read("smoking "+h.value, h.mood, clear || h.value == "no")
 		case h.class == feature:
-			r.readFeature(h.value, where, denied(line, i), clear)
-		case h.class == guests && (where == inName || roomFollows):
+			r.readFeature(h, where, describes)
+		case h.class == guests && h.mood == plain && (where == inName || describes):
 			r.guests.add(h.value + " guests")
 		case (h.class == atMost || h.class == upTo) && next(line, i) == number:
 			if h.class == atMost || next(line, i+1) == persons {
@@ -247,34 +234,20 @@ func (r *Room) readWords(line []hit, where field) {
 	}
 }
 
-// speaksOfThis reports whether "this" stands shortly before line[i].
-func speaksOfThis(line []hit, i int) bool {
-	for j := i - 1; j >= max(0, i-3) && line[j].class != stop; j-- {
-		if line[j].class == this {
-			return true
-		}
+func (r *Room) readFeature(h *hit, where field, describes bool) {
+	if h.value == "corner" && where == inText && !describes {
+		return // a text has quiet corners too
 	}
-	return false
-}
-
-func (r *Room) readUnitInText(kind string) {
-	switch {
-	case len(r.unit.words) == 0:
-		r.unit.add(kind)
-	case !r.unit.has(kind) && !r.unit.has("studio"): // a studio may be called an apartment or a suite
-		r.unit.state = clash
-	}
-}
-
-func (r *Room) readFeature(name string, where field, denied, clear bool) {
-	switch {
+	switch h.mood {
+	case foggy:
+		r.foggy.add(h.value)
 	case denied:
-		r.denied.add(name)
-	case where == inName:
-		r.named.add(name)
-		r.promised.add(name)
-	case name != "corner" || clear: // a text has quiet corners too
-		r.promised.add(name)
+		r.denied.add(h.value)
+	default:
+		r.promised.add(h.value)
+	}
+	if where == inName && h.mood != denied {
+		r.named.add(h.value)
 	}
 }
 
@@ -304,26 +277,34 @@ func (r *Room) keepUnread(line []hit) {
 const feetPerMetre = 10.7639 // square feet in a square metre
 
 func readSize(r *Room, line []hit, where field) {
-	outside := slices.ContainsFunc(line, func(h hit) bool {
-		return h.class == outdoors || h.class == feature
-	})
+	outside := false // whether the last thing named has a size of its own
 	for i := range line {
 		h := &line[i]
+		switch {
+		case ownSize(*h):
+			outside = true
+		case h.class == unit || h.class == chambre:
+			outside = false
+		}
 		if i == 0 || h.class != metres && h.class != feet || line[i-1].class != number {
 			continue
 		}
-		from := i - 1
-		if i >= 3 && line[i-3].class == number && (line[i-2].class == filler || line[i-2].class == upTo) {
-			from = i - 3 // "20 to 24 m2"
-		}
-		low, high := line[from].size, line[i-1].size
-		for j := from; j <= i; j++ {
-			line[j].used = true
+		low, high := line[i-1].size, line[i-1].size
+		line[i-1].used, h.used = true, true
+		if i >= 3 && line[i-3].class == number && (line[i-2].class == filler || line[i-2].class == upTo) && line[i-3].size > high/3 {
+			low = line[i-3].size // "20 to 24 m2"
+			line[i-3].used, line[i-2].used = true, true
 		}
 		if h.class == feet {
 			low, high = low/feetPerMetre, high/feetPerMetre
 		}
-		if low < 4 || where == inText && outside { // zero stands for "not given"
+		switch next(line, i) { // "a 20 m2 room", "an 8 m2 balcony"
+		case unit, chambre:
+			outside = false
+		case feature, outdoors:
+			outside = ownSize(line[i+1])
+		}
+		if low <= 0 || where == inText && outside { // zero stands for "not given"
 			continue
 		}
 		if r.high > 0 && sizesDiffer(r.low, r.high, low, high) {
@@ -336,51 +317,56 @@ func readSize(r *Room, line []hit, where field) {
 	}
 }
 
+func ownSize(h hit) bool {
+	return h.class == outdoors || h.class == feature && slices.Contains([]string{"balcony", "terrace", "private pool"}, h.value)
+}
+
 // readViews ties each "view" to the places next to it.
 func readViews(r *Room, line []hit, where field) {
-	add := func(places []int, partial string) {
-		for _, i := range places {
-			r.view.add(partial + line[i].value + " view")
-			line[i].used = true
-		}
-	}
 	for i := range line {
 		h := &line[i]
-		switch {
-		case h.class == view:
+		switch h.class {
+		case view:
 			h.used = true
-			if h.value == noWindow {
-				r.view.add(noWindow)
-			} else if !denied(line, i) {
-				r.view.add(h.value + " view")
+			value := h.value
+			if value != noWindow {
+				value += " view"
 			}
-		case h.class == viewWord:
-			places, partial := placesBefore(line, i)
+			if i > 0 && line[i-1].class == partly {
+				line[i-1].used = true
+				value = "partial " + value
+			}
+			r.view.read(value, h.mood, true)
+		case viewWord:
+			places, partial, clear := placesBefore(line, i)
 			if len(places) == 0 || h.value == "overlooking" {
-				places = placesAfter(line, i, where)
-			}
-			if denied(line, i) {
-				continue
+				places, clear = placesAfter(line, i)
 			}
 			if len(places) == 0 {
-				r.unreadView = r.unreadView || where == inText
+				// In a name, "Heron View" stays as two words of the hotel's own.
+				r.view.unclear = r.view.unclear || where != inName || h.mood != plain
 				continue
 			}
 			h.used = true
-			add(places, partial)
-		}
-	}
-	if where != inName {
-		return
-	}
-	for i, h := range line { // these say what the window shows without "view"
-		if h.class == place && !h.used && slices.Contains([]string{"courtyard", "seafront", "waterfront"}, h.value) {
-			add([]int{i}, "")
+			for _, j := range places {
+				line[j].used = true
+				r.view.read(partial+line[j].value+" view", h.mood, clear)
+			}
+			r.view.unclear = r.view.unclear || !clear
+		case place: // these say what the window shows without "view"
+			if where == inName && (h.value == "courtyard" || h.value == "seafront" || h.value == "waterfront") {
+				if next(line, i) != viewWord && !h.used {
+					h.used = true
+					r.view.add(h.value + " view")
+				}
+			}
 		}
 	}
 }
 
-func placesBefore(line []hit, i int) (places []int, partial string) {
+// placesBefore finds the places in "sea and garden view". It is not clear with
+// a choice, or when the list goes on with a word it cannot read.
+func placesBefore(line []hit, i int) (places []int, partial string, clear bool) {
 	for j := i - 1; j >= 0; j-- {
 		switch line[j].class {
 		case place:
@@ -390,25 +376,36 @@ func placesBefore(line []hit, i int) (places []int, partial string) {
 			partial = "partial "
 		case or, and:
 			if len(places) == 0 || j == 0 || line[j-1].class != place {
-				return places, partial
+				return places, partial, j == 0 || line[j-1].class != unknown
+			}
+			if line[j].class == or {
+				return append(places, j-1), partial, false
 			}
 		default:
-			return places, partial
+			return places, partial, true
 		}
 	}
-	return places, partial
+	return places, partial, true
 }
 
-func placesAfter(line []hit, i int, where field) (places []int) {
-	for j := i + 1; j < min(len(line), i+7); j++ {
+// placesAfter does the same for "view of the sea and the garden".
+func placesAfter(line []hit, i int) (places []int, clear bool) {
+	joined := false
+	for j := i + 1; j < min(len(line), i+9); j++ {
 		switch c := line[j].class; {
 		case c == place:
-			places = append(places, j)
-		case c == filler, c == or, c == and && len(places) > 0: // "o" is also an article
-		case c == unknown && where == inText && len(places) == 0: // "views of the old city"
+			places, joined = append(places, j), false
+		case c == filler:
+		case c == or && len(places) == 0: // "o" is also an article
+		case c == or && next(line, j) != place && next(line, j) != filler:
+			return places, next(line, j) != unknown
+		case c == or:
+			return places, false
+		case c == and && len(places) > 0:
+			joined = true
 		default:
-			return places
+			return places, c != unknown || !joined
 		}
 	}
-	return places
+	return places, true
 }
