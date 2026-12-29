@@ -14,6 +14,17 @@ import (
 type writtenRoom struct {
 	source string
 	room   roommatch.Room
+	row    RoomType
+}
+
+// OwnFacts is the row as its own seller described it: after a join, r can carry
+// another seller's bed, size or guest limit, which must not decide which rates
+// are one room.
+func (r RoomType) OwnFacts() RoomType {
+	if len(r.written) > 0 {
+		return r.written[0].row
+	}
+	return r
 }
 
 // distinctRoom is one room of a list: every row of it, and what each seller
@@ -41,7 +52,10 @@ func asWritten(r RoomType) []writtenRoom {
 	if r.SizeM2 > 0 && r.SizeM2 != extractSizeM2(r.Description) {
 		offer.Size = strconv.FormatFloat(r.SizeM2, 'f', -1, 64) + " m2"
 	}
-	return []writtenRoom{{source: r.Source, room: roommatch.Read(offer)}}
+	if r.guestsStated && r.MaxGuests > 0 {
+		offer.Bed += " | Sleeps " + strconv.Itoa(r.MaxGuests)
+	}
+	return []writtenRoom{{source: r.Source, room: roommatch.Read(offer), row: r}}
 }
 
 // distinctRooms puts the rates of one room together, so that they are not
@@ -55,7 +69,7 @@ next:
 			continue
 		}
 		for j := range out {
-			if reflect.DeepEqual(out[j].written[0], written[0]) {
+			if first := out[j].written[0]; first.source == written[0].source && reflect.DeepEqual(first.room, written[0].room) {
 				out[j].rows = append(out[j].rows, i)
 				out[j].written = append(out[j].written, written[1:]...)
 				continue next

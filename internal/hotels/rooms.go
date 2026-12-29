@@ -47,6 +47,7 @@ type RoomType struct {
 	InventoryOptions   []models.RoomInventoryQuote `json:"inventory_options,omitempty"`
 
 	nameInvented bool          // trvl made the name up, though the rate is a room's
+	guestsStated bool          // MaxGuests is the seller's limit, not perhaps the search's number
 	written      []writtenRoom // what each joined seller wrote; see asWritten
 }
 

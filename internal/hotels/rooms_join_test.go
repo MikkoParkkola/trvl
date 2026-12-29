@@ -128,6 +128,42 @@ func TestMergeRoomTypes_LaterMergeUsesTheOriginals(t *testing.T) {
 	wantRooms(t, mergeRoomTypes(first, []RoomType{sized(joinRoom("booking.com", "Deluxe King Room", 95), "", 30)}), 2, 0, 90, 95)
 }
 
+// A room list that was merged before brings every seller's quote along.
+func TestMergeRoomTypes_FoldedRoomKeepsAllItsQuotes(t *testing.T) {
+	merged := mergeRoomTypes(
+		[]RoomType{joinRoom("serpapi", "King Deluxe", 90)},
+		[]RoomType{joinRoom("booking.com", "Deluxe King Room", 95)})
+	wantRooms(t, mergeRoomTypes([]RoomType{joinRoom("google_hotels", "Deluxe Room, 1 King Bed", 100)}, merged), 1, 90, 95, 100)
+}
+
+// A room for two and a room for four are two rooms, but only where the seller
+// says so: a number that may be the one searched for is no limit.
+func TestMergeRoomTypes_StatedGuestLimitSeparates(t *testing.T) {
+	relay := func(guests string) []RoomType {
+		rooms, _ := parseGoogleRoomDetail([]byte(`{"rooms":[{"roomName":"Deluxe King Room","maxOccupancy":`+guests+`,"nightlyRate":{"amount":100,"currency":"EUR"}}]}`), "EUR")
+		return rooms
+	}
+	page := func(text string) []RoomType {
+		return []RoomType{roomTypeFromBookingOffer(bookingRoomOffer{
+			Name: "King Deluxe", Price: 90, Currency: "EUR", Description: text, MaxGuests: extractMaxGuests(text),
+		}, "", "EUR")}
+	}
+	for _, tc := range []struct {
+		limit, text string
+		rooms       int
+	}{
+		{"2", "Accommodates 4 guests.", 2},
+		{"2", "Accommodates 2 guests.", 1},
+		{"2", "Price for 4 adults.", 1},
+		{"2", "", 1},
+		{"0", "Accommodates 4 guests.", 1},
+	} {
+		if got := mergeRoomTypes(relay(tc.limit), page(tc.text)); len(got) != tc.rooms {
+			t.Errorf("limit %s against %q: %d rooms, want %d: %+v", tc.limit, tc.text, len(got), tc.rooms, got)
+		}
+	}
+}
+
 func TestMergeRoomTypes_InventedNamesAreNoEvidence(t *testing.T) {
 	property := joinRoom("google_hotels", "Superior King Room", 80)
 	property.MatchConfidence = models.RoomInventoryMatchPropertyLevelOnly

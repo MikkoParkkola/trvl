@@ -574,7 +574,13 @@ func foldBookingRate(cur, orig, b RoomType) RoomType {
 	if len(cur.InventoryOptions) == 0 {
 		cur.InventoryOptions = appendRoomInventoryOption(cur.InventoryOptions, roomInventoryQuote(orig))
 	}
-	cur.InventoryOptions = appendRoomInventoryOption(cur.InventoryOptions, roomInventoryQuote(b))
+	quotes := b.InventoryOptions // these include its headline
+	if len(quotes) == 0 {
+		quotes = []models.RoomInventoryQuote{roomInventoryQuote(b)}
+	}
+	for _, q := range quotes {
+		cur.InventoryOptions = appendRoomInventoryOption(cur.InventoryOptions, q)
+	}
 	cur = fillRoomGaps(cur, b)
 	if roomHasPrice(orig) || !roomHasPrice(b) {
 		return cur

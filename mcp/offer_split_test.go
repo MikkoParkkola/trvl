@@ -34,6 +34,10 @@ func TestOffersFollowTheFetchedSource(t *testing.T) {
 			map[string]int{plain + "|via:agoda": 1, plain + "|via:serpapi": 1}},
 		{"two sources that look alike", []cabin{{"serpapi", "Nordtrip", 18, 650}, {"agoda", "Agoda", 18, 700}},
 			map[string]int{plain + "|via:agoda": 1, plain + "|via:serpapi": 1}},
+		{"two sizes from one source", []cabin{{"agoda", "Agoda", 18, 700}, {"agoda", "Agoda", 41, 1200}, {"agoda", "Agoda", 41, 1300}},
+			map[string]int{plain + "|via:agoda|size:18": 1, plain + "|via:agoda|size:41": 2}},
+		{"an unstated size is no other room", []cabin{{"agoda", "Agoda", 18, 700}, {"agoda", "Agoda", 0, 750}}, map[string]int{plain: 2}},
+		{"a search row without source", []cabin{{"google_hotels", "Google Hotels", 18, 700}, {"", "Google Hotels", 18, 750}}, map[string]int{plain: 2}},
 	} {
 		t.Run(tc.about, func(t *testing.T) {
 			var rows []hotels.RoomType
@@ -48,6 +52,34 @@ func TestOffersFollowTheFetchedSource(t *testing.T) {
 				t.Errorf("prices per offer = %v, want %v", got, tc.offers)
 			}
 		})
+	}
+}
+
+func TestNamelessRowsKeepTheirSource(t *testing.T) {
+	a, b := cabin{"agoda", "Nordtrip", 0, 700}.row(), cabin{"serpapi", "Nordtrip", 0, 650}.row()
+	a.Name, b.Name = "", ""
+	if roomGroupKey(a) == roomGroupKey(b) {
+		t.Errorf("both sources share the key %q", roomGroupKey(a))
+	}
+}
+
+// The detail room already holds Nordtrip's rate under Agoda's headline. Only
+// that rate is a repeat: another price or another size is something new.
+func TestSearchRowsRepeatingAFoldedRate(t *testing.T) {
+	joined := cabin{"agoda", "Agoda", 18, 700}.row()
+	joined.InventoryOptions = []models.RoomInventoryQuote{
+		{Provider: "Agoda", ProviderRoomName: "Birch Cabin", NightlyPrice: 700, Currency: "SEK"},
+		{Provider: "Nordtrip", ProviderRoomName: "Cabin Birch", NightlyPrice: 650, Currency: "SEK"},
+	}
+	for _, tc := range []struct {
+		m2, night float64
+		rows      int
+	}{{18, 650, 1}, {0, 650, 1}, {18, 610, 2}, {41, 650, 2}} {
+		found := cabin{"serpapi", "Nordtrip", tc.m2, tc.night}.row()
+		found.Name = "Cabin Birch"
+		if got := mergeDetailAndSearchInventoryRooms([]hotels.RoomType{joined}, []hotels.RoomType{found}); len(got) != tc.rows {
+			t.Errorf("%v m2 for %v: %d rows, want %d", tc.m2, tc.night, len(got), tc.rows)
+		}
 	}
 }
 

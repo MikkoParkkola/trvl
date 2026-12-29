@@ -304,6 +304,9 @@ func TestMergeRoomTypes_AdoptionMatchesExpectedRoom(t *testing.T) {
 	want.Amenities = []string{"wifi", "tv"}
 	want.InventoryOptions = []models.RoomInventoryQuote{roomInventoryQuote(recipient), roomInventoryQuote(donor)}
 	want.written = append(asWritten(recipient), asWritten(donor)...)
+	if own := got.OwnFacts(); own.SizeM2 != 20 || own.RateID != "g-1" {
+		t.Errorf("own facts = %+v, want what Hotels.com wrote", own)
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("adopted room:\n got %+v\nwant %+v", got, want)
 	}

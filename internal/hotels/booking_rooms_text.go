@@ -77,6 +77,13 @@ func extractSizeM2(text string) float64 {
 // "for 2 adults", "accommodates 3".
 var guestPattern = regexp.MustCompile(`(?i)(?:max(?:imum)?|sleeps|for|accommodates|up to)\s+(\d+)\s*(?:guests?|adults?|people|persons?)`)
 
+// statesGuestLimit reports whether the number extractMaxGuests finds is the most
+// the room holds. "For 2 adults" may only repeat the search.
+func statesGuestLimit(text string) bool {
+	found := strings.ToLower(guestPattern.FindString(text))
+	return found != "" && !strings.HasPrefix(found, "for")
+}
+
 // extractMaxGuests extracts the maximum guest count from a description.
 func extractMaxGuests(text string) int {
 	m := guestPattern.FindStringSubmatch(text)

@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,7 +20,7 @@ func accommodationOffersFromRooms(hotel models.HotelResult, rooms []hotels.RoomT
 	offers := make([]models.AccommodationOffer, 0, len(groups))
 	sameID := make(map[string]int, len(groups))
 	for _, group := range groups {
-		sameID[offerIDForRoom(hotel, canonicalRoomKey(group.selectedRoom))]++
+		sameID[offerIDForRoom(hotel, canonicalRoomKey(group.selectedRoom.OwnFacts()))]++
 	}
 	for _, group := range groups {
 		room := group.selectedRoom
@@ -37,7 +39,7 @@ func accommodationOffersFromRooms(hotel models.HotelResult, rooms []hotels.RoomT
 			confidence = selectedQuote.PriceConfidence
 		}
 		occupancyAdults, occupancyChildren := roomOccupancyEvidence(room, need)
-		offerID := offerIDForRoom(hotel, canonicalRoomKey(room))
+		offerID := offerIDForRoom(hotel, canonicalRoomKey(room.OwnFacts()))
 		if sameID[offerID] > 1 {
 			// Two rooms under one name: all of them name their source, so no ID
 			// depends on the order of the rooms.
@@ -127,26 +129,52 @@ type roomInventoryGroup struct {
 // roomGroupKey keeps the rates of one fetched source together. Rooms of two
 // sources are joined in internal/hotels, where beds, sizes and views are
 // compared, and never here. A hotel-level price names no room to keep apart.
+// Only the seller's own facts count: a copied bed must not split two rates.
 func roomGroupKey(room hotels.RoomType) string {
-	key := canonicalRoomKey(room)
+	own := room.OwnFacts()
+	key := canonicalRoomKey(own)
 	if key == "" {
-		return strings.ToLower(strings.TrimSpace(room.Provider + "|" + room.Name))
-	}
-	if room.MatchConfidence == models.RoomInventoryMatchPropertyLevelOnly {
+		key = sellerKey(own.Provider) + "|"
+	} else if own.MatchConfidence == models.RoomInventoryMatchPropertyLevelOnly {
 		return key
 	}
-	// Search rows can lack the source; their seller is then the site searched.
-	return key + "|via:" + strings.ReplaceAll(sellerKey(firstNonEmpty(room.Source, room.Provider)), " ", "_")
+	site := sellerKey(own.Source)
+	if site == "" { // a search row can lack it: its seller is the site searched
+		site = sellerKey(own.Provider)
+	}
+	return key + "|via:" + strings.ReplaceAll(site, " ", "_")
+}
+
+// roomSizes lists the sizes stated under each group key. Size splits a group
+// only when there are two: a row that states none is no evidence of another
+// room.
+func roomSizes(rooms []hotels.RoomType) map[string]map[float64]bool {
+	sizes := make(map[string]map[float64]bool)
+	for _, room := range rooms {
+		key, m2 := roomGroupKey(room), room.OwnFacts().SizeM2
+		if m2 <= 0 || strings.HasPrefix(key, "property|") {
+			continue
+		}
+		if sizes[key] == nil {
+			sizes[key] = make(map[float64]bool)
+		}
+		sizes[key][m2] = true
+	}
+	return sizes
 }
 
 func groupRoomsByInventoryIdentity(rooms []hotels.RoomType, need models.AccommodationNeed, checkedAt time.Time) []roomInventoryGroup {
 	groups := make([]roomInventoryGroup, 0, len(rooms))
 	byKey := make(map[string]int, len(rooms))
+	sizes := roomSizes(rooms)
 	for _, room := range rooms {
 		if comparableRoomPrice(room) <= 0 || room.Currency == "" {
 			continue
 		}
 		key := roomGroupKey(room)
+		if m2 := room.OwnFacts().SizeM2; m2 > 0 && len(sizes[key]) > 1 {
+			key += fmt.Sprintf("|size:%g", m2)
+		}
 		quotes := roomInventoryQuotes(room, need, checkedAt)
 		if len(quotes) == 0 {
 			continue
@@ -179,6 +207,23 @@ func roomInventoryQuotes(room hotels.RoomType, need models.AccommodationNeed, ch
 		return out
 	}
 	return []models.RoomInventoryQuote{roomInventoryQuoteFromRoom(room, need, checkedAt)}
+}
+
+// holdsRate reports whether a listed room already shows the rate of a search
+// row, under its headline or as a joined seller's quote. Sizes more than a
+// tenth apart are two rooms, whatever they cost.
+func holdsRate(have, found hotels.RoomType) bool {
+	if a, b := have.SizeM2, found.SizeM2; a > 0 && b > 0 && math.Abs(a-b) > max(a, b)/10 {
+		return false
+	}
+	return slices.ContainsFunc(roomInventoryQuotes(have, models.AccommodationNeed{}, time.Time{}), func(q models.RoomInventoryQuote) bool {
+		return sellerKey(q.Provider) == sellerKey(found.Provider) &&
+			normalizeName(q.ProviderRoomName) == normalizeName(found.Name) &&
+			normalizeName(q.ProviderRateName) == normalizeName(found.RatePlanName) &&
+			strings.EqualFold(q.Currency, found.Currency) &&
+			floatPricesEqual(roomInventoryQuotePrice(q), comparableRoomPrice(found)) &&
+			q.MatchConfidence == roomMatchConfidence(found)
+	})
 }
 
 func roomInventoryQuoteFromRoom(room hotels.RoomType, need models.AccommodationNeed, checkedAt time.Time) models.RoomInventoryQuote {
