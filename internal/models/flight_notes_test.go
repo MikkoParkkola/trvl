@@ -14,6 +14,7 @@ func TestFlightSearchResultNoteFieldsJSON(t *testing.T) {
 		UnrankedOmitted: 3,
 		BudgetNote:      "1 fare above the 105 EUR limit; the cheapest is 108 EUR",
 		CurrencyNote:    "no exchange rate from USD to EUR: fares listed apart, not ranked",
+		LoungeNote:      "Lounges could not be checked at DOH.",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -22,8 +23,8 @@ func TestFlightSearchResultNoteFieldsJSON(t *testing.T) {
 	if err := json.Unmarshal(full, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got["unranked_omitted"] != float64(3) || got["budget_note"] == nil || got["currency_note"] == nil {
-		t.Errorf("fields = %v, want unranked_omitted, budget_note and currency_note", got)
+	if got["unranked_omitted"] != float64(3) || got["budget_note"] == nil || got["currency_note"] == nil || got["lounge_note"] == nil {
+		t.Errorf("fields = %v, want unranked_omitted, budget_note, currency_note and lounge_note", got)
 	}
 
 	empty, err := json.Marshal(FlightSearchResult{Success: true})
@@ -34,7 +35,7 @@ func TestFlightSearchResultNoteFieldsJSON(t *testing.T) {
 	if err := json.Unmarshal(empty, &none); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"unranked_omitted", "budget_note", "currency_note", "unranked_fares"} {
+	for _, key := range []string{"unranked_omitted", "budget_note", "currency_note", "lounge_note", "unranked_fares"} {
 		if _, ok := none[key]; ok {
 			t.Errorf("a search with nothing apart carries %q", key)
 		}

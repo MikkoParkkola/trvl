@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	priorityPassSite = "https://www.prioritypass.com"
+	priorityPassSite = "https://www.prioritypass.com" // #nosec G101 -- public site address
 	pagePath         = "/en-GB/lounges/"
 	maxPageBytes     = 5 << 20
 	keepPage         = 24 * time.Hour
