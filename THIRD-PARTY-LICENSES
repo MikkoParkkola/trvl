@@ -119,7 +119,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==== github.com/bogdanfinn/fhttp v0.7.4 ====
-Reviewed (BSD-3-Clause): the module states no licence of its own. A fork of Go's net/http with no LICENSE file; 81 of its 83 non-test source files carry the Go Authors BSD licence header. The other two carry none: socks_bundle.go is generated from golang.org/x/net, and response_header.go is new in v0.7.4, by the fhttp authors, whose other new files name the same BSD licence. Go's licence is reproduced below as the text those headers name.
+Reviewed (BSD-3-Clause): the module states no licence of its own. A fork of Go's net/http with no LICENSE file; 81 of its 82 non-test source files carry the Go Authors BSD licence header, the 82nd (socks_bundle.go) is generated from golang.org/x/net; Go's licence is reproduced below as the text those headers name.
 
 --- GOROOT/LICENSE (BSD-3-Clause, reviewed) ---
 Copyright 2009 The Go Authors.
