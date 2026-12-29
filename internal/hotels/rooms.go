@@ -79,6 +79,8 @@ type RoomSearchOptions struct {
 	// It skips Google's room calls: they return no rooms to this client, and
 	// five hotels' worth of them right after the search gets it refused.
 	searchRow bool
+	// googleRefused keeps the relay, which is another way to Google, unasked.
+	googleRefused bool
 }
 
 // GetRoomAvailability fetches room-level pricing for a specific hotel.
@@ -230,7 +232,7 @@ func roomAvailabilityFor(ctx context.Context, opts RoomSearchOptions) (*RoomAvai
 	// and merge so any existing lead-ins stay while the bookability sort leads
 	// with the real room rate.
 	var relayNote string
-	if googleRoomDetailConfigured() && (len(rooms) == 0 || !hasVerifiedRoom(rooms)) {
+	if googleRoomDetailConfigured() && !opts.googleRefused && (len(rooms) == 0 || !hasVerifiedRoom(rooms)) {
 		if len(opts.ChildrenAges) > 0 {
 			// The relay's request has no field for children: it is not asked,
 			// and the reply says so rather than leaving a silent gap.

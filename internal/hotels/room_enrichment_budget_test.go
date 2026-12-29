@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -58,11 +59,13 @@ func TestEnrichHotelRooms_AsksOnlyWhereASourceCanAnswer(t *testing.T) {
 		key      string
 		relay    bool
 		children []int
+		refused  bool
 		want     []string
 	}{
 		{name: "nothing configured", want: []string{"linked"}},
 		{name: "SerpAPI key", key: "k", want: []string{"linked", "plain"}},
 		{name: "relay", relay: true, want: []string{"linked", "plain"}},
+		{name: "relay after Google refused", relay: true, refused: true, want: []string{"linked"}},
 		{name: "relay cannot price children", relay: true, children: []int{7}, want: []string{"linked"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -71,7 +74,7 @@ func TestEnrichHotelRooms_AsksOnlyWhereASourceCanAnswer(t *testing.T) {
 				withRelay(t, func(http.ResponseWriter, *http.Request) {})
 			}
 			asked := recordRoomLookups(t, nil)
-			enrichHotelRooms(context.Background(), slices.Clone(hotels), HotelSearchOptions{ChildrenAges: tt.children}, soon())
+			enrichHotelRooms(context.Background(), slices.Clone(hotels), HotelSearchOptions{ChildrenAges: tt.children, googleRefused: tt.refused}, soon())
 			if got := asked(); !slices.Equal(got, tt.want) {
 				t.Errorf("asked for rooms of %q, want %q", got, tt.want)
 			}
@@ -182,5 +185,53 @@ func TestGetRoomAvailability_SearchRowLeavesGoogleAlone(t *testing.T) {
 			t.Errorf("searchRow=%v: %d requests to Google", row, hits)
 		}
 		mu.Unlock()
+	}
+}
+
+// The relay is another way to Google. Once Google has refused a search, the
+// search does not put its next question through it.
+func TestSearchHotels_RefusalKeepsTheRelayUnasked(t *testing.T) {
+	for _, refused := range []bool{false, true} {
+		withRoomSource(t, "")
+		withRelay(t, func(http.ResponseWriter, *http.Request) {})
+		asked := recordRoomLookups(t, nil)
+		stubGooglePages(t, func(offset int) (parseResult, error) {
+			switch {
+			case offset == 0:
+				return parseResult{Hotels: []models.HotelResult{{HotelID: "h", Name: "Hotel One", Price: 100, Currency: "EUR"}}}, nil
+			case refused:
+				return parseResult{}, errGoogleQuota
+			}
+			return parseResult{}, nil
+		})
+		if _, err := SearchHotels(context.Background(), "Corfu", HotelSearchOptions{
+			CheckIn: "2027-08-10", CheckOut: "2027-08-17", Currency: "EUR", MaxPages: 3, EnrichRooms: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := asked(); (len(got) == 0) != refused {
+			t.Errorf("refused=%v: rooms asked for %q", refused, got)
+		}
+	}
+}
+
+func TestGetRoomAvailability_RefusalKeepsTheRelayUnasked(t *testing.T) {
+	for _, refused := range []bool{false, true} {
+		gone := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }
+		roomLookupWorld(t, googleRoutes{gone, gone, gone}, false)
+		var hits atomic.Int32
+		withRelay(t, func(w http.ResponseWriter, _ *http.Request) {
+			hits.Add(1)
+			w.WriteHeader(http.StatusNotFound)
+		})
+		if _, err := GetRoomAvailabilityWithOpts(context.Background(), RoomSearchOptions{
+			HotelID: sacherPlaceIDRooms, CheckIn: lookupCheckIn, CheckOut: lookupCheckOut, Currency: "USD",
+			searchRow: true, googleRefused: refused,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if (hits.Load() == 0) != refused {
+			t.Errorf("refused=%v: %d requests to the relay", refused, hits.Load())
+		}
 	}
 }

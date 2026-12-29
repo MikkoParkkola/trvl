@@ -96,12 +96,13 @@ var hotelRoomsDoneBy = 9 * time.Second
 
 // canAskForRooms reports whether any source can name rooms and prices for h:
 // its Booking.com page, SerpAPI when a key is set, or the Google room-detail
-// relay when configured, which cannot price children. Agoda is not among them:
+// relay when configured, which cannot price children and is not asked after
+// Google refused this search: it would be the same question by another route. Agoda is not among them:
 // the search already asked it, and its rows arrive with their rooms.
 func canAskForRooms(h models.HotelResult, opts HotelSearchOptions) bool {
 	return BookingSourceURL(h) != "" ||
 		strings.TrimSpace(serpapiAPIKeyFunc()) != "" ||
-		(googleRoomDetailConfigured() && len(opts.ChildrenAges) == 0)
+		(googleRoomDetailConfigured() && len(opts.ChildrenAges) == 0 && !opts.googleRefused)
 }
 
 // enrichHotelRooms drills into the top ranked hotels to attach real
@@ -139,15 +140,16 @@ func enrichHotelRooms(ctx context.Context, hotels []models.HotelResult, opts Hot
 	results := make(chan result, len(indices))
 	for _, idx := range indices {
 		ask := RoomSearchOptions{
-			HotelID:      hotels[idx].HotelID,
-			CheckIn:      opts.CheckIn,
-			CheckOut:     opts.CheckOut,
-			Currency:     opts.Currency,
-			Guests:       opts.Guests,
-			ChildrenAges: slices.Clone(opts.ChildrenAges), // may outlive the search
-			Rooms:        opts.Rooms,
-			BookingURL:   BookingSourceURL(hotels[idx]),
-			searchRow:    true,
+			HotelID:       hotels[idx].HotelID,
+			CheckIn:       opts.CheckIn,
+			CheckOut:      opts.CheckOut,
+			Currency:      opts.Currency,
+			Guests:        opts.Guests,
+			ChildrenAges:  slices.Clone(opts.ChildrenAges), // may outlive the search
+			Rooms:         opts.Rooms,
+			BookingURL:    BookingSourceURL(hotels[idx]),
+			searchRow:     true,
+			googleRefused: opts.googleRefused,
 		}
 		go func() {
 			got := result{index: idx}
