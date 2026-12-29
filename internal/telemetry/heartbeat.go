@@ -85,10 +85,9 @@ type heartbeatPayload struct {
 
 // HeartbeatInBackground fires a daily anonymous heartbeat in a detached
 // goroutine and returns immediately. It does nothing when the build is
-// suppressed: no dial, and no install id or daily-slot file. When it does
-// send, it claims the daily slot
-// synchronously (writes the timestamp before dispatching) so the
-// at-most-one-per-24h cap holds even when the collector is unreachable. Pass
+// suppressed: no dial, and no install id or daily-slot file. It claims
+// the day only once the receiver answered, so a command that ends first, or has
+// no connection, leaves the next one to try again. Pass
 // a non-cancellable context (e.g. context.Background()) so a fast-exiting
 // command does not abort the send mid-flight; the bounded client timeout is
 // the only deadline that matters.
@@ -112,15 +111,17 @@ func dialHeartbeat(ctx context.Context, version, url string) {
 	if !dueForSend(dir, time.Now()) {
 		return
 	}
-	// Claim the slot up-front: failure-open daily cap (one attempt / 24h max).
-	_ = markSent(dir, time.Now())
 	id, installed := installIdentity(dir, time.Now())
 	machine := ""
 	if home, err := os.UserHomeDir(); err == nil {
 		machine = machineID(home)
 	}
 	go func() {
-		_ = send(ctx, url, buildPayload(version, id, installed, machine))
+		// The day is claimed once the receiver answered: a quick command can end
+		// before that, and the next one then tries again.
+		if send(ctx, url, buildPayload(version, id, installed, machine)) == nil {
+			_ = markSent(dir, time.Now())
+		}
 		// The same daily run uploads completed days of usage, to the same
 		// endpoint; SendUsage keeps its own 20-hour gap.
 		SendUsage(ctx)
