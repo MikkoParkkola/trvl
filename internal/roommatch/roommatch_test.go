@@ -71,6 +71,7 @@ func TestOneName(t *testing.T) {
 		{a: room("Heron Suite"), b: room("Heron Suite", "It has a king bed and a sofa bed, a sea view and a private bathroom."), want: Same, why: byName},
 		{a: room("Heron Suite", "With a king bed."), b: room("Suite (Heron)", "With a king bed and a sofa bed."), want: Same, why: byName},
 		{a: room("The Heron Suites"), b: room("HERON suite - with breakfast"), want: Same, why: byName},
+		{a: room("The Captain's Loft & Deck"), b: room("Captains Loft/Deck", "A sea view!"), want: Same, why: byName},
 		{a: room("Heron"), b: room("Heron Room", "A queen-sized bed."), want: Same, why: byName},
 		// Contradictions still count.
 		{a: room("Heron Suite", "Sea view."), b: room("Heron Suite", "City view."), want: NotSure, why: byView},
@@ -114,6 +115,8 @@ func TestBeds(t *testing.T) {
 		{"Double or Twin", "Double or Queen", NotSure},
 		{"1 King Bed and 2 Twin Beds", "2 Queen Beds", Different},
 		{"1 King Bed | 1 Double Sofa Bed", "1 King Bed and 1 Sofa Bed", Same},
+		{"1 King Bed", "1 King Bed and 2 Twin Beds", Different},
+		{"1 King Bed", "1 Sofa Bed", NotSure},
 		{"1 King Bed", "Futon", NotSure},
 		{"1 King Bed", "", NotSure},
 	} {
@@ -127,8 +130,26 @@ func TestBeds(t *testing.T) {
 	}
 	checkAll(t, []pair{
 		{a: room("Queen Room with Two Queen Beds"), b: room("Room, 2 Queen Beds"), want: Same, why: byPromise},
+		{a: Offer{Name: "Double Queen Room", Bed: "2 Queen Beds"}, b: room("Room, 2 Queen Beds"), want: NotSure, why: byBed},
 		{a: room("Deluxe King Room", "This double room has a desk."), b: room("Deluxe Room, 1 King Bed"), want: Same, why: byName},
 		{a: room("Deluxe King Room", "Extra beds are available on request."), b: room("Deluxe Room, 1 King Bed"), want: Same, why: byName},
+	})
+}
+
+func TestBedsInWords(t *testing.T) {
+	suite := func(text string) Offer { return room("Deluxe Suite", text) }
+	checkAll(t, []pair{
+		// Two sentences, two bedrooms.
+		{a: suite("One bedroom has a king bed. The other has two twin beds."), b: suite("1 king bed and 2 twin beds"), want: Same, why: byName},
+		{a: suite("One bedroom has a king bed. The other has two twin beds."), b: suite("1 king bed & 1 queen bed"), want: Different, why: byBed},
+		{a: suite("One bedroom has 1 king bed. The other has 2 king beds."), b: suite("1 king bed"), want: NotSure, why: byBed},
+		{a: suite("A king or queen bed."), b: suite("1 king bed"), want: NotSure, why: byBed},
+		{a: suite("A king or queen bed."), b: suite("2 twin beds"), want: Different, why: byBed},
+		{a: suite("A suite with no sofa bed."), b: suite("A sofa bed."), want: Same, why: byName},
+		// "Grand lit" may be a queen bed or another double one, but no king.
+		{a: suite("1 grand lit"), b: suite("1 queen bed"), want: NotSure, why: byBed},
+		{a: suite("1 grand lit"), b: suite("1 king bed"), want: Different, why: byBed},
+		{a: suite("1 grand lit"), b: suite("Un grand lit"), want: Same, why: byName},
 	})
 }
 
@@ -142,10 +163,15 @@ func TestOtherFacts(t *testing.T) {
 		{a: both[0], b: room("King Room, partial sea view"), want: NotSure, why: byView},
 		{a: both[0], b: room("King Room, no window"), want: Different, why: byView},
 		{a: both[0], b: room("King Room", "Overlooking the sea."), want: Same, why: byPromise},
+		{a: room("King Room", "Garden and sea views."), b: room("King Room", "A view of the sea and the garden."), want: Same, why: byPromise},
+		{a: room("King Room", "No sea view."), b: room("King Room", "Sea view."), want: NotSure, why: byView},
+		{a: room("King Room", "Views of Mount Heron."), b: room("King Room"), want: NotSure, why: byView},
 		// Kind of unit, bedrooms, bathroom.
 		{a: room("Deluxe King Room"), b: room("Deluxe King Suite"), want: Different, why: byUnit},
 		{a: room("Deluxe King"), b: room("Deluxe King Suite"), want: NotSure, why: byUnit},
 		{a: room("Deluxe King Room", "This apartment has a desk."), b: room("Deluxe King Room"), want: NotSure, why: byUnit},
+		{a: room("Deluxe King", "This suite has a desk."), b: room("Deluxe King Room"), want: Different, why: byUnit},
+		{a: room("Queen Studio"), b: room("Queen Studio Suite"), want: NotSure, why: byUnit},
 		{a: room("King Suite, 1 Bedroom"), b: room("Two-Bedroom King Suite"), want: Different, why: byUnit},
 		{a: room("King Suite"), b: room("One Bedroom King Suite"), want: NotSure, why: byUnit},
 		{a: room("Twin Room, shared bathroom"), b: room("Twin Room, private bathroom"), want: Different, why: byUnit},
@@ -160,6 +186,8 @@ func TestOtherFacts(t *testing.T) {
 		{a: room("Accessible King Room"), b: room("King Room", "It is not wheelchair accessible."), want: Different, why: byAccess},
 		{a: room("King Room, Smoking"), b: room("King Room, Non-Smoking"), want: Different, why: bySmoking},
 		{a: room("King Room, NonSmoking"), b: room("Room, 1 King Bed, No Smoking"), want: Same, why: byPromise},
+		{a: room("Heron Room, Non-Smoking"), b: room("Heron Room, Non-Smoking", "Smoking preferences are not guaranteed."), want: NotSure, why: bySmoking},
+		{a: room("Accessible King Room"), b: room("Accessible King Room", "An accessible room is not guaranteed."), want: NotSure, why: byAccess},
 		// Guests.
 		{a: room("Deluxe Triple Room"), b: room("Deluxe Quadruple Room"), want: Different, why: byGuests},
 		{a: Offer{Name: "King Room", Bed: "Sleeps 2"}, b: Offer{Name: "King Room", Bed: "Sleeps 4"}, want: Different, why: byGuests},
@@ -304,6 +332,25 @@ func TestUnknownWordOnOneSideIsNeverSame(t *testing.T) {
 		}
 	}
 	check(t, pair{a: room("Deluxe King Room"), b: room("Deluxe King Room, Annex"), want: NotSure, why: byWords})
+	check(t, pair{a: room("Heron"), b: room("Heron, Annex, view not guaranteed"), want: NotSure, why: byWords})
+}
+
+// A phrase listed twice would be read by whichever line comes last.
+func TestEachPhraseIsListedOnce(t *testing.T) {
+	seen := map[string]entry{}
+	for _, line := range lexicon {
+		for _, phrase := range strings.Split(line.phrases, ", ") {
+			var words []string
+			for _, w := range split(phrase) {
+				words = append(words, w.word)
+			}
+			key, e := strings.Join(words, " "), entry{line.class, line.value}
+			if old, ok := seen[key]; ok && old != e {
+				t.Errorf("%q is listed as %v and %v", phrase, old, e)
+			}
+			seen[key] = e
+		}
+	}
 }
 
 func BenchmarkReadAndCompare(b *testing.B) {
