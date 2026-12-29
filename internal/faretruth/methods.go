@@ -47,10 +47,10 @@ type cacheSetting struct {
 }
 
 func cacheSettings() (all []cacheSetting) {
-	for _, age := range []int{1, 2, 3, 5, 7, 14} {
-		for _, least := range []int{1, 2, 3} {
-			for _, margin := range []float64{.7, .8, .9, 1, 1.1, 1.2} {
-				all = append(all, cacheSetting{age, least, margin})
+	for _, age := range []int{1, 2, 3, 5, 7, 14, 21} {
+		for least := 1; least <= 4; least++ {
+			for step := range 15 {
+				all = append(all, cacheSetting{age, least, .5 + .05*float64(step)})
 			}
 		}
 	}
@@ -139,10 +139,10 @@ type modelSetting struct {
 }
 
 func modelSettings() (all []modelSetting) {
-	for _, fade := range []float64{.7, .85, .95} {
-		for _, memory := range []float64{3, 7, 21} {
-			for i := range 12 {
-				all = append(all, modelSetting{fade, memory, .02 * math.Pow(50, float64(i)/11)})
+	for _, fade := range []float64{.7, .85, .95, 1} {
+		for _, memory := range []float64{3, 7, 21, 60} {
+			for step := range 24 {
+				all = append(all, modelSetting{fade, memory, .02 * math.Pow(50, float64(step)/23)})
 			}
 		}
 	}
