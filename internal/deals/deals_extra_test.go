@@ -74,14 +74,7 @@ func TestFetchDeals_MockHTTP(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	// Exclude "google" source — it uses live API, not the mock HTTP server.
-	rssSources := make([]string, 0, len(AllSources))
-	for _, s := range AllSources {
-		if s != "google" {
-			rssSources = append(rssSources, s)
-		}
-	}
-	result, err := FetchDeals(ctx, rssSources, DealFilter{HoursAgo: 999999})
+	result, err := FetchDeals(ctx, nil, DealFilter{HoursAgo: 999999})
 	if err != nil {
 		t.Fatalf("FetchDeals error: %v", err)
 	}
@@ -89,14 +82,14 @@ func TestFetchDeals_MockHTTP(t *testing.T) {
 		t.Fatalf("result not successful: %s", result.Error)
 	}
 
-	// Should have fetched from all 4 sources.
-	if hitCount.Load() != 4 {
-		t.Errorf("expected 4 HTTP requests, got %d", hitCount.Load())
+	// Should have fetched from both sources.
+	if hitCount.Load() != 2 {
+		t.Errorf("expected 2 HTTP requests, got %d", hitCount.Load())
 	}
 
-	// Each source returns 5 items, total = 20.
-	if result.Count != 20 {
-		t.Errorf("expected 20 deals, got %d", result.Count)
+	// Each source returns 5 items, total = 10.
+	if result.Count != 10 {
+		t.Errorf("expected 10 deals, got %d", result.Count)
 	}
 
 	// Verify deals are sorted by published date descending.
@@ -125,7 +118,7 @@ func TestFetchDeals_OriginFilterDoesNotPromoteSourceError(t *testing.T) {
 	for k, v := range SourceFeeds {
 		origFeeds[k] = v
 	}
-	SourceFeeds["secretflying"] = srv.URL + "/bad"
+	SourceFeeds["holidaypirates"] = srv.URL + "/bad"
 	SourceFeeds["fly4free"] = srv.URL + "/good"
 	defer func() {
 		for k, v := range origFeeds {
@@ -148,7 +141,7 @@ func TestFetchDeals_OriginFilterDoesNotPromoteSourceError(t *testing.T) {
 		t.Fatalf("healthy source must return unfiltered deals; got count %d, error %q", len(healthy.Deals), healthy.Error)
 	}
 
-	result, err := FetchDeals(ctx, []string{"secretflying", "fly4free"}, DealFilter{
+	result, err := FetchDeals(ctx, []string{"holidaypirates", "fly4free"}, DealFilter{
 		Origins:  []string{"WAW"},
 		HoursAgo: 999999,
 	})
@@ -161,7 +154,7 @@ func TestFetchDeals_OriginFilterDoesNotPromoteSourceError(t *testing.T) {
 	if !result.Success {
 		t.Fatalf("healthy feeds must keep Success=true when --from filters them to empty; got error %q", result.Error)
 	}
-	if !strings.Contains(result.Error, "secretflying") {
+	if !strings.Contains(result.Error, "holidaypirates") {
 		t.Errorf("failed source should still be named in Error, got %q", result.Error)
 	}
 }
@@ -197,21 +190,8 @@ func TestFetchDeals_EmptySourcesDefaultsToAll(t *testing.T) {
 		}
 	}()
 
-	// The default source list includes "google", which is not an RSS feed and
-	// would otherwise call live Google Flights Explore (MIK-8095).
-	googleCalled := false
-	origGoogle := fetchGoogleExploreFunc
-	fetchGoogleExploreFunc = func(context.Context, []string) ([]Deal, error) {
-		googleCalled = true
-		return nil, nil
-	}
-	defer func() { fetchGoogleExploreFunc = origGoogle }()
-
 	ctx := context.Background()
 	result, err := FetchDeals(ctx, nil, DealFilter{HoursAgo: 999999})
-	if !googleCalled {
-		t.Error("the default sources must include google, served here by the stub")
-	}
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -287,16 +267,9 @@ func TestParseFloat(t *testing.T) {
 // --- Data types ---
 
 func TestAllSources(t *testing.T) {
-	if len(AllSources) != 5 {
-		t.Errorf("AllSources length = %d, want 5", len(AllSources))
-	}
-
 	for _, src := range AllSources {
-		// "google" uses fetchGoogleExplore, not SourceFeeds.
-		if src != "google" {
-			if _, ok := SourceFeeds[src]; !ok {
-				t.Errorf("source %q missing from SourceFeeds", src)
-			}
+		if _, ok := SourceFeeds[src]; !ok {
+			t.Errorf("source %q missing from SourceFeeds", src)
 		}
 		if _, ok := SourceNames[src]; !ok {
 			t.Errorf("source %q missing from SourceNames", src)

@@ -65,7 +65,10 @@ func runNearby(cmd *cobra.Command, args []string) error {
 }
 
 func formatNearbyCard(result *destinations.NearbyResult) error {
-	if len(result.POIs) == 0 && len(result.Attractions) == 0 {
+	if result.Error != "" {
+		_, _ = fmt.Fprintf(os.Stderr, "Some sources failed: %s\n", result.Error)
+	}
+	if len(result.POIs)+len(result.RatedPlaces)+len(result.Attractions) == 0 {
 		fmt.Println("\n  No nearby places found.")
 		return nil
 	}

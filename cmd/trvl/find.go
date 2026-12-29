@@ -1,7 +1,7 @@
 // Package main -- find.go
 //
 // `trvl find` — the primary user-facing trip search command. Profile-driven,
-// applies Mikko's mental-model pipeline with sensible defaults so a single
+// applies the whole search pipeline with sensible defaults so a single
 // `trvl find PRG` expands origin from preferences, fans out to rail+fly and
 // nearby airports, filters on lounge access + no-early-connection, ranks by
 // price, and returns the top bundles.
@@ -37,7 +37,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// findCmd returns the primary `trvl find` command (Mikko's orchestrated
+// findCmd returns the primary `trvl find` command (the orchestrated
 // search). findCmdWith takes a cobra Use template so both `find` and the
 // hidden `hunt` alias can share the implementation.
 func findCmd() *cobra.Command {
@@ -73,8 +73,8 @@ func findCmdWith(use string, hidden bool) *cobra.Command {
 		Hidden: hidden,
 		// Two arguments are ORIGIN and DESTINATION; a date only ever comes third.
 		Annotations: map[string]string{dateLayoutAnnotation: "3:2"},
-		Short:       "Orchestrated flight search applying Mikko's mental model",
-		Long: `Run Mikko's full 7-step flight search algorithm end-to-end:
+		Short:       "Find the best flights for a trip, checked against your preferences",
+		Long: `Search flights the way a careful traveller would, in seven steps:
 
 1. Multi-airport origin spread (home + nearby from preferences)
 2. RT via primary airline (google_flights)

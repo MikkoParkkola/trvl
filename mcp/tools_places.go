@@ -16,7 +16,7 @@ func nearbyPlacesTool() ToolDef {
 	return ToolDef{
 		Name:        "nearby_places",
 		Title:       "Nearby Places",
-		Description: "Find nearby points of interest (restaurants, cafes, attractions, pharmacies, etc.) from OpenStreetMap. Uses Google Maps ratings when no Foursquare key is set. Optionally enriched with Foursquare ratings, Geoapify walking data, and OpenTripMap attractions when API keys are set.",
+		Description: "Find nearby points of interest (restaurants, cafes, attractions, pharmacies, etc.) from OpenStreetMap. Optionally enriched with Foursquare ratings, Geoapify walking data, and OpenTripMap attractions when API keys are set.",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
@@ -37,24 +37,29 @@ func nearbyPlacesTool() ToolDef {
 	}
 }
 
+// nearbyPOISchema describes one place from the map.
+func nearbyPOISchema() map[string]interface{} {
+	return map[string]interface{}{
+		"type": "object",
+		"properties": map[string]interface{}{
+			"name":          schemaString(),
+			"type":          schemaString(),
+			"lat":           schemaNum(),
+			"lon":           schemaNum(),
+			"distance_m":    schemaInt(),
+			"cuisine":       schemaString(),
+			"opening_hours": schemaString(),
+			"phone":         schemaString(),
+			"website":       schemaString(),
+		},
+	}
+}
+
 func nearbyPlacesOutputSchema() interface{} {
 	return map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
-			"pois": schemaArray(map[string]interface{}{
-				"type": "object",
-				"properties": map[string]interface{}{
-					"name":          schemaString(),
-					"type":          schemaString(),
-					"lat":           schemaNum(),
-					"lon":           schemaNum(),
-					"distance_m":    schemaInt(),
-					"cuisine":       schemaString(),
-					"opening_hours": schemaString(),
-					"phone":         schemaString(),
-					"website":       schemaString(),
-				},
-			}),
+			"pois": schemaArray(nearbyPOISchema()),
 			"rated_places": schemaArray(map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
@@ -76,6 +81,8 @@ func nearbyPlacesOutputSchema() interface{} {
 					"wikipedia_url": schemaString(),
 				},
 			}),
+			"attribution": schemaString(),
+			"error":       schemaString(),
 		},
 	}
 }
@@ -129,6 +136,10 @@ func nearbyPlacesSummary(result *destinations.NearbyResult, category string) str
 
 	if len(result.Attractions) > 0 {
 		parts = append(parts, fmt.Sprintf("%d tourist attractions nearby", len(result.Attractions)))
+	}
+
+	if result.Error != "" {
+		parts = append(parts, result.Error)
 	}
 
 	return strings.Join(parts, ". ") + "."

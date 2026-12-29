@@ -2,7 +2,6 @@ package destinations
 
 import (
 	"context"
-	"os"
 	"sync"
 
 	"github.com/MikkoParkkola/trvl/internal/credits"
@@ -16,6 +15,8 @@ type NearbyResult struct {
 	Attractions []models.Attraction `json:"attractions,omitempty"`
 	// Attribution names the data source whose terms ask for a credit line.
 	Attribution string `json:"attribution,omitempty"`
+	// Error says that OpenStreetMap failed while another source answered.
+	Error string `json:"error,omitempty"`
 }
 
 // nearbyCredits returns the credit line for the POI sources that answered.
@@ -43,6 +44,7 @@ func GetNearbyPlaces(ctx context.Context, lat, lon float64, radiusMeters int, ca
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	var usedOSM, usedGeoapify bool
+	var osmErr error
 
 	// Always: OSM Overpass for basic POIs.
 	wg.Add(1)
@@ -50,6 +52,7 @@ func GetNearbyPlaces(ctx context.Context, lat, lon float64, radiusMeters int, ca
 		defer wg.Done()
 		pois, err := GetNearbyPOIs(ctx, lat, lon, radiusMeters, category)
 		if err != nil {
+			osmErr = err
 			return
 		}
 		mu.Lock()
@@ -59,31 +62,17 @@ func GetNearbyPlaces(ctx context.Context, lat, lon float64, radiusMeters int, ca
 		mu.Unlock()
 	}()
 
-	// Rated places: Foursquare if API key is set, otherwise Google Maps (zero keys).
+	// Optional: Foursquare for ratings.
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		if os.Getenv("FOURSQUARE_API_KEY") != "" {
-			places, err := GetRatedPlaces(ctx, lat, lon, category, 10)
-			if err != nil || places == nil {
-				return
-			}
-			mu.Lock()
-			result.RatedPlaces = places
-			mu.Unlock()
-		} else {
-			query := category
-			if query == "all" || query == "" {
-				query = "restaurants"
-			}
-			places, err := SearchGoogleMapsPlaces(ctx, lat, lon, query, 10)
-			if err != nil || places == nil {
-				return
-			}
-			mu.Lock()
-			result.RatedPlaces = places
-			mu.Unlock()
+		places, err := GetRatedPlaces(ctx, lat, lon, category, 10)
+		if err != nil || places == nil {
+			return
 		}
+		mu.Lock()
+		result.RatedPlaces = places
+		mu.Unlock()
 	}()
 
 	// Optional: Geoapify for walkable POIs (enrich OSM results).
@@ -117,6 +106,14 @@ func GetNearbyPlaces(ctx context.Context, lat, lon float64, radiusMeters int, ca
 	}
 
 	wg.Wait()
+
+	// With nothing from any source, a failure must not read as "no places".
+	if osmErr != nil && len(result.POIs)+len(result.RatedPlaces)+len(result.Attractions) == 0 {
+		return nil, osmErr
+	}
+	if osmErr != nil {
+		result.Error = "OpenStreetMap failed: " + osmErr.Error()
+	}
 
 	result.Attribution = nearbyCredits(usedOSM, usedGeoapify)
 	return result, nil

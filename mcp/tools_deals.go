@@ -14,7 +14,7 @@ func searchDealsTool() ToolDef {
 	return ToolDef{
 		Name:        "search_deals",
 		Title:       "Travel Deals Search",
-		Description: "Search travel deals from free RSS feeds (Secret Flying, Fly4Free, Holiday Pirates, The Points Guy). Returns error fares, flash sales, and package deals. No API key required.",
+		Description: "Search travel deals from the free feeds of Fly4Free and Holiday Pirates. Returns priced offers only: error fares, flash sales, and package deals. No API key required.",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
@@ -103,6 +103,9 @@ func handleSearchDeals(ctx context.Context, args map[string]any, elicit ElicitFu
 		scope = originsRaw
 	}
 	_, _ = fmt.Fprintf(&sb, "Found %d travel deals for %s:\n\n", result.Count, scope)
+	if result.Error != "" {
+		_, _ = fmt.Fprintf(&sb, "Some sources failed: %s\n\n", result.Error)
+	}
 
 	limit := result.Count
 	if limit > 10 {

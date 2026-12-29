@@ -743,3 +743,20 @@ func TestFormatDestinationCard_Full(t *testing.T) {
 		}
 	}
 }
+
+// A script sees by the exit status that no feed answered.
+func TestDealsCmd_AllFeedsFailed(t *testing.T) {
+	all := deals.AllSources
+	defer func() { deals.AllSources = all }()
+	deals.AllSources = []string{"missing-source"}
+	before := format
+	defer func() { format = before }()
+	for _, format = range []string{"table", "json"} {
+		cmd := dealsCmd()
+		cmd.SetArgs(nil)
+		cmd.SetContext(context.Background())
+		if err := cmd.RunE(cmd, nil); err == nil || !strings.Contains(err.Error(), "missing-source") {
+			t.Errorf("%s: error = %v, want the feed failure", format, err)
+		}
+	}
+}

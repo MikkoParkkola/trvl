@@ -303,31 +303,6 @@ func TestClassifyDeal_OverwritesDealWithSpecific(t *testing.T) {
 }
 
 // ============================================================
-// isLikelyCity — additional coverage
-// ============================================================
-
-func TestIsLikelyCity_NotCities(t *testing.T) {
-	notCities := []string{"flights", "stop", "nonstop", "cheap", "return",
-		"trip", "way", "fare", "deal", "sale", "error", "mistake",
-		"flash", "direct", "travel", "book", "holiday", "package",
-		"airline", "airport"}
-	for _, word := range notCities {
-		if isLikelyCity(word) {
-			t.Errorf("isLikelyCity(%q) = true, want false", word)
-		}
-	}
-}
-
-func TestIsLikelyCity_ActualCities(t *testing.T) {
-	cities := []string{"Helsinki", "Barcelona", "Tokyo", "Prague", "London"}
-	for _, city := range cities {
-		if !isLikelyCity(city) {
-			t.Errorf("isLikelyCity(%q) = false, want true", city)
-		}
-	}
-}
-
-// ============================================================
 // normalizeCabin — all branches (already 100% but validates)
 // ============================================================
 
@@ -364,9 +339,8 @@ func TestExtractPrice_NZDollar(t *testing.T) {
 	if d.Price != 350 {
 		t.Errorf("price = %.2f, want 350", d.Price)
 	}
-	// NZ$ falls through to USD since NZ is not in the prefix map.
-	if d.Currency != "USD" {
-		t.Errorf("currency = %q, want USD (NZ$ resolves to USD)", d.Currency)
+	if d.Currency != "NZD" {
+		t.Errorf("currency = %q, want NZD", d.Currency)
 	}
 }
 

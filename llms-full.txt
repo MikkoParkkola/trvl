@@ -272,7 +272,7 @@ Flags:
 
 Usage: trvl find DESTINATION | find ORIGIN DESTINATION [DATE]
 
-Orchestrated flight search applying Mikko's mental model
+Find the best flights for a trip, checked against your preferences
 
 Status: current (not deprecated).
 
@@ -946,13 +946,13 @@ Status: current (not deprecated).
 
 Usage: trvl restaurants PLACE | LAT LON
 
-Search restaurants and places nearby using Google Maps
+List restaurants near a place
 
 Status: current (not deprecated).
 
 Flags:
 - --limit int (default 10): Maximum number of results (1-20)
-- --query string (default restaurants): Search query (e.g., breakfast, sushi, cafes)
+- --query string (default restaurants): Kind of place, cuisine, diet or part of a name (e.g., cafes, sushi, vegan)
 
 ### trvl reviews
 

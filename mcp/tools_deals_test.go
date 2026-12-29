@@ -2,6 +2,9 @@ package mcp
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/deals"
@@ -155,5 +158,25 @@ func TestProbeConvertDealPrices_Converts(t *testing.T) {
 	}
 	if got.Price <= 0 {
 		t.Errorf("Price = %v, want a positive converted value", got.Price)
+	}
+}
+
+// The text an assistant reads names a feed that failed beside one that answered.
+func TestSearchDealsNamesAFailedFeed(t *testing.T) {
+	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`<rss version="2.0"><channel><title>x</title></channel></rss>`))
+	}))
+	defer feed.Close()
+	feeds, all := deals.SourceFeeds, deals.AllSources
+	defer func() { deals.SourceFeeds, deals.AllSources = feeds, all }()
+	deals.SourceFeeds = map[string]string{"holidaypirates": feed.URL}
+	deals.AllSources = []string{"missing-source", "holidaypirates"}
+
+	content, _, err := handleSearchDeals(context.Background(), map[string]any{}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(content) == 0 || !strings.Contains(content[0].Text, "Some sources failed: unknown source: missing-source") {
+		t.Errorf("content = %+v, want the failed feed named", content)
 	}
 }

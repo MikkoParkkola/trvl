@@ -275,7 +275,7 @@ trvl watch remove <id>                                # Remove a watch
 
 ### Travel Deals
 
-Aggregates error fares, flash sales, and deals from 4 RSS feeds (Secret Flying, Fly4Free, Holiday Pirates, The Points Guy). Deals also appear automatically in flight search results when a matching deal is found.
+Lists priced offers from the Fly4Free and Holiday Pirates feeds; articles and offers without a price are left out. Deals also appear automatically in flight search results when a matching deal is found.
 
 ```bash
 trvl deals                                            # All recent deals

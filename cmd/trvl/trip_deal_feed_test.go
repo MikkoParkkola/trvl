@@ -33,7 +33,7 @@ func TestTripPlanKeepsFeedDealsOutOfTheBannerAndAfterThePlan(t *testing.T) {
 	if box := out[:boxEnd]; strings.Contains(box, "nonstop") || strings.Contains(box, "🔥") {
 		t.Errorf("trip banner repeats a deal-feed claim:\n%s", box)
 	}
-	feed := strings.Index(out, "Deal feed (Google Flights): "+feedDealTitle)
+	feed := strings.Index(out, "Deal feed (Fly4Free): "+feedDealTitle)
 	if feed < 0 {
 		t.Fatalf("feed line missing:\n%s", out)
 	}

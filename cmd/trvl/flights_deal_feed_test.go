@@ -18,7 +18,7 @@ func useFeedDeal(t *testing.T) {
 	prevColor, prevMatch := models.UseColor, matchRouteDeals
 	models.UseColor = false
 	matchRouteDeals = func(context.Context, string, string) []deals.Deal {
-		return []deals.Deal{{Title: feedDealTitle, Source: "google"}}
+		return []deals.Deal{{Title: feedDealTitle, Source: "fly4free"}}
 	}
 	t.Cleanup(func() { models.UseColor, matchRouteDeals = prevColor, prevMatch })
 }
@@ -60,7 +60,7 @@ func TestFlightsBannerDescribesOnlyTheReturnedRows(t *testing.T) {
 	if !strings.Contains(box, "Found 2 flights") {
 		t.Errorf("banner lacks the result count:\n%s", box)
 	}
-	want := "Deal feed (Google Flights): Norwegian nonstop to Barcelona from €85"
+	want := "Deal feed (Fly4Free): Norwegian nonstop to Barcelona from €85"
 	if !strings.Contains(rest, want) || !strings.Contains(rest, "not part of the results above") {
 		t.Errorf("feed line missing or unlabelled; want %q below the table:\n%s", want, rest)
 	}
