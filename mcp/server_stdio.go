@@ -208,6 +208,7 @@ func (s *Server) ServeStdio(in io.Reader, out io.Writer) error {
 		if tooLong {
 			s.writeMessage(out, Response{
 				JSONRPC: "2.0",
+				ID:      idInPrefix(line),
 				Error:   &Error{Code: -32600, Message: fmt.Sprintf("message too long: the limit is %d bytes", maxMessageBytes)},
 			})
 			continue
@@ -255,22 +256,49 @@ func (s *Server) ServeStdio(in io.Reader, out io.Writer) error {
 const maxMessageBytes = 1024 * 1024
 
 // readMessage reads one line, without its line ending, into memory of its own.
-// Of a line over maxMessageBytes it reads to the end and keeps nothing, so that
-// the next message starts where it should.
+// A line over maxMessageBytes is read to its end, so that the next message starts
+// where it should, and only its beginning is kept.
 func readMessage(r *bufio.Reader) (line []byte, tooLong bool, err error) {
 	for {
 		part, err := r.ReadSlice('\n')
 		if err == nil {
-			part = bytes.TrimRight(part, "\r\n")
+			part = part[:len(part)-1]
 		}
 		if tooLong || len(line)+len(part) > maxMessageBytes {
-			line, tooLong = nil, true
+			tooLong = true
 		} else {
 			line = append(line, part...)
 		}
 		if err != bufio.ErrBufferFull {
-			return line, tooLong, err
+			return bytes.TrimSuffix(line, []byte("\r")), tooLong, err
 		}
+	}
+}
+
+// idInPrefix finds the request id in the beginning of a message, so that the
+// client can tell which request failed. It is nil when the id comes later.
+func idInPrefix(prefix []byte) any {
+	dec := json.NewDecoder(bytes.NewReader(prefix))
+	if start, err := dec.Token(); err != nil || start != json.Delim('{') {
+		return nil
+	}
+	for {
+		key, err := dec.Token()
+		if err != nil {
+			return nil
+		}
+		var value any
+		if err := dec.Decode(&value); err != nil {
+			return nil
+		}
+		if key != "id" {
+			continue
+		}
+		switch value.(type) {
+		case string, float64:
+			return value
+		}
+		return nil
 	}
 }
 

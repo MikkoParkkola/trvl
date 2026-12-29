@@ -707,11 +707,28 @@ func TestServeStdio_TooLongMessageDoesNotEndTheServer(t *testing.T) {
 	if err := NewServer().ServeStdio(in, out); err != nil {
 		t.Fatalf("error: %v", err)
 	}
-	if got := strings.Count(out.String(), "message too long"); got != 1 {
-		t.Errorf("%d errors about the long message, want 1:\n%s", got, out.String())
+	if got := strings.Count(out.String(), `"id":2,"error":{"code":-32600,"message":"message too long`); got != 1 {
+		t.Errorf("%d errors that name the long message, want 1:\n%s", got, out.String())
 	}
 	if !strings.Contains(out.String(), `"id":3`) {
 		t.Errorf("the message after the long one got no answer:\n%s", out.String())
+	}
+}
+
+func TestIDInPrefix(t *testing.T) {
+	t.Parallel()
+	for prefix, want := range map[string]any{
+		`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"note":"aaa`: float64(7),
+		`{"id":"x-1","params":"aaa`:     "x-1",
+		`{"params":{"id":5,"note":"aaa`: nil, // not the request's own id
+		`{"id":{"a":1},"params":"aaa`:   nil,
+		`{"jsonrpc":"2.0"}`:             nil,
+		`[{"id":1,"params":"aaa`:        nil,
+		`aaa`:                           nil,
+	} {
+		if got := idInPrefix([]byte(prefix)); got != want {
+			t.Errorf("%s: id %v, want %v", prefix, got, want)
+		}
 	}
 }
 
@@ -723,8 +740,11 @@ func TestReadMessage(t *testing.T) {
 		line    string
 		tooLong bool
 		err     error
-	}{{"one", false, nil}, {"", false, nil}, {limit, false, nil}, {"", true, nil}, {"last", false, io.EOF}} {
+	}{{"one", false, nil}, {"", false, nil}, {limit, false, nil}, {limit, true, nil}, {"last", false, io.EOF}} {
 		line, tooLong, err := readMessage(r)
+		if want.tooLong {
+			line, want.line = nil, "" // only the beginning is kept, however the reads fell
+		}
 		if string(line) != want.line || tooLong != want.tooLong || err != want.err {
 			t.Errorf("message %d: %d bytes, too long %v, err %v; want %d bytes, %v, %v",
 				i, len(line), tooLong, err, len(want.line), want.tooLong, want.err)
