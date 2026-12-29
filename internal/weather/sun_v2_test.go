@@ -19,7 +19,7 @@ const (
 	sunV2PolarNight = `{"date":"2026-12-21","tzid":"Europe/Oslo","sunrise":null,"sunset":null,"solar_noon":"2026-12-21T11:42:00+01:00","day_length":0,` +
 		`"sun_status":"polar_night","civil_twilight_begin":"2026-12-21T09:31:00+01:00",` +
 		`"civil_twilight_end":"2026-12-21T13:53:00+01:00"}`
-	sunV2MidnightSun = `{"date":"2026-06-21","tzid":"Europe/Oslo","sunrise":null,"sunset":null,"solar_noon":"2026-06-21T10:46:00+00:00","day_length":86400,` +
+	sunV2MidnightSun = `{"date":"2026-06-21","tzid":"Europe/Oslo","sunrise":null,"sunset":null,"solar_noon":"2026-06-21T12:46:00+02:00","day_length":86400,` +
 		`"sun_status":"midnight_sun","civil_twilight_begin":null,"civil_twilight_end":null}`
 	sunV2BadDate = `{"error":"invalid_date","message":"That is not a date the service can read."}`
 )
@@ -30,10 +30,10 @@ const (
 // is refused (in TestSunAnswerWithoutStatusOrNoonFails).
 func TestSunNormalDayWithOneEventMissing(t *testing.T) {
 	for _, tc := range []struct{ body, sunrise, sunset string }{
-		{`{"date":"2026-05-18","tzid":"Europe/Oslo","sunrise":"2026-05-18T23:58:00+00:00","sunset":null,"solar_noon":"2026-05-18T10:50:00+00:00","day_length":86100,"sun_status":"normal"}`,
-			"2026-05-18T23:58:00+00:00", ""},
-		{`{"date":"2026-07-26","tzid":"Europe/Oslo","sunrise":null,"sunset":"2026-07-27T00:05:00+00:00","solar_noon":"2026-07-27T10:52:00+00:00","day_length":86200,"sun_status":"normal"}`,
-			"", "2026-07-27T00:05:00+00:00"},
+		{`{"date":"2026-05-18","tzid":"Europe/Oslo","sunrise":"2026-05-18T01:58:00+02:00","sunset":null,"solar_noon":"2026-05-18T12:50:00+02:00","day_length":86100,"sun_status":"normal"}`,
+			"2026-05-18T01:58:00+02:00", ""},
+		{`{"date":"2026-07-27","tzid":"Europe/Oslo","sunrise":null,"sunset":"2026-07-27T00:05:00+02:00","solar_noon":"2026-07-27T12:52:00+02:00","day_length":86200,"sun_status":"normal"}`,
+			"", "2026-07-27T00:05:00+02:00"},
 	} {
 		res, err := sunResult("Tromsø", http.StatusOK, []byte(tc.body))
 		if err != nil {
@@ -53,7 +53,7 @@ func TestSunV2PolarDaysAreRead(t *testing.T) {
 	}{
 		{"polar night", sunV2PolarNight, SunTimes{City: "Tromsø", Date: "2026-12-21", TimeZone: "Europe/Oslo", SolarNoon: "2026-12-21T11:42:00+01:00",
 			SunStatus: "polar_night", CivilTwilightBegin: "2026-12-21T09:31:00+01:00", CivilTwilightEnd: "2026-12-21T13:53:00+01:00"}},
-		{"midnight sun", sunV2MidnightSun, SunTimes{City: "Tromsø", Date: "2026-06-21", TimeZone: "Europe/Oslo", SolarNoon: "2026-06-21T10:46:00+00:00",
+		{"midnight sun", sunV2MidnightSun, SunTimes{City: "Tromsø", Date: "2026-06-21", TimeZone: "Europe/Oslo", SolarNoon: "2026-06-21T12:46:00+02:00",
 			DayLength: 86400, SunStatus: "midnight_sun"}},
 	}
 	for _, tc := range cases {
