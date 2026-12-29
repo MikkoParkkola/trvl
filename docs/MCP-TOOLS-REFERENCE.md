@@ -40,7 +40,7 @@ Dates in the compact examples are illustrative; use future dates for live provid
 | **detect_accommodation_hacks** | Find hotel split savings (e.g. 2-city stay cheaper than 1 hotel) | Prague, Jun 15-22 |
 | **search_natural** | Natural language search using keyword heuristics — dispatches to the right tool automatically | "cheapest weekend in July from Helsinki" |
 | **find_trip_window** | Find optimal travel windows by intersecting price calendars with your busy intervals (pass from your calendar tool) | "best week for Prague, May-Aug" |
-| **search_lounges** | Find airport lounges, access rules, and card/status eligibility | HEL lounges with Priority Pass or Oneworld status |
+| **search_lounges** | Lounges Priority Pass lists at an airport, with terminal, opening hours, source and time read | HEL lounges with a Priority Pass |
 | **check_visa** | Check visa and entry requirements for a passport→destination country pair | FI passport → TH |
 | **calculate_points_value** | Compare cash price vs points required for a redemption | EUR 450 vs 20k Finnair Plus points |
 | **search_awards** | Rank award-seat sweet spots across points balances and transfer partners | VS seat + MR/UR/Bilt balances |

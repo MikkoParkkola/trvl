@@ -8,7 +8,6 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/models"
-	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"github.com/MikkoParkkola/trvl/internal/trip"
 	"github.com/MikkoParkkola/trvl/internal/trips"
 	"github.com/MikkoParkkola/trvl/internal/tripwindow"
@@ -375,56 +374,6 @@ func TestTruncate_V24(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("truncate(%q, %d) = %q, want %q", tc.input, tc.maxLen, got, tc.want)
 		}
-	}
-}
-
-func TestLoungeFFCards_EmptyV24(t *testing.T) {
-	cards := loungeFFCards(nil)
-	if len(cards) != 0 {
-		t.Errorf("expected empty cards for nil programs, got %v", cards)
-	}
-}
-
-func TestLoungeFFCards_WithAlliancesV24(t *testing.T) {
-	programs := []preferences.FrequentFlyerStatus{
-		{Alliance: "oneworld", Tier: "sapphire", AirlineCode: "BA"},
-		{Alliance: "star_alliance", Tier: "gold", AirlineCode: "LH"},
-		{Alliance: "skyteam", Tier: "elite_plus", AirlineCode: "AF"},
-	}
-	cards := loungeFFCards(programs)
-	if len(cards) == 0 {
-		t.Error("expected non-empty cards for known alliances")
-	}
-}
-
-func TestLoungeFFCards_UnknownAllianceV24(t *testing.T) {
-	programs := []preferences.FrequentFlyerStatus{
-		{Alliance: "unknown-alliance", Tier: "gold", AirlineCode: "XX"},
-	}
-	cards := loungeFFCards(programs)
-
-	_ = cards
-}
-
-func TestLoungeTierDisplay_KnownAllianceV24(t *testing.T) {
-	display := loungeTierDisplay("oneworld", "emerald")
-	if display != "Emerald" {
-		t.Errorf("expected Emerald, got %s", display)
-	}
-}
-
-func TestLoungeTierDisplay_UnknownTierV24(t *testing.T) {
-
-	display := loungeTierDisplay("oneworld", "diamond")
-	if display == "" {
-		t.Error("expected non-empty display for unknown tier")
-	}
-}
-
-func TestLoungeTierDisplay_UnknownAllianceV24(t *testing.T) {
-	display := loungeTierDisplay("unknown", "gold")
-	if display == "" {
-		t.Error("expected non-empty display for unknown alliance")
 	}
 }
 

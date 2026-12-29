@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `trvl lounges` and `search_lounges` read the lounges from Priority Pass's own page for the airport, with terminal, opening hours, the page's address and when it was read. They used to answer from a list inside trvl that covered 30 airports and named lounges and cards nobody had checked. Airline and card-company lounges are no longer listed, because trvl has no source for them. When the page cannot be read, trvl says so and links to it (MIK-12031).
+- `trvl find` skips connections without a lounge only when your saved lounge cards include Priority Pass. It used to do so for everyone, and dropped every connection outside a list of 20 airports. `--lounge-required` still turns it on (MIK-12031).
+- The lounge filter drops a flight only when Priority Pass lists no lounge at a stopover. An airport that could not be checked keeps its flights, and the answer names it (MIK-12031).
 - Searches answer sooner. A flight search asks Google Flights, Kiwi, Skiplagged and the airlines at the same time, and a round trip asks for its fares and both of its legs at the same time. A hotel search asks its other sources while Google's pages load. Before, each waited for the one before it (MIK-11819).
 - The cheaper-day tip asks Kiwi once for the three days either side of yours, while the flight search runs, with your filters. It used to run six full searches afterwards and often ran out of time (MIK-11819).
 - The search for a cheaper alternative takes what is left of about 8 seconds, and at least 1, instead of up to 12 seconds on top of the flight search. `trvl hacks` still checks everything (MIK-11819).

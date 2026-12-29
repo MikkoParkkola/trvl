@@ -152,3 +152,18 @@ func TestReorderFlightsFirst_HoistsPicked(t *testing.T) {
 		t.Errorf("length changed: %d", len(result.Flights))
 	}
 }
+
+// The text an assistant reads names unchecked airports with and without
+// bundles, also when the filter dropped nothing.
+func TestFormatFindSummary_NamesUncheckedLounges(t *testing.T) {
+	t.Parallel()
+	log := tripsearch.FilterLog{LoungeAccess: tripsearch.FilterStep{Ran: true, Kept: 1, Unchecked: []string{"RIX"}}}
+	for _, r := range []*tripsearch.Result{
+		{FiltersApplied: log},
+		{FiltersApplied: log, Count: 1, PreFilterCount: 1, Flights: []models.FlightResult{{Price: 99}}},
+	} {
+		if got := formatFindSummary(r); !strings.Contains(got, "Lounges could not be checked at RIX.") {
+			t.Errorf("%d bundles: %q", r.Count, got)
+		}
+	}
+}

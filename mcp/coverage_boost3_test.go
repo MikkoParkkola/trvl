@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MikkoParkkola/trvl/internal/lounges"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"github.com/MikkoParkkola/trvl/internal/providers"
 )
@@ -134,94 +133,6 @@ func TestJoinStrs_Multiple(t *testing.T) {
 // ============================================================
 // loungeSummary — all branches
 // ============================================================
-
-func TestLoungeSummary_NotSuccessNoError(t *testing.T) {
-	result := &lounges.SearchResult{
-		Success: false,
-		Airport: "HEL",
-	}
-	got := loungeSummary(result, nil)
-	if !strings.Contains(got, "No lounge information available") {
-		t.Errorf("loungeSummary(failure, no error) = %q, want 'No lounge information available'", got)
-	}
-}
-
-func TestLoungeSummary_NotSuccessWithError(t *testing.T) {
-	result := &lounges.SearchResult{
-		Success: false,
-		Airport: "HEL",
-		Error:   "scrape failed",
-	}
-	got := loungeSummary(result, nil)
-	if !strings.Contains(got, "failed") || !strings.Contains(got, "scrape failed") {
-		t.Errorf("loungeSummary(failure, error) = %q, want to contain error detail", got)
-	}
-}
-
-func TestLoungeSummary_ZeroCount(t *testing.T) {
-	result := &lounges.SearchResult{
-		Success: true,
-		Airport: "HEL",
-		Count:   0,
-	}
-	got := loungeSummary(result, nil)
-	if !strings.Contains(got, "No lounges found") {
-		t.Errorf("loungeSummary(zero count) = %q, want 'No lounges found'", got)
-	}
-}
-
-func TestLoungeSummary_WithLounges_NoPrefs(t *testing.T) {
-	result := &lounges.SearchResult{
-		Success: true,
-		Airport: "HEL",
-		Count:   2,
-		Lounges: []lounges.Lounge{
-			{Name: "Finnair Lounge"},
-			{Name: "Priority Pass Lounge"},
-		},
-	}
-	got := loungeSummary(result, nil)
-	if !strings.Contains(got, "2 lounge(s)") {
-		t.Errorf("loungeSummary(2 lounges, no prefs) = %q", got)
-	}
-}
-
-func TestLoungeSummary_WithPrefs_AccessibleLounges(t *testing.T) {
-	result := &lounges.SearchResult{
-		Success: true,
-		Airport: "HEL",
-		Count:   2,
-		Lounges: []lounges.Lounge{
-			{Name: "Finnair Lounge", AccessibleWith: []string{"Priority Pass"}},
-			{Name: "No Access Lounge"},
-		},
-	}
-	prefs := &preferences.Preferences{
-		LoungeCards: []string{"Priority Pass"},
-	}
-	got := loungeSummary(result, prefs)
-	if !strings.Contains(got, "free access") {
-		t.Errorf("loungeSummary(accessible lounges) = %q, want 'free access'", got)
-	}
-}
-
-func TestLoungeSummary_WithPrefs_NoAccessibleLounges(t *testing.T) {
-	result := &lounges.SearchResult{
-		Success: true,
-		Airport: "HEL",
-		Count:   1,
-		Lounges: []lounges.Lounge{
-			{Name: "VIP Lounge", AccessibleWith: []string{}},
-		},
-	}
-	prefs := &preferences.Preferences{
-		LoungeCards: []string{"Priority Pass"},
-	}
-	got := loungeSummary(result, prefs)
-	if !strings.Contains(got, "None of these lounges accept") {
-		t.Errorf("loungeSummary(no accessible) = %q, want 'None of these lounges accept'", got)
-	}
-}
 
 // ============================================================
 // wrapProviderHandler — nil registry path
