@@ -67,8 +67,8 @@ func withKiwiWindow(ctx context.Context, origin, destination string, days []time
 	asking, cancel := context.WithTimeout(ctx, room)
 	defer cancel()
 
-	// What a day's own search uses: a sweep has no Google fare to take it from.
-	currency := flightSearchCurrency(nil)
+	// What a day's own search uses.
+	currency := RankingCurrency(opts)
 	stops := stopsOf(ctx)
 	stored := kiwiWindow{}
 	for len(days) >= 3 && asking.Err() == nil {

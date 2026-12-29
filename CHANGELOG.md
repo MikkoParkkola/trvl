@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Searches answer sooner. A flight search asks Google Flights, Kiwi, Skiplagged and the airlines at the same time, and a round trip asks for its fares and both of its legs at the same time. A hotel search asks its other sources while Google's pages load. Before, each waited for the one before it (MIK-11819).
+- The cheaper-day tip asks Kiwi once for the three days either side of yours, while the flight search runs, with your filters. It used to run six full searches afterwards and often ran out of time (MIK-11819).
+- The search for a cheaper alternative takes what is left of about 8 seconds, and at least 2, instead of up to 12 seconds on top of the flight search. `trvl hacks` still checks everything (MIK-11819).
+- Kiwi and the airlines are asked for prices in the currency you see, not in the one Google answered in (MIK-11819).
+
 ## [1.38.0] - 2026-12-28
 
 ### Added

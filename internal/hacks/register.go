@@ -25,6 +25,7 @@ func init() {
 			NaivePrice:  req.NaivePrice,
 			Passengers:  req.Passengers,
 			Search:      req.Search,
+			NearbyDays:  req.NearbyDays,
 		}, nil)
 	})
 

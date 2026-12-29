@@ -122,7 +122,7 @@ func kiwiDateView(t *testing.T, ctx context.Context, days int, opts DateSearchOp
 	searchDateFlights = func(ctx context.Context, c *batchexec.Client, from, to, day string, o SearchOptions) (*models.FlightSearchResult, error) {
 		o.defaults()
 		o.ReturnDate = "" // of a round trip, the way out
-		out := runProviderTasks(ctx, []providerTask{kiwiTask(ctx, c, strings.ToUpper(from), strings.ToUpper(to), day, flightSearchCurrency(nil), o)}, 1, perProviderTimeout)[0]
+		out := runProviderTasks(ctx, []providerTask{kiwiTask(ctx, c, strings.ToUpper(from), strings.ToUpper(to), day, RankingCurrency(o), o)}, 1, perProviderTimeout)[0]
 		return &models.FlightSearchResult{Success: len(out.flights) > 0, Count: len(out.flights), Flights: out.flights, ProviderStatuses: []models.ProviderStatus{out.status}}, nil
 	}
 	return k.view(t, ctx, days, opts)

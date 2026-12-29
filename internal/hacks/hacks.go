@@ -265,6 +265,10 @@ type DetectorInput struct {
 	// flights.SearchOptions.SearchOverride.
 	SearchOverride flights.SearchFunc
 
+	// NearbyDays waits for the fares of the days around Date, when the search
+	// already asked for them; nil lets the detector ask itself.
+	NearbyDays func(ctx context.Context) []models.FlightResult
+
 	// GroundSearchOverride, when non-nil, is threaded into every
 	// ground.SearchOptions this detector builds so tests can inject synthetic
 	// ground-transport (ferry/bus/train) results. Nil (the default) runs the

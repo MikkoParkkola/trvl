@@ -11,9 +11,8 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-// This file decomposes each secondary flight provider (everything except Google,
-// which determines the session currency and therefore runs first) into a
-// self-contained function returning a providerOutcome. Extracting them lets the
+// This file decomposes each secondary flight provider (everything except Google)
+// into a self-contained function returning a providerOutcome. Extracting them lets the
 // search fan them out concurrently (see runProviderTasks) while preserving the
 // exact eligibility gates, status messages, and logging the sequential version
 // used. Each function is pure with respect to caller state — it returns its

@@ -252,99 +252,6 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		providerStatusesMu.Unlock()
 	}
 
-	// Google Hotels gets the per-provider deadline too, when the caller or
-	// TRVL_PROVIDER_TIMEOUT set one; without one its fetch stays bounded by the
-	// whole-search budget only, as before.
-	gctx := ctx
-	if d, ok := explicitHotelProviderTimeout(opts); ok {
-		var gcancel context.CancelFunc
-		gctx, gcancel = context.WithTimeout(ctx, d)
-		defer gcancel()
-	}
-
-	for sortIdx, googleSort := range sortOrders {
-		// Bail if context is already cancelled (tool timeout hit).
-		if gctx.Err() != nil {
-			break
-		}
-		// Brief cooldown between sort orders to avoid Google 429 rate limits.
-		if sortIdx > 0 {
-			select {
-			case <-time.After(500 * time.Millisecond):
-			case <-gctx.Done():
-			}
-			if gctx.Err() != nil {
-				break
-			}
-		}
-
-		// Fetch first page for this sort order (with metadata on the primary sort).
-		firstPage, err := fetchHotelPageFullFn(gctx, client, googleLocation, opts, 0, googleSort)
-		call.note(0, err)
-		if err != nil {
-			if sortIdx == 0 {
-				// Primary Google sort failed. Don't abort the whole search:
-				// auxiliary providers (Booking, Trivago, HomeToGo, Agoda, …)
-				// run in parallel and may still return real hotels. Capture
-				// the error and surface it only if every provider comes back
-				// empty (see the post-merge check below). A single bot-blocked
-				// provider must never discard results the others found.
-				googlePrimaryErr = err
-				HotelRateManager.Record429("google")
-				break
-			}
-			// Secondary sort failed — non-fatal, keep what we have.
-			HotelRateManager.Record429("google")
-			break
-		}
-		HotelRateManager.RecordRequest("google")
-
-		if sortIdx == 0 {
-			totalAvailable = firstPage.TotalAvailable
-		}
-
-		tagged := tagHotelSource(firstPage.Hotels, "google_hotels")
-		rawBatches = append(rawBatches, tagged)
-
-		// Paginate within this sort order.
-		for page := 1; page < pageLimit; page++ {
-			pageHotels, err := fetchHotelPage(gctx, client, googleLocation, opts, page*pageSize, googleSort)
-			call.note(0, err)
-			if err != nil {
-				// Non-fatal: keep what we have from previous pages.
-				break
-			}
-			if len(pageHotels) == 0 {
-				// End of results for this sort order.
-				break
-			}
-			rawBatches = append(rawBatches, tagHotelSource(pageHotels, "google_hotels"))
-		}
-	}
-	googleRows := countHotelBatchResults(rawBatches)
-	switch {
-	case !wantGoogle:
-		// Not requested: no Google status either.
-	case googlePrimaryErr != nil && googleRows == 0:
-		// Google's primary-sort fetch was blocked/failed and returned nothing
-		// (a primary failure breaks the sort loop before any batch is kept, so
-		// rawBatches is empty here). Classify the error — rate-limited bot-wall
-		// vs hard failure — so the completeness model marks Google as MISSING
-		// coverage rather than a definitive no-hit. Otherwise a bot-walled
-		// primary provider would let renderers claim exhaustive coverage the
-		// search never actually had. Mirrors the per-provider error handling the
-		// auxiliary providers below already use.
-		addProviderStatus(hotelProviderStatusFromError("google_hotels", "Google Hotels", googlePrimaryErr))
-	case call.refusal() != nil:
-		// Google answered, then refused a later page or sort: a partial
-		// answer, never a complete one (#834).
-		st := hotelProviderStatusFromError("google_hotels", "Google Hotels", call.refusal())
-		st.Results = googleRows
-		addProviderStatus(st)
-	default:
-		addProviderStatus(hotelProviderStatusFromResults("google_hotels", "Google Hotels", googleRows))
-	}
-
 	// Run parallel searches against Trivago, optional Booking.com, and
 	// user-configured external providers. All auxiliary providers are non-fatal:
 	// failures log a warning and contribute zero results.
@@ -515,7 +422,105 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 
 	auxTasks = scopedAuxTasks(auxTasks, opts.Scope)
 	auxTasks = providerAuxTasks(auxTasks, opts.Providers)
-	auxOutcomes := collectHotelAuxTasks(ctx, effectiveHotelProviderTimeout(opts), auxTasks)
+	// Google's pages come one after another; the other sources are asked
+	// meanwhile.
+	auxDone := make(chan []hotelAuxOutcome, 1)
+	go func() { auxDone <- collectHotelAuxTasks(ctx, effectiveHotelProviderTimeout(opts), auxTasks) }()
+
+	// Google Hotels gets the per-provider deadline too, when the caller or
+	// TRVL_PROVIDER_TIMEOUT set one; without one its fetch stays bounded by the
+	// whole-search budget only, as before.
+	gctx := ctx
+	if d, ok := explicitHotelProviderTimeout(opts); ok {
+		var gcancel context.CancelFunc
+		gctx, gcancel = context.WithTimeout(ctx, d)
+		defer gcancel()
+	}
+
+	for sortIdx, googleSort := range sortOrders {
+		// Bail if context is already cancelled (tool timeout hit).
+		if gctx.Err() != nil {
+			break
+		}
+		// Brief cooldown between sort orders to avoid Google 429 rate limits.
+		if sortIdx > 0 {
+			select {
+			case <-time.After(500 * time.Millisecond):
+			case <-gctx.Done():
+			}
+			if gctx.Err() != nil {
+				break
+			}
+		}
+
+		// Fetch first page for this sort order (with metadata on the primary sort).
+		firstPage, err := fetchHotelPageFullFn(gctx, client, googleLocation, opts, 0, googleSort)
+		call.note(0, err)
+		if err != nil {
+			if sortIdx == 0 {
+				// Primary Google sort failed. Don't abort the whole search:
+				// auxiliary providers (Booking, Trivago, HomeToGo, Agoda, …)
+				// run in parallel and may still return real hotels. Capture
+				// the error and surface it only if every provider comes back
+				// empty (see the post-merge check below). A single bot-blocked
+				// provider must never discard results the others found.
+				googlePrimaryErr = err
+				HotelRateManager.Record429("google")
+				break
+			}
+			// Secondary sort failed — non-fatal, keep what we have.
+			HotelRateManager.Record429("google")
+			break
+		}
+		HotelRateManager.RecordRequest("google")
+
+		if sortIdx == 0 {
+			totalAvailable = firstPage.TotalAvailable
+		}
+
+		tagged := tagHotelSource(firstPage.Hotels, "google_hotels")
+		rawBatches = append(rawBatches, tagged)
+
+		// Paginate within this sort order.
+		for page := 1; page < pageLimit; page++ {
+			pageHotels, err := fetchHotelPage(gctx, client, googleLocation, opts, page*pageSize, googleSort)
+			call.note(0, err)
+			if err != nil {
+				// Non-fatal: keep what we have from previous pages.
+				break
+			}
+			if len(pageHotels) == 0 {
+				// End of results for this sort order.
+				break
+			}
+			rawBatches = append(rawBatches, tagHotelSource(pageHotels, "google_hotels"))
+		}
+	}
+	googleRows := countHotelBatchResults(rawBatches)
+	switch {
+	case !wantGoogle:
+		// Not requested: no Google status either.
+	case googlePrimaryErr != nil && googleRows == 0:
+		// Google's primary-sort fetch was blocked/failed and returned nothing
+		// (a primary failure breaks the sort loop before any batch is kept, so
+		// rawBatches is empty here). Classify the error — rate-limited bot-wall
+		// vs hard failure — so the completeness model marks Google as MISSING
+		// coverage rather than a definitive no-hit. Otherwise a bot-walled
+		// primary provider would let renderers claim exhaustive coverage the
+		// search never actually had. Mirrors the per-provider error handling the
+		// auxiliary providers below already use.
+		addProviderStatus(hotelProviderStatusFromError("google_hotels", "Google Hotels", googlePrimaryErr))
+	case call.refusal() != nil:
+		// Google answered, then refused a later page or sort: a partial
+		// answer, never a complete one (#834).
+		st := hotelProviderStatusFromError("google_hotels", "Google Hotels", call.refusal())
+		st.Results = googleRows
+		addProviderStatus(st)
+	default:
+		addProviderStatus(hotelProviderStatusFromResults("google_hotels", "Google Hotels", googleRows))
+	}
+
+	auxOutcomes := <-auxDone
 	var externalResults []models.HotelResult
 	// A timeout cut short by the caller's own budget says nothing about the
 	// source's health, so it must not feed the shared breaker.

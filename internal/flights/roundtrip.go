@@ -59,12 +59,35 @@ var searchLeg func(context.Context, *batchexec.Client, string, string, string, S
 
 func init() { searchLeg = SearchFlightsWithClient }
 
+// together runs every fn at the same time and returns when all have ended. A
+// crash in one is raised in the caller, where it would be without together.
+func together(fns ...func()) {
+	crashes := make(chan any, len(fns))
+	for _, fn := range fns {
+		go func() {
+			defer func() { crashes <- recover() }()
+			fn()
+		}()
+	}
+	var crash any
+	for range fns {
+		if r := <-crashes; r != nil {
+			crash = r
+		}
+	}
+	if crash != nil {
+		panic(crash)
+	}
+}
+
 // searchRoundTripComposed answers a round-trip query (opts.ReturnDate set) by
 // running two one-way searches and composing the results. It reuses
 // SearchFlightsWithClient for each leg so every working one-way provider
 // contributes; the two sub-searches have distinct singleflight keys (their
 // ReturnDate differs from this call's), so there is no self-deadlock.
 func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	ctx, stopNearby := withNearbyDays(ctx, client, origin, destination, date, opts)
+	defer stopNearby()
 	returnDate := opts.ReturnDate
 
 	// Per-leg options are one-way (clear ReturnDate) and must not collapse to a
@@ -94,8 +117,7 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// round trip's only Google request: the leg searches below skip Google,
 	// since a second page seconds later meets Google's bot check (MIK-11488).
 	// The round trip ranks in RankingCurrency(opts), as every search does.
-	googleRT, googleStatuses := searchGoogleNativeRoundTrip(ctx, client, origin, destination, date, returnDate, opts, "")
-	statuses = append(statuses, googleStatuses...)
+	//
 	// The legs are priced in the round trip's ranking currency unless the
 	// caller named one (MIK-11488 RT.2).
 	cur := RankingCurrency(opts)
@@ -103,8 +125,32 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 		legOpts.Currency = cur
 	}
 
-	outbound, outErr := searchLeg(legCtx, client, origin, destination, date, legOpts)
-	inbound, inErr := searchLeg(legCtx, client, destination, origin, returnDate, legOpts.wayBack())
+	// No search needs another's answer, and each can take many seconds.
+	var (
+		googleRT, skiplaggedRT, kiwiRT, afklmRT                   []models.FlightResult
+		googleStatuses, skiplaggedStatuses, kiwiStatuses, afklmSt []models.ProviderStatus
+		outbound, inbound                                         *models.FlightSearchResult
+		outErr, inErr                                             error
+	)
+	together(
+		func() {
+			googleRT, googleStatuses = searchGoogleNativeRoundTrip(ctx, client, origin, destination, date, returnDate, opts, "")
+		},
+		func() { outbound, outErr = searchLeg(legCtx, client, origin, destination, date, legOpts) },
+		func() {
+			inbound, inErr = searchLeg(legCtx, client, destination, origin, returnDate, legOpts.wayBack())
+		},
+		func() {
+			skiplaggedRT, skiplaggedStatuses = searchSkiplaggedNativeRT(legCtx, client, origin, destination, date, returnDate, opts, cur)
+		},
+		func() {
+			kiwiRT, kiwiStatuses = searchKiwiNativeRoundTrip(ctx, client, origin, destination, date, returnDate, opts, cur)
+		},
+		func() {
+			afklmRT, afklmSt = searchAFKLMNativeRoundTrip(ctx, origin, destination, date, returnDate, opts)
+		},
+	)
+	statuses = append(statuses, googleStatuses...)
 
 	var outFlights, inFlights []models.FlightResult
 	if outbound != nil {
@@ -136,23 +182,20 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	causes.mark(plausiblePairs, causeCap)
 	causes.markDrops(allPairs, origin, destination, opts.ReturnDate)
 
-	// Native round-trip pass (Skiplagged, then the Google fares fetched above, then
-	// Kiwi): providers that price a return as a single fare can beat the sum of two
-	// one-ways (a real return discount) and are one bookable ticket. Query them
+	// Native round-trip pass (Skiplagged, then the Google fares, then Kiwi):
+	// providers that price a return as a single fare can beat the sum of two
+	// one-ways (a real return discount) and are one bookable ticket. They were asked
 	// WITH ReturnDate intact (the legs clear it) and merge their genuine round-trip
 	// itineraries into the candidate pool. The cheapest sorts first, so a
 	// discounted native fare naturally outranks a more expensive composed pair;
-	// FareType keeps the two honestly distinguishable. Skiplagged and Kiwi run
-	// after the legs — distinct providers, no shared Google rate budget.
-	nativeRT, nativeStatuses := searchSkiplaggedNativeRT(legCtx, client, origin, destination, date, returnDate, opts, cur)
-	statuses = append(statuses, nativeStatuses...)
-	nativeRT = append(nativeRT, googleRT...)
+	// FareType keeps the two honestly distinguishable.
+	statuses = append(statuses, skiplaggedStatuses...)
+	nativeRT := slices.Concat(skiplaggedRT, googleRT)
 
 	// Kiwi likewise prices a round-trip as one native fare (outbound leg at the
 	// full return total, return chosen at booking). kiwiEligibleOptions wrongly
 	// excluded ReturnDate as unsupported — verified live it is supported — so
 	// query it natively too; its discounted returns then compete in the merge.
-	kiwiRT, kiwiStatuses := searchKiwiNativeRoundTrip(ctx, client, origin, destination, date, returnDate, opts, cur)
 	statuses = append(statuses, kiwiStatuses...)
 	nativeRT = append(nativeRT, kiwiRT...)
 
@@ -167,7 +210,6 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	// When unset: silent fast skip (no error, no warning, no latency).
 	// Any AFKLM error is non-fatal (log + continue). --provider afklm remains
 	// "AFKLM only"; this path only augments the default Google+Kiwi+Skiplagged.
-	afklmRT, afklmSt := searchAFKLMNativeRoundTrip(ctx, origin, destination, date, returnDate, opts)
 	statuses = append(statuses, afklmSt...)
 	nativeRT = append(nativeRT, afklmRT...)
 
