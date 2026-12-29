@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/hotels"
-	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // hotelRoomsResponse is the hotel_rooms reply: room availability, the
@@ -60,68 +59,16 @@ func priciestRoomAt(rooms []hotels.RoomType, currency string, nights int, skip f
 	return worst
 }
 
-// cutPriciestRoom takes out the room whose cheapest rate costs the most per
-// night, with all its rates and its offer. The verified rate's room always
-// stays: it can be the dearest and the only one that fits. The slices are
-// replaced, never changed: earlier probes of the reply share them.
-func (h *hotelWithDetails) cutPriciestRoom(currency string, nights int) {
-	from := make(map[string]float64)
-	for i, r := range h.RoomTypes {
-		p := roomNightlyIn(r, currency, nights)
-		if low, seen := from[h.roomKeys[i]]; !seen || p < low {
-			from[h.roomKeys[i]] = p
+// roomCutter returns the budget drop step for a room list: it removes the
+// priciest room per night (priciestRoomAt), down to one room.
+func roomCutter(currency string, nights int) func([]hotels.RoomType) ([]hotels.RoomType, bool) {
+	return func(rooms []hotels.RoomType) ([]hotels.RoomType, bool) {
+		if len(rooms) <= 1 {
+			return rooms, false
 		}
+		i := priciestRoomAt(rooms, currency, nights, nil)
+		return slices.Delete(rooms, i, i+1), true
 	}
-	keep := ""
-	if h.VerifiedRate != nil {
-		keep = h.VerifiedRate.roomKey
-	}
-	worst := priciestAmong(h.roomKeys, from, keep)
-	var rooms []hotels.RoomType
-	var keys []string
-	for i, r := range h.RoomTypes {
-		if h.roomKeys[i] != worst {
-			rooms, keys = append(rooms, r), append(keys, h.roomKeys[i])
-		}
-	}
-	h.RoomsOmitted += len(h.RoomTypes) - len(rooms)
-	h.RoomTypes, h.roomKeys = rooms, keys
-	h.rates = slices.DeleteFunc(slices.Clone(h.rates), func(r judgedRate) bool { return r.roomKey == worst })
-	h.AccommodationOffers = offersOf(h.rates)
-}
-
-// cutPriciestRow takes one row out of a hotel's last room, never the one that
-// holds the verified rate. The offer still lists every rate of the room.
-func (h *hotelWithDetails) cutPriciestRow(currency string, nights int) {
-	keep := -1
-	if at := slices.IndexFunc(h.rates, func(r judgedRate) bool { return r.roomKey == h.VerifiedRate.roomKey }); at >= 0 {
-		want := roomInventoryQuoteKey(h.rates[at].quote)
-		keep = slices.IndexFunc(h.RoomTypes, func(r hotels.RoomType) bool {
-			return slices.ContainsFunc(roomInventoryQuotes(r, models.AccommodationNeed{}, h.checkedAt), func(q models.RoomInventoryQuote) bool {
-				return roomInventoryQuoteKey(q) == want
-			})
-		})
-	}
-	worst := priciestRoomAt(h.RoomTypes, currency, nights, func(pos int) bool { return pos == keep })
-	h.RoomTypes = slices.Delete(slices.Clone(h.RoomTypes), worst, worst+1)
-	h.roomKeys = slices.Delete(slices.Clone(h.roomKeys), worst, worst+1)
-	h.RoomsOmitted++
-}
-
-// countRooms counts the rooms behind the rows: one room can fill several.
-func countRooms(keys []string) int {
-	return len(slices.Compact(slices.Sorted(slices.Values(keys))))
-}
-
-// priciestAmong is the key with the highest price, keep left aside.
-func priciestAmong(keys []string, price map[string]float64, keep string) string {
-	worst, found := "", false
-	for _, key := range keys {
-		if key != keep && (!found || price[key] > price[worst]) {
-			worst, found = key, true
-		}
-	}
-	return worst
 }
 
 // roomNightlyIn puts a room's price on one basis for comparison: the nightly

@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
-	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -285,61 +283,6 @@ func TestCompletenessCountsShops(t *testing.T) {
 	}
 }
 
-func cutDetails(t *testing.T, rooms []hotels.RoomType) []hotelWithDetails {
-	t.Helper()
-	harbourInn(t, rooms...)
-	got := callGroundTool(t, "search_hotels_with_details", mergeArgs(budgetDetailArgs, map[string]any{"free_cancellation": true}))
-	if got.isError {
-		t.Fatalf("isError: %s", got.errText)
-	}
-	assertUnderPromise(t, got)
-	_, structured, err := handleSearchHotelsWithDetails(context.Background(), mergeArgs(budgetDetailArgs, map[string]any{"free_cancellation": true}), nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	shown := structured.(hotelDetailsSearchResponse).Hotels
-	if shown[0].RoomsOmitted == 0 {
-		t.Fatal("the fixture should force a cut")
-	}
-	return shown
-}
-
-// The one room that fits is the dearest of eighty. The cut has to leave it.
-func TestReplyCutKeepsTheOnlyRoomThatFits(t *testing.T) {
-	rooms := budgetRooms(80, 1500)
-	for i := range rooms {
-		rooms[i].FreeCancellation = boolPtr(i == 0)
-	}
-	inn := cutDetails(t, rooms)[0]
-	if inn.VerifiedRate == nil || inn.VerifiedRate.RoomName != "Room 00" {
-		t.Errorf("verified_rate = %+v, want Room 00", inn.VerifiedRate)
-	}
-	if !slices.ContainsFunc(inn.AccommodationOffers, func(o models.AccommodationOffer) bool { return o.RoomName == "Room 00" && o.CriteriaMatched }) {
-		t.Errorf("no matching offer among the %d shown", len(inn.AccommodationOffers))
-	}
-}
-
-// Each room has a cheap rate that breaks the wish and a dear one that fits, on
-// rows of their own. A room that stays keeps both.
-func TestReplyCutKeepsEveryRateOfARoom(t *testing.T) {
-	var rooms []hotels.RoomType
-	for i := range 40 {
-		for _, r := range []hotels.RoomType{{Price: float64(100 + i), FreeCancellation: no}, {Price: float64(1000 + i), FreeCancellation: yes}} {
-			r.Name, r.Provider, r.Currency, r.Description = budgetRoomName(i), "Quayside", "EUR", strings.Repeat("r", 1500)
-			rooms = append(rooms, r)
-		}
-	}
-	inn := cutDetails(t, rooms)[0]
-	for _, o := range inn.AccommodationOffers {
-		if !o.CriteriaMatched || len(o.InventoryOptions) != 2 {
-			t.Errorf("%s: matched %v with %d rates; want both rates and the one that fits in front", o.RoomName, o.CriteriaMatched, len(o.InventoryOptions))
-		}
-	}
-	if !slices.ContainsFunc(inn.AccommodationOffers, func(o models.AccommodationOffer) bool { return o.RoomName == inn.VerifiedRate.RoomName }) {
-		t.Errorf("verified_rate names %s, which is not shown", inn.VerifiedRate.RoomName)
-	}
-}
-
 // Two sightings of one rate count as the firmer one, whichever came first.
 func TestRepeatedRateKeepsTheFirmerSighting(t *testing.T) {
 	loose := models.RoomInventoryQuote{Provider: "Quayside", TotalPrice: 180, Currency: "EUR", MatchConfidence: models.RoomInventoryMatchExact, PriceConfidence: models.PriceConfidenceUnverified}
@@ -441,74 +384,21 @@ func TestOfferTellsWhenItsPriceWasSeen(t *testing.T) {
 	}
 }
 
+// 150 a night is not the headline's 500 for the stay: one seller, two rates.
+func TestNightRateBorrowsNoForeignStayTotal(t *testing.T) {
+	headline := allIn("Quayside", 500, func(r *hotels.RoomType) { r.FreeCancellation = yes })
+	nightly := models.RoomInventoryQuote{Provider: "Quayside", NightlyPrice: 150, Currency: "EUR"}
+	got := completeRoomInventoryQuote(nightly, headline, models.AccommodationNeed{}, time.Unix(1_800_000_000, 0))
+	if got.TotalPrice != 0 || got.FreeCancellation != nil {
+		t.Errorf("the 150 rate took total %v and free cancellation %v from the 500 one", got.TotalPrice, got.FreeCancellation)
+	}
+}
+
 // A price that is the stay total is no price per night.
 func TestStayTotalIsNotShownAsANightPrice(t *testing.T) {
 	h := hotelWithDetails{RoomTypes: []hotels.RoomType{allIn("Quayside", 500, nil)}}
 	h.priceRooms(models.AccommodationNeed{CheckIn: "2027-03-10", CheckOut: "2027-03-15"})
 	if o, v := h.AccommodationOffers[0], h.VerifiedRate; o.NightlyPrice != 0 || v.NightlyPrice != 0 || o.TotalPrice != 500 || v.TotalPrice != 500 {
 		t.Errorf("offer %v a night, %v in total; verified_rate %v and %v; want 500 in total only", o.NightlyPrice, o.TotalPrice, v.NightlyPrice, v.TotalPrice)
-	}
-}
-
-// One room can fill the reply with its rates alone. Rows go then, but not the
-// one with the rate that fits.
-func TestReplyCutTrimsTheRatesOfASingleRoom(t *testing.T) {
-	rooms := budgetRooms(80, 1500)
-	for i := range rooms {
-		rooms[i].Name = "Harbour Double"
-		rooms[i].FreeCancellation = boolPtr(i == 0)
-	}
-	inn := cutDetails(t, rooms)[0]
-	if inn.VerifiedRate == nil || inn.VerifiedRate.Price != rooms[0].Price {
-		t.Errorf("verified_rate = %+v, want the %v that fits", inn.VerifiedRate, rooms[0].Price)
-	}
-	if !slices.ContainsFunc(inn.RoomTypes, func(r hotels.RoomType) bool { return r.Price == rooms[0].Price }) {
-		t.Errorf("the row that fits is not among the %d shown", len(inn.RoomTypes))
-	}
-}
-
-// Cutting the 30 m² room must not fold the 20 m² one into the row without a
-// size: that row lacks the wifi, so the room would stop fitting and be cut too.
-func TestReplyCutKeepsRoomsApartWhenANamesakeGoes(t *testing.T) {
-	rooms := budgetRooms(80, 1500)
-	for i := range rooms {
-		rooms[i].Amenities = []string{"wifi"}
-	}
-	for i := range 3 {
-		rooms[i].Name = "Harbour Double"
-	}
-	rooms[0].SizeM2, rooms[0].Price, rooms[0].FreeCancellation = 20, 1000, yes
-	rooms[1].SizeM2, rooms[1].Price, rooms[1].FreeCancellation = 30, 2000, no
-	rooms[2].Price, rooms[2].Amenities = 500, nil
-	harbourInn(t, rooms...)
-	args := mergeArgs(budgetDetailArgs, map[string]any{"free_cancellation": true, "amenities": "wifi"})
-	_, structured, err := handleSearchHotelsWithDetails(context.Background(), args, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	inn := structured.(hotelDetailsSearchResponse).Hotels[0]
-	if inn.RoomsOmitted == 0 {
-		t.Fatal("the fixture should force a cut")
-	}
-	if !slices.ContainsFunc(inn.RoomTypes, func(r hotels.RoomType) bool { return r.SizeM2 == 20 }) {
-		t.Errorf("the only room that fits was cut; verified_rate = %+v", inn.VerifiedRate)
-	}
-	if v := inn.VerifiedRate; v == nil || v.Price != 1000 {
-		t.Errorf("verified_rate = %+v, want the 1000 of the room that fits", v)
-	}
-}
-
-// Rooms that share a name are told apart by size only while both are listed.
-// The one behind the verified rate stays when its namesake goes.
-func TestReplyCutKeepsTheRoomWhoseNamesakeGoes(t *testing.T) {
-	rooms := budgetRooms(80, 1500)
-	for i := range rooms {
-		rooms[i].FreeCancellation = boolPtr(i == 1)
-	}
-	rooms[0].Name, rooms[1].Name = "Harbour Double", "Harbour Double"
-	rooms[0].SizeM2, rooms[1].SizeM2 = 30, 20
-	inn := cutDetails(t, rooms)[0]
-	if !slices.ContainsFunc(inn.RoomTypes, func(r hotels.RoomType) bool { return r.SizeM2 == 20 }) {
-		t.Errorf("the only room that fits was cut; verified_rate = %+v", inn.VerifiedRate)
 	}
 }

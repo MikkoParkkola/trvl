@@ -13,11 +13,10 @@ import (
 // judgedRate is one rate of a room, made into an offer and held against the
 // traveller's wishes, so the rate that leads is chosen knowing them.
 type judgedRate struct {
-	offer   models.AccommodationOffer
-	quote   models.RoomInventoryQuote // as the seller states it, not converted
-	roomKey string
-	rank    [5]float64 // lower leads
-	tie     string
+	offer models.AccommodationOffer
+	quote models.RoomInventoryQuote // as the seller states it, not converted
+	rank  [5]float64                // lower leads
+	tie   string
 }
 
 // judgeRate ranks a rate by room match, fit, confirmed price and price of the
@@ -26,7 +25,7 @@ type judgedRate struct {
 // step is a fixed number for the rate alone: comparing totals with nights pair
 // by pair could run in a circle.
 func judgeRate(offer models.AccommodationOffer, quote models.RoomInventoryQuote, roomKey, currency string, nights float64) judgedRate {
-	r := judgedRate{offer: offer, quote: quote, roomKey: roomKey}
+	r := judgedRate{offer: offer, quote: quote}
 	switch quote.MatchConfidence {
 	case models.RoomInventoryMatchExact:
 	case models.RoomInventoryMatchSimilar:
@@ -119,10 +118,9 @@ func offersOf(rates []judgedRate) []models.AccommodationOffer {
 // priceRooms fills the offers and the verified rate from the hotel's rooms,
 // both from the same judged rates.
 func (h *hotelWithDetails) priceRooms(need models.AccommodationNeed) {
-	h.roomKeys = roomKeys(h.RoomTypes)
-	h.rates = leadingRates(h.HotelResult, h.RoomTypes, need, h.checkedAt)
-	h.AccommodationOffers = offersOf(h.rates)
-	h.VerifiedRate = verifiedRateOf(h.rates)
+	rates := leadingRates(h.HotelResult, h.RoomTypes, need, h.checkedAt)
+	h.AccommodationOffers = offersOf(rates)
+	h.VerifiedRate = verifiedRateOf(rates)
 }
 
 // verifiedRateOf is the best of the rooms' leading rates. It keeps the seller's
@@ -153,6 +151,5 @@ func verifiedRateOf(rates []judgedRate) *hotelVerifiedRate {
 		BreakfastIncluded:  quote.BreakfastIncluded,
 		Refundable:         quote.Refundable,
 		FreeCancellation:   quote.FreeCancellation,
-		roomKey:            best.roomKey,
 	}
 }

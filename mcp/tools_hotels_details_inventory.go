@@ -171,28 +171,18 @@ func roomSizes(rooms []hotels.RoomType) map[string]map[float64]bool {
 	return sizes
 }
 
-// roomKeys names the room each row belongs to: rows with one key are rates of
-// one room.
-func roomKeys(rooms []hotels.RoomType) []string {
-	sizes, keys := roomSizes(rooms), make([]string, len(rooms))
-	for i, room := range rooms {
-		keys[i] = roomGroupKey(room)
-		if m2 := room.OwnFacts().SizeM2; m2 > 0 && len(sizes[keys[i]]) > 1 {
-			keys[i] += fmt.Sprintf("|size:%g", m2)
-		}
-	}
-	return keys
-}
-
 func groupRoomsByInventoryIdentity(rooms []hotels.RoomType, need models.AccommodationNeed, checkedAt time.Time) []roomInventoryGroup {
 	groups := make([]roomInventoryGroup, 0, len(rooms))
 	byKey := make(map[string]int, len(rooms))
-	keys := roomKeys(rooms)
-	for i, room := range rooms {
+	sizes := roomSizes(rooms)
+	for _, room := range rooms {
 		if comparableRoomPrice(room) <= 0 || room.Currency == "" {
 			continue
 		}
-		key := keys[i]
+		key := roomGroupKey(room)
+		if m2 := room.OwnFacts().SizeM2; m2 > 0 && len(sizes[key]) > 1 {
+			key += fmt.Sprintf("|size:%g", m2)
+		}
 		quotes := roomInventoryQuotes(room, need, checkedAt)
 		if len(quotes) == 0 {
 			continue
@@ -322,12 +312,16 @@ func quoteIsRoomsRate(quote models.RoomInventoryQuote, room hotels.RoomType) boo
 	text := func(a, b string) bool { return a == "" || b == "" || normalizeName(a) == normalizeName(b) }
 	price := func(a, b float64) bool { return a == 0 || b == 0 || floatPricesEqual(a, b) }
 	term := func(a, b *bool) bool { return a == nil || b == nil || *a == *b }
+	night := roomNightlyPrice(room)
+	if night == 0 && roomMatchConfidence(room) != models.RoomInventoryMatchPropertyLevelOnly {
+		night = room.Price // a stay total, which no other night price matches
+	}
 	return term(quote.Refundable, room.Refundable) && term(quote.FreeCancellation, room.FreeCancellation) &&
 		term(quote.BreakfastIncluded, room.BreakfastIncluded) && term(quote.TaxesFeesIncluded, room.TaxesFeesIncluded) &&
 		text(quote.Board, room.Board) && text(quote.CancellationPolicy, room.CancellationPolicy) &&
 		(quote.RateID == "" || room.RateID == "" || quote.RateID == room.RateID) && text(quote.Provider, room.Provider) &&
 		text(quote.ProviderRateName, room.RatePlanName) && text(quote.Currency, room.Currency) &&
-		price(quote.NightlyPrice, roomNightlyPrice(room)) && price(quote.TotalPrice, room.TotalPrice)
+		price(quote.NightlyPrice, night) && price(quote.TotalPrice, room.TotalPrice)
 }
 
 func sellerKey(s string) string {

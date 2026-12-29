@@ -22,17 +22,12 @@ type hotelWithDetails struct {
 	RoomTypes           []hotels.RoomType           `json:"room_types,omitempty"`
 	DetailErrors        []hotelDetailError          `json:"detail_errors,omitempty"`
 	// RoomsOmitted counts rooms the 50 KB reply budget left out of this hotel.
-	RoomsOmitted int       `json:"rooms_omitted,omitempty"`
-	checkedAt    time.Time // for rates that do not say when they were seen
-	// roomKeys (one per RoomTypes row) and rates come from the full room list.
-	// A cut only removes from them: judged again, the rooms left could fold
-	// into one another and lose the rate that fits.
-	roomKeys []string
-	rates    []judgedRate
+	RoomsOmitted int `json:"rooms_omitted,omitempty"`
+	// checkedAt lets a budget cut rebuild offers with their original timestamp.
+	checkedAt time.Time
 }
 
 type hotelVerifiedRate struct {
-	roomKey            string                // the room it belongs to (roomKeys), which a reply cut keeps
 	Provider           string                `json:"provider,omitempty"`
 	RoomName           string                `json:"room_name,omitempty"`
 	Price              float64               `json:"price"`
@@ -416,7 +411,7 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 		hotelsWithDetails = append(hotelsWithDetails, detailed)
 	}
 
-	content, structured, err := fitHotelDetailsReply(req, result, hotelsWithDetails)
+	content, structured, err := fitHotelDetailsReply(req, result, need, hotelsWithDetails)
 	return withOfferNote(note, content), structured, err
 }
 
