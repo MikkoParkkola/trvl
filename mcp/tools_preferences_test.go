@@ -727,3 +727,21 @@ func TestUpdatePreferences_HomeAirportByCity(t *testing.T) {
 		t.Errorf("after a refused change the home airport is %q, want HEL", p.HomeAirport())
 	}
 }
+
+func TestUpdatePreferences_FirstHomeSetsTheCurrency(t *testing.T) {
+	for _, c := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"home_airports": []any{"JFK"}}, "USD"},
+		{map[string]any{"home_airports": []any{"JFK"}, "display_currency": "EUR"}, "EUR"},
+	} {
+		_, saved, err := handleUpdatePreferencesWithPath(c.args, filepath.Join(t.TempDir(), "p.json"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := saved.(*preferences.Preferences).DisplayCurrency; got != c.want {
+			t.Errorf("%v: currency %s, want %s", c.args, got, c.want)
+		}
+	}
+}

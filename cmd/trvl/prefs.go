@@ -98,6 +98,7 @@ func runPrefsSet(_ *cobra.Command, args []string) error {
 		return fmt.Errorf("load preferences: %w", err)
 	}
 
+	currency := p.DisplayCurrency
 	if err := applyPreference(p, key, value); err != nil {
 		return err
 	}
@@ -118,6 +119,9 @@ func runPrefsSet(_ *cobra.Command, args []string) error {
 		value = strings.Join(shown, ", ")
 	}
 	fmt.Printf("Set %s = %s\n", key, value)
+	if key != "currency" && p.DisplayCurrency != currency {
+		fmt.Printf("Prices are now shown in %s. To change that: trvl prefs set currency %s\n", p.DisplayCurrency, currency)
+	}
 	return nil
 }
 

@@ -309,10 +309,19 @@ func handleUpdatePreferencesWithPath(args map[string]any, path string, progress 
 	}
 
 	// Merge provided fields.
+	homes, currency := p.HomeAirports, p.DisplayCurrency
 	updated := mergePreferenceArgs(p, args)
+	summary := "Preferences updated."
 	if _, given := args["home_airports"]; given {
-		if err := updated.SetHomeAirports(updated.HomeAirports); err != nil {
+		typed, chosen := updated.HomeAirports, updated.DisplayCurrency
+		updated.HomeAirports = homes
+		if err := updated.SetHomeAirports(typed); err != nil {
 			return nil, nil, err
+		}
+		if argString(args, "display_currency") != "" {
+			updated.DisplayCurrency = chosen
+		} else if updated.DisplayCurrency != currency {
+			summary += " Prices are now shown in " + updated.DisplayCurrency + "."
 		}
 	}
 
@@ -321,7 +330,6 @@ func handleUpdatePreferencesWithPath(args map[string]any, path string, progress 
 		return nil, nil, fmt.Errorf("save preferences: %w", err)
 	}
 
-	summary := "Preferences updated."
 	content, err := buildAnnotatedContentBlocks(summary, updated)
 	if err != nil {
 		return nil, nil, err
