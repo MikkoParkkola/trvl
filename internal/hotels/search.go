@@ -43,9 +43,10 @@ const (
 	sharedHotelSearchTimeout = 60 * time.Second
 )
 
-// hotelAuxProviderTimeout is a variable so timeout behavior can be exercised
-// deterministically without making regression tests wait ten seconds.
-var hotelAuxProviderTimeout = 10 * time.Second
+// hotelAuxProviderTimeout is how long a search waits for the sources besides
+// Google. One slow source is enough to use all of it, so it stays well under
+// the 10 seconds a first answer may take (MIK-11819). A variable for tests.
+var hotelAuxProviderTimeout = 8 * time.Second
 
 // externalProviderRuntime is set by the MCP server when providers are configured.
 // It is nil when no external providers are available.
