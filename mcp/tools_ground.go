@@ -9,6 +9,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/ground"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"github.com/MikkoParkkola/trvl/internal/transfer"
 	"github.com/MikkoParkkola/trvl/internal/trip"
 	"github.com/MikkoParkkola/trvl/internal/weather"
@@ -31,7 +32,7 @@ func searchGroundTool() ToolDef {
 				"to":                      {Type: "string", Description: "Arrival city name"},
 				"return_date":             {Type: "string", Description: "Return date for a round-trip (YYYY-MM-DD, same format as date); omit for one-way. Outbound and inbound routes are tagged with a direction field."},
 				"date":                    {Type: "string", Description: "Departure date (YYYY-MM-DD)"},
-				"currency":                {Type: "string", Description: "Price currency (default: EUR)"},
+				"currency":                {Type: "string", Description: "Price currency (default: the saved display currency)"},
 				"type":                    {Type: "string", Description: "Filter: bus, train, ferry, or empty for all"},
 				"max_price":               {Type: "number", Description: "Maximum price filter (0 = no limit)"},
 				"provider":                {Type: "string", Description: "Restrict to provider: flixbus, regiojet, trainline, sncf, transitous, db, oebb, ns, vr, tallink, dfds, vikingline, eckeroline, ferryhopper, baolau (Asia; asked only when named)"},
@@ -185,7 +186,7 @@ func searchAirportTransfersTool() ToolDef {
 				"destination":  {Type: "string", Description: "Hotel, address, district, or city destination"},
 				"date":         {Type: "string", Description: "Travel date (YYYY-MM-DD)"},
 				"arrival_time": {Type: "string", Description: "Only include routes departing at or after this local time (HH:MM)"},
-				"currency":     {Type: "string", Description: "Price currency (default: EUR)"},
+				"currency":     {Type: "string", Description: "Price currency (default: the saved display currency)"},
 				"type":         {Type: "string", Description: "Filter: bus, train, taxi, tram, metro, mixed, or empty for all"},
 				"max_price":    {Type: "number", Description: "Maximum price filter (0 = no limit)"},
 				"provider":     {Type: "string", Description: "Restrict to provider: transitous, taxi, flixbus, regiojet, eurostar, db, sncf, trainline"},
@@ -236,7 +237,7 @@ func handleSearchGround(ctx context.Context, args map[string]any, elicit ElicitF
 	}
 
 	opts := ground.SearchOptions{
-		Currency:              argString(args, "currency"),
+		Currency:              currencyArg(args),
 		ReturnDate:            argString(args, "return_date"),
 		MaxPrice:              argFloat(args, "max_price", 0),
 		Type:                  argString(args, "type"),
@@ -392,7 +393,7 @@ func handleSearchAirportTransfers(ctx context.Context, args map[string]any, elic
 		Destination: argString(args, "destination"),
 		Date:        argString(args, "date"),
 		ArrivalTime: argString(args, "arrival_time"),
-		Currency:    argString(args, "currency"),
+		Currency:    currencyArg(args),
 		MaxPrice:    argFloat(args, "max_price", 0),
 		Type:        argString(args, "type"),
 	}
@@ -710,4 +711,16 @@ func compactGroundRoute(r models.GroundRoute) groundRouteOut {
 		out.Legs = append(out.Legs, leg)
 	}
 	return out
+}
+
+// currencyArg is the currency asked for, else the one saved in the preferences.
+func currencyArg(args map[string]any) string {
+	if typed := argString(args, "currency"); typed != "" {
+		return typed
+	}
+	prefs, err := preferences.Load()
+	if err != nil {
+		return ""
+	}
+	return prefs.DisplayCurrency
 }

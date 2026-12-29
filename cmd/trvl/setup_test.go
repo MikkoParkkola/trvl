@@ -381,3 +381,28 @@ func makeTestScanner(t *testing.T, f *os.File) *bufio.Scanner {
 	t.Helper()
 	return bufio.NewScanner(f)
 }
+
+func TestRunSetup_OffersTheCurrencyOfTheHome(t *testing.T) {
+	for _, c := range []struct{ typed, want string }{
+		{"JFK\n\n", "USD"},
+		{"JFK\nEUR\n", "EUR"},
+		{"\nEUR\n", "EUR"},
+	} {
+		dir := t.TempDir()
+		t.Setenv("HOME", dir)
+		t.Setenv("USERPROFILE", dir)
+		stdin, stdout := makeFakeStdin(t, c.typed+"\n\n\n\n\nn\n"), makeFakeStdout(t)
+		err := runSetup(setupConfig{stdin: stdin, stdout: stdout})
+		_, _ = stdin.Close(), stdout.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := preferences.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.DisplayCurrency != c.want || !p.CurrencyChosen {
+			t.Errorf("%q: currency %s, chosen %v, want %s, chosen", c.typed, p.DisplayCurrency, p.CurrencyChosen, c.want)
+		}
+	}
+}

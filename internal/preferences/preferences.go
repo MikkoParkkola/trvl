@@ -52,7 +52,9 @@ type Preferences struct {
 
 	// Currency & locale
 	DisplayCurrency string `json:"display_currency"` // "EUR"
-	Locale          string `json:"locale"`           // "en-FI"
+	// CurrencyChosen tells a currency the user picked from the preset one.
+	CurrencyChosen bool   `json:"currency_chosen,omitempty"`
+	Locale         string `json:"locale"` // "en-FI"
 
 	// Loyalty programmes
 	LoyaltyAirlines       []string              `json:"loyalty_airlines,omitempty"`        // IATA codes, e.g. ["KL", "AY"]
