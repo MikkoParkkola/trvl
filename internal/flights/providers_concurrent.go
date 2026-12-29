@@ -80,6 +80,10 @@ func runSkiplaggedProvider(ctx context.Context, client *batchexec.Client, origin
 		}}
 	}
 	result, err := SearchSkiplagged(ctx, origin, destination, date, opts)
+	if errors.Is(err, errStillAnswering) {
+		// Not the provider's answer, so the breaker must not count it.
+		return providerOutcome{cached: true, status: lateSkiplaggedStatus("skiplagged", "Skiplagged")}
+	}
 	if err != nil {
 		slog.Warn("skiplagged flight search failed", "origin", origin, "destination", destination, "date", date, "error", logredact.Err(err))
 		return providerOutcome{err: err, status: models.ProviderStatus{
@@ -91,14 +95,16 @@ func runSkiplaggedProvider(ctx context.Context, client *batchexec.Client, origin
 		}}
 	}
 	var flights []models.FlightResult
+	retrieved := ""
 	if result != nil {
-		flights = result.Flights
+		flights, retrieved = result.Flights, retrievedAtText(result.PageRetrievedAt)
 	}
 	return providerOutcome{flights: flights, succeeded: true, status: models.ProviderStatus{
-		ID:      "skiplagged",
-		Name:    "Skiplagged",
-		Status:  okOrNoHit(len(flights)),
-		Results: len(flights),
+		ID:          "skiplagged",
+		Name:        "Skiplagged",
+		Status:      okOrNoHit(len(flights)),
+		Results:     len(flights),
+		RetrievedAt: retrieved,
 	}}
 }
 

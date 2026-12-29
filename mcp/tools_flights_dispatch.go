@@ -96,7 +96,8 @@ func dispatchFlightSearch(ctx context.Context, args map[string]any, origin, dest
 	if multiAirportRoute(origins, dests) {
 		return flights.SearchAirportList(ctx, origins, dests, date, opts)
 	}
-	return flights.SearchFlights(ctx, origins[0], dests[0], date, opts)
+	// The reply names a source still answering, and how to get its fares.
+	return flights.SearchFlights(flights.WithLateFares(ctx), origins[0], dests[0], date, opts)
 }
 
 // multiAirportRoute reports whether a search spans more than one airport on

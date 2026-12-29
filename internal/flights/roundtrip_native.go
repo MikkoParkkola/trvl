@@ -30,6 +30,9 @@ var nativeSkiplagged = SearchSkiplagged
 const nativeSkiplaggedID = "native_roundtrip:skiplagged"
 
 func nativeSkiplaggedFailure(err error) models.ProviderStatus {
+	if errors.Is(err, errStillAnswering) {
+		return lateSkiplaggedStatus(nativeSkiplaggedID, "Skiplagged (native round-trip)")
+	}
 	return models.ProviderStatus{
 		ID:     nativeSkiplaggedID,
 		Name:   "Skiplagged (native round-trip)",
@@ -58,7 +61,7 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 		for _, f := range result.Flights {
 			// Keep only rows with both directions, one booking or several. A one-way result here would duplicate
 			// the outbound leg already covered by composition.
-			if f.FareType == models.FareRoundTrip || f.FareType == models.FareSplitTickets {
+			if coversBothWays(f) {
 				native = append(native, f)
 			} else {
 				oneWay++
@@ -72,6 +75,9 @@ func searchNativeRoundTrip(ctx context.Context, client *batchexec.Client, origin
 		Name:    "Skiplagged (native round-trip)",
 		Status:  okOrNoHit(len(native)),
 		Results: len(native),
+	}
+	if result != nil {
+		status.RetrievedAt = retrievedAtText(result.PageRetrievedAt)
 	}
 	if len(native) == 0 {
 		status.FixHint = "no native round-trip fare returned; composed pairs used instead"
@@ -174,6 +180,12 @@ func searchGoogleNativeRoundTrip(ctx context.Context, client *batchexec.Client, 
 		status.FixHint = "no native round-trip fare returned; composed pairs used instead"
 	}
 	return native, []models.ProviderStatus{status}
+}
+
+// coversBothWays reports whether f's price is for both directions, in one
+// booking or several.
+func coversBothWays(f models.FlightResult) bool {
+	return f.FareType == models.FareRoundTrip || f.FareType == models.FareSplitTickets
 }
 
 // tagGoogleNativeRoundTrip converts raw Google Flights itineraries from a native

@@ -41,3 +41,13 @@ func TestRetrievedAtIsInTheJSONOnlyWhenSet(t *testing.T) {
 		t.Fatalf("json = %s, want no retrieved_at", unset)
 	}
 }
+
+func TestFareAgeLinesNameSkiplagged(t *testing.T) {
+	now := time.Date(2026, 12, 29, 12, 5, 0, 0, time.UTC)
+	for _, id := range []string{"skiplagged", "native_roundtrip:skiplagged"} {
+		got := FareAgeLines([]ProviderStatus{{ID: id, RetrievedAt: "2026-12-29T12:01:00Z"}}, now, time.UTC)
+		if !strings.HasPrefix(got, "Skiplagged fares from 12:01, ") {
+			t.Errorf("%s: %q", id, got)
+		}
+	}
+}

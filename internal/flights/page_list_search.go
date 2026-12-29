@@ -127,6 +127,7 @@ func SetListPageClientForTest(c *batchexec.Client) (restore func()) {
 // the first pair gets an ordinary page. Trip search's own expansion keeps
 // SearchMultiAirport, where the first pair gets the page.
 func SearchAirportList(ctx context.Context, origins, destinations []string, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	ctx = withoutLateFares(ctx) // LateFares takes one airport either way
 	opts.defaults()
 	p := &listPage{date: date, returnDate: opts.ReturnDate, skippedFrom: map[string]string{}, skippedTo: map[string]string{}}
 	from := onListPage(origins, p.skippedFrom)

@@ -442,6 +442,9 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 			googleResult, googleErr = res, err
 			warm = pageNotSent(err)
 		}
+		if googleErr == nil && googleResult != nil {
+			fareFound(ctx, opts, googleResult.Flights)
+		}
 	}
 	// The other sources are asked in the currency the search ranks in, so they
 	// run at the same time as Google and as each other, with bounded parallelism,
@@ -475,7 +478,7 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	}
 	var outcomes []providerOutcome
 	together(askGoogle, func() {
-		outcomes = runProviderTasks(ctx, tasks, providerConcurrencyLimit, EffectiveProviderTimeout(opts.ProviderTimeout))
+		outcomes = runProviderTasks(ctx, tellingFares(ctx, opts, tasks), providerConcurrencyLimit, EffectiveProviderTimeout(opts.ProviderTimeout))
 	})
 	googleSucceeded := googleErr == nil && !warm
 

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// FareAgeLines says how old the Google fares of a stored answer are, one line
+// FareAgeLines says how old the fares of a stored answer are, one line
 // per row that carries retrieved_at: "Google fares from 11:05, 2 h ago". The
 // clock and zone come from the caller, so the time reads in the user's own.
 func FareAgeLines(statuses []ProviderStatus, now time.Time, loc *time.Location) string {
@@ -16,7 +16,11 @@ func FareAgeLines(statuses []ProviderStatus, now time.Time, loc *time.Location) 
 		if err != nil {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("Google fares from %s, %s ago", at.In(loc).Format("15:04"), fareAge(now.Sub(at))))
+		source := "Google"
+		if strings.HasSuffix(st.ID, "skiplagged") {
+			source = "Skiplagged"
+		}
+		lines = append(lines, fmt.Sprintf("%s fares from %s, %s ago", source, at.In(loc).Format("15:04"), fareAge(now.Sub(at))))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -65,6 +69,10 @@ const FixHintRowsLeftOut = "ROWS_LEFT_OUT"
 // because its user action's one Google page was not its to spend: the
 // FixHint says why (MIK-11488 RT.7).
 const FixHintGoogleNotAsked = "GOOGLE_NOT_ASKED"
+
+// FixHintLateFares marks a source that was still answering when the prices
+// were shown; a search for that source alone gets its fares.
+const FixHintLateFares = "LATE_FARES"
 
 // FixHintGoogleRetryLink marks a Google Flights row without fares: its
 // FixHint says when Google can be asked again and gives the page to open in a

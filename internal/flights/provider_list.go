@@ -143,6 +143,7 @@ var flightCurrencyConverter currencyConverter = destinations.ConvertCurrency
 // statuses are the provider's. Each provider's budget is
 // opts.ProviderTimeout (see EffectiveProviderTimeout).
 func SearchProviders(ctx context.Context, names []string, origin, dest, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	ctx = withoutLateFares(ctx) // a named source is waited for
 	// Read the seam once, on the caller's goroutine: a task that outlives its
 	// timeout must not read the variable later.
 	// A provider never gets the budget: the ceiling is in the ranking currency
@@ -163,7 +164,7 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 			}
 			// Not every source takes every filter, so trvl holds its answer to them.
 			res.Flights = filterFlightResults(res.Flights, providerOpts)
-			status := models.ProviderStatus{ID: name, Name: name, Status: okOrNoHit(len(res.Flights)), Results: len(res.Flights)}
+			status := models.ProviderStatus{ID: name, Name: name, Status: okOrNoHit(len(res.Flights)), Results: len(res.Flights), RetrievedAt: retrievedAtText(res.PageRetrievedAt)}
 			if len(res.ProviderStatuses) > 0 {
 				res.ProviderStatuses[0].Results = len(res.Flights)
 				status = res.ProviderStatuses[0]
@@ -180,6 +181,9 @@ func SearchProviders(ctx context.Context, names []string, origin, dest, date str
 	intake := newFareIntake(ctx, RankingCurrency(opts))
 	if len(outcomes) == 1 && outcomes[0].result != nil {
 		answer := *outcomes[0].result
+		if st := outcomes[0].status; len(answer.ProviderStatuses) == 0 && st.RetrievedAt != "" {
+			answer.ProviderStatuses = []models.ProviderStatus{st} // the age of a kept answer
+		}
 		ranked, implRanked := dropImplausible(intake.take(answer.Flights), origin, dest, opts.ReturnDate)
 		var implApart map[string]int
 		intake.unranked, implApart = dropImplausible(intake.unranked, origin, dest, opts.ReturnDate)

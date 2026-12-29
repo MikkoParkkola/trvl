@@ -33,11 +33,6 @@ func calendarServer(t *testing.T, price func(day string) float64) *[]map[string]
 			} `json:"params"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&rpc)
-		w.Header().Set("Mcp-Session-Id", "s")
-		if rpc.Method == "initialize" {
-			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
-			return
-		}
 		if rpc.Params.Name != "sk_flex_departure_calendar" {
 			http.Error(w, "unexpected tool "+rpc.Params.Name, http.StatusBadRequest)
 			return
