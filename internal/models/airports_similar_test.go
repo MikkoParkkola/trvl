@@ -27,10 +27,8 @@ func TestSimilarCities(t *testing.T) {
 	if got := SimilarCities("Helsinkii", 3); len(got) == 0 || got[0] != "helsinki" {
 		t.Fatalf("SimilarCities(Helsinkii) = %v, want helsinki first", got)
 	}
-	if got := SimilarCities("Torino", 3); len(got) != 0 {
-		// Turin is absent from the table; nothing within distance 2 should
-		// masquerade as it.
-		t.Fatalf("SimilarCities(Torino) = %v, want none", got)
+	if got := SimilarCities("Zzyzxville", 3); len(got) != 0 {
+		t.Fatalf("SimilarCities(Zzyzxville) = %v, want none", got)
 	}
 	if got := SimilarCities("", 3); got != nil {
 		t.Fatalf("empty name must return nil, got %v", got)

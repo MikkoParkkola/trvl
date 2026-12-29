@@ -6,5 +6,6 @@
 # apply in the first place rather than to code that has not been split yet.
 CHANGELOG.md # reason: append-only public release history stays root-visible for users and release tooling
 internal/ground/ferryhopper_ports.txt # reason: generated port list (one Ferryhopper get_ports name per line), regenerate with go run ./scripts/ferryhopper-ports
+internal/models/data/airport_coords.csv # reason: airport data table from OurAirports (public domain), one scheduled airport per line; data, not code
 llms-full.txt # reason: generated reference of every command, flag and JSON field; regenerate with go test ./cmd/trvl -run LLMSTxt -update, never edit by hand
 THIRD-PARTY-LICENSES # reason: generated licence texts of the compiled-in modules, one section per module; regenerate with go run ./scripts/licenses, never edit by hand

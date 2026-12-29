@@ -59,7 +59,7 @@ func flightsCmd() *cobra.Command {
 		Short: "Search flights between airports (supports multi-airport)",
 		Long: `Search flights between airports on a specific date.
 
-ORIGIN and DESTINATION are IATA codes, comma-separated for multi-airport.
+ORIGIN and DESTINATION are cities ("New York") or airport codes, comma-separated for several.
 DATE is the departure date in YYYY-MM-DD format.
 
 For fixed dates in economy or business, with any number of stops or non-stop
@@ -132,8 +132,8 @@ Examples:
 				}
 			}
 
-			origins := flights.ParseAirports(originArg)
-			destinations := flights.ParseAirports(destArg)
+			origins := flights.ParseFlightLocations(originArg)
+			destinations := flights.ParseFlightLocations(destArg)
 
 			// Surface the booking window: lead time is one of the strongest fare
 			// levers, and trvl knows "now", so it can flag last-minute / too-early
@@ -155,7 +155,7 @@ Examples:
 			}
 			for _, code := range origins {
 				if err := models.ValidateIATA(code); err != nil {
-					return fmt.Errorf("invalid origin: %w", err)
+					return fmt.Errorf("invalid origin: %w", models.UnresolvedPlace(code))
 				}
 			}
 			if len(destinations) == 0 {
@@ -163,7 +163,7 @@ Examples:
 			}
 			for _, code := range destinations {
 				if err := models.ValidateIATA(code); err != nil {
-					return fmt.Errorf("invalid destination: %w", err)
+					return fmt.Errorf("invalid destination: %w", models.UnresolvedPlace(code))
 				}
 			}
 

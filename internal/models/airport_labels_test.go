@@ -19,8 +19,8 @@ func TestAirportsInCity_CatalogLabels(t *testing.T) {
 	for q, want := range map[string]string{
 		"Luton":      "LTN",
 		"Nottingham": "EMA",
-		"San Jose":   "SJO,SJD",
-		"San José":   "SJO,SJD",
+		"San Jose":   "SJO,SYQ,SJD,SJI,SJC",
+		"San José":   "SJO,SYQ,SJD,SJI,SJC",
 		"Venezia":    "VCE",
 		"Stansted":   "STN",
 		"Bergamo":    "BGY",

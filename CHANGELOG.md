@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `trvl flights` takes city names: `trvl flights Sacramento "New York" 2027-05-01`. It used to take airport codes only (MIK-12030).
+- trvl knows all 4,011 airports with scheduled flights instead of 212, so every city with an airport works by name, also for AI assistants, `trvl airports` and `trvl airport-transfer`. A name that fits several places, such as Springfield, is refused with the airports to choose from (MIK-12030).
+
 ### Changed
 
 - Searches answer sooner. A flight search asks Google Flights, Kiwi, Skiplagged and the airlines at the same time, and a round trip asks for its fares and both of its legs at the same time. A hotel search asks its other sources while Google's pages load. Before, each waited for the one before it (MIK-11819).
@@ -20,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Free text reads places the way people write them: "New York to London tomorrow", "Helsinki to Tromsø" and "plan a trip to Ho Chi Minh City" now work. A name that fits several cities is left open; "HEL to San Jose" used to search San Diego (MIK-12030).
+- Without a starting point, trvl takes an airport near you. In a city it did not know it took the country's main airport, so someone on Tenerife got Madrid (MIK-12030).
 - `trvl prices rebook` compares what both stays cost in full, for the guests you saved. It used to compare the price of your booking with a price per night, so a stay of several nights could look like a large saving. A price in another currency is refused instead of saved (MIK-11820).
 - `trvl prices rebook` no longer tells you to re-book when a price is lower. trvl does not know which room you booked, so it says the price is lower and what to compare first. In JSON the action is `check_lower_price` instead of `rebook_lower_price`, and `trvl arbitrage-report` gives such a finding low confidence (MIK-11820).
 - When Kiwi or Skiplagged refuses a request, trvl stops asking that source for as long as it says, or for a minute when it names no time. The next `trvl` command keeps to that too. Before, the next search, or the search for cheaper days, could ask again at once (MIK-11819).

@@ -356,7 +356,12 @@ func samePlace(a, b string) bool {
 		return true
 	}
 	ca, cb := models.ResolveAirportCity(a), models.ResolveAirportCity(b)
-	return ca != a && ca == cb
+	if ca == a || ca != cb {
+		return false
+	}
+	from, okA := models.LookupAirport(a)
+	to, okB := models.LookupAirport(b)
+	return !okA || !okB || from.Serves(to.Latitude, to.Longitude) // Portland is in Oregon and in Maine
 }
 
 // legDepartDate extracts the date prefix of a leg's departure time

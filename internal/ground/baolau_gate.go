@@ -74,6 +74,9 @@ func baolauTablePlace(name string) (p baolauPlace, known bool) {
 		}
 		// "Hanoi (Soc Son)": the town without the district.
 		city, _, _ := strings.Cut(a.City, " (")
+		if preferences.Fold(city) == want && len(city) != len(name) {
+			city = name // "Hue" as typed: Baolau is asked without the accents of "Huế"
+		}
 		if p.City == "" || preferences.Fold(city) == want {
 			p.City = city
 		}

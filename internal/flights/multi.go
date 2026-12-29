@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -171,42 +172,31 @@ func ParseAirports(s string) []string {
 
 // ParseFlightLocations extends ParseAirports with city-name resolution.
 // Each comma-separated token is treated as:
-//   - An IATA code (exactly 3 uppercase ASCII letters) → kept as-is
-//   - A known city name → expanded to all airports serving that city
-//   - Anything else → kept as-is (unknown code passthrough)
+//   - An airport code → kept as-is, upper-cased (models.IsAirportToken tells
+//     "HEL" and "hel" from the city "Pau")
+//   - A known city name → expanded to the airports serving that city
+//   - Anything else → upper-cased and kept (unknown code passthrough)
 //
 // Returned slice contains no duplicates and preserves encounter order.
 func ParseFlightLocations(s string) []string {
-	tokens := ParseAirports(s)
-	if len(tokens) == 0 {
-		return tokens
-	}
-	seen := make(map[string]struct{}, len(tokens))
-	out := make([]string, 0, len(tokens))
-	for _, token := range tokens {
-		if models.IsIATACode(token) {
-			if _, ok := seen[token]; !ok {
-				seen[token] = struct{}{}
-				out = append(out, token)
-			}
-			continue
-		}
-		airports := models.ResolveCityToAirports(token)
-		if len(airports) == 0 {
-			// Our static map is incomplete — pass unknown tokens through so
-			// the search layer can reject them with a clear error.
-			if _, ok := seen[token]; !ok {
-				seen[token] = struct{}{}
-				out = append(out, token)
-			}
-			continue
-		}
-		for _, code := range airports {
-			if _, ok := seen[code]; !ok {
-				seen[code] = struct{}{}
+	var out []string
+	add := func(codes ...string) {
+		for _, code := range codes {
+			if !slices.Contains(out, code) {
 				out = append(out, code)
 			}
 		}
+	}
+	for _, token := range strings.Split(s, ",") {
+		token = strings.TrimSpace(token)
+		if token == "" {
+			continue
+		}
+		airports := models.ResolveCityToAirports(token)
+		if len(airports) == 0 || models.IsAirportToken(token) {
+			airports = []string{strings.ToUpper(token)}
+		}
+		add(airports...)
 	}
 	return out
 }

@@ -74,7 +74,7 @@ func TestEstimateMilesEarned_Oneworld_Business(t *testing.T) {
 
 func TestEstimateMilesEarned_UnknownAirports(t *testing.T) {
 	// Unknown airports: should return 0 miles (can't calculate distance)
-	est := EstimateMilesEarned("XXX", "YYY", "economy", "BA", "oneworld", 0)
+	est := EstimateMilesEarned("QQQ", "QQX", "economy", "BA", "oneworld", 0)
 	if est.Miles != 0 && est.Miles != 500 {
 		// With 0 distance, 0*mult = 0 but min-500 only applies if distMiles > 0
 		t.Errorf("expected 0 miles for unknown airports, got %d", est.Miles)
@@ -153,9 +153,9 @@ func TestGreatCircleDistanceKm(t *testing.T) {
 	}
 
 	// Unknown airport
-	d = GreatCircleDistanceKm("HEL", "XXX")
+	d = GreatCircleDistanceKm("HEL", "QQQ")
 	if d != 0 {
-		t.Errorf("HEL->XXX: expected 0, got %d", d)
+		t.Errorf("HEL->QQQ: expected 0, got %d", d)
 	}
 }
 

@@ -208,7 +208,7 @@ func TestAirportForLocation(t *testing.T) {
 		{"Nowhereville", "ZZ", ""},
 	}
 	for _, tc := range cases {
-		if got := airportForLocation(tc.city, tc.country); got != tc.want {
+		if got := airportForLocation(Location{City: tc.city, Country: tc.country}); got != tc.want {
 			t.Errorf("airportForLocation(%q,%q) = %q, want %q", tc.city, tc.country, got, tc.want)
 		}
 	}
@@ -263,5 +263,24 @@ func TestGeoDisabledByEnv(t *testing.T) {
 	t.Setenv("CI", "true")
 	if !geoDisabledByEnv() {
 		t.Fatal("CI=true should disable geo")
+	}
+}
+
+func TestAirportForLocation_NearTheTraveller(t *testing.T) {
+	for name, tc := range map[string]struct {
+		loc  Location
+		want string
+	}{
+		"unknown town on Tenerife":        {Location{City: "Arona", Country: "ES", Lat: 28.10, Lon: -16.68}, "TFS"},
+		"the same without coordinates":    {Location{City: "Arona", Country: "ES"}, "MAD"},
+		"Columbus in Georgia, not Ohio":   {Location{City: "Columbus", Country: "US", Lat: 32.46, Lon: -84.99}, "CSG"},
+		"a namesake in another country":   {Location{City: "Bordeaux", Country: "US"}, "JFK"},
+		"a shared name with coordinates":  {Location{City: "Springfield", Country: "US", Lat: 37.21, Lon: -93.29}, "SGF"},
+		"London keeps its first airport":  {Location{City: "London", Country: "GB", Lat: 51.51, Lon: -0.13}, "LCY"},
+		"nowhere near an airport, by hub": {Location{City: "Nowhereville", Country: "AU", Lat: -25.0, Lon: 128.0}, "SYD"},
+	} {
+		if got := airportForLocation(tc.loc); got != tc.want {
+			t.Errorf("%s: airportForLocation = %q, want %q", name, got, tc.want)
+		}
 	}
 }

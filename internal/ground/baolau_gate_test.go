@@ -74,6 +74,9 @@ func TestBaolauGateAsksOnlyPlausiblePairsInTheRegion(t *testing.T) {
 }
 
 func TestBaolauTableCityDropsTheDistrict(t *testing.T) {
+	if p, ok := baolauTablePlace("Lampang"); !ok || p.Country != "TH" || p.City != "Lampang" {
+		t.Errorf("Lampang, whose row names no town = %+v, %v", p, ok)
+	}
 	if p, ok := baolauTablePlace("Hanoi"); !ok || p.Country != "VN" || p.City != "Hanoi" {
 		t.Errorf("Hanoi = %+v %v, want VN Hanoi (no district in brackets)", p, ok)
 	}
