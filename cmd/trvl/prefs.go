@@ -34,6 +34,12 @@ Examples:
 		RunE: runPrefsShow,
 	}
 
+	cmd.AddCommand(&cobra.Command{
+		Use:   "show",
+		Short: "Show current preferences, as prefs alone does",
+		Args:  cobra.NoArgs,
+		RunE:  runPrefsShow,
+	})
 	cmd.AddCommand(prefsSetCmd())
 	cmd.AddCommand(prefsEditCmd())
 	cmd.AddCommand(prefsInitCmd())

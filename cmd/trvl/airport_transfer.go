@@ -46,9 +46,13 @@ Examples:
 			if err != nil {
 				return err
 			}
+			destination, err := cityArg(args[1])
+			if err != nil {
+				return err
+			}
 			input := trip.AirportTransferInput{
 				AirportCode: airport,
-				Destination: args[1],
+				Destination: destination,
 				Date:        args[2],
 				ArrivalTime: arrivalAfter,
 				Currency:    currency,

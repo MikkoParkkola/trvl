@@ -45,8 +45,14 @@ Examples:
   trvl ground Prague Budapest 2026-07-01 --max-price 30`,
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			from := args[0]
-			to := args[1]
+			from, err := cityArg(args[0])
+			if err != nil {
+				return err
+			}
+			to, err := cityArg(args[1])
+			if err != nil {
+				return err
+			}
 			date := args[2]
 
 			opts := ground.SearchOptions{
