@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Without a Skyscanner partner key, which travellers cannot get, `trvl cars` ends with a link to compare the prices for that airport and those dates. It used to stop at "SKYSCANNER_API_KEY is not configured". `trvl prefs show` works, too (MIK-12048).
 - `home` works wherever a command asks for a city, such as `trvl weather home` or `trvl ground home Prague 2027-05-01`: it stands for your saved home. trvl used to look up a place called "home" and showed its weather without a warning (MIK-12046).
 - When the first command of a day is a quick one, such as `trvl --help`, or has no connection, the next command sends the anonymous daily count. trvl used to skip that day (MIK-12044).
 - `trvl prefs set home Helsinki` works, by city or airport code, and `home` works as the origin of every command that takes one airport. A city used to be saved as typed, and later searches then asked for an airport called "HELSINKI"; a name that is no airport is now refused, also from AI assistants (MIK-12043).
