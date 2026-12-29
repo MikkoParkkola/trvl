@@ -759,3 +759,17 @@ func TestUpdatePreferences_AChosenEuroStays(t *testing.T) {
 		t.Errorf("the first home changed a chosen EUR to %s", got)
 	}
 }
+
+func TestUpdatePreferences_CurrencyIsACode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.json")
+	if _, _, err := handleUpdatePreferencesWithPath(map[string]any{"display_currency": "dollars"}, path, nil); err == nil {
+		t.Error("a word was saved as the currency")
+	}
+	_, saved, err := handleUpdatePreferencesWithPath(map[string]any{"display_currency": "usd"}, path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := saved.(*preferences.Preferences).DisplayCurrency; got != "USD" {
+		t.Errorf("currency %q, want USD", got)
+	}
+}
