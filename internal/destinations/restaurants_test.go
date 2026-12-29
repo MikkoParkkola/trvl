@@ -42,7 +42,7 @@ func (m *fakeMap) start(t *testing.T) {
 func eateries(places map[string]float64) string {
 	var rows []string
 	for name, lat := range places {
-		rows = append(rows, `{"id":`+strconv.Itoa(len(rows))+`,"type":"`+name+`","lat":`+strconv.FormatFloat(lat, 'f', 4, 64)+`,"lon":12.48,"tags":{"amenity":"restaurant","name":"`+name+`"}}`)
+		rows = append(rows, `{"lat":`+strconv.FormatFloat(lat, 'f', 4, 64)+`,"lon":12.48,"tags":{"amenity":"restaurant","name":"`+name+`"}}`)
 	}
 	return `{"elements":[` + strings.Join(rows, ",") + `]}`
 }
@@ -124,8 +124,8 @@ func TestAFullMapAnswerAsksCloser(t *testing.T) {
 	defer func() { setTestOverpassURL(before); clearAllCaches() }()
 
 	got, err := SearchRestaurants(t.Context(), 41.89, 12.48, "", 3)
-	if err != nil || len(got) != 3 || got[0].Name != "Next door" {
-		t.Errorf("places = %+v, %v; want the one next door first, then farther ones", got, err)
+	if err != nil || len(got) != 1 || got[0].Name != "Next door" {
+		t.Errorf("places = %+v, %v; want only the one next door: the rest may not be the nearest", got, err)
 	}
 }
 

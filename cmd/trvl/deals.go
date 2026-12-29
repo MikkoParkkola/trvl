@@ -50,6 +50,9 @@ Examples:
 			if err != nil {
 				return err
 			}
+			if !result.Success {
+				return fmt.Errorf("no deal feed answered: %s", result.Error)
+			}
 
 			if format == "json" {
 				return models.FormatJSON(os.Stdout, result)
@@ -69,9 +72,6 @@ Examples:
 }
 
 func printDealsTable(ctx context.Context, targetCurrency string, result *deals.DealsResult) error {
-	if !result.Success {
-		return fmt.Errorf("no deal feed answered: %s", result.Error)
-	}
 	if result.Error != "" {
 		_, _ = fmt.Fprintf(os.Stderr, "Some sources failed: %s\n", result.Error)
 	}

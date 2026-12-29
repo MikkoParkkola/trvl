@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -158,27 +157,17 @@ func fetchPOIs(ctx context.Context, query func(radius int) string, radius int, l
 	if err != nil {
 		return nil, err
 	}
-	// A cut list says nothing about distance. The smaller circles come whole;
-	// what the wider ones gave stays, in case the small one holds few places.
+	// A cut list says nothing about distance: a smaller circle comes whole. A
+	// smaller circle without a named place leaves the wider answer.
 	for r := radius / 4; len(elements) >= osmMax && r >= 50; r /= 4 {
 		closer, err := askOverpass(ctx, query(r))
 		if err != nil {
 			return nil, err
 		}
-		cut := len(closer) >= osmMax
-		seen := make(map[string]bool, len(closer))
-		for _, e := range closer {
-			seen[e.Type+strconv.FormatInt(e.ID, 10)] = true
-		}
-		for _, e := range elements {
-			if !seen[e.Type+strconv.FormatInt(e.ID, 10)] {
-				closer = append(closer, e)
-			}
-		}
-		elements = closer
-		if !cut {
+		if len(parseOverpassElements(closer, lat, lon, category)) == 0 {
 			break
 		}
+		elements = closer
 	}
 
 	pois := parseOverpassElements(elements, lat, lon, category)

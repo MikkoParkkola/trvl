@@ -223,9 +223,9 @@ var (
 	// "starting at just 99€".
 	textPrice = regexp.MustCompile(`(?i:\b(?:from|starting at|starts? at|only|just)\s+(?:(?:only|just|around)\s+)?)(` + money + `)`)
 	// saving is an amount nobody pays: "save up to £100", "£50 off",
-	// "$300 travel credit".
-	saving = regexp.MustCompile(`(?i:\b(?:save|saving|savings of|discount of|was|worth)\s+(?:(?:up to|over|around|an extra|at least)\s+)?)` + money +
-		`|` + money + `\s*(?i:(?:off|discount|savings?|cheaper|cash ?back)\b|(?:[a-z]+\s+)?(?:credits?|vouchers?|gift cards?)\b)`)
+	// "$300 travel credit". It leaves "£99 off-peak".
+	saving = regexp.MustCompile(`(?i:\b(?:save|saving|savings of|discount(?: of)?|was|worth)\s+(?:(?:up to|over|more than|as much as|around|an extra|at least)\s+)?)` + money +
+		`|` + money + `\s*(?i:off(?:[^\w-]|$)|(?:discount|savings?|deposit|cash ?back)\b|(?:[a-z]+\s+)?(?:credits?|vouchers?|gift cards?)\b)`)
 
 	// placeName is up to four capitalised words: "Rome", "Ho Chi Minh City",
 	// "Rio de Janeiro".

@@ -23,6 +23,8 @@ func TestParseRSS_OnlyPricedOffers(t *testing.T) {
 <item><title>Lisbon in May</title><description>Worth $900, now from 1 299 € with £50 off</description></item>
 <item><title>How to use a $300 travel credit</title><category>Guides</category></item>
 <item><title>Get £20 off hotels</title></item>
+<item><title>Island week</title><description>Only £50 deposit now, from £640 in all</description></item>
+<item><title>Paris for £99 off-peak</title></item>
 <item><title>Beach week for $700</title><category>London → Nowhereville</category><category>Nowhereville → Rome</category></item>
 <item><title>City week for $800</title><category>London, UK → Rome, Italy</category></item>
 </channel></rss>`), "fly4free")
@@ -35,6 +37,8 @@ func TestParseRSS_OnlyPricedOffers(t *testing.T) {
 		{Title: "Flights from London to Bali for £423", Price: 423, Currency: "GBP", Origin: "London", Destination: "Bali"},
 		{Title: "Save £100 on a weekend in Rome", Price: 399, Currency: "GBP"},
 		{Title: "Lisbon in May", Price: 1299, Currency: "EUR"},
+		{Title: "Island week", Price: 640, Currency: "GBP"},
+		{Title: "Paris for £99 off-peak", Price: 99, Currency: "GBP"},
 		{Title: "Beach week for $700", Price: 700, Currency: "USD"},
 		{Title: "City week for $800", Price: 800, Currency: "USD", Origin: "London", Destination: "Rome"},
 	}
