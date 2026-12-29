@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The same hotel room found on two sites is shown once with both prices, also when the sites name it differently, such as "Deluxe King Room" and "King Deluxe". Two different rooms that share a name stay apart. `exact_room_match` changes with it: two sellers' rooms from different sites are only joined under it when bed, size and the rest agree, not on the name alone (MIK-11659).
+
 ## [1.40.0] - 2026-12-29
 
 ### Added

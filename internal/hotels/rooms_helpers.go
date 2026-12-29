@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -322,6 +323,7 @@ func partnersToRoomTypes(providers []models.ProviderPrice, defaultCurrency strin
 			ProviderURL:     p.ProviderURL,
 			Source:          "google_hotels", // Google fetched it; p.Provider is the seller
 			MatchConfidence: match,
+			nameInvented:    true,
 		})
 	}
 	return rooms
@@ -536,9 +538,9 @@ func displayProvider(p string) string {
 	}
 }
 
-// mergeRoomTypes combines Google and Booking room lists. Booking rooms with
-// richer data (descriptions, amenities) are preferred when a room name matches.
-// Non-matching Booking rooms are appended to the result.
+// mergeRoomTypes combines the rooms of a further source (booking) with those
+// found so far (google). Rates that sameRooms finds to be a listed room fold
+// into it; the other rows are appended unchanged.
 func mergeRoomTypes(google, booking []RoomType) []RoomType {
 	if len(booking) == 0 {
 		return google
@@ -546,42 +548,30 @@ func mergeRoomTypes(google, booking []RoomType) []RoomType {
 	if len(google) == 0 {
 		return booking
 	}
-	pos := make(map[string]int, len(google))
-	for i, g := range google {
-		pos[mergeKey(g.Name)] = i
-	}
+	joins := sameRooms(google, booking)
 	out := append([]RoomType(nil), google...)
-	hit := make(map[string]bool)
-	for _, b := range booking {
-		k := mergeKey(b.Name)
-		i, ok := pos[k]
-		if !ok {
-			continue
-		}
-		out[i] = foldBookingRate(out[i], google[i], b, !hit[k])
-		hit[k] = true
-	}
-	for _, b := range booking {
-		if !hit[mergeKey(b.Name)] {
-			out = append(out, b) // only Booking lists this room
+	for j, b := range booking {
+		if i, ok := joins[j]; ok {
+			out[i] = foldBookingRate(out[i], google[i], b)
+		} else {
+			out = append(out, b)
 		}
 	}
 	return out
 }
 
-// mergeKey is the room name lowercased, with surrounding whitespace trimmed.
-func mergeKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
-
 // foldBookingRate adds one Booking rate to the room built so far (cur) for the
 // Google room orig. Starting from cur lets several Booking rates for one room
-// each add a quote (#828); orig's own quote goes in only on the first match.
+// each add a quote (#828); orig's own quote goes in only while cur has none,
+// so a later merge does not list it twice.
 // A priced Google room keeps its own numbers, with Booking's quotes kept in
 // InventoryOptions, so the headline, watch, confidence and readiness all read
 // one seller (#808, #823). An unpriced Google room takes a Booking quote
 // whole: the first priced one, replaced later only by a quote that can
 // headline as verified when the adopted one cannot.
-func foldBookingRate(cur, orig, b RoomType, first bool) RoomType {
-	if first {
+func foldBookingRate(cur, orig, b RoomType) RoomType {
+	cur.written = slices.Concat(asWritten(cur), asWritten(b))
+	if len(cur.InventoryOptions) == 0 {
 		cur.InventoryOptions = appendRoomInventoryOption(cur.InventoryOptions, roomInventoryQuote(orig))
 	}
 	cur.InventoryOptions = appendRoomInventoryOption(cur.InventoryOptions, roomInventoryQuote(b))
@@ -629,6 +619,7 @@ func adoptQuote(room, donor RoomType) RoomType {
 	adopted.MaxGuests = room.MaxGuests
 	adopted.Amenities = room.Amenities
 	adopted.InventoryOptions = room.InventoryOptions
+	adopted.written = room.written
 	return adopted
 }
 

@@ -492,6 +492,7 @@ func roomTypeFromSearchRoom(hotel models.HotelResult, room models.Room, need mod
 		Currency:           strings.ToUpper(strings.TrimSpace(room.Currency)),
 		Provider:           provider,
 		ProviderURL:        providerURL,
+		Source:             room.Source,
 		RateID:             room.RateID,
 		RatePlanName:       room.RatePlanName,
 		MatchConfidence:    matchConfidence,
@@ -588,7 +589,7 @@ func mergeDetailAndSearchInventoryRooms(detailRooms, searchRooms []hotels.RoomTy
 	}
 	out := make([]hotels.RoomType, 0, len(detailRooms)+len(searchRooms))
 	seen := make(map[string]struct{}, len(detailRooms)+len(searchRooms))
-	for _, room := range append(detailRooms, searchRooms...) {
+	for i, room := range append(detailRooms, searchRooms...) {
 		key := strings.ToLower(strings.Join([]string{
 			room.Provider,
 			room.Name,
@@ -597,7 +598,9 @@ func mergeDetailAndSearchInventoryRooms(detailRooms, searchRooms []hotels.RoomTy
 			fmt.Sprintf("%.2f", comparableRoomPrice(room)),
 			room.MatchConfidence,
 		}, "|"))
-		if _, ok := seen[key]; ok {
+		// Only a search row can repeat a rate. Two detail rooms with one name and
+		// price were kept apart on purpose.
+		if _, ok := seen[key]; ok && i >= len(detailRooms) {
 			continue
 		}
 		seen[key] = struct{}{}

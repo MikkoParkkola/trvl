@@ -16,6 +16,10 @@ func accommodationOffersFromRooms(hotel models.HotelResult, rooms []hotels.RoomT
 	}
 	groups := groupRoomsByInventoryIdentity(rooms, need, checkedAt)
 	offers := make([]models.AccommodationOffer, 0, len(groups))
+	sameID := make(map[string]int, len(groups))
+	for _, group := range groups {
+		sameID[offerIDForRoom(hotel, canonicalRoomKey(group.selectedRoom))]++
+	}
 	for _, group := range groups {
 		room := group.selectedRoom
 		selectedQuote := selectedInventoryQuote(group.quotes)
@@ -33,10 +37,16 @@ func accommodationOffersFromRooms(hotel models.HotelResult, rooms []hotels.RoomT
 			confidence = selectedQuote.PriceConfidence
 		}
 		occupancyAdults, occupancyChildren := roomOccupancyEvidence(room, need)
+		offerID := offerIDForRoom(hotel, canonicalRoomKey(room))
+		if sameID[offerID] > 1 {
+			// Two rooms under one name: all of them name their source, so no ID
+			// depends on the order of the rooms.
+			offerID = offerIDForRoom(hotel, group.key)
+		}
 		offer := models.AccommodationOffer{
 			PropertyName:          hotel.Name,
 			PropertyID:            hotel.HotelID,
-			OfferID:               offerIDForRoomGroup(hotel, room),
+			OfferID:               offerID,
 			AccommodationType:     offerAccommodationType(hotel, need),
 			RoomName:              canonicalRoomName(room),
 			Provider:              firstNonEmpty(selectedQuote.Provider, room.Provider),
@@ -114,6 +124,21 @@ type roomInventoryGroup struct {
 	quotes       []models.RoomInventoryQuote
 }
 
+// roomGroupKey keeps the rates of one fetched source together. Rooms of two
+// sources are joined in internal/hotels, where beds, sizes and views are
+// compared, and never here. A hotel-level price names no room to keep apart.
+func roomGroupKey(room hotels.RoomType) string {
+	key := canonicalRoomKey(room)
+	if key == "" {
+		return strings.ToLower(strings.TrimSpace(room.Provider + "|" + room.Name))
+	}
+	if room.MatchConfidence == models.RoomInventoryMatchPropertyLevelOnly {
+		return key
+	}
+	// Search rows can lack the source; their seller is then the site searched.
+	return key + "|via:" + strings.ReplaceAll(sellerKey(firstNonEmpty(room.Source, room.Provider)), " ", "_")
+}
+
 func groupRoomsByInventoryIdentity(rooms []hotels.RoomType, need models.AccommodationNeed, checkedAt time.Time) []roomInventoryGroup {
 	groups := make([]roomInventoryGroup, 0, len(rooms))
 	byKey := make(map[string]int, len(rooms))
@@ -121,10 +146,7 @@ func groupRoomsByInventoryIdentity(rooms []hotels.RoomType, need models.Accommod
 		if comparableRoomPrice(room) <= 0 || room.Currency == "" {
 			continue
 		}
-		key := canonicalRoomKey(room)
-		if key == "" {
-			key = strings.ToLower(strings.TrimSpace(room.Provider + "|" + room.Name))
-		}
+		key := roomGroupKey(room)
 		quotes := roomInventoryQuotes(room, need, checkedAt)
 		if len(quotes) == 0 {
 			continue
@@ -554,12 +576,12 @@ func roomOccupancyEvidence(room hotels.RoomType, need models.AccommodationNeed) 
 	return adults, children
 }
 
-func offerIDForRoomGroup(hotel models.HotelResult, room hotels.RoomType) string {
+func offerIDForRoom(hotel models.HotelResult, roomKey string) string {
 	id := strings.TrimSpace(hotel.HotelID)
 	if id == "" {
 		id = strings.TrimSpace(hotel.Name)
 	}
-	return strings.ToLower(strings.Join([]string{id, canonicalRoomKey(room)}, "|"))
+	return strings.ToLower(strings.Join([]string{id, roomKey}, "|"))
 }
 
 func newHotelDetailError(scope, code string, err error) hotelDetailError {
