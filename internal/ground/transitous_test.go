@@ -176,7 +176,7 @@ func TestBuildTransitousURL(t *testing.T) {
 }
 
 func TestTransitousRateLimiterConfiguration(t *testing.T) {
-	assertLimiterConfiguration(t, transitousLimiter, 6*time.Second, 1)
+	assertLimiterConfiguration(t, transitousLimiter, 6*time.Second, 2)
 }
 
 func TestSearchTransitous_Integration(t *testing.T) {

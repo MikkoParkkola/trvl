@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"golang.org/x/time/rate"
 )
 
 // Transitous provides the MOTIS 2 API for pan-European public transit routing.
@@ -19,8 +22,9 @@ import (
 const transitousEndpoint = "https://api.transitous.org/api/v1/plan"
 
 // transitousLimiter enforces a conservative rate limit: 10 req/min.
-// Transitous is a community-run service with limited resources.
-var transitousLimiter = newProviderLimiter(6 * time.Second)
+// Transitous is a community-run service with limited resources. Two requests may
+// go out together: an airport transfer looks up the station, then the trains.
+var transitousLimiter = rate.NewLimiter(rate.Every(6*time.Second), 2)
 
 // transitousClient is a dedicated HTTP client for Transitous API calls.
 var transitousClient = newGuardedHTTPClient()
@@ -54,6 +58,7 @@ type transitousLeg struct {
 
 type transitousPlace struct {
 	Name      string   `json:"name"`
+	Tz        string   `json:"tz,omitempty"`
 	Lat       *float64 `json:"lat"`
 	Lon       *float64 `json:"lon"`
 	StopID    string   `json:"stopId,omitempty"`
@@ -69,15 +74,13 @@ type transitousRoute struct {
 }
 
 // SearchTransitous searches Transitous (MOTIS 2) for transit connections
-// between two coordinate pairs. date is YYYY-MM-DD (departure date).
+// between two coordinate pairs. date is YYYY-MM-DD (departure date), or an RFC
+// 3339 time to search from.
 func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float64, date string) ([]models.GroundRoute, error) {
-	// Build departure time as ISO 8601 (8:00 AM local, UTC for API).
-	departureTime := date + "T08:00:00Z"
-
 	params := url.Values{
 		"fromPlace":      {fmt.Sprintf("%.6f,%.6f", fromLat, fromLon)},
 		"toPlace":        {fmt.Sprintf("%.6f,%.6f", toLat, toLon)},
-		"time":           {departureTime},
+		"time":           {transitousStart(date, fromLon, time.Now())},
 		"numItineraries": {"5"},
 		// A city-centre point reaches the main station by local transit, and
 		// local feeds often end weeks before rail timetables; with MOTIS's
@@ -123,8 +126,7 @@ func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float6
 
 	var routes []models.GroundRoute
 	for _, itin := range result.Itineraries {
-		// Skip walk-only itineraries.
-		if isWalkOnly(itin) {
+		if isWalkOnly(itin) || hasFlight(itin) {
 			continue
 		}
 
@@ -137,11 +139,11 @@ func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float6
 			Transfers: itin.Transfers,
 			Departure: models.GroundStop{
 				City: result.From.Name,
-				Time: itin.StartTime,
+				Time: localTime(itin.StartTime, result.From.Tz),
 			},
 			Arrival: models.GroundStop{
 				City: result.To.Name,
-				Time: itin.EndTime,
+				Time: localTime(itin.EndTime, result.To.Tz),
 			},
 		}
 
@@ -189,12 +191,49 @@ func SearchTransitous(ctx context.Context, fromLat, fromLon, toLat, toLon float6
 // transitousStop turns a MOTIS place into a ground stop. The id and coordinates
 // are the ones the feed named; a place without them yields a stop without them.
 func transitousStop(p transitousPlace, at string) models.GroundStop {
-	stop := models.GroundStop{Station: p.Name, Time: at, ID: p.StopID}
+	stop := models.GroundStop{Station: p.Name, Time: localTime(at, p.Tz), ID: p.StopID}
 	stop.Lat, stop.Lon = models.StopCoordinates(p.Lat, p.Lon)
 	if stop.ID != "" {
 		stop.Provider = "transitous"
 	}
 	return stop
+}
+
+// localTime writes a time of the service, which answers in UTC, as the clock at
+// the stop shows it. Without a known zone the time stays as it came.
+func localTime(at, zone string) string {
+	t, err := time.Parse(time.RFC3339, at)
+	if err != nil || zone == "" {
+		return at
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return at
+	}
+	return t.In(loc).Format(time.RFC3339)
+}
+
+// transitousStart is when a search begins: the morning of the date at the place
+// of departure, but not before now. A date that already names a time is kept.
+// ponytail: the longitude gives the clock to within an hour or two, enough to
+// pick a morning; look the zone up if a search must start at an exact time.
+func transitousStart(date string, lon float64, now time.Time) string {
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return date
+	}
+	start := day.Add(7*time.Hour - time.Duration(math.Round(lon/15))*time.Hour)
+	if now.After(start) && now.Before(start.Add(17*time.Hour)) {
+		start = now
+	}
+	return start.UTC().Format(time.RFC3339)
+}
+
+// hasFlight reports an itinerary that takes a plane. A search for trains and
+// buses does not want to go from one end of a city to the other by way of
+// another country.
+func hasFlight(itin transitousItinerary) bool {
+	return slices.ContainsFunc(itin.Legs, func(l transitousLeg) bool { return l.Mode == "AIRPLANE" })
 }
 
 // isWalkOnly returns true if all legs in the itinerary are walking.

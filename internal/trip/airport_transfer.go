@@ -4,6 +4,8 @@ package trip
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,11 +58,13 @@ type AirportTransferResult struct {
 	ExactMatches    int                  `json:"exact_matches"`
 	CityMatches     int                  `json:"city_matches"`
 	Routes          []models.GroundRoute `json:"routes"`
+	Note            string               `json:"note,omitempty"`
 	Error           string               `json:"error,omitempty"`
 }
 
 type airportTransferDeps struct {
 	geocode          func(context.Context, string) (destinations.GeoResult, error)
+	airportStation   func(context.Context, models.Airport) (ground.AirportStop, error)
 	searchTransitous func(context.Context, float64, float64, float64, float64, string) ([]models.GroundRoute, error)
 	searchGround     func(context.Context, string, string, string, ground.SearchOptions) (*models.GroundSearchResult, error)
 	estimateTaxi     func(context.Context, ground.TaxiEstimateInput) (models.GroundRoute, error)
@@ -80,6 +84,7 @@ type airportTransferRoute struct {
 
 var defaultAirportTransferDeps = airportTransferDeps{
 	geocode:          destinations.Geocode,
+	airportStation:   ground.AirportStation,
 	searchTransitous: ground.SearchTransitous,
 	searchGround:     ground.SearchByName,
 	estimateTaxi:     ground.EstimateTaxiTransfer,
@@ -177,9 +182,10 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
-					routes, err := deps.searchTransitous(ctx, originGeo.Lat, originGeo.Lon, destinationGeo.Lat, destinationGeo.Lon, input.Date)
+					fromLat, fromLon, start := transitStart(ctx, deps, airport, originGeo, input.Date, earliestDeparture)
+					routes, err := deps.searchTransitous(ctx, fromLat, fromLon, destinationGeo.Lat, destinationGeo.Lon, start)
 					if err == nil {
-						bookingURL := ground.BuildTransitousURL(originGeo.Lat, originGeo.Lon, destinationGeo.Lat, destinationGeo.Lon)
+						bookingURL := ground.BuildTransitousURL(fromLat, fromLon, destinationGeo.Lat, destinationGeo.Lon)
 						for i := range routes {
 							if routes[i].BookingURL == "" {
 								routes[i].BookingURL = bookingURL
@@ -284,7 +290,7 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 	routes := mergeAirportTransferRoutes(exactRoutes, cityRoutes)
 	routes = filterAirportTransferRoutesByConstraints(routes, input.MaxPrice, input.Type)
 	if earliestDeparture >= 0 {
-		routes = filterAirportTransferRoutes(routes, earliestDeparture)
+		routes = filterAirportTransferRoutes(routes, input.Date, earliestDeparture)
 	}
 	sortAirportTransferRoutes(routes)
 
@@ -293,6 +299,11 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 	models.AnnotateGroundBookingURLKinds(result.Routes)
 	result.Count = len(result.Routes)
 	result.Success = result.Count > 0
+	if result.Success && transitousEnabled && !slices.ContainsFunc(result.Routes, func(r models.GroundRoute) bool {
+		return r.Provider != airportTransferTaxiProvider
+	}) {
+		result.Note = "trvl found no train or bus timetable for this trip. There may still be one: look at the airport's own website."
+	}
 	if !result.Success {
 		if len(errors) > 0 {
 			result.Error = strings.Join(errors, "; ")
@@ -302,6 +313,28 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 	}
 
 	return result, nil
+}
+
+// transitStart is where and when the search for trains and buses begins: at the
+// airport's station, and after the arrival when the traveller gave one. Without
+// a station it is the airport itself.
+func transitStart(ctx context.Context, deps airportTransferDeps, airport models.Airport, origin destinations.GeoResult, date string, earliest int) (lat, lon float64, start string) {
+	lat, lon, start = origin.Lat, origin.Lon, date
+	if deps.airportStation == nil {
+		return lat, lon, start
+	}
+	stop, err := deps.airportStation(ctx, airport)
+	if err != nil {
+		slog.Debug("airport station lookup", "airport", airport.Code, "error", err)
+		return lat, lon, start
+	}
+	if stop.Station != "" {
+		lat, lon = stop.Lat, stop.Lon
+	}
+	if day, err := time.ParseInLocation(time.DateOnly, date, stop.Zone); err == nil && earliest >= 0 {
+		start = time.Date(day.Year(), day.Month(), day.Day(), 0, earliest, 0, 0, stop.Zone).Format(time.RFC3339)
+	}
+	return lat, lon, start
 }
 
 func splitAirportTransferProviders(providers []string) (bool, bool, []string) {
@@ -401,11 +434,13 @@ func mergeAirportTransferRoutes(exactRoutes, cityRoutes []models.GroundRoute) []
 	return merged
 }
 
-func filterAirportTransferRoutes(routes []airportTransferRoute, earliestDeparture int) []airportTransferRoute {
+// filterAirportTransferRoutes drops what leaves before the traveller can. A
+// departure after midnight is on a later date and stays.
+func filterAirportTransferRoutes(routes []airportTransferRoute, date string, earliestDeparture int) []airportTransferRoute {
 	filtered := routes[:0]
 	for _, route := range routes {
 		minutes, ok := airportTransferDepartureMinutes(route.route.Departure.Time)
-		if !ok || minutes >= earliestDeparture {
+		if at := route.route.Departure.Time; !ok || minutes >= earliestDeparture || at[:min(10, len(at))] > date {
 			filtered = append(filtered, route)
 		}
 	}

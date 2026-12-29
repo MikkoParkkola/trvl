@@ -219,6 +219,7 @@ func airportTransferOutputSchema() interface{} {
 			"exact_matches":    schemaInt(),
 			"city_matches":     schemaInt(),
 			"routes":           groundRoutesOutputSchema(),
+			"note":             schemaString(),
 			"error":            schemaString(),
 		},
 		"required": []string{"success", "airport_code", "airport", "airport_city", "destination", "date", "count", "exact_matches", "city_matches"},
@@ -451,6 +452,9 @@ func handleSearchAirportTransfers(ctx context.Context, args map[string]any, elic
 		}
 		if view.CityMatches > 0 {
 			summary += fmt.Sprintf("\n\nExact airport matches are listed first (%d exact, %d broader city).", view.ExactMatches, view.CityMatches)
+		}
+		if result.Note != "" {
+			summary += "\n\n" + result.Note
 		}
 		if groundRoutesHaveProvider(shown, "taxi") {
 			summary += "\n\nTaxi fares are estimates based on route distance and typical local tariffs."

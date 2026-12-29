@@ -117,6 +117,10 @@ func printAirportTransferTable(ctx context.Context, targetCurrency string, resul
 		fmt.Println()
 		_, _ = fmt.Fprintln(os.Stdout, "Note: exact airport-to-destination matches are listed first; broader airport-city options follow.")
 	}
+	if result.Note != "" {
+		fmt.Println()
+		_, _ = fmt.Fprintln(os.Stdout, result.Note)
+	}
 	if hasAirportTransferProvider(result.Routes, "taxi") {
 		fmt.Println()
 		_, _ = fmt.Fprintln(os.Stdout, "Taxi fares are estimates based on route distance and typical local tariffs.")
