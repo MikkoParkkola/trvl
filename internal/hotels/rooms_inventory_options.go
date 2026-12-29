@@ -33,34 +33,28 @@ func appendRoomInventoryOption(options []models.RoomInventoryQuote, quote models
 func sameRateIndex(options []models.RoomInventoryQuote, quote models.RoomInventoryQuote) (int, bool) {
 	want := quoteDisplayKey(quote)
 	found, count := -1, 0
-	byID, sameID := -1, 0 // one ID can hold two rates with opposite terms
 	for i, o := range options {
 		if quoteDisplayKey(o) != want || !sameRateTerms(o, quote) {
 			continue
 		}
 		if quote.RateID != "" && o.RateID == quote.RateID {
-			byID = i
-			sameID++
+			return i, true
 		}
 		found = i
 		count++
-	}
-	if sameID > 0 {
-		return byID, sameID == 1
 	}
 	return found, count == 1
 }
 
 // combineSameRate merges two sightings of one rate. The verified sighting is
-// kept, so a duplicate never erases a verified rate. The rate ID and the meal
-// are filled from the other one, and refund, cancellation and tax terms only
-// when both share a rate ID. changed is false when the result equals prior.
+// kept, so a duplicate never erases a verified rate, and each rate term either
+// sighting knew is kept, so later rates can still be told apart. changed is
+// false when the result equals prior.
 func combineSameRate(prior, quote models.RoomInventoryQuote) (models.RoomInventoryQuote, bool) {
 	kept, donor := prior, quote
 	if quote.PriceConfidence == models.PriceConfidenceVerified && prior.PriceConfidence != models.PriceConfidenceVerified {
 		kept, donor = quote, prior
 	}
-	sameID := kept.RateID != "" && kept.RateID == donor.RateID
 	if kept.RateID == "" {
 		kept.RateID = donor.RateID
 	}
@@ -70,20 +64,7 @@ func combineSameRate(prior, quote models.RoomInventoryQuote) (models.RoomInvento
 	if kept.BreakfastIncluded == nil {
 		kept.BreakfastIncluded = donor.BreakfastIncluded
 	}
-	// Without a shared rate ID these stay unknown: a guessed cancellation or tax
-	// rule could be one no seller stated for this rate.
-	if sameID && kept.Refundable == nil {
-		kept.Refundable = donor.Refundable
-	}
-	if sameID && kept.FreeCancellation == nil {
-		kept.FreeCancellation = donor.FreeCancellation
-	}
-	if sameID && kept.TaxesFeesIncluded == nil {
-		kept.TaxesFeesIncluded = donor.TaxesFeesIncluded
-	}
 	same := kept.RateID == prior.RateID && kept.Board == prior.Board &&
-		kept.Refundable == prior.Refundable && kept.FreeCancellation == prior.FreeCancellation &&
-		kept.TaxesFeesIncluded == prior.TaxesFeesIncluded &&
 		kept.BreakfastIncluded == prior.BreakfastIncluded && kept.PriceConfidence == prior.PriceConfidence
 	return kept, !same
 }
@@ -104,7 +85,7 @@ func quoteDisplayKey(q models.RoomInventoryQuote) string {
 
 // sameRateTerms: quotes with matching display fields are one rate unless both
 // state a term and the terms differ: rate ID (opaque, compared exactly), board
-// (text, case ignored), breakfast, refund, free cancellation or taxes. A side that leaves a
+// (text, case ignored) or whether breakfast is included. A side that leaves a
 // term out cannot tell the rates apart on it (#890).
 func sameRateTerms(a, b models.RoomInventoryQuote) bool {
 	if a.RateID != "" && b.RateID != "" && a.RateID != b.RateID {
@@ -114,7 +95,8 @@ func sameRateTerms(a, b models.RoomInventoryQuote) bool {
 	if ab != "" && bb != "" && !strings.EqualFold(ab, bb) {
 		return false
 	}
-	agree := func(x, y *bool) bool { return x == nil || y == nil || *x == *y }
-	return agree(a.BreakfastIncluded, b.BreakfastIncluded) && agree(a.Refundable, b.Refundable) &&
-		agree(a.FreeCancellation, b.FreeCancellation) && agree(a.TaxesFeesIncluded, b.TaxesFeesIncluded)
+	if a.BreakfastIncluded != nil && b.BreakfastIncluded != nil && *a.BreakfastIncluded != *b.BreakfastIncluded {
+		return false
+	}
+	return true
 }

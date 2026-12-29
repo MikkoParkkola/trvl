@@ -409,37 +409,23 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 				}
 				continue
 			}
-			before := len(rooms)
 			for _, rate := range roomOption.Rates {
 				if rate.Source == "" {
 					rate.Source = offer.Source
 				}
-				// The offer's terms are known to hold for a rate only when it
-				// is the offer's sole one.
-				if len(offer.Rooms) == 1 && len(roomOption.Rates) == 1 {
-					rate.FreeCancellation = rate.FreeCancellation || offer.FreeCancellation
-					rate.FreeCancellationUntilDate = firstNonEmptyBookingString(rate.FreeCancellationUntilDate, offer.FreeCancellationUntilDate)
-					rate.FreeCancellationUntilTime = firstNonEmptyBookingString(rate.FreeCancellationUntilTime, offer.FreeCancellationUntilTime)
-					rate.Benefits = firstNonEmptyBookingString(rate.Benefits, offer.Benefits)
+				if rate.FreeCancellationUntilDate == "" {
+					rate.FreeCancellationUntilDate = offer.FreeCancellationUntilDate
 				}
-				named := roomOption
-				differ := func(a, b serpapi.Rate) bool {
-					return a.Extracted > 0 && b.Extracted > 0 && a.Extracted != b.Extracted
+				if rate.FreeCancellationUntilTime == "" {
+					rate.FreeCancellationUntilTime = offer.FreeCancellationUntilTime
 				}
-				if len(roomOption.Rates) > 1 || differ(rate.TotalRate, named.TotalRate) || differ(rate.RatePerNight, named.RatePerNight) {
-					// The room's price is one of its rates', not surely this one's.
-					named.TotalRate, named.RatePerNight = serpapi.Rate{}, serpapi.Rate{}
+				if !rate.FreeCancellation {
+					rate.FreeCancellation = offer.FreeCancellation
 				}
-				if rate.Link != "" {
-					named.Link = ""
+				if rate.Benefits == "" {
+					rate.Benefits = offer.Benefits
 				}
-				if room, ok := roomTypeFromSerpAPIOffer(rate, &named, currency); ok {
-					rooms = append(rooms, room)
-				}
-			}
-			if len(rooms) == before {
-				// No rate states a price: the room's own stays, its terms unknown.
-				if room, ok := roomTypeFromSerpAPIOffer(serpapi.PriceOption{Source: offer.Source, Link: offer.Link}, &roomOption, currency); ok {
+				if room, ok := roomTypeFromSerpAPIOffer(rate, &roomOption, currency); ok {
 					rooms = append(rooms, room)
 				}
 			}
@@ -489,7 +475,7 @@ func dedupeAndSortRoomTypes(rooms []RoomType) []RoomType {
 	seen := make(map[string]bool, len(rooms))
 	deduped := make([]RoomType, 0, len(rooms))
 	for _, room := range rooms {
-		key := room.Provider + "|" + room.Name + "|" + room.Currency + "|" + formatPriceKey(room.Price) + "|" + formatPriceKey(room.TotalPrice) + "|" + room.CancellationPolicy + "|" + room.RatePlanName
+		key := room.Provider + "|" + room.Name + "|" + room.Currency + "|" + formatPriceKey(room.Price) + "|" + room.CancellationPolicy
 		if seen[key] {
 			continue
 		}
