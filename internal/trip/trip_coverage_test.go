@@ -201,32 +201,6 @@ func TestAirportTransferDepartureMinutes_EndOfDay(t *testing.T) {
 }
 
 // ============================================================
-// buildAirportTransferOriginQuery — was 66%
-// ============================================================
-
-func TestBuildAirportTransferOriginQuery_WithAirport(t *testing.T) {
-	q := buildAirportTransferOriginQuery("Helsinki Airport")
-	if q != "Helsinki Airport" {
-		t.Errorf("got %q, want %q (already has 'airport')", q, "Helsinki Airport")
-	}
-}
-
-func TestBuildAirportTransferOriginQuery_WithoutAirport(t *testing.T) {
-	q := buildAirportTransferOriginQuery("Helsinki-Vantaa")
-	if q != "Helsinki-Vantaa airport" {
-		t.Errorf("got %q, want 'Helsinki-Vantaa airport'", q)
-	}
-}
-
-func TestBuildAirportTransferOriginQuery_CaseInsensitive(t *testing.T) {
-	// "AIRPORT" (uppercase) should still match.
-	q := buildAirportTransferOriginQuery("LONDON AIRPORT")
-	if q != "LONDON AIRPORT" {
-		t.Errorf("got %q, want LONDON AIRPORT (already has airport)", q)
-	}
-}
-
-// ============================================================
 // convertPlanFlights / convertPlanHotels / convertPlanAmount
 // ============================================================
 
