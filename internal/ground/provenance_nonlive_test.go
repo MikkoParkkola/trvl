@@ -66,28 +66,14 @@ func TestNonLiveProducer_Rome2RioRangeLows(t *testing.T) {
 }
 
 // TestNonLiveProducer_EurostarDayCheapest: cheapestFaresSearch returns one
-// cheapest fare per date; stamping it on every train that day does not make it
-// a per-departure fare. Pending the lead's call on Eurostar's live listing.
+// cheapest fare per date, not a fare for a departure.
 func TestNonLiveProducer_EurostarDayCheapest(t *testing.T) {
 	var resp eurostarGQLResponse
 	if err := json.Unmarshal([]byte(`{"data":{"cheapestFaresSearch":[{"cheapestFares":[{"date":"2026-07-15","price":39}]}]}}`), &resp); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	from, to := eurostarStations["london"], eurostarStations["paris"]
-	timetable := []eurostarTimetableEntry{
-		{DepartureTime: "2026-07-15T07:01:00", ArrivalTime: "2026-07-15T10:20:00"},
-		{DepartureTime: "2026-07-15T09:01:00", ArrivalTime: "2026-07-15T12:20:00"},
-	}
-	for _, tc := range []struct {
-		name string
-		tt   []eurostarTimetableEntry
-	}{{"with timetable", timetable}, {"no timetable", nil}} {
-		routes, err := buildEurostarRoutes(resp, from, to, "EUR", false, tc.tt)
-		if err != nil {
-			t.Fatalf("%s: buildEurostarRoutes: %v", tc.name, err)
-		}
-		assertNeverLiveThenClassified(t, "eurostar "+tc.name, routes)
-	}
+	routes := buildEurostarRoutes(resp, eurostarStations["london"], eurostarStations["paris"], "EUR", false)
+	assertNeverLiveThenClassified(t, "eurostar", routes)
 }
 
 // TestNonLiveProducer_TrainlineBrowserText: the opt-in browser text scrape is

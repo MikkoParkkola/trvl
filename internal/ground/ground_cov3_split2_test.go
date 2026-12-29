@@ -3,7 +3,6 @@ package ground
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -55,25 +54,18 @@ func TestParseEurostarSearchResponse_HappyPath(t *testing.T) {
 		}
 	}`
 
-	origClient := eurostarClient
-	t.Cleanup(func() { eurostarClient = origClient })
-	eurostarClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return nil, errors.New("offline: timetable request refused")
-	})}
-
 	fromStation, _ := LookupEurostarStation("London")
 	toStation, _ := LookupEurostarStation("Paris")
 
 	routes, err := parseEurostarSearchResponse(
-		context.Background(),
 		[]byte(body),
 		fromStation, toStation,
-		"2026-07-01", "GBP", false,
+		"GBP", false,
 	)
 	if err != nil {
 		t.Fatalf("parseEurostarSearchResponse: %v", err)
 	}
-	// Without timetable data each fare becomes one daily-cheapest route.
+	// Each fare becomes one daily-cheapest route.
 	want := []struct {
 		price float64
 		day   string
@@ -94,10 +86,9 @@ func TestParseEurostarSearchResponse_InvalidJSON(t *testing.T) {
 	toStation, _ := LookupEurostarStation("Paris")
 
 	_, err := parseEurostarSearchResponse(
-		context.Background(),
 		[]byte("not json"),
 		fromStation, toStation,
-		"2026-07-01", "GBP", false,
+		"GBP", false,
 	)
 	if err == nil {
 		t.Fatal("expected error for invalid JSON")
@@ -111,10 +102,9 @@ func TestParseEurostarSearchResponse_GraphQLError(t *testing.T) {
 	toStation, _ := LookupEurostarStation("Paris")
 
 	_, err := parseEurostarSearchResponse(
-		context.Background(),
 		[]byte(body),
 		fromStation, toStation,
-		"2026-07-01", "GBP", false,
+		"GBP", false,
 	)
 	if err == nil {
 		t.Fatal("expected error for GraphQL error")

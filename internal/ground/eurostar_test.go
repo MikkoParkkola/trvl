@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"golang.org/x/time/rate"
 )
 
 func TestLookupEurostarStation(t *testing.T) {
@@ -189,7 +190,7 @@ func TestBuildEurostarBookingURL(t *testing.T) {
 }
 
 func TestEurostarRateLimiterConfiguration(t *testing.T) {
-	assertLimiterConfiguration(t, eurostarLimiter, 20*time.Second, 1)
+	assertLimiterConfiguration(t, eurostarLimiter, 20*time.Second, 2)
 }
 
 func TestFlixbusRateLimiterConfiguration(t *testing.T) {
@@ -226,7 +227,7 @@ func TestSearchEurostar_UsesNabFallbackOn403(t *testing.T) {
 		}, nil
 	}
 	eurostarBrowserCookies = func(_ context.Context, _ string) string { return "" }
-	eurostarFetchViaNab = func(context.Context, []byte, EurostarStation, EurostarStation, string, string, bool) ([]models.GroundRoute, error) {
+	eurostarFetchViaNab = func(context.Context, []byte, EurostarStation, EurostarStation, string, bool) ([]models.GroundRoute, error) {
 		return []models.GroundRoute{
 			{
 				Provider:  "eurostar",
@@ -254,91 +255,7 @@ func TestSearchEurostar_UsesNabFallbackOn403(t *testing.T) {
 	}
 }
 
-func TestEurostarBuildTimetableBody(t *testing.T) {
-	raw, err := eurostarBuildTimetableBody("7015400", "8727100", "2026-04-10")
-	if err != nil {
-		t.Fatalf("eurostarBuildTimetableBody: %v", err)
-	}
-
-	var body eurostarGQLBody
-	if err := json.Unmarshal(raw, &body); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-
-	if body.OperationName != "timetableServices" {
-		t.Errorf("operationName = %q, want timetableServices", body.OperationName)
-	}
-	if !strings.Contains(body.Query, "timetableServices") {
-		t.Error("query should contain timetableServices")
-	}
-	if body.Variables["originUic"] != "7015400" {
-		t.Errorf("originUic = %v, want 7015400", body.Variables["originUic"])
-	}
-	if body.Variables["destinationUic"] != "8727100" {
-		t.Errorf("destinationUic = %v, want 8727100", body.Variables["destinationUic"])
-	}
-	date, _ := body.Variables["date"].(string)
-	if !strings.HasPrefix(date, "2026-04-10") {
-		t.Errorf("date = %q, should start with 2026-04-10", date)
-	}
-}
-
-func TestBuildEurostarRoutes_WithTimetable(t *testing.T) {
-	fromStation := EurostarStation{UIC: "7015400", Name: "London St Pancras", City: "London", Country: "GB"}
-	toStation := EurostarStation{UIC: "8727100", Name: "Paris Gare du Nord", City: "Paris", Country: "FR"}
-
-	gqlResp := eurostarGQLResponse{}
-	gqlResp.Data.CheapestFaresSearch = []struct {
-		CheapestFares []struct {
-			Date  string  `json:"date"`
-			Price float64 `json:"price"`
-		} `json:"cheapestFares"`
-	}{
-		{
-			CheapestFares: []struct {
-				Date  string  `json:"date"`
-				Price float64 `json:"price"`
-			}{
-				{Date: "2026-04-10", Price: 49.00},
-			},
-		},
-	}
-
-	timetable := []eurostarTimetableEntry{
-		{TrainNumber: "9002", DepartureTime: "2026-04-10 06:31:00", ArrivalTime: "2026-04-10 09:47:00"},
-		{TrainNumber: "9010", DepartureTime: "2026-04-10 08:31:00", ArrivalTime: "2026-04-10 11:47:00"},
-	}
-
-	routes, err := buildEurostarRoutes(gqlResp, fromStation, toStation, "GBP", false, timetable)
-	if err != nil {
-		t.Fatalf("buildEurostarRoutes: %v", err)
-	}
-	if len(routes) != 2 {
-		t.Fatalf("expected 2 routes (one per train), got %d", len(routes))
-	}
-	for i, r := range routes {
-		if r.Price != 49.00 {
-			t.Errorf("routes[%d].Price = %.2f, want 49.00", i, r.Price)
-		}
-		if r.Departure.City != "London" {
-			t.Errorf("routes[%d].Departure.City = %q, want London", i, r.Departure.City)
-		}
-		if r.Arrival.City != "Paris" {
-			t.Errorf("routes[%d].Arrival.City = %q, want Paris", i, r.Arrival.City)
-		}
-		if r.Duration <= 0 {
-			t.Errorf("routes[%d].Duration = %d, should be > 0", i, r.Duration)
-		}
-	}
-	if routes[0].Departure.Time != "2026-04-10 06:31:00" {
-		t.Errorf("routes[0].Departure.Time = %q, want 2026-04-10 06:31:00", routes[0].Departure.Time)
-	}
-	if routes[1].Departure.Time != "2026-04-10 08:31:00" {
-		t.Errorf("routes[1].Departure.Time = %q, want 2026-04-10 08:31:00", routes[1].Departure.Time)
-	}
-}
-
-func TestBuildEurostarRoutes_NoTimetable(t *testing.T) {
+func TestBuildEurostarRoutes_OneRoutePerDate(t *testing.T) {
 	fromStation := EurostarStation{UIC: "7015400", Name: "London St Pancras", City: "London", Country: "GB"}
 	toStation := EurostarStation{UIC: "8727100", Name: "Paris Gare du Nord", City: "Paris", Country: "FR"}
 
@@ -360,10 +277,7 @@ func TestBuildEurostarRoutes_NoTimetable(t *testing.T) {
 		},
 	}
 
-	routes, err := buildEurostarRoutes(gqlResp, fromStation, toStation, "GBP", false, nil)
-	if err != nil {
-		t.Fatalf("buildEurostarRoutes: %v", err)
-	}
+	routes := buildEurostarRoutes(gqlResp, fromStation, toStation, "GBP", false)
 	if len(routes) != 2 {
 		t.Fatalf("expected 2 routes, got %d", len(routes))
 	}
@@ -373,45 +287,6 @@ func TestBuildEurostarRoutes_NoTimetable(t *testing.T) {
 	}
 	if routes[1].Departure.Time != "Jun 02" {
 		t.Errorf("routes[1].Departure.Time = %q, want Jun 02", routes[1].Departure.Time)
-	}
-}
-
-func TestBuildEurostarRoutes_TimetableDifferentDate(t *testing.T) {
-	// Timetable trains on a different date should not pollute the fare's date.
-	fromStation := EurostarStation{UIC: "7015400", Name: "London St Pancras", City: "London", Country: "GB"}
-	toStation := EurostarStation{UIC: "8727100", Name: "Paris Gare du Nord", City: "Paris", Country: "FR"}
-
-	gqlResp := eurostarGQLResponse{}
-	gqlResp.Data.CheapestFaresSearch = []struct {
-		CheapestFares []struct {
-			Date  string  `json:"date"`
-			Price float64 `json:"price"`
-		} `json:"cheapestFares"`
-	}{
-		{
-			CheapestFares: []struct {
-				Date  string  `json:"date"`
-				Price float64 `json:"price"`
-			}{
-				{Date: "2026-04-10", Price: 49.00},
-			},
-		},
-	}
-
-	// Timetable only has trains on a different date — should fall back to "Apr 10" display.
-	timetable := []eurostarTimetableEntry{
-		{TrainNumber: "9002", DepartureTime: "2026-04-11 06:31:00", ArrivalTime: "2026-04-11 09:47:00"},
-	}
-
-	routes, err := buildEurostarRoutes(gqlResp, fromStation, toStation, "GBP", false, timetable)
-	if err != nil {
-		t.Fatalf("buildEurostarRoutes: %v", err)
-	}
-	if len(routes) != 1 {
-		t.Fatalf("expected 1 route (fallback), got %d", len(routes))
-	}
-	if routes[0].Departure.Time != "Apr 10" {
-		t.Errorf("Departure.Time = %q, want Apr 10", routes[0].Departure.Time)
 	}
 }
 
@@ -432,5 +307,34 @@ func TestAllEurostarStationsHaveRequiredFields(t *testing.T) {
 		if len(station.UIC) != 7 {
 			t.Errorf("station %q UIC %q should be 7 digits", city, station.UIC)
 		}
+	}
+}
+
+// One ground search asks Eurostar for ordinary and for Snap fares. Neither
+// question may wait for the other, and nothing else is asked.
+func TestSearchEurostar_OrdinaryAndSnapFaresDoNotWait(t *testing.T) {
+	origDo, origLimiter := eurostarDo, eurostarLimiter
+	t.Cleanup(func() { eurostarDo, eurostarLimiter = origDo, origLimiter })
+	eurostarLimiter = rate.NewLimiter(origLimiter.Limit(), origLimiter.Burst())
+
+	asked := 0
+	eurostarDo = func(*http.Request) (*http.Response, error) {
+		asked++
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"data":{"cheapestFaresSearch":[{"cheapestFares":[{"date":"2026-04-10","price":49}]}]}}`)),
+			Header:     make(http.Header),
+		}, nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, snap := range []bool{true, false} {
+		if _, err := SearchEurostar(ctx, "Paris", "London", "2026-04-10", "2026-04-17", "EUR", snap); err != nil {
+			t.Fatalf("snap=%v: %v", snap, err)
+		}
+	}
+	if asked != 2 {
+		t.Errorf("asked Eurostar %d times, want 2", asked)
 	}
 }
