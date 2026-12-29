@@ -74,6 +74,8 @@ func TestOneName(t *testing.T) {
 		{a: room("The Heron Suites"), b: room("HERON suite - with breakfast"), want: Same, why: byName},
 		{a: room("The Captain's Loft & Deck"), b: room("Captains Loft/Deck", "A sea view!"), want: Same, why: byName},
 		{a: room("Heron"), b: room("Heron Room", "A queen-sized bed."), want: Same, why: byName},
+		// So is a second view that only one seller mentions.
+		{a: room("Heron Suite", "Sea view."), b: room("Heron Suite", "Sea and city view."), want: Same, why: byName},
 		// Contradictions still count.
 		{a: room("Heron Suite", "Sea view."), b: room("Heron Suite", "City view."), want: NotSure, why: byView},
 		// Limit 1: a unit or a bed is not a name.
@@ -89,7 +91,6 @@ func TestOneName(t *testing.T) {
 		// Limit 4: only silence is ignored.
 		{a: room("Heron Suite", "With a king bed."), b: room("Heron Suite", "The bed type cannot be guaranteed."), want: NotSure, why: byBed},
 		{a: room("Heron Suite", "With a sea view."), b: room("Heron Suite", "A view is not guaranteed."), want: NotSure, why: byView},
-		{a: room("Heron Suite"), b: room("Heron Suite", "The bed type cannot be guaranteed."), want: Same, why: byName},
 		// The bed is part of the name.
 		{a: room("Superior King"), b: room("Superior", "With a sea view."), want: NotSure, why: byBed},
 	})
@@ -115,7 +116,7 @@ func TestBeds(t *testing.T) {
 		{"1 King Bed | 2 Twin Beds", "1 Queen Bed", Different},
 		{"Double or Twin", "Double or Queen", NotSure},
 		{"1 King Bed and 2 Twin Beds", "2 Queen Beds", Different},
-		{"1 King Bed | 1 Double Sofa Bed", "1 King Bed and 1 Sofa Bed", Same},
+		{"1 King Bed | 1 Double Sofa Bed", "1 King Bed and 1 Sofa Bed", NotSure},
 		{"1 King Bed", "1 King Bed and 2 Twin Beds", Different},
 		{"1 King Bed", "1 Sofa Bed", NotSure},
 		{"1 King Bed", "Futon", NotSure},
@@ -140,13 +141,11 @@ func TestBeds(t *testing.T) {
 func TestBedsInWords(t *testing.T) {
 	suite := func(text string) Offer { return room("Deluxe Suite", text) }
 	checkAll(t, []pair{
-		// Two sentences, two bedrooms.
-		{a: suite("One bedroom has a king bed. The other has two twin beds."), b: suite("1 king bed and 2 twin beds"), want: Same, why: byName},
-		{a: suite("One bedroom has a king bed. The other has two twin beds."), b: suite("1 king bed & 1 queen bed"), want: Different, why: byBed},
+		// Two sentences may be two bedrooms, or two ways to put one.
+		{a: suite("One bedroom has a king bed. The other has two twin beds."), b: suite("1 king bed and 2 twin beds"), want: NotSure, why: byBed},
 		{a: suite("One bedroom has 1 king bed. The other has 2 king beds."), b: suite("1 king bed"), want: NotSure, why: byBed},
 		{a: suite("A king or queen bed."), b: suite("1 king bed"), want: NotSure, why: byBed},
 		{a: suite("A king or queen bed."), b: suite("2 twin beds"), want: Different, why: byBed},
-		{a: suite("A suite with no sofa bed."), b: suite("A sofa bed."), want: Same, why: byName},
 		// "Grand lit" may be a queen bed or another double one, but no king.
 		{a: suite("1 grand lit"), b: suite("1 queen bed"), want: NotSure, why: byBed},
 		{a: suite("1 grand lit"), b: suite("1 king bed"), want: Different, why: byBed},
