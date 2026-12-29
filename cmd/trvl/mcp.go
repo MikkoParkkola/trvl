@@ -22,7 +22,9 @@ func mcpCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "mcp",
+		Use: "mcp",
+		// A client's configured line may carry extra words; the server still starts.
+		Args:  cobra.ArbitraryArgs,
 		Short: "Start the MCP (Model Context Protocol) server",
 		Long: `Start the trvl MCP server for AI agent integration.
 

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `trvl baggage finnair` and `trvl baggage "British Airways"` work: the rules came by airline code only, also for AI assistants (MIK-12035).
 - `trvl flights` takes city names: `trvl flights Sacramento "New York" 2027-05-01`. It used to take airport codes only (MIK-12030).
 - The commands that search from or to one airport take city names too, such as `trvl weekend Helsinki` and `trvl dates HEL Sacramento`. For a city with several airports, such as London, they list the airports to choose from (MIK-12030).
 - trvl knows all 4,011 airports with scheduled flights instead of 212, so every city with an airport works by name, also for AI assistants, `trvl airports` and `trvl airport-transfer`. A name that fits several places, such as Springfield, is refused with the airports to choose from (MIK-12030).
@@ -16,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The examples in the help texts can be copied as they are: their dates move along, so none has passed. They were fixed dates in 2026, and trvl refused most of them (MIK-12035).
+- A command written wrong says how to write it, with an example. It used to say "accepts between 2 and 3 arg(s), received 0". A word that is no subcommand, such as `trvl trips ad`, is refused with the nearest names; it used to be ignored. A departure date in the past is refused before any search (MIK-12035).
 - `trvl deals` lists priced offers only, with routes between real places. It took articles such as credit card advice for deals, and read routes such as "How -> keep" from their headlines. Offers of Holiday Pirates now show their price, and a discount such as "save £100" is never taken for the price. When no feed answers, the command fails instead of saying that there are no deals. Secret Flying has no feed any more and The Points Guy's holds news, so both are gone (MIK-12034).
 - `trvl restaurants` works again, with OpenStreetMap: the nearest places with cuisine and opening hours, and queries such as `--query sushi` or `--query vegan`. It said "No places found." everywhere. There are no ratings any more, and MCP's `search_restaurants` returns `cuisine`, `opening_hours`, `website` and `type` in place of `rating`, `category`, `price_level` and `address` (MIK-12034).
 - `trvl nearby` lists the nearest places. It used to pick 20 by age of the map entry and sort those. When the map service fails, it says so (MIK-12034).

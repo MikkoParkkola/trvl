@@ -25,11 +25,11 @@ var cliCredits *credits.Collector
 
 var rootCmd = &cobra.Command{
 	Use:   "trvl",
-	Short: "Google Flights + Hotels from your terminal. Free, no API keys.",
-	Long: `trvl — real-time flight and hotel search powered by Google's internal APIs.
+	Short: "Flights, hotels, trains, buses and ferries from your terminal. Free, no API keys.",
+	Long: `trvl searches live prices for flights, hotels, trains, buses and ferries.
 
-No API keys for core search. No monthly fees. API-first travel search with no scraping by default.
-Optional browser-assisted fallbacks exist only for a few protected providers.
+It asks many travel sources at once and says which ones did not answer.
+Core search needs no API keys and no account.
 
   trvl flights JFK LHR 2026-07-01 --cabin business --stops nonstop
   trvl hotels "Tokyo" --checkin 2026-06-15 --checkout 2026-06-18 --stars 4
