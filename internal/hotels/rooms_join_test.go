@@ -47,13 +47,87 @@ func wantRooms(t *testing.T, rooms []RoomType, count int, prices ...float64) {
 
 func TestMergeRoomTypes_JoinsOneRoomUnderTwoNames(t *testing.T) {
 	a := []RoomType{joinRoom("google_hotels", "Deluxe King Room", 100)}
-	b := []RoomType{joinRoom("booking.com", "King Deluxe", 90)}
+	b := []RoomType{joinRoom("booking.com", "King Deluxe", 110)}
 	merged := mergeRoomTypes(a, b)
-	wantRooms(t, merged, 1, 90, 100)
+	wantRooms(t, merged, 1, 100, 110)
 	if merged[0].Price != 100 || merged[0].Provider != "google_hotels" {
 		t.Errorf("headline = %v by %q, want the priced first room's own 100", merged[0].Price, merged[0].Provider)
 	}
-	wantRooms(t, mergeRoomTypes(b, a), 1, 90, 100)
+	wantRooms(t, mergeRoomTypes(b, a), 1, 100, 110)
+}
+
+// The first site asks 100 a night and 200 in all. Each case is what a second
+// site asks for the same room, and the price the joined room then leads with.
+func TestMergeRoomTypes_CheapestOfferLeads(t *testing.T) {
+	ask := func(source, name string, night, total float64, taxed bool) RoomType {
+		r := joinRoom(source, name, night)
+		r.TotalPrice, r.ProviderURL, r.Board = total, "https://"+source+"/pinewood", source+" board"
+		if taxed {
+			r.TaxesFeesIncluded = &taxed
+		}
+		return r
+	}
+	first := ask("first.example", "Deluxe King Room", 100, 200, false)
+	taxedFirst := ask("first.example", "Deluxe King Room", 100, 200, true)
+	nightOnly := ask("first.example", "Deluxe King Room", 100, 0, false)
+	second := func(night, total float64, taxed bool) RoomType {
+		return ask("second.example", "King Deluxe", night, total, taxed)
+	}
+	dollars, totalOnly := second(90, 180, true), second(0, 80, false)
+	dollars.Currency = "USD"
+	for _, tc := range []struct {
+		about  string
+		base   RoomType
+		others []RoomType
+		night  float64
+	}{
+		{"cheaper", first, []RoomType{second(90, 180, false)}, 90},
+		{"dearer", first, []RoomType{second(110, 220, false)}, 100},
+		{"other currency", first, []RoomType{dollars}, 100},
+		{"cheaper but not verified", taxedFirst, []RoomType{second(90, 180, false)}, 100},
+		{"cheaper and verified", taxedFirst, []RoomType{second(90, 180, true)}, 90},
+		{"the totals decide", first, []RoomType{second(95, 210, false)}, 100},
+		{"only the nights compare", nightOnly, []RoomType{second(90, 180, false)}, 90},
+		{"a night against a total", nightOnly, []RoomType{totalOnly}, 100},
+		{"two cheaper rates", first, []RoomType{second(80, 160, false), second(90, 180, false)}, 80},
+		{"a verified rate goes before a cheaper one", first, []RoomType{second(80, 160, false), second(90, 180, true)}, 90},
+		{"rates that beat each other in turn", nightOnly, []RoomType{second(90, 200, false), second(95, 190, false), second(92, 0, false)}, 90},
+	} {
+		t.Run(tc.about, func(t *testing.T) {
+			got := mergeRoomTypes([]RoomType{tc.base}, tc.others)
+			slices.Reverse(tc.others)
+			turned := mergeRoomTypes([]RoomType{tc.base}, tc.others)
+			if len(got) != 1 || len(turned) != 1 {
+				t.Fatalf("got %d and %d rooms, want one", len(got), len(turned))
+			}
+			if got[0].NightlyPrice != tc.night || turned[0].NightlyPrice != tc.night {
+				t.Errorf("leads with %v, and %v the other way round; want %v", got[0].NightlyPrice, turned[0].NightlyPrice, tc.night)
+			}
+			seller := got[0].Provider
+			if (seller == "first.example") != (tc.night == 100) || got[0].ProviderURL != "https://"+seller+"/pinewood" || got[0].Board != seller+" board" {
+				t.Errorf("seller %q, link %q and board %q do not go with %v", seller, got[0].ProviderURL, got[0].Board, tc.night)
+			}
+			if own := got[0].OwnFacts(); own.Provider != "first.example" || own.NightlyPrice != 100 {
+				t.Errorf("own facts = %+v, want the first site's row", own)
+			}
+			if n := len(got[0].InventoryOptions); n != 1+len(tc.others) {
+				t.Errorf("%d quotes, want %d", n, 1+len(tc.others))
+			}
+		})
+	}
+}
+
+// The rooms table and the watches print Price. Some sites put the stay total
+// there, so a cheaper night must not make them print more than before.
+func TestMergeRoomTypes_LeadNeverPrintsMore(t *testing.T) {
+	for _, tc := range []struct{ printed, night, want float64 }{{190, 95, 100}, {100, 95, 100}, {95, 95, 95}, {0, 95, 100}} {
+		donor := joinRoom("serpapi", "King Deluxe", tc.night)
+		donor.Price = tc.printed
+		got := mergeRoomTypes([]RoomType{joinRoom("google_hotels", "Deluxe King Room", 100)}, []RoomType{donor})[0]
+		if tookOver := got.Provider == "serpapi"; got.Price != tc.want || tookOver != (tc.printed > 0 && tc.printed <= 100) {
+			t.Errorf("donor printing %v for %v a night: room prints %v by %s", tc.printed, tc.night, got.Price, got.Provider)
+		}
+	}
 }
 
 func TestMergeRoomTypes_OneNameWithOtherFactsStaysApart(t *testing.T) {
@@ -161,6 +235,13 @@ func TestMergeRoomTypes_StatedGuestLimitSeparates(t *testing.T) {
 		if got := mergeRoomTypes(relay(tc.limit), page(tc.text)); len(got) != tc.rooms {
 			t.Errorf("limit %s against %q: %d rooms, want %d: %+v", tc.limit, tc.text, len(got), tc.rooms, got)
 		}
+	}
+}
+
+func TestStatedGuestLimitGoesBeforeTheSearchNumber(t *testing.T) {
+	const text = "Price for 2 adults. Accommodates 4 guests."
+	if n, stated := extractMaxGuests(text), statesGuestLimit(text); n != 4 || !stated {
+		t.Errorf("limit %d, stated %v; want 4 and true", n, stated)
 	}
 }
 

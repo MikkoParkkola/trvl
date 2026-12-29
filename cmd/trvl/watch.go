@@ -721,7 +721,7 @@ func (c *liveRoomChecker) CheckRooms(ctx context.Context, w watch.Watch) ([]watc
 
 	var matches []watch.RoomMatch
 	for _, room := range result.Rooms {
-		if watch.MatchRoomKeywords(w.RoomKeywords, room.Name, room.Description) {
+		if watch.MatchRoomKeywords(w.RoomKeywords, room.Name, room.Description, room.InventoryOptions...) {
 			matches = append(matches, watch.RoomMatch{
 				Name:        room.Name,
 				Description: room.Description,

@@ -129,9 +129,10 @@ func TestEnrichHotelRooms_HeadlineNamesFetcher(t *testing.T) {
 	}
 }
 
-// TestMergeRoomTypes_OneSellerPerRoom: a priced Google room keeps every price
-// field of its own quote; Booking's numbers (and its taxes-included flag) stay
-// in Booking's inventory quote instead of being spliced in.
+// TestMergeRoomTypes_OneSellerPerRoom: the room shows one seller's price fields
+// only. Against a dearer Booking rate Google keeps every field of its own quote,
+// and Booking's numbers (and its taxes-included flag) stay in Booking's
+// inventory quote; a cheaper Booking rate is shown whole.
 func TestMergeRoomTypes_OneSellerPerRoom(t *testing.T) {
 	yes := true
 	google := []RoomType{{
@@ -147,7 +148,13 @@ func TestMergeRoomTypes_OneSellerPerRoom(t *testing.T) {
 	if len(merged) != 1 {
 		t.Fatalf("merged %d rooms, want 1", len(merged))
 	}
-	m := merged[0]
+	assertWholeOffer(t, "cheaper", merged[0], booking[0])
+	if top, _ := bestRoomSource([]models.Room{roomTypeToModelRoom(merged[0])}, "", nil); top.Price != 95 || top.Provider != "booking.com" {
+		t.Errorf("the hotel would publish %+v, want Booking's own 95", top)
+	}
+
+	booking[0].Price, booking[0].NightlyPrice, booking[0].TotalPrice = 105, 105, 210
+	m := mergeRoomTypes(google, booking)[0]
 	if m.Price != 100 || m.NightlyPrice != 0 || m.TotalPrice != 0 || m.TaxesAndFees != 0 || m.TaxesFeesIncluded != nil {
 		t.Errorf("price fields = price %v nightly %v total %v taxes %v included %v, want Google's quote only",
 			m.Price, m.NightlyPrice, m.TotalPrice, m.TaxesAndFees, m.TaxesFeesIncluded)
@@ -158,8 +165,8 @@ func TestMergeRoomTypes_OneSellerPerRoom(t *testing.T) {
 	if m.Description != "Quiet courtyard room" {
 		t.Errorf("Description = %q: non-price enrichment must still merge", m.Description)
 	}
-	if len(m.InventoryOptions) != 2 || m.InventoryOptions[1].TotalPrice != 190 {
-		t.Errorf("InventoryOptions = %+v, want Booking's 190 quote kept", m.InventoryOptions)
+	if len(m.InventoryOptions) != 2 || m.InventoryOptions[1].TotalPrice != 210 {
+		t.Errorf("InventoryOptions = %+v, want Booking's 210 quote kept", m.InventoryOptions)
 	}
 	src, _ := bestRoomSource([]models.Room{roomTypeToModelRoom(m)}, "", nil)
 	if src.Price != 100 || src.Provider != "google_hotels" || src.Seller != "Hotels.com" {
@@ -228,20 +235,22 @@ func TestGetRoomAvailability_WatchSeesOneSellerPerRoom(t *testing.T) {
 		t.Fatalf("no Deluxe Suite in %+v", av.Rooms)
 	}
 	// What the watch reports: Price under Provider.
-	if suite.Price != 120 || suite.Provider != "Hotels.com" {
-		t.Errorf("watch would report %v under %q, want Hotels.com's 120", suite.Price, suite.Provider)
+	if suite.Price != 95 || suite.NightlyPrice != 95 || suite.TotalPrice != 190 || suite.Provider != "Booking.com" ||
+		suite.Source != "booking.com" || suite.ProviderURL != "https://www.booking.com/hotel/at/x.html" {
+		t.Errorf("watch would report %+v, want Booking.com's whole 95 offer", *suite)
 	}
 	// What the headline would publish from the same room.
 	src, _ := bestRoomSource([]models.Room{roomTypeToModelRoom(*suite)}, "", nil)
-	if src.Price != 120 || src.Provider != "google_hotels" || src.Seller != "Hotels.com" {
-		t.Errorf("headline would publish %v by %q (seller %q), want 120 by google_hotels (Hotels.com)", src.Price, src.Provider, src.Seller)
+	if src.Price != 95 || src.Provider != "booking.com" || src.Seller != "" {
+		t.Errorf("headline would publish %v by %q (seller %q), want 95 by booking.com", src.Price, src.Provider, src.Seller)
 	}
 }
 
-// When Google already has the nightly rate, the room stays Google's.
+// When Google already has the lower nightly rate, the room stays Google's.
 func TestMergeRoomTypes_GoogleNightlyKeepsGoogle(t *testing.T) {
 	google := []RoomType{{Name: "Double Room", Price: 100, NightlyPrice: 100, Currency: "EUR", Provider: "Hotels.com", Source: "google_hotels"}}
 	booking := []RoomType{{Name: "Double Room", Price: 95, NightlyPrice: 95, Currency: "EUR", Provider: "Booking.com", Source: "booking.com"}}
+	booking[0].Price, booking[0].NightlyPrice = 105, 105 // a cheaper one would lead
 	merged := mergeRoomTypes(google, booking)
 	if merged[0].Source != "google_hotels" || merged[0].Provider != "Hotels.com" {
 		t.Errorf("got source %q seller %q, want google_hotels and Hotels.com", merged[0].Source, merged[0].Provider)
@@ -358,8 +367,9 @@ func TestEnrichHotelRooms_VerifiedQuoteWinsUnderItsSeller(t *testing.T) {
 	if src == nil || src.Seller != "Expedia" || src.Currency != "EUR" || src.PriceBasis != models.PriceBasisTaxInclusiveTotal {
 		t.Errorf("serpapi source = %+v, want seller Expedia, EUR, tax_inclusive_total", src)
 	}
-	if len(h.RoomTypes) != 1 || h.RoomTypes[0].Price != 100 || h.RoomTypes[0].Provider != "Hotels.com" {
-		t.Errorf("room_types = %+v, want the room to keep Hotels.com's 100", h.RoomTypes)
+	// Expedia's 190 stay total sits in Price, so the listed room must not show it.
+	if rooms := h.RoomTypes; len(rooms) != 1 || rooms[0].Provider != "Hotels.com" || rooms[0].Price != 100 {
+		t.Errorf("listed rooms = %+v, want one at 100 from Hotels.com", rooms)
 	}
 }
 
@@ -379,9 +389,8 @@ func TestEnrichHotelRooms_TotalOnlyVerifiedQuoteHeadlines(t *testing.T) {
 		t.Error("a usable verified quote must count as verified")
 	}
 	room := merged[0]
-	if room.Price != 100 || room.NightlyPrice != 0 || room.TotalPrice != 0 || room.TaxesFeesIncluded != nil || room.Provider != "Hotels.com" {
-		t.Errorf("room top-level = price %v nightly %v total %v included %v seller %q, want Hotels.com's 100 unchanged",
-			room.Price, room.NightlyPrice, room.TotalPrice, room.TaxesFeesIncluded, room.Provider)
+	if taxed := room.TaxesFeesIncluded; room.Provider != "Booking.com" || room.Price != 95 || room.TotalPrice != 190 || taxed == nil || !*taxed {
+		t.Errorf("the room leads with %+v, want all of Booking.com's cheaper offer", room)
 	}
 	if len(room.InventoryOptions) != 2 {
 		t.Fatalf("InventoryOptions = %+v, want the Google and Booking quotes", room.InventoryOptions)

@@ -1,8 +1,10 @@
 package hotels
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
@@ -550,12 +552,19 @@ func mergeRoomTypes(google, booking []RoomType) []RoomType {
 	}
 	joins := sameRooms(google, booking)
 	out := append([]RoomType(nil), google...)
+	var joined []int
 	for j, b := range booking {
-		if i, ok := joins[j]; ok {
-			out[i] = foldBookingRate(out[i], google[i], b)
+		if _, ok := joins[j]; ok {
+			joined = append(joined, j)
 		} else {
 			out = append(out, b)
 		}
+	}
+	// A fixed order, so the headline does not depend on which rate came first.
+	slices.SortStableFunc(joined, func(x, y int) int { return compareRates(booking[x], booking[y]) })
+	for _, j := range joined {
+		i := joins[j]
+		out[i] = foldBookingRate(out[i], google[i], booking[j])
 	}
 	return out
 }
@@ -564,11 +573,11 @@ func mergeRoomTypes(google, booking []RoomType) []RoomType {
 // Google room orig. Starting from cur lets several Booking rates for one room
 // each add a quote (#828); orig's own quote goes in only while cur has none,
 // so a later merge does not list it twice.
-// A priced Google room keeps its own numbers, with Booking's quotes kept in
-// InventoryOptions, so the headline, watch, confidence and readiness all read
-// one seller (#808, #823). An unpriced Google room takes a Booking quote
-// whole: the first priced one, replaced later only by a quote that can
-// headline as verified when the adopted one cannot.
+// The headline is the cheapest offer, not always the first site's: the room
+// takes a Booking quote whole when it has no price or cheaperRate says so, so
+// the headline, watch, confidence and readiness all read one seller (#808,
+// #823). A room that had no price also trades an adopted quote for one that can
+// headline as verified. Every quote stays in InventoryOptions.
 func foldBookingRate(cur, orig, b RoomType) RoomType {
 	cur.written = slices.Concat(asWritten(cur), asWritten(b))
 	if len(cur.InventoryOptions) == 0 {
@@ -582,13 +591,53 @@ func foldBookingRate(cur, orig, b RoomType) RoomType {
 		cur.InventoryOptions = appendRoomInventoryOption(cur.InventoryOptions, q)
 	}
 	cur = fillRoomGaps(cur, b)
-	if roomHasPrice(orig) || !roomHasPrice(b) {
+	if !roomHasPrice(b) {
 		return cur
 	}
-	if !roomHasPrice(cur) || (!verifiedHeadline(roomInventoryQuote(cur)) && verifiedHeadline(roomInventoryQuote(b))) {
+	now, offer := roomInventoryQuote(cur), roomInventoryQuote(b)
+	upgrade := !roomHasPrice(orig) && !verifiedHeadline(now) && verifiedHeadline(offer)
+	// The rooms table and the watches print Price, which some sites fill with
+	// the stay total: a cheaper night must not make them print more, or nothing.
+	printsNoMore := b.Price > 0 && (cur.Price == 0 || b.Price <= cur.Price)
+	if !roomHasPrice(cur) || upgrade || (printsNoMore && cheaperRate(offer, now)) {
 		cur = adoptQuote(cur, b)
 	}
 	return cur
+}
+
+// cheaperRate reports whether offer can take the headline from now. Stay totals
+// are compared when both state one, else nights; a night says nothing about a
+// total. A verified price never gives way to one that is not.
+func cheaperRate(offer, now models.RoomInventoryQuote) bool {
+	if offer.Currency == "" || !strings.EqualFold(offer.Currency, now.Currency) ||
+		!quoteCanHeadline(offer) || (verifiedHeadline(now) && !verifiedHeadline(offer)) {
+		return false
+	}
+	if offer.TotalPrice > 0 && now.TotalPrice > 0 {
+		return offer.TotalPrice < now.TotalPrice
+	}
+	return offer.NightlyPrice > 0 && now.NightlyPrice > 0 && offer.NightlyPrice < now.NightlyPrice
+}
+
+// compareRates orders one source's rates for folding: verified ones first, then
+// by price, then by all they say, so equal prices have a fixed order too.
+func compareRates(a, b RoomType) int {
+	rank := func(q models.RoomInventoryQuote) int {
+		switch {
+		case verifiedHeadline(q):
+			return 0
+		case quoteCanHeadline(q):
+			return 1
+		}
+		return 2
+	}
+	qa, qb := roomInventoryQuote(a), roomInventoryQuote(b)
+	if c := cmp.Or(cmp.Compare(rank(qa), rank(qb)), cmp.Compare(qa.NightlyPrice, qb.NightlyPrice), cmp.Compare(qa.TotalPrice, qb.TotalPrice)); c != 0 {
+		return c
+	}
+	textA, _ := json.Marshal(a)
+	textB, _ := json.Marshal(b)
+	return bytes.Compare(textA, textB)
 }
 
 // fillRoomGaps copies descriptive details from b only where room lacks them;

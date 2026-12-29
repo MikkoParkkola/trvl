@@ -35,6 +35,26 @@ func pricedGoogleRoom() RoomType {
 	}
 }
 
+// assertWholeOffer: the joined room sells what the donor sells, down to its
+// readiness. Only the room's name may still be the first site's.
+func assertWholeOffer(t *testing.T, label string, got, donor RoomType) {
+	t.Helper()
+	have, want := roomInventoryQuote(got), roomInventoryQuote(donor)
+	have.ProviderRoomName = want.ProviderRoomName
+	if !reflect.DeepEqual(have, want) || got.Price != donor.Price {
+		t.Errorf("%s: sells %+v, want %+v", label, have, want)
+	}
+	if roomReadiness(got) != roomReadiness(donor) {
+		t.Errorf("%s: %s, though the donor alone is %s", label, roomReadiness(got), roomReadiness(donor))
+	}
+}
+
+// dearer raises a donor above every first-site price in this file.
+func dearer(donor RoomType) RoomType {
+	donor.Price, donor.NightlyPrice = 130, 130
+	return donor
+}
+
 func assertNoRateTerms(t *testing.T, label string, r RoomType) {
 	t.Helper()
 	if r.CancellationPolicy != "" || r.Refundable != nil || r.FreeCancellation != nil || r.Board != "" || r.BreakfastIncluded != nil {
@@ -46,7 +66,9 @@ func assertNoRateTerms(t *testing.T, label string, r RoomType) {
 // TestMergeRoomTypes_KeepsOwnRateTerms is #823's fail-fast: Booking's refund
 // flag on a priced Google room made it "ready" at Google's price.
 func TestMergeRoomTypes_KeepsOwnRateTerms(t *testing.T) {
-	m := mergeRoomTypes([]RoomType{pricedGoogleRoom()}, []RoomType{rateTermsDonor("booking.com", "Booking.com")})[0]
+	first, donor := []RoomType{pricedGoogleRoom()}, rateTermsDonor("booking.com", "Booking.com")
+	assertWholeOffer(t, "cheaper", mergeRoomTypes(first, []RoomType{donor})[0], donor)
+	m := mergeRoomTypes(first, []RoomType{dearer(donor)})[0]
 	assertNoRateTerms(t, "booking", m)
 	if got := roomReadiness(m); got != ReadinessCaution {
 		t.Errorf("readiness = %q, want caution: Hotels.com stated no refund terms", got)
@@ -62,7 +84,9 @@ func TestMergeRoomTypes_NoCallerSplicesRateTerms(t *testing.T) {
 	for _, d := range []struct{ source, seller string }{
 		{"booking.com", "Booking.com"}, {"google_hotels", "Google Hotels"}, {"serpapi", "Expedia"}, {"agoda", "agoda"},
 	} {
-		m := mergeRoomTypes([]RoomType{pricedGoogleRoom()}, []RoomType{rateTermsDonor(d.source, d.seller)})[0]
+		donor := rateTermsDonor(d.source, d.seller)
+		assertWholeOffer(t, d.source, mergeRoomTypes([]RoomType{pricedGoogleRoom()}, []RoomType{donor})[0], donor)
+		m := mergeRoomTypes([]RoomType{pricedGoogleRoom()}, []RoomType{dearer(donor)})[0]
 		assertNoRateTerms(t, d.source, m)
 		if len(m.InventoryOptions) != 2 {
 			t.Errorf("%s: merge shape changed: %+v", d.source, m)
