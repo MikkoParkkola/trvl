@@ -3,7 +3,7 @@ module github.com/MikkoParkkola/trvl
 go 1.27.5
 
 require (
-	github.com/MikkoParkkola/telemetry v0.1.0
+	github.com/MikkoParkkola/telemetry v0.2.0
 	github.com/andybalholm/brotli v1.3.0
 	github.com/bogdanfinn/fhttp v0.7.4
 	github.com/bogdanfinn/tls-client v1.18.1
