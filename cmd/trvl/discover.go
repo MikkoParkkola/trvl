@@ -52,7 +52,7 @@ Examples:
 				}
 			}
 			if origin == "" {
-				return fmt.Errorf("--origin is required (or set home_airports in ~/.trvl/preferences.json)")
+				return fmt.Errorf("--origin is required (or save your home airport: `trvl prefs set home <city or airport>`)")
 			}
 			origin, err := airportArg("origin", origin)
 			if err != nil {
