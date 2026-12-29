@@ -25,6 +25,10 @@ func TestParseRSS_OnlyPricedOffers(t *testing.T) {
 <item><title>Get £20 off hotels</title></item>
 <item><title>Island week</title><description>Only £50 deposit now, from £640 in all</description></item>
 <item><title>Paris for £99 off-peak</title></item>
+<item><title>Lake week</title><description>Deposit: £50. Holiday from £645</description></item>
+<item><title>Save £100–£200 on Malta, now £398</title></item>
+<item><title>Rome from £397. Discount ends Friday.</title></item>
+<item><title>Alps week</title><description>From EUR  396 a person</description></item>
 <item><title>Beach week for $700</title><category>London → Nowhereville</category><category>Nowhereville → Rome</category></item>
 <item><title>City week for $800</title><category>London, UK → Rome, Italy</category></item>
 </channel></rss>`), "fly4free")
@@ -39,6 +43,10 @@ func TestParseRSS_OnlyPricedOffers(t *testing.T) {
 		{Title: "Lisbon in May", Price: 1299, Currency: "EUR"},
 		{Title: "Island week", Price: 640, Currency: "GBP"},
 		{Title: "Paris for £99 off-peak", Price: 99, Currency: "GBP"},
+		{Title: "Lake week", Price: 645, Currency: "GBP"},
+		{Title: "Save £100–£200 on Malta, now £398", Price: 398, Currency: "GBP"},
+		{Title: "Rome from £397. Discount ends Friday.", Price: 397, Currency: "GBP"},
+		{Title: "Alps week", Price: 396, Currency: "EUR"},
 		{Title: "Beach week for $700", Price: 700, Currency: "USD"},
 		{Title: "City week for $800", Price: 800, Currency: "USD", Origin: "London", Destination: "Rome"},
 	}
@@ -94,6 +102,8 @@ func TestExtractPriceReadsWholeAmounts(t *testing.T) {
 		"£1,299": {1299, "GBP"}, "$2,150.50": {2150.5, "USD"}, "CA$450": {450, "CAD"},
 		"NZ$99": {99, "NZD"}, "EUR 1.299": {1299, "EUR"}, "595 SEK": {595, "SEK"}, "from 1 299 €": {1299, "EUR"},
 		"£1 299": {1299, "GBP"}, "Rome for 595 eur": {595, "EUR"}, "£99 2027": {99, "GBP"}, "Rome 2027 299 €": {299, "EUR"},
+		"Rome 2027 EUR 299": {299, "EUR"},
+		"£99 100 seats":     {99, "GBP"}, "299 EUR 3 nights": {299, "EUR"}, "2 for £ 80": {80, "GBP"},
 		"5 European cities for $80": {80, "USD"}, "£1,299pp": {1299, "GBP"},
 	} {
 		if p, c := extractPrice(text); p != want.price || c != want.currency {

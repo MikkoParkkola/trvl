@@ -1,155 +1,71 @@
 package main
 
 import (
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/lounges"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
 
-func TestLoungesCmd_NonNil(t *testing.T) {
+func TestLoungesCmd_Shape(t *testing.T) {
 	cmd := loungesCmd()
-	if cmd == nil {
-		t.Fatal("loungesCmd() returned nil")
-	}
-}
-
-func TestLoungesCmd_Use(t *testing.T) {
-	cmd := loungesCmd()
-	want := "lounges AIRPORT"
-	if cmd.Use != want {
+	if want := "lounges AIRPORT"; cmd.Use != want {
 		t.Errorf("loungesCmd Use = %q, want %q", cmd.Use, want)
 	}
-}
-
-func TestLoungesCmd_RequiresExactlyOneArg(t *testing.T) {
-	cmd := loungesCmd()
+	if cmd.ValidArgsFunction == nil {
+		t.Error("loungesCmd completes no airport")
+	}
 	cmd.SilenceUsage = true
 	cmd.SilenceErrors = true
 	cmd.SetArgs([]string{})
 	if err := cmd.Execute(); err == nil {
-		t.Error("expected error with 0 args")
+		t.Error("no airport given, and no error")
 	}
 }
 
-func TestLoungesCmd_HasValidArgsFunction(t *testing.T) {
-	cmd := loungesCmd()
-	if cmd.ValidArgsFunction == nil {
-		t.Error("loungesCmd should have ValidArgsFunction for airport completion")
-	}
-}
-
-func TestLoungeFFCards_Empty(t *testing.T) {
-	cards := loungeFFCards(nil)
-	if cards != nil {
-		t.Errorf("expected nil for empty programs, got %v", cards)
-	}
-}
-
-func TestLoungeFFCards_OneworldSapphire(t *testing.T) {
-	programs := []preferences.FrequentFlyerStatus{
-		{Alliance: "oneworld", Tier: "sapphire", AirlineCode: "AY"},
-	}
-	cards := loungeFFCards(programs)
-
-	want := map[string]bool{"Oneworld Sapphire": false, "Finnair Plus Sapphire": false}
-	for _, c := range cards {
-		if _, ok := want[c]; ok {
-			want[c] = true
+func TestPrintLoungesTable(t *testing.T) {
+	out := captureStdout(t, func() {
+		_ = printLoungesTable(&lounges.SearchResult{
+			Airport: "HEL", Count: 1, OtherPlaces: 2, Source: "prioritypass.com/x",
+			ReadAt:  time.Date(2026, 12, 29, 6, 0, 0, 0, time.UTC),
+			Lounges: []lounges.Lounge{{Name: "Plaza Lounge", Terminal: "Terminal 2", OpenHours: "05:00-22:00"}},
+		})
+	})
+	for _, want := range []string{"Plaza Lounge", "Terminal 2", "05:00-22:00", "Priority Pass: 2", "prioritypass.com/x", "2026-12-29 06:00", lounges.NotCovered} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
 		}
 	}
-	for card, found := range want {
-		if !found {
-			t.Errorf("missing expected card %q in %v", card, cards)
-		}
+	out = captureStdout(t, func() { _ = printLoungesTable(&lounges.SearchResult{Airport: "QQQ"}) })
+	if !strings.Contains(out, "Priority Pass lists no lounge at QQQ") || strings.Contains(out, "Source:") {
+		t.Errorf("the empty answer reads:\n%s", out)
 	}
 }
 
-func TestLoungeFFCards_StarAllianceGold(t *testing.T) {
-	programs := []preferences.FrequentFlyerStatus{
-		{Alliance: "star_alliance", Tier: "gold", AirlineCode: "LH"},
-	}
-	cards := loungeFFCards(programs)
-
-	found := false
-	for _, c := range cards {
-		if c == "Star Alliance Gold" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Errorf("expected 'Star Alliance Gold' in %v", cards)
-	}
-}
-
-func TestLoungeFFCards_Dedup(t *testing.T) {
-	programs := []preferences.FrequentFlyerStatus{
-		{Alliance: "oneworld", Tier: "emerald", AirlineCode: "BA"},
-		{Alliance: "oneworld", Tier: "emerald", AirlineCode: "QF"},
-	}
-	cards := loungeFFCards(programs)
-
-	count := 0
-	for _, c := range cards {
-		if c == "Oneworld Emerald" {
-			count++
-		}
-	}
-	if count != 1 {
-		t.Errorf("expected 'Oneworld Emerald' exactly once, got %d in %v", count, cards)
-	}
-}
-
-func TestLoungeTierDisplay(t *testing.T) {
-	tests := []struct {
-		alliance string
-		tier     string
-		want     string
+// Only a saved Priority Pass turns the lounge filter of find on by itself, so
+// a new user loses no connection to it.
+func TestHoldsPriorityPass(t *testing.T) {
+	for _, tc := range []struct {
+		cards []string
+		want  bool
 	}{
-		{"oneworld", "sapphire", "Sapphire"},
-		{"star_alliance", "gold", "Gold"},
-		{"skyteam", "elite_plus", "Elite Plus"},
-		{"unknown", "platinum", "Platinum"},
-	}
-	for _, tt := range tests {
-		got := loungeTierDisplay(tt.alliance, tt.tier)
-		if got != tt.want {
-			t.Errorf("loungeTierDisplay(%q, %q) = %q, want %q", tt.alliance, tt.tier, got, tt.want)
+		{nil, false},
+		{[]string{"Diners Club"}, false},
+		{[]string{"PP"}, true},
+		{[]string{"Diners Club", " priority pass "}, true},
+	} {
+		home := t.TempDir()
+		setTestHome(t, home)
+		prefs := preferences.Default()
+		prefs.LoungeCards = tc.cards
+		if err := preferences.SaveTo(filepath.Join(home, ".trvl", "preferences.json"), prefs); err != nil {
+			t.Fatal(err)
 		}
-	}
-}
-
-func TestPrintLoungesTable_EmptyResult(t *testing.T) {
-	result := &lounges.SearchResult{
-		Success: true,
-		Airport: "TST",
-		Count:   0,
-		Lounges: nil,
-	}
-	// Should not panic with zero lounges.
-	err := printLoungesTable(result, nil)
-	if err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
-}
-
-func TestPrintLoungesTable_WithAccess(t *testing.T) {
-	result := &lounges.SearchResult{
-		Success: true,
-		Airport: "HEL",
-		Count:   2,
-		Lounges: []lounges.Lounge{
-			{Name: "A", AccessibleWith: []string{"Priority Pass"}},
-			{Name: "B"},
-		},
-	}
-	prefs := &preferences.Preferences{
-		LoungeCards: []string{"Priority Pass"},
-	}
-	// Should not panic.
-	err := printLoungesTable(result, prefs)
-	if err != nil {
-		t.Errorf("unexpected error: %v", err)
+		if got := holdsPriorityPass(); got != tc.want {
+			t.Errorf("cards %q: %v, want %v", tc.cards, got, tc.want)
+		}
 	}
 }

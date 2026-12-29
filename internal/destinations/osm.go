@@ -157,17 +157,23 @@ func fetchPOIs(ctx context.Context, query func(radius int) string, radius int, l
 	if err != nil {
 		return nil, err
 	}
-	// A cut list says nothing about distance: a smaller circle comes whole. A
-	// smaller circle without a named place leaves the wider answer.
-	for r := radius / 4; len(elements) >= osmMax && r >= 50; r /= 4 {
+	// A cut list says nothing about distance, a smaller circle comes whole.
+	// Look for one that holds a named place and is not cut.
+	empty, full := 0, radius
+	for tries := 0; len(elements) >= osmMax && tries < 5; tries++ {
+		r := full / 4
+		if empty > 0 {
+			r = (empty + full) / 2
+		}
 		closer, err := askOverpass(ctx, query(r))
 		if err != nil {
 			return nil, err
 		}
 		if len(parseOverpassElements(closer, lat, lon, category)) == 0 {
-			break
+			empty = r
+			continue
 		}
-		elements = closer
+		full, elements = r, closer
 	}
 
 	pois := parseOverpassElements(elements, lat, lon, category)

@@ -173,6 +173,9 @@ func relaxAndRetry(ctx context.Context, req tripsearch.Request, original *tripse
 	if note := original.PartialNote(); note != "" {
 		msg += "\nPartial coverage: " + note
 	}
+	if note := tripsearch.LoungeNote(original.FiltersApplied.LoungeAccess.Unchecked); note != "" {
+		msg += "\n" + note
+	}
 
 	reply, err := elicit(msg, schema)
 	if err != nil {
@@ -302,6 +305,11 @@ func formatFindSummary(r *tripsearch.Result) string {
 		if note := r.PartialNote(); note != "" {
 			summary += "\nPartial coverage: " + note
 		}
+		if r != nil {
+			if note := tripsearch.LoungeNote(r.FiltersApplied.LoungeAccess.Unchecked); note != "" {
+				summary += "\n" + note
+			}
+		}
 		return summary
 	}
 	var b strings.Builder
@@ -316,6 +324,9 @@ func formatFindSummary(r *tripsearch.Result) string {
 	}
 	if note := r.PartialNote(); note != "" {
 		_, _ = fmt.Fprintf(&b, "Partial coverage: %s\n", note)
+	}
+	if note := tripsearch.LoungeNote(r.FiltersApplied.LoungeAccess.Unchecked); note != "" {
+		_, _ = fmt.Fprintln(&b, note)
 	}
 	return b.String()
 }
@@ -351,7 +362,7 @@ func findInputSchema() InputSchema {
 			"min_layover_minutes": {Type: "integer", Description: "Only keep flights with a layover of at least N minutes (0 = no duration constraint)"},
 			"layover_at":          {Type: "array", Items: &Property{Type: "string"}, Description: "Restrict qualifying layovers to these IATA codes (empty = any airport)"},
 			"no_early_connection": {Type: "boolean", Description: "Drop flights whose post-overnight leg departs before preferences.early_connection_floor (default 10:00)"},
-			"lounge_required":     {Type: "boolean", Description: "Drop flights where a layover airport lacks lounge coverage from user's cards"},
+			"lounge_required":     {Type: "boolean", Description: "Drop flights that stop where Priority Pass lists no lounge; stops that could not be checked are kept and named. Set it when the user has a Priority Pass and wants lounges"},
 			"hidden_city":         {Type: "boolean", Description: "Also consider hidden-city candidates"},
 			"top_n":               {Type: "integer", Description: "Cap returned bundle count (0 = no cap)"},
 		},
@@ -406,9 +417,10 @@ func filterStepSchema() interface{} {
 	return map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
-			"ran":     schemaBool(),
-			"dropped": schemaInt(),
-			"kept":    schemaInt(),
+			"ran":       schemaBool(),
+			"dropped":   schemaInt(),
+			"kept":      schemaInt(),
+			"unchecked": schemaStringArrayDesc("Airports without an answer; no flight was left out because of them"),
 		},
 	}
 }

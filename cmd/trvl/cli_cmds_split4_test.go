@@ -118,14 +118,6 @@ func TestWeatherCmd_DefaultDatesNoNetworkV25(t *testing.T) {
 	_ = cmd.Execute()
 }
 
-func TestLoungesCmd_ValidIATANoNetworkV25(t *testing.T) {
-	cmd := loungesCmd()
-	cmd.SetContext(cancelledTestContext(t))
-	cmd.SetArgs([]string{"HEL"})
-
-	_ = cmd.Execute()
-}
-
 func TestLooksLikeGoogleHotelID_CHIJ_V26(t *testing.T) {
 	// Place IDs always start "ChIJ"; other cases are not Google IDs.
 	for id, want := range map[string]bool{"ChIJabc123": true, "chijlower": false, "CHIJUPPER": false} {
@@ -271,15 +263,6 @@ func TestWhenCmd_CancelledCtx_V27(t *testing.T) {
 		"--until", "2026-08-31",
 		"--origin", "HEL",
 	})
-	_ = cmd.ExecuteContext(ctx)
-}
-
-func TestLoungesCmd_CancelledCtx_V27(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	cmd := loungesCmd()
-	cmd.SetArgs([]string{"HEL"})
 	_ = cmd.ExecuteContext(ctx)
 }
 

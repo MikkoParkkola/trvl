@@ -2,6 +2,7 @@ package tripsearch
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
@@ -89,8 +90,11 @@ func TestApplyFilters_LoungeRequiredDropsUncovered(t *testing.T) {
 			},
 		},
 	}
+	old := hasLounge
+	t.Cleanup(func() { hasLounge = old })
+	hasLounge = func(_ context.Context, airport string) (bool, error) { return airport != "XYZ", nil }
 	req := Request{LoungeRequired: true}
-	out, log := ApplyFilters(flts, req, prefs)
+	out, log := ApplyFilters(context.Background(), flts, req, prefs)
 	if log.LoungeAccess.Dropped != 1 {
 		t.Errorf("expected 1 drop by lounge filter, got %+v", log.LoungeAccess)
 	}
@@ -112,7 +116,7 @@ func TestApplyFilters_NoEarlyConnectionDropsEarly(t *testing.T) {
 		},
 	}
 	req := Request{NoEarlyConnection: true}
-	out, log := ApplyFilters(flts, req, prefs)
+	out, log := ApplyFilters(context.Background(), flts, req, prefs)
 	if log.NoEarlyConnection.Dropped != 1 {
 		t.Errorf("expected 1 drop, got %+v", log.NoEarlyConnection)
 	}
@@ -286,5 +290,25 @@ func TestMIK11533_PartialSearchWithOnlyUnrankedFaresReturnsThem(t *testing.T) {
 	}
 	if len(res.UnrankedFares) != 1 || res.UnrankedOmitted != 1 || len(res.ProviderStatuses) != 1 {
 		t.Errorf("result = %+v, want the fare, its omission count and the timeout status", res)
+	}
+}
+
+// An outage of the lounge pages costs the traveller no flight.
+func TestApplyFilters_KeepsFlightsItCannotCheck(t *testing.T) {
+	old := hasLounge
+	t.Cleanup(func() { hasLounge = old })
+	hasLounge = func(ctx context.Context, _ string) (bool, error) {
+		if _, limited := ctx.Deadline(); !limited {
+			t.Error("the lounge check has no time limit")
+		}
+		return false, errors.New("HTTP 403")
+	}
+	flts := []models.FlightResult{{Legs: []models.FlightLeg{
+		{DepartureAirport: models.AirportInfo{Code: "HEL"}},
+		{DepartureAirport: models.AirportInfo{Code: "RIX"}, LayoverMinutes: 90},
+	}}}
+	out, log := ApplyFilters(context.Background(), flts, Request{LoungeRequired: true}, nil)
+	if len(out) != 1 || log.LoungeAccess.Dropped != 0 || LoungeNote(log.LoungeAccess.Unchecked) != "Lounges could not be checked at RIX. No flight was left out because of that." {
+		t.Errorf("kept %d, %+v", len(out), log.LoungeAccess)
 	}
 }

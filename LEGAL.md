@@ -143,6 +143,7 @@ These providers are part of trvl's source code and are active by default, apart 
 | (Booking.com was moved to optional providers in v0.4.0) | — | — |
 | Distribusion | Partner API | Requires `DISTRIBUSION_API_KEY` |
 | Open-Meteo | Weather API | CC-BY 4.0 data; the free API is for non-commercial use only ([terms](https://open-meteo.com/en/terms), read 2026-12-23) |
+| Priority Pass | Public lounge pages at `www.prioritypass.com/en-GB/lounges/` (`trvl lounges`, the lounge filter) | Read one page at a time and kept for a day; the site's robots.txt leaves these pages open (read 2026-12-29), and trvl asks for none that it closes. Each answer links to its page |
 | Wikivoyage | MediaWiki API | CC-BY-SA 3.0 |
 | OpenStreetMap | Overpass API | ODbL licensed |
 | Nominatim (OpenStreetMap) | `nominatim.openstreetmap.org` geocoding of city names | OSM data under the ODbL; usage policy ([read 2026-12-23](https://operations.osmfoundation.org/policies/nominatim/)): at most 1 request per second for the whole application (not per user), an identifying User-Agent, attribution as suits the medium, and the application must be able to switch to another service without a software update |

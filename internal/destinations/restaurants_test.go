@@ -114,8 +114,11 @@ func TestAFullMapAnswerAsksCloser(t *testing.T) {
 	clearAllCaches()
 	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reply := eateries(far)
-		if strings.Contains(r.PostFormValue("data"), "around:250,") {
-			reply = eateries(map[string]float64{"Next door": 41.8901})
+		switch q := r.PostFormValue("data"); {
+		case strings.Contains(q, "around:250,"):
+			reply = eateries(nil)
+		case strings.Contains(q, "around:625,"):
+			reply = eateries(map[string]float64{"Next door": 41.8930})
 		}
 		_, _ = io.WriteString(w, reply)
 	}))

@@ -213,18 +213,22 @@ var (
 	amount = `(?:\d{1,3}(?:[ \x{00a0}\x{202f}.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)`
 	// amountAfter and amountBefore read the amount next to a currency, with
 	// the gap between them in its own group.
-	amountAfter  = regexp.MustCompile(`^([\s\x{00a0}\x{202f}]*)(` + amount + `)(?:\D|$)`)
+	// After a currency a plain space groups thousands below ten thousand only:
+	// "£1 299", but "£99 100 seats" is 99.
+	amountAfter  = regexp.MustCompile(`^([\s\x{00a0}\x{202f}]*)((?:\d \d{3}|\d{1,3}(?:[\x{00a0}\x{202f}.,]\d{3})+)(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\D|$)`)
+	year         = regexp.MustCompile(`^20\d\d$`)
 	amountBefore = regexp.MustCompile(`(?:^|\D)(` + amount + `)([\s\x{00a0}\x{202f}]*)$`)
 
 	// money is one price in running text.
-	money = `(?:(?:` + moneySign + `|\b` + moneyCode + `)[\s\x{00a0}\x{202f}]?` + amount + `(?:\D|$)|` +
-		amount + `[\s\x{00a0}\x{202f}]?(?:` + moneySign + `|` + moneyCode + `\b))`
+	moneyBefore = amount + `[\s\x{00a0}\x{202f}]{0,3}(?:` + moneySign + `|` + moneyCode + `\b)`
+	moneyAfter  = `(?:` + moneySign + `|\b` + moneyCode + `)[\s\x{00a0}\x{202f}]{0,3}` + amount
+	money       = `(?:` + moneyAfter + `|` + moneyBefore + `)`
 	// textPrice finds the price an offer's text names: "from £193",
 	// "starting at just 99€".
-	textPrice = regexp.MustCompile(`(?i:\b(?:from|starting at|starts? at|only|just)\s+(?:(?:only|just|around)\s+)?)(` + money + `)`)
-	// saving is an amount nobody pays: "save up to £100", "£50 off",
-	// "$300 travel credit". It leaves "£99 off-peak".
-	saving = regexp.MustCompile(`(?i:\b(?:save|saving|savings of|discount(?: of)?|was|worth)\s+(?:(?:up to|over|more than|as much as|around|an extra|at least)\s+)?)` + money +
+	textPrice = regexp.MustCompile(`(?i:\b(?:from|starting at|starts? at|only|just)\s+(?:(?:only|just|around)\s+)?)(` + moneyAfter + `(?:\D|$)|` + moneyBefore + `)`)
+	// saving is an amount that is not the price: "save up to £100", "£50 off",
+	// "deposit: £50", "$300 travel credit". It leaves "£99 off-peak".
+	saving = regexp.MustCompile(`(?i:\b(?:save|saving|savings of|discount(?: of)?|deposit(?: of)?|was|worth):?\s+(?:(?:up to|over|more than|as much as|around|an extra|at least)\s+)?)` + money + `(?:\s?[-–]\s?` + money + `)?` +
 		`|` + money + `\s*(?i:off(?:[^\w-]|$)|(?:discount|savings?|deposit|cash ?back)\b|(?:[a-z]+\s+)?(?:credits?|vouchers?|gift cards?)\b)`)
 
 	// placeName is up to four capitalised words: "Rome", "Ho Chi Minh City",
@@ -258,8 +262,9 @@ var (
 
 // extractPrice returns the first positive price in text and its currency code,
 // or zero. At each currency the amount after it ("€299") and the one before it
-// ("299 €") compete: the one with less space between wins, the amount before on
-// a tie (European style writes "299 €"). So "Paris 2027 €299" is 299 and
+// ("299 €") compete: the one with less space between wins. On a tie the one
+// before wins (European style writes "299 €"), unless the currency is "£" or
+// "$" or the one before is a year. So "Paris 2027 €299" is 299 and
 // "299 € 3 nights" is 299. A zero amount ("0 € deposit") is skipped.
 func extractPrice(text string) (float64, string) {
 	for _, at := range currency.FindAllStringIndex(text, -1) {
@@ -282,8 +287,12 @@ func extractPrice(text string) (float64, string) {
 		// Spacing is compared in characters: a no-break space is one gap
 		// like a plain space, though it takes two bytes.
 		var found string
+		tieAfter := 0
+		if strings.HasSuffix(name, "$") || name == "£" || before != nil && year.MatchString(before[1]) {
+			tieAfter = 1
+		}
 		switch {
-		case after != nil && (before == nil || utf8.RuneCountInString(after[1]) < utf8.RuneCountInString(before[2])):
+		case after != nil && (before == nil || utf8.RuneCountInString(after[1]) < utf8.RuneCountInString(before[2])+tieAfter):
 			found = after[2]
 		case before != nil:
 			found = before[1]

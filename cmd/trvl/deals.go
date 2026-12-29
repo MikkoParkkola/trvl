@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -51,7 +52,11 @@ Examples:
 				return err
 			}
 			if !result.Success {
-				return fmt.Errorf("no deal feed answered: %s", result.Error)
+				err := fmt.Errorf("no deal feed answered: %s", result.Error)
+				if format == "json" {
+					return errors.Join(models.FormatJSON(os.Stdout, result), afterOwnJSON(err))
+				}
+				return err
 			}
 
 			if format == "json" {
