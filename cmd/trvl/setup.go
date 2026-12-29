@@ -67,7 +67,7 @@ Examples:
 	}
 
 	cmd.Flags().BoolVar(&nonInteractive, "non-interactive", false, "Use defaults (or flag values) without prompting")
-	cmd.Flags().StringVar(&homeFlag, "home", "", "Home airport IATA code (e.g. HEL)")
+	cmd.Flags().StringVar(&homeFlag, "home", "", "Home airport, by city or airport code (e.g. Helsinki or HEL)")
 	cmd.Flags().StringVar(&currencyFlag, "currency", "", "Preferred currency (e.g. EUR)")
 	cmd.Flags().StringVar(&cabinFlag, "cabin", "", "Cabin class: economy, premium_economy, business, first")
 	cmd.Flags().StringVar(&mcpClient, "mcp-client", "claude-desktop", "MCP client for the install step")
@@ -104,9 +104,13 @@ func runSetup(cfg setupConfig) error {
 	}
 
 	// --- Home airport ---
-	home := resolveString(cfg.nonInteractive, cfg.homeFlag, p.HomeAirport(), "HEL")
+	home := resolveString(cfg.nonInteractive, cfg.homeFlag, p.HomeAirport(), "")
 	if !cfg.nonInteractive {
-		home = setupPromptIATA(scanner, w, "Home airport (IATA code)", home)
+		home = setupPromptIATA(scanner, w, "Home airport (city or airport code)", home)
+	} else if home != "" {
+		if home, err = models.AirportFor(home); err != nil {
+			return fmt.Errorf("--home: %w", err)
+		}
 	}
 	if home != "" {
 		if len(p.HomeAirports) == 0 {
@@ -228,12 +232,12 @@ func setupPromptIATA(scanner *bufio.Scanner, w *os.File, label, current string) 
 		if raw == "" {
 			return current
 		}
-		upper := strings.ToUpper(raw)
-		if err := models.ValidateIATA(upper); err != nil {
-			_, _ = fmt.Fprintf(w, "  Invalid IATA code %q — must be exactly 3 uppercase letters (e.g. HEL, NRT). Try again.\n", raw)
+		code, err := models.AirportFor(raw)
+		if err != nil {
+			_, _ = fmt.Fprintf(w, "  %v\n", err)
 			continue
 		}
-		return upper
+		return code
 	}
 }
 

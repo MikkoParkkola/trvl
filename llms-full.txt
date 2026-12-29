@@ -1076,7 +1076,7 @@ Status: current (not deprecated).
 Flags:
 - --cabin string: Cabin class: economy, premium_economy, business, first
 - --currency string: Preferred currency (e.g. EUR)
-- --home string: Home airport IATA code (e.g. HEL)
+- --home string: Home airport, by city or airport code (e.g. Helsinki or HEL)
 - --mcp-client string (default claude-desktop): MCP client for the install step
 - --non-interactive bool: Use defaults (or flag values) without prompting
 

@@ -190,7 +190,7 @@ You MUST confirm with the user before calling this tool. Never update silently.`
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
-				"home_airports":       {Type: "string", Description: "JSON array of IATA codes, e.g. [\"HEL\",\"AMS\"]. Replaces existing list."},
+				"home_airports":       {Type: "string", Description: "JSON array of airport codes or city names, the main one first, e.g. [\"HEL\",\"AMS\"]. Replaces existing list."},
 				"home_cities":         {Type: "string", Description: "JSON array of city names, e.g. [\"Helsinki\",\"Amsterdam\"]. Replaces existing list."},
 				"carry_on_only":       {Type: "boolean", Description: "True if user only travels with carry-on luggage."},
 				"prefer_direct":       {Type: "boolean", Description: "True if user prefers direct flights over connections."},
@@ -310,6 +310,11 @@ func handleUpdatePreferencesWithPath(args map[string]any, path string, progress 
 
 	// Merge provided fields.
 	updated := mergePreferenceArgs(p, args)
+	if _, given := args["home_airports"]; given {
+		if err := updated.SetHomeAirports(updated.HomeAirports); err != nil {
+			return nil, nil, err
+		}
+	}
 
 	// Save.
 	if err := preferences.SaveTo(resolvedPath, updated); err != nil {

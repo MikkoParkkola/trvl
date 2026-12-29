@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `trvl prefs set home Helsinki` works, by city or airport code, and `home` works as the origin of every command that takes one airport. A city used to be saved as typed, and later searches then asked for an airport called "HELSINKI"; a name that is no airport is now refused, also from AI assistants (MIK-12043).
+- `trvl setup` no longer saves Helsinki as the home airport of everyone who presses Enter (MIK-12043).
+
 ## [1.39.0] - 2026-12-29
 
 ### Added

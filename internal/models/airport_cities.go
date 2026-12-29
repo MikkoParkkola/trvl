@@ -176,6 +176,30 @@ func NearestAirport(lat, lon float64) (Airport, bool) {
 	return best, best.Code != ""
 }
 
+// AirportFor turns an airport code or a city name into one airport. A city with
+// several airports is refused with its list, because the choice changes fares.
+func AirportFor(typed string) (string, error) {
+	typed = strings.TrimSpace(typed)
+	if IsAirportToken(typed) {
+		return strings.ToUpper(typed), nil
+	}
+	codes := ResolveCityToAirports(typed)
+	switch len(codes) {
+	case 0:
+		return "", UnresolvedPlace(typed)
+	case 1:
+		return codes[0], nil
+	}
+	names := make([]string, len(codes))
+	for i, code := range codes {
+		names[i] = code
+		if a, ok := LookupAirport(code); ok {
+			names[i] += " (" + a.Name + ")"
+		}
+	}
+	return "", fmt.Errorf("%q has several airports; pass one of them: %s", typed, strings.Join(names, ", "))
+}
+
 // UnresolvedPlace explains a name that gave no airport: it fits several places,
 // whose airports are listed, or trvl does not know it. The caller's own
 // spelling is echoed.
