@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `trvl sun` shows the city's own time, such as `06:50` for sunrise in Tokyo, and names the day and time zone. It used to show UTC, and could take the sunrise from the next day. In JSON the times carry the city's offset, with new `date` and `time_zone` fields (MIK-12037).
+- `trvl sun` and `trvl air` end with an error status when the lookup fails (MIK-12037).
 - `trvl lounges` and `search_lounges` read the lounges from Priority Pass's own page for the airport, with terminal, opening hours, the page's address and when it was read. They used to answer from a list inside trvl that covered 30 airports and named lounges and cards nobody had checked. Airline and card-company lounges are no longer listed, because trvl has no source for them. When the page cannot be read, trvl says so and links to it (MIK-12031).
 - `trvl find` skips connections without a lounge only when your saved lounge cards include Priority Pass. It used to do so for everyone, and dropped every connection outside a list of 20 airports. `--lounge-required` still turns it on (MIK-12031).
 - The lounge filter drops a flight only when Priority Pass lists no lounge at a stopover. An airport that could not be checked keeps its flights, and the answer names it (MIK-12031).

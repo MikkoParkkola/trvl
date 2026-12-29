@@ -144,7 +144,8 @@ func TestSunBadRequestNamesTheMessage(t *testing.T) {
 	}
 }
 
-// The request asks v2 for UTC times, with the date only when one is given.
+// The request names no time zone, so the times come in the place's own time,
+// and names the date only when one is given.
 func TestSunTimesURL(t *testing.T) {
 	u, err := url.Parse(sunTimesURL(69.6496, 18.956, "2026-12-21"))
 	if err != nil {
@@ -152,7 +153,7 @@ func TestSunTimesURL(t *testing.T) {
 	}
 	q := u.Query()
 	if u.Scheme != "https" || u.Host != "api.sunrise-sunset.org" || u.Path != "/v2" ||
-		q.Get("lat") != "69.649600" || q.Get("lng") != "18.956000" || q.Get("tz") != "UTC" ||
+		q.Get("lat") != "69.649600" || q.Get("lng") != "18.956000" || q.Has("tz") ||
 		q.Get("date") != "2026-12-21" || q.Has("formatted") {
 		t.Errorf("url = %s", u)
 	}

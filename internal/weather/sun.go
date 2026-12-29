@@ -16,8 +16,8 @@ import (
 )
 
 // SunTimes holds sunrise/sunset and twilight times for a city on a given day.
-// All times are UTC ISO-8601 (the v2 API is queried with tz=UTC). An event that
-// does not happen that day (no sunrise in the polar night, no twilight in the
+// All times are ISO-8601 in the city's own time, with its UTC offset. An event
+// that does not happen that day (no sunrise in the polar night, no twilight in the
 // midnight sun) is an empty string; SunStatus says which kind of day it is:
 // normal, polar_night or midnight_sun.
 //
@@ -25,12 +25,14 @@ import (
 // callers MUST surface the "sunrise-sunset.org" credit in user-facing output.
 type SunTimes struct {
 	City               string `json:"city"`
-	Sunrise            string `json:"sunrise"`              // UTC ISO8601; "" when the sun does not rise
-	Sunset             string `json:"sunset"`               // UTC ISO8601; "" when the sun does not set
-	SolarNoon          string `json:"solar_noon"`           // UTC ISO8601
+	Date               string `json:"date"`                 // the day in the city, YYYY-MM-DD
+	TimeZone           string `json:"time_zone"`            // e.g. Asia/Tokyo
+	Sunrise            string `json:"sunrise"`              // "" when the sun does not rise
+	Sunset             string `json:"sunset"`               // "" when the sun does not set
+	SolarNoon          string `json:"solar_noon"`
 	DayLength          int    `json:"day_length"`           // seconds; 86400 in the midnight sun
-	CivilTwilightBegin string `json:"civil_twilight_begin"` // UTC ISO8601 (dawn); "" when there is none
-	CivilTwilightEnd   string `json:"civil_twilight_end"`   // UTC ISO8601 (dusk); "" when there is none
+	CivilTwilightBegin string `json:"civil_twilight_begin"` // dawn; "" when there is none
+	CivilTwilightEnd   string `json:"civil_twilight_end"`   // dusk; "" when there is none
 	SunStatus          string `json:"sun_status"`           // normal, polar_night or midnight_sun
 }
 
@@ -49,6 +51,8 @@ var SunAttribution = credits.Line(credits.SunriseSunset)
 // sunResponse is the v2 answer: flat, no wrapper and no status field; an
 // event that does not happen is null, which decodes to "".
 type sunResponse struct {
+	Date               string `json:"date"`
+	TimeZone           string `json:"tzid"`
 	Sunrise            string `json:"sunrise"`
 	Sunset             string `json:"sunset"`
 	SolarNoon          string `json:"solar_noon"`
@@ -88,13 +92,12 @@ func GetSunTimes(ctx context.Context, city, date string) (*SunTimesResult, error
 	return sunResult(city, resp.StatusCode, body)
 }
 
-// sunTimesURL is the v2 request for one place and day (date "" = today), with
-// every time in UTC.
+// sunTimesURL is the v2 request for one place and day (date "" = today there).
+// Without a tz the service answers in the place's own time and calendar day.
 func sunTimesURL(lat, lon float64, date string) string {
 	params := url.Values{
 		"lat": {strconv.FormatFloat(lat, 'f', 6, 64)},
 		"lng": {strconv.FormatFloat(lon, 'f', 6, 64)},
-		"tz":  {"UTC"},
 	}
 	if date != "" {
 		params.Set("date", date)
@@ -158,6 +161,8 @@ func parseSunTimes(city string, body []byte) (*SunTimesResult, error) {
 		Attribution: SunAttribution,
 		SunTimes: SunTimes{
 			City:               city,
+			Date:               raw.Date,
+			TimeZone:           raw.TimeZone,
 			Sunrise:            raw.Sunrise,
 			Sunset:             raw.Sunset,
 			SolarNoon:          raw.SolarNoon,
