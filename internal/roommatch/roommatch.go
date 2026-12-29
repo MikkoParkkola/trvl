@@ -88,7 +88,7 @@ func Compare(a, b Room, listA, listB []Room) (Answer, Reason) {
 		return Different, byGuests
 	}
 	for _, f := range facts {
-		if f.verdict == unsure || f.verdict == oneSided && !(oneName && f.byName) {
+		if f.verdict == unsure || f.verdict == oneSided && (!oneName || !f.byName) {
 			return NotSure, f.reason
 		}
 	}
