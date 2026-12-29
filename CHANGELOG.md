@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Kiwi and the airlines are asked for prices in the currency you see, not in the one Google answered in (MIK-11819).
 - A flight search from one airport to another waits at most 5 seconds for Skiplagged once other sources have a price. In the terminal, a cheaper Skiplagged fare is added below the table when it arrives. An assistant is told to ask again with `provider=skiplagged`, which gets the fares of the same request. `--format json`, `--provider` and `--provider-timeout` wait as before, and so does a search with no other fare (MIK-11819).
 - trvl sends Skiplagged one request per search instead of two, none for the quick savings check, and none before the time a refusal names (MIK-11819).
+- Booking.com answers the first hotel search on a machine in about 3 seconds instead of 11 (five cities tried). trvl opened a browser for a fixed 8 seconds to get past Booking.com's check, so the hotels usually came too late and were left out. The browser now closes as soon as the check is passed (MIK-11819).
+- A hotel search waits at most 8 seconds for the sources besides Google, instead of 10. `--provider-timeout` still sets another time (MIK-11819).
 
 ### Fixed
 
