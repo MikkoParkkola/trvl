@@ -164,7 +164,7 @@ func TestPaginationConstants(t *testing.T) {
 	}
 }
 
-// --- fetchHotelPage URL construction ---
+// --- fetchHotelPageFull URL construction ---
 
 func TestFetchHotelPage_OffsetZeroNoStartParam(t *testing.T) {
 	// Verify that offset=0 does NOT add &start= to the URL.
@@ -177,7 +177,7 @@ func TestFetchHotelPage_OffsetZeroNoStartParam(t *testing.T) {
 	defer ts.Close()
 
 	client := newTestClient(ts.URL)
-	_, _ = fetchHotelPage(context.Background(), client, "Helsinki", defaultOpts(), 0, "")
+	_, _ = fetchHotelPageFull(context.Background(), client, "Helsinki", defaultOpts(), 0)
 
 	if strings.Contains(capturedURL, "start=") {
 		t.Errorf("offset=0 should not add start param, got URL: %s", capturedURL)
@@ -194,7 +194,7 @@ func TestFetchHotelPage_OffsetAddsStartParam(t *testing.T) {
 	defer ts.Close()
 
 	client := newTestClient(ts.URL)
-	_, _ = fetchHotelPage(context.Background(), client, "Helsinki", defaultOpts(), 20, "")
+	_, _ = fetchHotelPageFull(context.Background(), client, "Helsinki", defaultOpts(), 20)
 
 	if !strings.Contains(capturedURL, "start=20") {
 		t.Errorf("offset=20 should add start=20, got URL: %s", capturedURL)
@@ -211,71 +211,14 @@ func TestFetchHotelPage_Offset40(t *testing.T) {
 	defer ts.Close()
 
 	client := newTestClient(ts.URL)
-	_, _ = fetchHotelPage(context.Background(), client, "Helsinki", defaultOpts(), 40, "")
+	_, _ = fetchHotelPageFull(context.Background(), client, "Helsinki", defaultOpts(), 40)
 
 	if !strings.Contains(capturedURL, "start=40") {
 		t.Errorf("offset=40 should add start=40, got URL: %s", capturedURL)
 	}
 }
 
-func TestFetchHotelPage_SortParamAddedWhenSet(t *testing.T) {
-	var capturedURL string
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		capturedURL = r.URL.String()
-		w.WriteHeader(200)
-		_, _ = w.Write(fakeHotelPage("Hotel D"))
-	}))
-	defer ts.Close()
-
-	client := newTestClient(ts.URL)
-	_, _ = fetchHotelPage(context.Background(), client, "Helsinki", defaultOpts(), 0, "3")
-
-	if !strings.Contains(capturedURL, "sort=3") {
-		t.Errorf("googleSort=3 should add sort=3, got URL: %s", capturedURL)
-	}
-	if strings.Contains(capturedURL, "start=") {
-		t.Errorf("offset=0 should not add start param with sort, got URL: %s", capturedURL)
-	}
-}
-
-func TestFetchHotelPage_SortAndOffsetCombined(t *testing.T) {
-	var capturedURL string
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		capturedURL = r.URL.String()
-		w.WriteHeader(200)
-		_, _ = w.Write(fakeHotelPage("Hotel E"))
-	}))
-	defer ts.Close()
-
-	client := newTestClient(ts.URL)
-	_, _ = fetchHotelPage(context.Background(), client, "Helsinki", defaultOpts(), 20, "8")
-
-	if !strings.Contains(capturedURL, "sort=8") {
-		t.Errorf("expected sort=8 in URL, got: %s", capturedURL)
-	}
-	if !strings.Contains(capturedURL, "start=20") {
-		t.Errorf("expected start=20 in URL, got: %s", capturedURL)
-	}
-}
-
-func TestFetchHotelPage_EmptySortNoParam(t *testing.T) {
-	var capturedURL string
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		capturedURL = r.URL.String()
-		w.WriteHeader(200)
-		_, _ = w.Write(fakeHotelPage("Hotel F"))
-	}))
-	defer ts.Close()
-
-	client := newTestClient(ts.URL)
-	_, _ = fetchHotelPage(context.Background(), client, "Helsinki", defaultOpts(), 0, "")
-
-	if strings.Contains(capturedURL, "sort=") {
-		t.Errorf("empty googleSort should not add sort param, got URL: %s", capturedURL)
-	}
-}
-
-// --- fetchHotelPage error handling ---
+// --- fetchHotelPageFull error handling ---
 
 func TestFetchHotelPage_403ReturnsBlocked(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -284,7 +227,7 @@ func TestFetchHotelPage_403ReturnsBlocked(t *testing.T) {
 	defer ts.Close()
 
 	client := newTestClient(ts.URL)
-	_, err := fetchHotelPage(context.Background(), client, "Helsinki", defaultOpts(), 0, "")
+	_, err := fetchHotelPageFull(context.Background(), client, "Helsinki", defaultOpts(), 0)
 
 	if err == nil {
 		t.Fatal("expected error for 403")
@@ -302,7 +245,7 @@ func TestFetchHotelPage_NonOKStatusReturnsError(t *testing.T) {
 	defer ts.Close()
 
 	client := newTestClient(ts.URL)
-	_, err := fetchHotelPage(context.Background(), client, "Helsinki", defaultOpts(), 0, "")
+	_, err := fetchHotelPageFull(context.Background(), client, "Helsinki", defaultOpts(), 0)
 
 	if err == nil {
 		t.Fatal("expected error for non-200 status")
@@ -317,7 +260,7 @@ func TestFetchHotelPage_EmptyResponseReturnsError(t *testing.T) {
 	defer ts.Close()
 
 	client := newTestClient(ts.URL)
-	_, err := fetchHotelPage(context.Background(), client, "Helsinki", defaultOpts(), 0, "")
+	_, err := fetchHotelPageFull(context.Background(), client, "Helsinki", defaultOpts(), 0)
 
 	if err == nil {
 		t.Fatal("expected error for empty response")
@@ -332,7 +275,7 @@ func TestSearchHotelsWithClient_PaginatesMultiplePages(t *testing.T) {
 		page := reqCount.Add(1)
 		w.WriteHeader(200)
 		// Each page returns different hotels. After page 3, return empty
-		// (which stops pagination within each sort order) or dupes.
+		// (which stops pagination) or dupes.
 		switch page {
 		case 1:
 			_, _ = w.Write(fakeHotelPageMulti("Hotel A", "Hotel B", "Hotel C"))
@@ -341,7 +284,6 @@ func TestSearchHotelsWithClient_PaginatesMultiplePages(t *testing.T) {
 		case 3:
 			_, _ = w.Write(fakeHotelPageMulti("Hotel F"))
 		default:
-			// Subsequent sort orders see only dupes -> stop early.
 			_, _ = w.Write(fakeHotelPageMulti("Hotel A", "Hotel B"))
 		}
 	}))
@@ -355,7 +297,7 @@ func TestSearchHotelsWithClient_PaginatesMultiplePages(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Should have all 6 unique hotels across pages and sort orders.
+	// Should have all 6 unique hotels across pages.
 	if result.Count != 6 {
 		t.Errorf("expected 6 hotels, got %d", result.Count)
 		for _, h := range result.Hotels {
@@ -387,8 +329,4 @@ func TestSearchHotelsWithClient_StopsWhenNoNewHotels(t *testing.T) {
 		t.Errorf("expected 2 hotels, got %d", result.Count)
 	}
 
-	// With 3 sort orders, each tries page 1 then page 2 (all dupes -> stop).
-	// That's 2 requests per sort order = 6 total. But the cache may return
-	// cached results for identical URLs, so just verify we got the right
-	// hotel count (dedup correctness is what matters).
 }

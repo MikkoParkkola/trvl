@@ -56,7 +56,7 @@ func TestSearchHotels_PropertyTypeFiltersInferredTypes(t *testing.T) {
 	})
 	hotelBreaker = breaker.NewWithConfig(1, time.Minute)
 	hotelAuxProviderTimeout = 40 * time.Millisecond
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int) (parseResult, error) {
 		return parseResult{Hotels: []models.HotelResult{
 			{Name: "Sunny Hostel Rome", Price: 30, Currency: "EUR"},
 			{Name: "Grand Hotel Rome", Price: 150, Currency: "EUR"},

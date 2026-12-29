@@ -12,7 +12,7 @@ import (
 // pass on main too: they pin the behaviour the list-search fix must keep.
 
 func TestSearchHotelsByName_GoogleRefusalOnErrorPath(t *testing.T) {
-	stubGooglePages(t, func(int, string) (parseResult, error) { return parseResult{}, errGoogleQuota })
+	stubGooglePages(t, func(int) (parseResult, error) { return parseResult{}, errGoogleQuota })
 	_, statuses, err := SearchHotelsByName(context.Background(), "Hotel Nowhere", "", "2027-08-10", "2027-08-12", "EUR")
 	if err == nil {
 		t.Fatal("want an error: no provider answered")
@@ -23,7 +23,7 @@ func TestSearchHotelsByName_GoogleRefusalOnErrorPath(t *testing.T) {
 }
 
 func TestSearchHotelsByName_GoogleRefusalBesideAnotherAnswer(t *testing.T) {
-	stubGooglePages(t, func(int, string) (parseResult, error) { return parseResult{}, errGoogleQuota })
+	stubGooglePages(t, func(int) (parseResult, error) { return parseResult{}, errGoogleQuota })
 	orig := SearchBooking
 	t.Cleanup(func() { SearchBooking = orig })
 	SearchBooking = func(context.Context, string, HotelSearchOptions) ([]models.HotelResult, error) {

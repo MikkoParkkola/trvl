@@ -11,6 +11,7 @@ import (
 // enrichment drills into a hotel with a HotelID and attaches the drilled-down
 // room as verified (tax-inclusive) inventory, via the offline seam.
 func TestEnrichHotelRooms_AttachesRoomLevelPricing(t *testing.T) {
+	withRoomSource(t, "k")
 	orig := fetchRoomAvailability
 	t.Cleanup(func() { fetchRoomAvailability = orig })
 
@@ -41,7 +42,7 @@ func TestEnrichHotelRooms_AttachesRoomLevelPricing(t *testing.T) {
 		CheckIn:     "2026-07-10",
 		CheckOut:    "2026-07-11",
 		Currency:    "EUR",
-	})
+	}, soon())
 
 	if len(out[0].RoomTypes) != 1 {
 		t.Fatalf("RoomTypes len = %d, want 1", len(out[0].RoomTypes))
@@ -61,6 +62,7 @@ func TestEnrichHotelRooms_AttachesRoomLevelPricing(t *testing.T) {
 // TestEnrichHotelRooms_SkipsWithoutHotelID proves a hotel lacking a HotelID is
 // left untouched and the drill-down seam is never invoked for it.
 func TestEnrichHotelRooms_SkipsWithoutHotelID(t *testing.T) {
+	withRoomSource(t, "k")
 	orig := fetchRoomAvailability
 	t.Cleanup(func() { fetchRoomAvailability = orig })
 
@@ -71,7 +73,7 @@ func TestEnrichHotelRooms_SkipsWithoutHotelID(t *testing.T) {
 	}
 
 	hotels := []models.HotelResult{{Name: "No ID Hotel"}}
-	out := enrichHotelRooms(context.Background(), hotels, HotelSearchOptions{EnrichRooms: true})
+	out := enrichHotelRooms(context.Background(), hotels, HotelSearchOptions{EnrichRooms: true}, soon())
 
 	if called {
 		t.Error("fetchRoomAvailability was called for a hotel without a HotelID")

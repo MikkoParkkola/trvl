@@ -495,7 +495,7 @@ func TestNormalizeHotelCityIdempotent(t *testing.T) {
 
 func TestSearchHotels_IncludesBookingResults(t *testing.T) {
 	origFetch := fetchHotelPageFullFn
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int) (parseResult, error) {
 		return parseResult{Hotels: []models.HotelResult{{Name: "Google Test Hotel", Price: 120, Currency: "EUR"}}}, nil
 	}
 	defer func() { fetchHotelPageFullFn = origFetch }()
@@ -538,7 +538,7 @@ func TestSearchHotels_IncludesBookingResults(t *testing.T) {
 // search must NOT return an error.
 func TestSearchHotels_GoogleBlockedDegradesGracefully(t *testing.T) {
 	origFetch := fetchHotelPageFullFn
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int) (parseResult, error) {
 		return parseResult{}, errors.New("parse hotel results: no hotels found in response payload")
 	}
 	defer func() { fetchHotelPageFullFn = origFetch }()
@@ -582,7 +582,7 @@ func TestSearchHotels_GoogleBlockedDegradesGracefully(t *testing.T) {
 // exhaustive coverage the search never actually had.
 func TestSearchHotels_GoogleRateLimitedMarksMissingCoverage(t *testing.T) {
 	origFetch := fetchHotelPageFullFn
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int) (parseResult, error) {
 		// A bot-wall block: retryable, classifies as StatusRateLimited.
 		return parseResult{}, fmt.Errorf("google hotels blocked: %w", models.ErrRateLimited)
 	}

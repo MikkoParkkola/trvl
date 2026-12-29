@@ -162,8 +162,8 @@ func TestFetchHotelPageFull_RefusedDuringCooldownIsRateLimited(t *testing.T) {
 	}))
 	client := DefaultClient()
 
-	_, _ = fetchHotelPageFull(context.Background(), client, "Vienna", defaultOpts(), 0, "") // arms the cooldown
-	_, err := fetchHotelPageFull(context.Background(), client, "Vienna", defaultOpts(), 0, "")
+	_, _ = fetchHotelPageFull(context.Background(), client, "Vienna", defaultOpts(), 0) // arms the cooldown
+	_, err := fetchHotelPageFull(context.Background(), client, "Vienna", defaultOpts(), 0)
 	if n := calls.Load(); n != 1 {
 		t.Fatalf("precondition: server saw %d requests, want 1 (second call refused before dialing)", n)
 	}
@@ -176,7 +176,7 @@ func TestFetchHotelPageFull_Status429IsRateLimited(t *testing.T) {
 	useTestDefaultClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
-	_, err := fetchHotelPageFull(context.Background(), DefaultClient(), "Vienna", defaultOpts(), 0, "")
+	_, err := fetchHotelPageFull(context.Background(), DefaultClient(), "Vienna", defaultOpts(), 0)
 	requireRateLimited(t, "HTTP 429", err)
 }
 
@@ -193,7 +193,7 @@ func TestFetchHotelPageFull_ConsentRetryRefusalIsRateLimited(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
-	_, err := fetchHotelPageFull(context.Background(), DefaultClient(), "Vienna", defaultOpts(), 0, "")
+	_, err := fetchHotelPageFull(context.Background(), DefaultClient(), "Vienna", defaultOpts(), 0)
 	if n := calls.Load(); n != 2 {
 		t.Fatalf("precondition: server saw %d requests, want the page and one consent retry", n)
 	}

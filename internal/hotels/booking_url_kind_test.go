@@ -73,7 +73,7 @@ func TestSearchHotels_BookingURLKinds(t *testing.T) {
 	})
 	hotelBreaker = breaker.NewWithConfig(1, time.Minute)
 	hotelAuxProviderTimeout = 40 * time.Millisecond
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int) (parseResult, error) {
 		return parseResult{Hotels: []models.HotelResult{{Name: "Google Only Hotel", Price: 150, Currency: "EUR", Lat: 41.9, Lon: 12.5}}}, nil
 	}
 	SearchBooking = func(_ context.Context, _ string, _ HotelSearchOptions) ([]models.HotelResult, error) {

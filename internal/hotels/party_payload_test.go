@@ -115,7 +115,7 @@ func TestSearchHotelsWithAgesOnlyKeepsTwoAdults(t *testing.T) {
 	hotelBreaker = breaker.NewWithConfig(1, time.Minute)
 	hotelAuxProviderTimeout = 40 * time.Millisecond
 	var seen []HotelSearchOptions
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, o HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, o HotelSearchOptions, _ int) (parseResult, error) {
 		seen = append(seen, o)
 		return parseResult{Hotels: []models.HotelResult{{Name: "Any Hotel", Price: 100, Currency: "EUR"}}}, nil
 	}

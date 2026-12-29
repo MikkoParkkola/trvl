@@ -70,14 +70,14 @@ func TestGoogleRefusals_RealPaths(t *testing.T) {
 	}{
 		{"C1/C2 search page", func(h http.HandlerFunc) googleRoutes { return googleRoutes{shortEntity, answer(404), h} },
 			func() error {
-				_, err := fetchHotelPageFull(context.Background(), DefaultClient(), "Vienna", searchOpts, 0, "")
+				_, err := fetchHotelPageFull(context.Background(), DefaultClient(), "Vienna", searchOpts, 0)
 				return err
 			}},
 		{"C3 consent retry", func(h http.HandlerFunc) googleRoutes {
 			return googleRoutes{shortEntity, answer(404), searchAnswer(true, h)}
 		},
 			func() error {
-				_, err := fetchHotelPageFull(context.Background(), DefaultClient(), "Vienna", searchOpts, 0, "")
+				_, err := fetchHotelPageFull(context.Background(), DefaultClient(), "Vienna", searchOpts, 0)
 				return err
 			}},
 		{"C4 entity page", func(h http.HandlerFunc) googleRoutes { return googleRoutes{h, answer(404), noSacherPage} },

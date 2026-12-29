@@ -31,7 +31,7 @@ func priceFallbackWorld(t *testing.T, page func(loc string) (parseResult, error)
 	}))
 	orig := fetchHotelPageFullFn
 	t.Cleanup(func() { fetchHotelPageFullFn = orig })
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, loc string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, loc string, _ HotelSearchOptions, _ int) (parseResult, error) {
 		return page(loc)
 	}
 }

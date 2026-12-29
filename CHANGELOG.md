@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The search for a cheaper alternative takes what is left of about 8 seconds, and at least 1, instead of up to 12 seconds on top of the flight search. `trvl hacks` still checks everything (MIK-11819).
 - Kiwi and the airlines are asked for prices in the currency you see, not in the one Google answered in (MIK-11819).
 - A flight search from one airport to another waits at most 5 seconds for Skiplagged once other sources have a price. In the terminal, a cheaper Skiplagged fare is added below the table when it arrives. An assistant is told to ask again with `provider=skiplagged`, which gets the fares of the same request. `--format json`, `--provider` and `--provider-timeout` wait as before, and so does a search with no other fare (MIK-11819).
+- A hotel search asks Google Hotels for 3 result pages instead of 9. The other 6 came from Google's two other sort orders, which returned nearly the same hotels: in tests they added 7 of 47 in Lisbon and 2 of 27 in Tampere, none cheaper. This also sends Google fewer requests, which it limits (MIK-11819).
+- A hotel search looks up room prices only for hotels where a source can answer: those with a Booking.com page, or all of the top 5 with a SerpAPI key. It stops 9 seconds after the search began. Without either it used to spend about 5 seconds and find nothing. `trvl rooms` still tries every source (MIK-11819).
 - trvl sends Skiplagged one request per search instead of two, none for the quick savings check, and none before the time a refusal names (MIK-11819).
 
 ## [1.38.0] - 2026-12-28

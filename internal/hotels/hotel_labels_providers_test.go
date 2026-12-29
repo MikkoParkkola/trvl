@@ -26,7 +26,7 @@ func stubGoogleHotels(t *testing.T, hotels []models.HotelResult) *[]string {
 	var asked []string
 	orig := fetchHotelPageFullFn
 	t.Cleanup(func() { fetchHotelPageFullFn = orig })
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, location string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, location string, _ HotelSearchOptions, _ int) (parseResult, error) {
 		mu.Lock()
 		asked = append(asked, location)
 		mu.Unlock()

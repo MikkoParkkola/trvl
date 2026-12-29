@@ -75,6 +75,10 @@ type RoomSearchOptions struct {
 	// LocationKind says whether Location is a place (the default) or the
 	// caller's hotel query ("Hotel Sacher" or "Hotel Sacher, Vienna").
 	LocationKind LocationKind
+	// searchRow marks a lookup the hotel search makes for one of its own rows.
+	// It skips Google's room calls: they return no rooms to this client, and
+	// five hotels' worth of them right after the search gets it refused.
+	searchRow bool
 }
 
 // GetRoomAvailability fetches room-level pricing for a specific hotel.
@@ -131,7 +135,12 @@ func roomAvailabilityFor(ctx context.Context, opts RoomSearchOptions) (*RoomAvai
 	// Also capture any location hint extracted from the entity page so the
 	// search-page fallback can use it when no Location was provided by the caller
 	// (e.g. raw hotel ID lookups from the CLI or MCP without a name hint).
-	rooms, hotelName, entityLocation, entityErr := tryEntityPage(ctx, opts)
+	var rooms []RoomType
+	var hotelName, entityLocation string
+	var entityErr error
+	if !opts.searchRow {
+		rooms, hotelName, entityLocation, entityErr = tryEntityPage(ctx, opts)
+	}
 	if opts.Location == "" && entityLocation != "" {
 		// The entity page names the hotel's city: a place, whatever kind of
 		// hint the caller declared for its (empty) Location.
@@ -186,7 +195,7 @@ func roomAvailabilityFor(ctx context.Context, opts RoomSearchOptions) (*RoomAvai
 	var entityCall googleCall
 	entityCall.note(0, entityErr)
 	google.merge(entityCall, len(rooms) > 0)
-	if len(rooms) == 0 {
+	if len(rooms) == 0 && !opts.searchRow {
 		rpcRooms, rpcName, rpcErr := tryBatchExecutePrices(ctx, opts)
 		var rpcCall googleCall
 		rpcCall.note(0, rpcErr)

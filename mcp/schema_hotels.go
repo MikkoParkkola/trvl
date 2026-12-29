@@ -167,7 +167,7 @@ func hotelSearchInputProperties() map[string]Property {
 		"max_distance":        {Type: "number", Description: "Maximum distance from city center in km (default: 25; 0 = no limit). Farther hotels are left out and counted in farther_omitted."},
 		"amenities":           {Type: "string", Description: "Filter by amenities (comma-separated, e.g. pool,wifi,breakfast)"},
 		"enrich_amenities":    {Type: "boolean", Description: "Fetch detail pages for top results to get full amenity lists (slower, default: false)"},
-		"enrich_rooms":        {Type: "boolean", Description: "Drill into the top results for real room-level prices (Google/Booking/SerpAPI/Agoda) instead of headline teasers; verified room rates lead the ranking. Bounded to the top 5 hotels and rate-limit aware. Default: true; set false for a faster headline-only search."},
+		"enrich_rooms":        {Type: "boolean", Description: "Look up real room prices for the top 5 results that have a Booking.com page, or for any of them with a SerpAPI key; verified room prices lead the ranking. Stops 9 seconds into the search. For one hotel use hotel_rooms. Default: true."},
 		"free_cancellation":   {Type: "boolean", Description: "Only show hotels with free cancellation (default: false)"},
 		"refundable_required": {Type: "boolean", Description: "Only treat refundable or free-cancellation room rates as matching the requested need (default: false)"},
 		"property_type":       {Type: "string", Description: "Filter by property type: hotel, apartment, hostel, resort, bnb, or villa (default: no filter). Filters the merged results by exact match (vacation_rental is its own type); results with no inferred type pass unless unverified is drop."},

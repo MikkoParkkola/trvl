@@ -64,7 +64,7 @@ Examples:
 	cmd.Flags().Bool("sustainable", false, "Only show eco/sustainable properties (Booking)")
 	cmd.Flags().Bool("meal-plan", false, "Only show properties with breakfast/meals included (Booking)")
 	cmd.Flags().Bool("include-sold-out", false, "Include sold-out properties (Booking)")
-	cmd.Flags().Bool("enrich-rooms", true, "Drill into top results for real room-level prices (Google/Booking/SerpAPI/Agoda); verified room rates lead the ranking. Use --enrich-rooms=false for a faster headline-only search.")
+	cmd.Flags().Bool("enrich-rooms", true, "Look up real room prices for the top 5 results that have a Booking.com page, or for any of them with a SerpAPI key; verified room prices lead the ranking. Stops 9 seconds into the search.")
 	cmd.Flags().Bool("explain", false, "Show per-factor profile match breakdown for each result")
 	cmd.Flags().String("unverified", "keep", "What --stars and --property-type do with results that report no star rating or no property type: keep (default) or drop. Property types match exactly (vacation_rental is its own type, so Airbnb listings do not match apartment)")
 	cmd.Flags().String("provider", "", "Restrict to sources, comma-separated ids (e.g. google_hotels,booking,trivago,agoda; an unknown id lists the valid ones). Empty = every source")

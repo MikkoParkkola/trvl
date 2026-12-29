@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -25,7 +27,6 @@ func TestSearchHotelsWithClient_DeduplicatesAcrossPages(t *testing.T) {
 		case 3:
 			_, _ = w.Write(fakeHotelPageMulti("Hotel D"))
 		default:
-			// Subsequent sort orders return dupes -> stop early.
 			_, _ = w.Write(fakeHotelPageMulti("Hotel A", "Hotel B"))
 		}
 	}))
@@ -128,43 +129,30 @@ func TestSearchHotelsWithClient_CaseInsensitiveDedup(t *testing.T) {
 	}
 }
 
-// --- Multi-sort diversity ---
-
-func TestSearchHotelsWithClient_SortDiversityAddsUniqueHotels(t *testing.T) {
-	// Simulate a server where different sort orders return different hotels.
+// A default search asks Google for each result page once, in Google's own
+// order: its other sort orders return nearly the same hotels.
+func TestSearchHotelsWithClient_AsksEachGooglePageOnce(t *testing.T) {
+	var mu sync.Mutex
+	var asked []string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(200)
-		sortParam := r.URL.Query().Get("sort")
-		switch sortParam {
-		case "":
-			// Default sort: Hotels A, B
-			_, _ = w.Write(fakeHotelPageMulti("Hotel A", "Hotel B"))
-		case "3":
-			// Highest rated sort: Hotels B, C (B overlaps, C is new)
-			_, _ = w.Write(fakeHotelPageMulti("Hotel B", "Hotel C"))
-		case "8":
-			// Price sort: Hotels D (all new)
-			_, _ = w.Write(fakeHotelPageMulti("Hotel D"))
-		default:
-			_, _ = w.Write(fakeHotelPageMulti("Hotel A"))
-		}
+		q := r.URL.Query()
+		mu.Lock()
+		asked = append(asked, "start="+q.Get("start")+" sort="+q.Get("sort"))
+		mu.Unlock()
+		_, _ = w.Write(fakeHotelPageMulti("Hotel " + q.Get("start")))
 	}))
 	defer ts.Close()
 
 	client := newTestClient(ts.URL)
 	client.SetNoCache(true)
-
-	result, err := SearchHotelsWithClient(context.Background(), client, "Helsinki", defaultOpts())
-	if err != nil {
+	if _, err := SearchHotelsWithClient(context.Background(), client, "Helsinki", defaultOpts()); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-
-	// Should have 4 unique hotels: A, B from default + C from sort=3 + D from sort=8.
-	if result.Count != 4 {
-		t.Errorf("expected 4 unique hotels from sort diversity, got %d", result.Count)
-		for _, h := range result.Hotels {
-			t.Logf("  got: %s", h.Name)
-		}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"start= sort=", "start=20 sort=", "start=40 sort="}
+	if !slices.Equal(asked, want) {
+		t.Errorf("Google was asked %q, want %q", asked, want)
 	}
 }
 
@@ -192,19 +180,9 @@ func TestSearchHotelsWithClient_MaxPages1SkipsSortDiversity(t *testing.T) {
 		t.Errorf("expected 1 hotel with MaxPages=1, got %d", result.Count)
 	}
 
-	// MaxPages=1 should only make 1 request (no pagination, no sort diversity).
+	// MaxPages=1 should only make 1 request (no pagination).
 	if got := int(reqCount.Load()); got != 1 {
 		t.Errorf("expected 1 request with MaxPages=1, got %d", got)
-	}
-}
-
-func TestGoogleSortOrders(t *testing.T) {
-	// Verify the sort orders slice has expected structure.
-	if len(googleSortOrders) < 2 {
-		t.Errorf("googleSortOrders should have at least 2 entries, got %d", len(googleSortOrders))
-	}
-	if googleSortOrders[0] != "" {
-		t.Errorf("first sort order should be empty (default), got %q", googleSortOrders[0])
 	}
 }
 
@@ -304,7 +282,7 @@ func TestSearchHotelsWithClient_SourcesTaggedGoogleHotels(t *testing.T) {
 // multi-source merge tests need it, reintroduce from git history.)
 
 // TestSearchHotelsWithClient_MergePreservesLowestPrice verifies that when the
-// same hotel appears in multiple pages/sort orders, the Sources list accumulates
+// same hotel appears in multiple pages, the Sources list accumulates
 // and the lowest price is kept as the primary. This validates the MergeHotelResults
 // dedup behaviour end-to-end through the real search pipeline.
 
@@ -334,7 +312,7 @@ func TestSearchHotelsWithClient_MergePreservesLowestPrice(t *testing.T) {
 	client.SetNoCache(true)
 
 	opts := defaultOpts()
-	opts.MaxPages = 2 // limit to 2 pages per sort, disable sort diversity
+	opts.MaxPages = 2
 
 	result, err := SearchHotelsWithClient(context.Background(), client, "Helsinki", opts)
 	if err != nil {

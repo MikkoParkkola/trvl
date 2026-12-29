@@ -74,8 +74,8 @@ func getExternalProviderRuntime() *providers.Runtime {
 func DefaultClient() *batchexec.Client {
 	defaultClientOnce.Do(func() {
 		defaultClient = batchexec.NewClient()
-		// Hotel searches make many sequential page requests across multiple
-		// sort orders. Google Travel rate-limits at ~2 req/s; the default
+		// Hotel searches make several sequential page requests.
+		// Google Travel rate-limits at ~2 req/s; the default
 		// 10 req/s triggers persistent 429 blocks.
 		defaultClient.SetRateLimit(2)
 	})
@@ -110,10 +110,9 @@ type HotelSearchOptions struct {
 	EnrichAmenities bool // fetch detail pages for top hotels to get full amenity lists
 	EnrichLimit     int  // max hotels to enrich (default: 5, max: 10)
 
-	// EnrichRooms drills into the top-N ranked hotels for real room-level
-	// pricing (Google/Booking/SerpAPI/Agoda). Opt-in and rate-limit aware.
-	EnrichRooms      bool
-	EnrichRoomsLimit int // max hotels to room-enrich (default: 5, max: 10)
+	// EnrichRooms looks up real room prices for the top ranked hotels that
+	// have a source to ask; see canAskForRooms.
+	EnrichRooms bool
 
 	// MaxPages overrides the default pagination depth (maxPages).
 	// Compound commands (trip-cost, weekend, multi-city) set this to 1
@@ -204,19 +203,14 @@ func SearchHotelsWithClient(ctx context.Context, client *batchexec.Client, locat
 // searchHotelsCore performs the actual hotel search without singleflight wrapping.
 // call records every Google request, in order, for the run's caller (#826).
 func searchHotelsCore(ctx context.Context, client *batchexec.Client, location string, opts HotelSearchOptions, call *googleCall) (*models.HotelSearchResult, error) {
+	started := time.Now()
 	googleLocation := normalizeHotelCity(location)
 	pageLimit := hotelPageLimit(opts.MaxPages)
 
-	// Determine which sort orders to use. When MaxPages is 1 (compound
-	// commands that only need the cheapest result), skip sort diversity.
-	sortOrders := googleSortOrders
-	if pageLimit <= 1 {
-		sortOrders = []string{""}
-	}
 	// A --provider list that leaves Google Hotels out skips its fetch.
 	wantGoogle := providerWanted(opts.Providers, "google_hotels")
 	if !wantGoogle {
-		sortOrders = nil
+		pageLimit = 0
 	}
 
 	// Check rate limit status and warn the user.
@@ -437,64 +431,26 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		defer gcancel()
 	}
 
-	for sortIdx, googleSort := range sortOrders {
-		// Bail if context is already cancelled (tool timeout hit).
-		if gctx.Err() != nil {
-			break
-		}
-		// Brief cooldown between sort orders to avoid Google 429 rate limits.
-		if sortIdx > 0 {
-			select {
-			case <-time.After(500 * time.Millisecond):
-			case <-gctx.Done():
-			}
-			if gctx.Err() != nil {
-				break
-			}
-		}
-
-		// Fetch first page for this sort order (with metadata on the primary sort).
-		firstPage, err := fetchHotelPageFullFn(gctx, client, googleLocation, opts, 0, googleSort)
+	for page := 0; page < pageLimit && gctx.Err() == nil; page++ {
+		got, err := fetchHotelPageFullFn(gctx, client, googleLocation, opts, page*pageSize)
 		call.note(0, err)
 		if err != nil {
-			if sortIdx == 0 {
-				// Primary Google sort failed. Don't abort the whole search:
-				// auxiliary providers (Booking, Trivago, HomeToGo, Agoda, …)
-				// run in parallel and may still return real hotels. Capture
-				// the error and surface it only if every provider comes back
-				// empty (see the post-merge check below). A single bot-blocked
-				// provider must never discard results the others found.
+			// Keep what the earlier pages and the other sources returned. A
+			// failed first page surfaces only if every source comes back empty
+			// (see the post-merge check below).
+			if page == 0 {
 				googlePrimaryErr = err
 				HotelRateManager.Record429("google")
-				break
 			}
-			// Secondary sort failed — non-fatal, keep what we have.
-			HotelRateManager.Record429("google")
 			break
 		}
-		HotelRateManager.RecordRequest("google")
-
-		if sortIdx == 0 {
-			totalAvailable = firstPage.TotalAvailable
+		if page == 0 {
+			HotelRateManager.RecordRequest("google")
+			totalAvailable = got.TotalAvailable
+		} else if len(got.Hotels) == 0 {
+			break // end of results
 		}
-
-		tagged := tagHotelSource(firstPage.Hotels, "google_hotels")
-		rawBatches = append(rawBatches, tagged)
-
-		// Paginate within this sort order.
-		for page := 1; page < pageLimit; page++ {
-			pageHotels, err := fetchHotelPage(gctx, client, googleLocation, opts, page*pageSize, googleSort)
-			call.note(0, err)
-			if err != nil {
-				// Non-fatal: keep what we have from previous pages.
-				break
-			}
-			if len(pageHotels) == 0 {
-				// End of results for this sort order.
-				break
-			}
-			rawBatches = append(rawBatches, tagHotelSource(pageHotels, "google_hotels"))
-		}
+		rawBatches = append(rawBatches, tagHotelSource(got.Hotels, "google_hotels"))
 	}
 	googleRows := countHotelBatchResults(rawBatches)
 	switch {
@@ -538,7 +494,7 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		addProviderStatuses(outcome.statuses)
 	}
 
-	// Deduplicate across all pages, sort orders, Trivago, and external
+	// Deduplicate across all pages, Trivago, and external
 	// providers using name-normalisation + geo-proximity. MergeHotelResults
 	// preserves all provider price sources and keeps the lowest price as the
 	// primary.
@@ -649,7 +605,7 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	// Agoda), so a --provider selection skips it rather than reach sources the
 	// caller left out.
 	if opts.EnrichRooms && len(opts.Providers) == 0 {
-		hotels = enrichHotelRooms(ctx, hotels, opts)
+		hotels = enrichHotelRooms(ctx, hotels, opts, started.Add(hotelRoomsDoneBy))
 		// Enrichment adds quotes: check them before the headline is re-picked.
 		var enrichQuotesDropped int
 		hotels, enrichQuotesDropped = dropImplausibleQuotes(hotels)
