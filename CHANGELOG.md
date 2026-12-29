@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `trvl deals` lists priced offers only, with routes between real places. It took articles such as credit card advice for deals, and read routes such as "How -> keep" from their headlines. Offers of Holiday Pirates now show their price. Secret Flying has no feed any more and The Points Guy's holds news, so both are gone (MIK-12034).
+- `trvl restaurants` works again, with OpenStreetMap: the nearest places with cuisine and opening hours, and queries such as `--query sushi` or `--query vegan`. It said "No places found." everywhere. There are no ratings any more, and MCP's `search_restaurants` returns `cuisine`, `opening_hours`, `website` and `type` in place of `rating`, `category`, `price_level` and `address` (MIK-12034).
+- `trvl nearby` lists the nearest places. It used to pick 20 by age of the map entry and sort those. When the map service fails, it says so (MIK-12034).
 - Searches answer sooner. A flight search asks Google Flights, Kiwi, Skiplagged and the airlines at the same time, and a round trip asks for its fares and both of its legs at the same time. A hotel search asks its other sources while Google's pages load. Before, each waited for the one before it (MIK-11819).
 - The cheaper-day tip asks Kiwi once for the three days either side of yours, while the flight search runs, with your filters. It used to run six full searches afterwards and often ran out of time (MIK-11819).
 - The search for a cheaper alternative takes what is left of about 8 seconds, and at least 1, instead of up to 12 seconds on top of the flight search. `trvl hacks` still checks everything (MIK-11819).

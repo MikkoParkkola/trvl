@@ -179,18 +179,18 @@ func TestSafeTimeSlice(t *testing.T) {
 func TestRestaurantSummary_Empty(t *testing.T) {
 	t.Parallel()
 	got := restaurantSummary(nil, "Helsinki")
-	if !strings.Contains(got, "No restaurants") {
+	if !strings.Contains(got, "no matching place") {
 		t.Errorf("got %q", got)
 	}
 }
 
 func TestRestaurantSummary_WithData(t *testing.T) {
 	t.Parallel()
-	places := []models.RatedPlace{
-		{Name: "Pizzeria", Rating: 4.5, Category: "Italian", Address: "Via Roma 1"},
+	places := []models.NearbyPOI{
+		{Name: "Pizzeria", Distance: 120, Cuisine: "italian"},
 	}
 	got := restaurantSummary(places, "Rome")
-	if !strings.Contains(got, "Pizzeria") || !strings.Contains(got, "4.5") || !strings.Contains(got, "Italian") {
+	if !strings.Contains(got, "Pizzeria, 120 m, italian") || strings.Contains(got, "rating") {
 		t.Errorf("got %q", got)
 	}
 }

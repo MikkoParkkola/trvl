@@ -26,9 +26,9 @@ func dealsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "deals",
 		Short: "Aggregate travel deals from free RSS feeds",
-		Long: `Search travel deals from Secret Flying, Fly4Free, Holiday Pirates, and The Points Guy.
+		Long: `List priced travel offers from Fly4Free and Holiday Pirates.
 
-Fetches the latest deals from 4 free RSS feeds in parallel. No API key required.
+Articles and offers without a price are left out. No API key required.
 
 Examples:
   trvl deals                              # all recent deals

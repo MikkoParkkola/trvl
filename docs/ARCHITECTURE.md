@@ -60,7 +60,6 @@ cmd/trvl                          CLI entry point (cobra)
   |     +-- internal/models
   |
   +-- internal/destinations       Travel intelligence (weather, safety, POIs, guides, events)
-  |     +-- internal/batchexec    (for Google Maps nearby/restaurants)
   |     +-- internal/jsonutil
   |     +-- internal/models
   |
@@ -72,7 +71,7 @@ cmd/trvl                          CLI entry point (cobra)
   |     +-- internal/batchexec
   |     +-- internal/models
   |
-  +-- internal/deals              RSS feed aggregation (Secret Flying, Fly4Free, etc.)
+  +-- internal/deals              RSS feed aggregation (Fly4Free, Holiday Pirates)
   |     +-- internal/models
   |
   +-- internal/watch              Price tracking + alerts

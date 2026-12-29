@@ -3,7 +3,6 @@ package deals
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,26 +42,19 @@ type DealFilter struct {
 	HoursAgo int      // only deals from last N hours (default: 48)
 }
 
-// AllSources lists all supported deal source keys.
-// "google" fetches cheapest destinations from Google Flights Explore.
-var AllSources = []string{"google", "secretflying", "fly4free", "holidaypirates", "thepointsguy"}
+// AllSources lists the deal source keys. Each is a feed of offers, not of news.
+var AllSources = []string{"fly4free", "holidaypirates"}
 
 // SourceFeeds maps source keys to their RSS feed URLs.
-// #nosec G101 -- "secretflying" is a publication name; values are public feeds.
 var SourceFeeds = map[string]string{
-	"secretflying":   "https://www.secretflying.com/feed/",
 	"fly4free":       "https://www.fly4free.com/feed/",
 	"holidaypirates": "https://www.holidaypirates.com/feed",
-	"thepointsguy":   "https://thepointsguy.com/feed/",
 }
 
 // SourceNames maps source keys to display names.
 var SourceNames = map[string]string{
-	"google":         "Google Flights",
-	"secretflying":   "Secret Flying",
 	"fly4free":       "Fly4Free",
 	"holidaypirates": "Holiday Pirates",
-	"thepointsguy":   "The Points Guy",
 }
 
 // --- Cached deal matching for integration into search results ---
@@ -128,10 +120,7 @@ func getCachedDeals(ctx context.Context) []Deal {
 	fetchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	// The feeds only: Google refuses its explore service to trvl, and this runs
-	// unasked right after a flight search (MIK-11488).
-	feeds := slices.DeleteFunc(slices.Clone(AllSources), func(s string) bool { return s == googleDealSource })
-	result, err := FetchDeals(fetchCtx, feeds, DealFilter{HoursAgo: 72})
+	result, err := FetchDeals(fetchCtx, nil, DealFilter{HoursAgo: 72})
 	if err != nil || !result.Success {
 		return nil
 	}

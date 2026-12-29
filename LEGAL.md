@@ -157,7 +157,7 @@ These providers are part of trvl's source code and are active by default, apart 
 | OurAirports | Airport rows in `internal/models/data/airport_coords.csv` ([data](https://ourairports.com/data/)) | Public domain |
 | Uber / Bolt (ride-hail) | Deep-links only (no API call, no scraping) | trvl constructs a booking deep-link with pickup/dropoff; the user opens the app, where the real price/availability is shown. No data is fetched, no ToS engaged. |
 | Ticketmaster, Foursquare, etc. | Official APIs with keys | Optional, free tier available |
-| Deal feeds | RSS (Secret Flying, Fly4Free, Holiday Pirates, The Points Guy) | Public RSS syndication |
+| Deal feeds | RSS (Fly4Free, Holiday Pirates) | Public RSS syndication |
 
 ### Optional providers (user-configured, AI-assisted)
 

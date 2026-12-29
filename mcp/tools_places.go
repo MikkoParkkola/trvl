@@ -16,7 +16,7 @@ func nearbyPlacesTool() ToolDef {
 	return ToolDef{
 		Name:        "nearby_places",
 		Title:       "Nearby Places",
-		Description: "Find nearby points of interest (restaurants, cafes, attractions, pharmacies, etc.) from OpenStreetMap. Uses Google Maps ratings when no Foursquare key is set. Optionally enriched with Foursquare ratings, Geoapify walking data, and OpenTripMap attractions when API keys are set.",
+		Description: "Find nearby points of interest (restaurants, cafes, attractions, pharmacies, etc.) from OpenStreetMap. Optionally enriched with Foursquare ratings, Geoapify walking data, and OpenTripMap attractions when API keys are set.",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{

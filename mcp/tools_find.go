@@ -30,7 +30,7 @@ func planFlightBundleTool() ToolDef {
 	return ToolDef{
 		Name:  "plan_flight_bundle",
 		Title: "Plan Flight Bundle",
-		Description: `Run Mikko's mental-model flight search end-to-end.
+		Description: `Find the best flights for a trip in one call, checked against the traveller's preferences.
 
 Applies: home-fan origin expansion, rail+fly origins (ZYR/ANR/BRU when AMS
 involved), long-layover filter, lounge-access filter, no-early-connection
@@ -87,7 +87,7 @@ func findInteractiveTool() ToolDef {
 zero results come back.
 
 Flow:
- 1. Run the full Mikko pipeline with default filters on.
+ 1. Run the full search with default filters on.
  2. If 0 results, elicit the user to pick a filter to relax (lounge /
     no-early-connection / long-layover). Re-run once.
  3. Streams progress notifications at every stage.

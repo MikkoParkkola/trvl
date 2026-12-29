@@ -9,12 +9,14 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"golang.org/x/time/rate"
 )
 
@@ -58,15 +60,6 @@ func FetchDeals(ctx context.Context, sources []string, filter DealFilter) (*Deal
 	var wg sync.WaitGroup
 
 	for i, src := range sources {
-		if src == "google" {
-			wg.Add(1)
-			go func(idx int) {
-				defer wg.Done()
-				deals, err := fetchGoogleExploreFunc(ctx, filter.Origins)
-				results[idx] = feedResult{deals: deals, err: err}
-			}(i)
-			continue
-		}
 		feedURL, ok := SourceFeeds[src]
 		if !ok {
 			results[i] = feedResult{err: fmt.Errorf("unknown source: %s", src)}
@@ -84,11 +77,13 @@ func FetchDeals(ctx context.Context, sources []string, filter DealFilter) (*Deal
 
 	var allDeals []Deal
 	var errs []string
+	answered := false
 	for _, r := range results {
 		if r.err != nil {
 			errs = append(errs, r.err.Error())
 			continue
 		}
+		answered = true
 		allDeals = append(allDeals, r.deals...)
 	}
 
@@ -107,10 +102,10 @@ func FetchDeals(ctx context.Context, sources []string, filter DealFilter) (*Deal
 	}
 	if len(errs) > 0 {
 		result.Error = strings.Join(errs, "; ")
-		// Only fail the whole command when no source produced deals.
-		// An origin/price filter that empties an otherwise healthy set
-		// must not promote a single dead feed into "no deals found".
-		if len(allDeals) == 0 {
+		// Only fail the whole command when no source answered. A healthy feed
+		// without a matching offer must not promote a single dead feed into
+		// a failed search.
+		if !answered {
 			result.Success = false
 		}
 	}
@@ -156,6 +151,9 @@ func ParseRSS(data []byte, source string) ([]Deal, error) {
 
 	var deals []Deal
 	for _, item := range rss.Channel.Items {
+		if slices.ContainsFunc(item.Categories, func(c string) bool { return strings.EqualFold(strings.TrimSpace(c), "news") }) {
+			continue
+		}
 		d := Deal{
 			Title:  html.UnescapeString(strings.TrimSpace(item.Title)),
 			Source: source,
@@ -166,13 +164,23 @@ func ParseRSS(data []byte, source string) ([]Deal, error) {
 		d.Published = parseRSSDate(item.PubDate)
 
 		// Extract summary from description (strip HTML).
-		d.Summary = stripHTML(item.Description)
+		text := stripHTML(item.Description)
+		d.Summary = text
 		if len(d.Summary) > 200 {
 			d.Summary = d.Summary[:200] + "..."
 		}
 
-		// Extract price and route from title.
+		// Extract price and route from title. Some feeds give the price only
+		// in the text; an entry without any price is an article, not an offer.
 		extractPriceAndRoute(&d)
+		if d.Price <= 0 {
+			if m := textPrice.FindStringSubmatch(text); m != nil {
+				d.Price, d.Currency = extractPrice(m[1])
+			}
+		}
+		if d.Price <= 0 {
+			continue
+		}
 
 		// Extract additional metadata from categories.
 		extractFromCategories(&d, item.Categories)
@@ -193,19 +201,18 @@ func ParseRSS(data []byte, source string) ([]Deal, error) {
 
 // Regex patterns for extracting price, origin, destination from RSS titles.
 var (
-	// "$299" or "EUR595" or "299 EUR" or "US$199"
-	pricePatterns = []*regexp.Regexp{
-		// "$299" or "US$199" or "CA$450"
-		regexp.MustCompile(`(?:US|CA|AU|NZ|HK|SG)?\$\s*(\d+(?:\.\d{2})?)`),
-		// "EUR 595" or "EUR595" or "595 EUR"
-		regexp.MustCompile(`(?i)(EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK)\s*(\d+(?:\.\d{2})?)`),
-		regexp.MustCompile(`(\d+(?:\.\d{2})?)\s*(EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK)`),
-		// Pounds: "£199"
-		regexp.MustCompile(`\x{00a3}\s*(\d+(?:\.\d{2})?)`),
-		// Euros: any "€" hands the title to euroAmount, which picks the amount
-		// bound to the sign (MIK-11041).
-		regexp.MustCompile(`\x{20ac}`),
-	}
+	// amount is plain or grouped by comma or dot, with optional decimals.
+	amount = `((?:\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,]\d{1,2})?)`
+	// "$299", "US$199" or "CA$450"
+	dollarPrice = regexp.MustCompile(`(US|CA|AU|NZ|HK|SG)?\$\s*` + amount)
+	// "EUR 595" or "EUR595"
+	codePrice = regexp.MustCompile(`(?i)(EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK)\s*` + amount)
+	// "595 EUR"
+	priceCode  = regexp.MustCompile(amount + `\s*(EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK)`)
+	poundPrice = regexp.MustCompile(`£\s*` + amount)
+	// textPrice finds the price an offer's text names: "from £193",
+	// "starting at just 99€".
+	textPrice = regexp.MustCompile(`(?i)\b(?:from|starting at|starts? at|only|just)\s+(?:only\s+|just\s+|around\s+)?((?:[A-Z]{2})?[£€$]\s?\d[\d.,]*|\d[\d.,]*\s?[£€$])`)
 
 	// euroAmountPart is a euro amount: plain, or grouped by space, no-break
 	// space, narrow no-break space, dot or comma, with optional decimals.
@@ -215,11 +222,12 @@ var (
 	// euroBeforeSign reads the amount right before a "€"; group 2 is the gap.
 	euroBeforeSign = regexp.MustCompile(euroAmountPart + `([\s\x{00a0}\x{202f}]*)$`)
 
-	// "from Rome to Taiwan" or "Helsinki to Tokyo" -- captures single or two-word city names around "to".
-	routeFromToAnchored = regexp.MustCompile(`(?i)\bfrom\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\s+to\s+([A-Z][a-z]+)`)
-	routeToOnly         = regexp.MustCompile(`(?i)\b([A-Z][a-z]+)\s+to\s+([A-Z][a-z]+)\b`)
+	// placeName is up to four capitalised words: "Rome", "Ho Chi Minh City",
+	// "Rio de Janeiro".
+	placeName = `(\p{Lu}[\p{L}'’-]*(?:\s+(?:(?:de|del|da|do|di|la|las|los)\s+)?\p{Lu}[\p{L}'’-]*){0,3})`
+	routeTo   = regexp.MustCompile(placeName + `\s+(?i:to)\s+(?:the\s+)?` + placeName)
 
-	// "Helsinki-Tokyo" or "HEL-NRT"
+	// "HEL-NRT"
 	routeDash = regexp.MustCompile(`\b([A-Z]{3})\s*[-–]\s*([A-Z]{3})\b`)
 
 	// Airlines in titles
@@ -299,68 +307,92 @@ func parseGroupedAmount(s string) float64 {
 	return parseFloat(digits.Replace(s[:last]) + "." + s[last+1:])
 }
 
+// extractPrice returns the first price in text and its currency code, or zero.
+func extractPrice(text string) (float64, string) {
+	if m := dollarPrice.FindStringSubmatch(text); m != nil {
+		country := m[1]
+		if country == "" {
+			country = "US"
+		}
+		return parseGroupedAmount(m[2]), country + "D"
+	}
+	if m := codePrice.FindStringSubmatch(text); m != nil {
+		return parseGroupedAmount(m[2]), strings.ToUpper(m[1])
+	}
+	if m := priceCode.FindStringSubmatch(text); m != nil {
+		return parseGroupedAmount(m[1]), m[2]
+	}
+	if m := poundPrice.FindStringSubmatch(text); m != nil {
+		return parseGroupedAmount(m[1]), "GBP"
+	}
+	if v := euroAmount(text); v > 0 {
+		return v, "EUR"
+	}
+	return 0, ""
+}
+
+// regions are holiday places that are neither a country nor a city with an
+// airport of that name.
+var regions = []string{
+	"algarve", "bali", "balearic islands", "canary islands", "caribbean", "corsica", "crete", "cyclades",
+	"england", "hawaii", "lapland", "sardinia", "scotland", "sicily", "tuscany", "uae", "uk", "usa", "wales",
+}
+
+// countryNames holds the country names in lower case.
+var countryNames = sync.OnceValue(func() map[string]bool {
+	names := make(map[string]bool, len(models.CountryNames))
+	for _, n := range models.CountryNames {
+		names[strings.ToLower(n)] = true
+	}
+	return names
+})
+
+func isPlace(name string) bool {
+	low := strings.ToLower(name)
+	return len(models.ResolveCityToAirports(name)) > 0 || countryNames()[low] || slices.Contains(regions, low)
+}
+
+func isAirport(code string) bool {
+	_, ok := models.LookupAirport(code)
+	return ok
+}
+
+// placeAtStart returns the longest known place that words begin with, or "".
+func placeAtStart(words string) string {
+	w := strings.Fields(words)
+	for n := len(w); n > 0; n-- {
+		if name := strings.Join(w[:n], " "); isPlace(name) {
+			return name
+		}
+	}
+	return ""
+}
+
+// placeAtEnd returns the longest known place that words end with, or "".
+func placeAtEnd(words string) string {
+	w := strings.Fields(words)
+	for i := range w {
+		if name := strings.Join(w[i:], " "); isPlace(name) {
+			return name
+		}
+	}
+	return ""
+}
+
 // extractPriceAndRoute parses the deal title to extract price, currency, origin, and destination.
 func extractPriceAndRoute(d *Deal) {
 	title := d.Title
 
-	// Extract price.
-	for _, pat := range pricePatterns {
-		m := pat.FindStringSubmatch(title)
-		if m == nil {
-			continue
-		}
-		switch {
-		case strings.Contains(pat.String(), `\$`):
-			// Dollar pattern: group 1 is the amount.
-			d.Price = parseFloat(m[1])
-			d.Currency = "USD"
-			if strings.HasPrefix(m[0], "CA") {
-				d.Currency = "CAD"
-			} else if strings.HasPrefix(m[0], "AU") {
-				d.Currency = "AUD"
-			}
-		case strings.Contains(pat.String(), `\x{00a3}`):
-			// Pound pattern.
-			d.Price = parseFloat(m[1])
-			d.Currency = "GBP"
-		case strings.Contains(pat.String(), `\x{20ac}`):
-			d.Price = euroAmount(title)
-			if d.Price > 0 {
-				d.Currency = "EUR"
-			}
-		default:
-			// EUR/other currency patterns.
-			if len(m) >= 3 {
-				cur := strings.ToUpper(m[1])
-				amt := m[2]
-				// Check if the amount is in group 1 (number first pattern).
-				if _, err := fmt.Sscanf(m[1], "%f", new(float64)); err == nil {
-					amt = m[1]
-					cur = strings.ToUpper(m[2])
-				}
-				d.Price = parseFloat(amt)
-				d.Currency = cur
-			}
-		}
-		if d.Price > 0 {
-			break
-		}
-	}
+	d.Price, d.Currency = extractPrice(title)
 
-	// Extract route.
-	if m := routeDash.FindStringSubmatch(title); m != nil {
-		d.Origin = m[1]
-		d.Destination = m[2]
-	} else if m := routeFromToAnchored.FindStringSubmatch(title); m != nil {
-		d.Origin = strings.TrimSpace(m[1])
-		d.Destination = strings.TrimSpace(m[2])
-	} else if m := routeToOnly.FindStringSubmatch(title); m != nil {
-		orig := strings.TrimSpace(m[1])
-		dest := strings.TrimSpace(m[2])
-		// Skip common false positives: words like "Non-stop", "Flights", etc.
-		if isLikelyCity(orig) && isLikelyCity(dest) {
-			d.Origin = orig
-			d.Destination = dest
+	if m := routeDash.FindStringSubmatch(title); m != nil && isAirport(m[1]) && isAirport(m[2]) {
+		d.Origin, d.Destination = m[1], m[2]
+	} else {
+		for _, m := range routeTo.FindAllStringSubmatch(title, -1) {
+			if from, to := placeAtEnd(m[1]), placeAtStart(m[2]); from != "" && to != "" {
+				d.Origin, d.Destination = from, to
+				break
+			}
 		}
 	}
 
@@ -381,11 +413,12 @@ func extractFromCategories(d *Deal, categories []string) {
 
 		// Route: "Burbank, USA → Vancouver, Canada"
 		if m := categoryRoutePattern.FindStringSubmatch(cat); m != nil {
-			if d.Origin == "" {
-				d.Origin = extractCityFromRoute(m[1])
+			from, to := extractCityFromRoute(m[1]), extractCityFromRoute(m[2])
+			if d.Origin == "" && isPlace(from) {
+				d.Origin = from
 			}
-			if d.Destination == "" {
-				d.Destination = extractCityFromRoute(m[2])
+			if d.Destination == "" && isPlace(to) {
+				d.Destination = to
 			}
 			continue
 		}
@@ -508,19 +541,6 @@ func classifyDeal(d *Deal) {
 	if d.Type == "" || titleType != "deal" {
 		d.Type = titleType
 	}
-}
-
-// isLikelyCity returns true if the string looks like a city name rather than
-// a common English word that appears in deal titles.
-func isLikelyCity(s string) bool {
-	notCities := map[string]bool{
-		"flights": true, "stop": true, "nonstop": true, "cheap": true,
-		"return": true, "trip": true, "way": true, "fare": true,
-		"deal": true, "sale": true, "error": true, "mistake": true,
-		"flash": true, "direct": true, "travel": true, "book": true,
-		"holiday": true, "package": true, "airline": true, "airport": true,
-	}
-	return !notCities[strings.ToLower(s)]
 }
 
 // --- Helpers ---

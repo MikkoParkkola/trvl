@@ -140,7 +140,4 @@ func clearAllCaches() {
 	attractionsCache.entries = make(map[string]attractionsCacheEntry)
 	attractionsCache.Unlock()
 
-	mapsCache.Lock()
-	mapsCache.entries = make(map[string]mapsCacheEntry)
-	mapsCache.Unlock()
 }
