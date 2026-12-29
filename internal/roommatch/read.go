@@ -191,7 +191,7 @@ func (r *Room) readWords(line []hit, where field) {
 		switch {
 		case h.class == unit && where == inName:
 			r.unit.add(h.value)
-			r.unit.unclear = r.unit.unclear || h.mood == foggy
+			r.unit.unclear = r.unit.unclear || h.mood != plain
 		case h.class == chambre && where == inName:
 			r.unit.add("room")
 		case h.class == unit && h.value != "room":
@@ -207,7 +207,7 @@ func (r *Room) readWords(line []hit, where field) {
 			r.bathroom.read(h.value+" bathroom", h.mood, true)
 		case h.class == grade && where == inName:
 			r.grade.add(h.value)
-			r.grade.unclear = r.grade.unclear || h.mood == foggy
+			r.grade.unclear = r.grade.unclear || h.mood != plain
 		case h.class == grade && (describes || i > 0 && line[i-1].class == roomTopic):
 			r.grade.read(h.value, h.mood, len(r.grade.words) == 0)
 		case h.class == access:

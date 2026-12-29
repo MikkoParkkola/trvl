@@ -69,7 +69,7 @@ func split(s string) []token {
 			out = append(out, token{word: "and"})
 		case r == '.':
 			// "sq. ft." and "approx. 30" go on; a new sentence starts with a capital.
-			if next := at(i + 1); unicode.IsSpace(next) && !unicode.IsLower(at(i+2)) {
+			if next := at(i + 1); unicode.IsSpace(next) && !unicode.IsLower(at(i+2)) && word.String() != "sq" {
 				mark(".")
 			} else {
 				flush()

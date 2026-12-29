@@ -214,3 +214,19 @@ func TestWorkGrowsWithTheText(t *testing.T) {
 		t.Errorf("an oversized text was read: %v memory requests", n)
 	}
 }
+
+func TestDeniedNamesAndCapitalUnits(t *testing.T) {
+	king := "Deluxe King Suite"
+	for _, name := range []string{"Deluxe King Room (not a suite)", "King Suite (not Deluxe)"} {
+		a, b := Read(Offer{Name: name}), Read(Offer{Name: king})
+		if got, why := Compare(a, b, []Room{a}, []Room{b}); got == Same {
+			t.Errorf("%q against %q: same (%s)", name, king, why)
+		}
+	}
+	for _, size := range []string{"350 sq ft", "350 Sq. Ft.", "350 SQ. FT."} {
+		a, b := Read(Offer{Name: king, Size: size}), Read(Offer{Name: king, Size: "250 sq ft"})
+		if got, why := Compare(a, b, []Room{a}, []Room{b}); got != Different || why != "size" {
+			t.Errorf("%s against 250 sq ft: %s (%s), want different by size", size, got, why)
+		}
+	}
+}
