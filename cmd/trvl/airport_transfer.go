@@ -46,7 +46,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			destination, err := placeArg(args[1])
+			destination, err := cityArg(args[1])
 			if err != nil {
 				return err
 			}

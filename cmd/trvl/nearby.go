@@ -143,7 +143,7 @@ var geocodePlace = destinations.Geocode
 // Anything else is the name of a place. It says on stderr which place a name was
 // taken for, because several places can share one.
 func placeArgs(cmd *cobra.Command, args []string) (lat, lon float64, err error) {
-	name, err := placeArg(strings.TrimSpace(strings.Join(args, " ")))
+	name, err := cityArg(strings.TrimSpace(strings.Join(args, " ")))
 	if err != nil {
 		return 0, 0, err
 	}

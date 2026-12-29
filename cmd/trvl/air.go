@@ -25,7 +25,7 @@ Examples:
   trvl air "Helsinki" --format json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			city, err := placeArg(args[0])
+			city, err := cityArg(args[0])
 			if err != nil {
 				return err
 			}
@@ -72,7 +72,7 @@ Examples:
   trvl sun "Helsinki" --date 2026-06-21 --format json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			city, err := placeArg(args[0])
+			city, err := cityArg(args[0])
 			if err != nil {
 				return err
 			}

@@ -35,7 +35,7 @@ Examples:
 }
 
 func runDestination(cmd *cobra.Command, args []string) error {
-	location, err := placeArg(args[0])
+	location, err := cityArg(args[0])
 	if err != nil {
 		return err
 	}

@@ -24,7 +24,7 @@ Examples:
   trvl bikes "Helsinki" --limit 15 --format json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			city, err := placeArg(args[0])
+			city, err := cityArg(args[0])
 			if err != nil {
 				return err
 			}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -27,7 +28,7 @@ import (
 // machine-readable stdout.
 func resolveCLIOrigin(ctx context.Context, explicit, format string, noGeo bool) (string, error) {
 	// "home" falls through to the saved home airport.
-	if explicit = strings.TrimSpace(explicit); explicit != "" && !strings.EqualFold(explicit, "home") {
+	if explicit = strings.TrimSpace(explicit); explicit != "" && !saysHome(explicit) {
 		return airportArg("origin", explicit)
 	}
 	prefs, _ := preferences.Load() //nolint:errcheck // default prefs on error
@@ -79,6 +80,8 @@ func routeArgs(from, to string) (origin, destination string, err error) {
 	return origin, destination, err
 }
 
+var errNoHome = errors.New("no home airport is saved; save it with `trvl prefs set home <city or airport>`")
+
 func saysHome(typed string) bool { return strings.EqualFold(strings.TrimSpace(typed), "home") }
 
 // savedHome reads the preferences and fails when they name no home airport.
@@ -88,7 +91,7 @@ func savedHome() (*preferences.Preferences, error) {
 		return nil, fmt.Errorf("read the saved home airport: %w", err)
 	}
 	if p.HomeAirport() == "" {
-		return nil, errors.New("no home airport is saved; save it with `trvl prefs set home <city or airport>`")
+		return nil, errNoHome
 	}
 	return p, nil
 }
@@ -96,34 +99,40 @@ func savedHome() (*preferences.Preferences, error) {
 // cityArg returns a typed city as it is, and for "home" the saved home city or
 // else the city of the saved home airport.
 func cityArg(typed string) (string, error) {
-	city, _, err := homeCity(typed)
-	return city, err
-}
-
-// placeArg is cityArg for a lookup on the map: it adds the airport's country,
-// because many cities share a name.
-func placeArg(typed string) (string, error) {
-	city, country, err := homeCity(typed)
-	if country != "" {
-		city += ", " + country
-	}
-	return city, err
-}
-
-func homeCity(typed string) (city, country string, err error) {
 	if !saysHome(typed) {
-		return typed, "", nil
+		return typed, nil
 	}
-	p, err := savedHome()
+	p, err := preferences.Load()
 	if err != nil {
-		return "", "", err
+		return "", fmt.Errorf("read the saved home: %w", err)
 	}
-	if len(p.HomeCities) > 0 && strings.TrimSpace(p.HomeCities[0]) != "" {
-		return p.HomeCities[0], "", nil
+	if len(p.HomeCities) > 0 {
+		if city := strings.TrimSpace(p.HomeCities[0]); city != "" {
+			return city, nil
+		}
+	}
+	if p.HomeAirport() == "" {
+		return "", errNoHome
 	}
 	airport, ok := models.LookupAirport(p.HomeAirport())
 	if !ok || airport.City == "" {
-		return "", "", fmt.Errorf("trvl does not know the city of your home airport %s; name the city", p.HomeAirport())
+		return "", fmt.Errorf("trvl does not know the city of your home airport %s; name the city", p.HomeAirport())
 	}
-	return models.ResolveAirportCity(p.HomeAirport()), airport.Country, nil
+	return homeCity(airport)
+}
+
+// homeCity names the city of an airport so that a search finds that one: with
+// its country when the name alone means a city elsewhere: Birmingham is England's,
+// so Alabama's becomes "Birmingham, US". Two in one country, such as Portland,
+// cannot be told apart that way.
+func homeCity(home models.Airport) (string, error) {
+	city := models.ResolveAirportCity(home.Code)
+	for _, name := range []string{city, city + ", " + home.Country} {
+		if !slices.ContainsFunc(models.AirportsInCity(name), func(a models.Airport) bool {
+			return !a.Serves(home.Latitude, home.Longitude)
+		}) {
+			return name, nil
+		}
+	}
+	return "", fmt.Errorf("there are several places called %s in %s; name yours in full, such as %q, instead of home", city, home.Country, "Portland, Maine")
 }

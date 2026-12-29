@@ -28,7 +28,7 @@ Examples:
   trvl weather "Amsterdam" --from 2026-04-20 --to 2026-04-23 --format json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			city, err := placeArg(args[0])
+			city, err := cityArg(args[0])
 			if err != nil {
 				return err
 			}

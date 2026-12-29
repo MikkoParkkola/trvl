@@ -30,24 +30,38 @@ func TestCityArgKnowsHome(t *testing.T) {
 	if got, err := cityArg("Prague"); got != "Prague" || err != nil {
 		t.Errorf("a typed city became %q, %v", got, err)
 	}
-
-	saveHome(t, "BHX")
-	if got, err := cityArg(" Home "); got != "Birmingham" || err != nil {
-		t.Errorf("cityArg = %q, %v, want Birmingham", got, err)
+	for airport, want := range map[string]string{
+		"LHR": "London",         // several airports, one city
+		"PRG": "Prague",         // the only one
+		"BHX": "Birmingham",     // the one searches take
+		"BHM": "Birmingham, US", // Alabama's
+	} {
+		saveHome(t, airport)
+		if got, err := cityArg(" Home "); got != want || err != nil {
+			t.Errorf("home %s gave %q, %v, want %s", airport, got, err, want)
+		}
 	}
-	// Alabama has a Birmingham as well, so a map lookup needs the country.
-	if got, err := placeArg("home"); got != "Birmingham, GB" || err != nil {
-		t.Errorf("placeArg = %q, %v, want the country too", got, err)
+	// Maine has a Portland, and most searches would take Oregon's.
+	saveHome(t, "PWM")
+	if got, err := cityArg("home"); err == nil || !strings.Contains(err.Error(), "in full") {
+		t.Errorf("home PWM gave %q, %v, want a question for the full name", got, err)
 	}
 
-	saveHome(t, "LHR")
-	if got, err := cityArg("home"); got != "London" || err != nil {
-		t.Errorf("cityArg = %q, %v, want London", got, err)
+	saveHome(t, "PWM", " South Portland ")
+	if got, err := cityArg("home"); got != "South Portland" || err != nil {
+		t.Errorf("a saved home city gave %q, %v", got, err)
 	}
+}
 
-	saveHome(t, "BHX", "Coventry")
-	if got, err := placeArg("home"); got != "Coventry" || err != nil {
-		t.Errorf("a saved home city gave %q, %v, want Coventry", got, err)
+func TestCityArgNeedsNoAirportWithASavedCity(t *testing.T) {
+	newTraveller(t)
+	p := preferences.Default()
+	p.HomeAirports, p.HomeCities = nil, []string{"Siena"}
+	if err := preferences.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := cityArg("home"); got != "Siena" || err != nil {
+		t.Errorf("cityArg = %q, %v, want Siena", got, err)
 	}
 }
 
@@ -55,7 +69,7 @@ func TestCityArgKnowsHome(t *testing.T) {
 // each one stops before its first request and names the command that saves it.
 func TestCityCommandsAskForTheSavedHome(t *testing.T) {
 	newTraveller(t)
-	defer rootCmd.SetArgs(nil)
+	keepCommandTree(t)
 	for _, line := range []string{
 		"weather home",
 		"air home",
