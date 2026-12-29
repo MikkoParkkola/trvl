@@ -100,11 +100,9 @@ func placeIs(p echoPlace, asked string, t placeTable) bool {
 	return false
 }
 
-// knownAirport reports whether trvl's hand-made airport table lists the code.
-// It stays with that table: how Google echoes the other airports has not been
-// measured, and for those the page's own table decides.
+// knownAirport reports whether trvl's own airport list has the code.
 func knownAirport(code string) bool {
-	_, ok := models.AirportNames[code]
+	_, ok := models.LookupAirport(code)
 	return ok
 }
 

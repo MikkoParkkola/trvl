@@ -18,3 +18,15 @@ func TestSamePlace(t *testing.T) {
 		}
 	}
 }
+
+// An airport outside the hand-made table is confirmed only by itself: a page
+// that names a city with that code instead was not asked for the airport.
+func TestPlaceIs_AirportOfTheWholeList(t *testing.T) {
+	table := placeTable{cityCode: map[string]string{"/m/city": "SMF"}}
+	if !placeIs(echoPlace{code: "SMF", kind: 0}, "SMF", table) {
+		t.Error("the airport itself was refused")
+	}
+	if placeIs(echoPlace{code: "/m/city", kind: 4}, "SMF", table) {
+		t.Error("a city was accepted for the airport SMF")
+	}
+}

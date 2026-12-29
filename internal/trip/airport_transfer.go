@@ -90,6 +90,10 @@ func SearchAirportTransfers(ctx context.Context, input AirportTransferInput) (*A
 	return searchAirportTransfers(ctx, input, defaultAirportTransferDeps)
 }
 
+// airportGroundsKm is how far a looked-up airport may lie from its coordinates
+// in the airport list. Further away, the lookup found another place.
+const airportGroundsKm = 10
+
 func searchAirportTransfers(ctx context.Context, input AirportTransferInput, deps airportTransferDeps) (*AirportTransferResult, error) {
 	input.AirportCode = strings.ToUpper(strings.TrimSpace(input.AirportCode))
 	input.Destination = strings.TrimSpace(input.Destination)
@@ -150,6 +154,9 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 
 	if transitousEnabled || taxiEnabled {
 		originGeo, err := deps.geocode(ctx, buildAirportTransferOriginQuery(airportName))
+		if err == nil && airport.KmFrom(originGeo.Lat, originGeo.Lon) > airportGroundsKm {
+			originGeo.Lat, originGeo.Lon = airport.Latitude, airport.Longitude
+		}
 		if err != nil {
 			if transitousEnabled {
 				outcomes <- airportTransferSearchOutcome{

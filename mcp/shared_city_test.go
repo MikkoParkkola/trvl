@@ -12,7 +12,7 @@ func TestValidateAirportList_WholeAirportList(t *testing.T) {
 		t.Errorf("validateAirportList(Sacramento) = %q, %v; want SMF", got, err)
 	}
 	_, err := validateAirportList("Springfield")
-	if err == nil || !strings.Contains(err.Error(), `"Springfield" fits several places`) || !strings.Contains(err.Error(), "SPI (") {
+	if err == nil || !strings.Contains(err.Error(), `"Springfield" fits several places`) || !strings.Contains(err.Error(), "SGF (") || !strings.Contains(err.Error(), "SPI (") {
 		t.Errorf("err = %v, want both Springfield airports", err)
 	}
 }

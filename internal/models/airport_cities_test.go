@@ -106,6 +106,7 @@ func TestNearestAirport(t *testing.T) {
 		"Rovaniemi":                 {66.50, 25.72, "RVN"},
 		"mid-Atlantic":              {35, -40, ""},
 		"not the large one far off": {57.76, 14.07, "JKG"},
+		"only a small one":          {-17.74, 139.55, "BUC"},
 	} {
 		a, ok := NearestAirport(tc.lat, tc.lon)
 		if a.Code != tc.want || ok != (tc.want != "") {
@@ -132,7 +133,7 @@ func TestAirportListLoadsFast(t *testing.T) {
 
 func TestIsAirportToken(t *testing.T) {
 	for token, want := range map[string]bool{
-		"HEL": true, "hel": true, "sea": true, // codes; "sea" is also part of an airport's name in Rome
+		"HEL": true, "hel": true, "sea": true, "lea": true, // codes; "sea" is also part of an airport's name in Rome
 		"HUE": true, "Hue": false, "pau": false, // capitals are a code, else the city
 		"Helsinki": false,
 	} {
@@ -146,9 +147,23 @@ func TestResolveCityToAirports_SmallAirports(t *testing.T) {
 	for city, want := range map[string]string{
 		"Dalian":    "DLC", // not the small CNI on an island nearby
 		"Burketown": "BUC", // small, and the list names no town for it
+		"Florence":  "FLR", // not the smaller one in South Carolina
 	} {
 		if got := strings.Join(ResolveCityToAirports(city), ","); got != want {
 			t.Errorf("ResolveCityToAirports(%q) = %q, want %q", city, got, want)
 		}
+	}
+}
+
+func TestAirportWithoutATownInTheList(t *testing.T) {
+	if got := LookupAirportName("BUC"); got != "Burketown" {
+		t.Errorf("LookupAirportName(BUC) = %q, want Burketown", got)
+	}
+}
+
+func TestAirportsInCity_CodeIsOneAirport(t *testing.T) {
+	got := AirportsInCity("HUE") // Humera, not also the Vietnamese town
+	if len(got) != 1 || got[0].Code != "HUE" {
+		t.Errorf("AirportsInCity(HUE) = %v, want HUE alone", got)
 	}
 }
