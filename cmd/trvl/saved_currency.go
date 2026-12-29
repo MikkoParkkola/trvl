@@ -11,12 +11,12 @@ import (
 // keeps its own default.
 func useSavedCurrency(cmd *cobra.Command) {
 	flag := cmd.Flags().Lookup("currency")
-	// With --current-price the currency belongs to a held booking.
-	if flag == nil || flag.Changed || cmd.Flags().Lookup("current-price") != nil {
+	// A typed --current-price is in the currency of the held booking.
+	if flag == nil || flag.Changed || cmd.Flags().Changed("current-price") {
 		return
 	}
 	prefs, err := preferences.Load()
-	if err != nil || prefs.DisplayCurrency == preferences.Default().DisplayCurrency {
+	if err != nil || !prefs.CurrencyChosen && prefs.DisplayCurrency == preferences.Default().DisplayCurrency {
 		return
 	}
 	_ = flag.Value.Set(prefs.DisplayCurrency) // a string flag takes any value

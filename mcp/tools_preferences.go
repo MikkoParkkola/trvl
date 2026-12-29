@@ -424,6 +424,7 @@ func mergePreferenceArgs(p *preferences.Preferences, args map[string]any) *prefe
 	if v, ok := args["display_currency"]; ok {
 		if s, ok := v.(string); ok && s != "" {
 			p.DisplayCurrency = s
+			p.CurrencyChosen = true
 		}
 	}
 	if v, ok := args["locale"]; ok {

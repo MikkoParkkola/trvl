@@ -29,7 +29,7 @@ func (p *Preferences) SetHomeAirports(typed []string) error {
 		}
 		codes[i] = code
 	}
-	if len(p.HomeAirports) == 0 && len(codes) > 0 && p.DisplayCurrency == Default().DisplayCurrency {
+	if len(p.HomeAirports) == 0 && len(codes) > 0 && !p.CurrencyChosen && p.DisplayCurrency == Default().DisplayCurrency {
 		if own := homeCurrency(codes[0]); own != "" {
 			p.DisplayCurrency = own
 		}

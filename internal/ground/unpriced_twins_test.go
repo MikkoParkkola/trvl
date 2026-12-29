@@ -20,13 +20,14 @@ func TestDropUnpricedTwins(t *testing.T) {
 		row("db", "Berlin Hbf", at0736, 39.99, 0),
 		row("transitous", "one change", at0736, 0, 1),
 		row("transitous", "another train", at0755, 0, 0),
+		row("transitous", "an hour earlier, when the clocks change", "2027-02-10T07:36:00+02:00", 0, 0),
 		row("transitous", "no time", "", 0, 0),
 	})
 	var stations []string
 	for _, r := range got {
 		stations = append(stations, r.Departure.Station)
 	}
-	want := []string{"Berlin Hbf", "one change", "another train", "no time"}
+	want := []string{"Berlin Hbf", "one change", "another train", "an hour earlier, when the clocks change", "no time"}
 	if len(stations) != len(want) {
 		t.Fatalf("kept %q, want %q", stations, want)
 	}

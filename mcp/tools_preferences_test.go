@@ -745,3 +745,17 @@ func TestUpdatePreferences_FirstHomeSetsTheCurrency(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdatePreferences_AChosenEuroStays(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.json")
+	var saved any
+	for _, args := range []map[string]any{{"display_currency": "EUR"}, {"home_airports": []any{"JFK"}}} {
+		var err error
+		if _, saved, err = handleUpdatePreferencesWithPath(args, path, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := saved.(*preferences.Preferences).DisplayCurrency; got != "EUR" {
+		t.Errorf("the first home changed a chosen EUR to %s", got)
+	}
+}

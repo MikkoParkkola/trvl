@@ -3,6 +3,7 @@ package ground
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -14,11 +15,13 @@ import (
 // leaves both.
 func dropUnpricedTwins(routes []models.GroundRoute) []models.GroundRoute {
 	key := func(r models.GroundRoute) string {
-		if len(r.Departure.Time) < 16 || len(r.Arrival.Time) < 16 {
+		from, err := time.Parse(time.RFC3339, r.Departure.Time)
+		to, err2 := time.Parse(time.RFC3339, r.Arrival.Time)
+		if err != nil || err2 != nil {
 			return ""
 		}
-		return strings.ToLower(fmt.Sprintf("%s|%s|%s|%s|%s|%d", r.Type, r.Departure.City, r.Arrival.City,
-			r.Departure.Time[:16], r.Arrival.Time[:16], r.Transfers))
+		return strings.ToLower(fmt.Sprintf("%s|%s|%s|%d|%d|%d", r.Type, r.Departure.City, r.Arrival.City,
+			from.Unix()/60, to.Unix()/60, r.Transfers))
 	}
 	priced := map[string]bool{}
 	for _, r := range routes {

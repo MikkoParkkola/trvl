@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The first home you save also sets the currency: New York gives dollars, London pounds. Every command with `--currency` uses the saved currency when you type none; `trvl ground`, `trvl cars` and others always gave euros. A currency you have chosen stays (MIK-12050).
+- The first home you save also sets the currency: New York gives dollars, London pounds. A command with `--currency` uses the saved currency when you type none; `trvl ground`, `trvl cars` and others gave euros. A currency you have chosen stays, and `trvl prices` compares `--current-price` in the currency of the held booking (MIK-12050).
 
 ### Fixed
 

@@ -19,9 +19,11 @@ func TestFirstHomeSetsTheCurrency(t *testing.T) {
 func TestHomeKeepsAChosenCurrency(t *testing.T) {
 	chosen := Default()
 	chosen.DisplayCurrency = "CHF"
+	euro := Default()
+	euro.CurrencyChosen = true
 	moved := Default()
 	moved.HomeAirports = []string{"HEL"} // saved before: the euro may be a choice
-	for name, p := range map[string]*Preferences{"chosen": chosen, "moved": moved} {
+	for name, p := range map[string]*Preferences{"chosen": chosen, "euro": euro, "moved": moved} {
 		want := p.DisplayCurrency
 		if err := p.SetHomeAirports([]string{"JFK"}); err != nil {
 			t.Fatal(err)

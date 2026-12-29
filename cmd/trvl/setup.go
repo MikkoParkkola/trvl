@@ -129,6 +129,7 @@ func runSetup(cfg setupConfig) error {
 		currency = setupPromptString(scanner, w, "Preferred currency", currency)
 	}
 	if len(currency) == 3 {
+		p.CurrencyChosen = p.CurrencyChosen || cfg.currencyFlag != "" || !cfg.nonInteractive
 		p.DisplayCurrency = strings.ToUpper(currency)
 	}
 
