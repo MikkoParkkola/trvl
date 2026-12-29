@@ -189,7 +189,7 @@ func detailRoom(refund string) string {
 func TestGetRoomAvailability_ReadinessNeedsOwnRefundTerms(t *testing.T) {
 	yes := true
 	refundableBooking := []RoomType{{
-		Name: "Deluxe Double Room", Price: 110, NightlyPrice: 110, Currency: "EUR",
+		Name: "Deluxe Double Room", Price: 130, NightlyPrice: 130, Currency: "EUR",
 		Provider: "Booking.com", Source: "booking.com", ProviderURL: "https://www.booking.com/hotel/at/x.html",
 		MatchConfidence: models.RoomInventoryMatchExact, Refundable: &yes,
 	}}
