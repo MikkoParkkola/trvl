@@ -236,7 +236,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Scan Go dependencies against OSV
         # v2.7.1
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428
         with:
           # --no-call-analysis=all: gate on the dependency manifest only, never
           # the embedded govulncheck source pass. That pass runs inside the

@@ -62,7 +62,7 @@ jobs:
         if: hashFiles('scripts/licenses/main.go') != ''
         run: go run ./scripts/licenses -check
       - name: Scan Go dependencies against OSV
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
         with:
           # --no-call-analysis=all: manifest-only gate, deterministic regardless
           # of the scanner container's bundled Go toolchain (see ci.yaml osv-scan).
