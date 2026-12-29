@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -48,11 +47,7 @@ func unresolvedLocationError(input, code string) error {
 			break
 		}
 	}
-	msg := fmt.Sprintf("%q is not an IATA airport code and not a city in trvl's airport list; pass the 3-letter IATA code of the airport instead", name)
-	if similar := models.SimilarCities(name, 3); len(similar) > 0 {
-		msg += " (known cities with a similar name: " + strings.Join(similar, ", ") + ")"
-	}
-	return errors.New(msg)
+	return models.UnresolvedPlace(name)
 }
 
 // validateOriginDest extracts and validates origin/destination from tool

@@ -140,7 +140,7 @@ func Resolve(ctx context.Context, prefs *preferences.Preferences, opts Options) 
 		if loc, err := geo.Resolve(ctx); err == nil {
 			// Fill the airport from city/country if the resolver didn't.
 			if loc.Airport == "" {
-				loc.Airport = airportForLocation(loc.City, loc.Country)
+				loc.Airport = airportForLocation(loc)
 			}
 			loc.Airport = normalizeIATA(loc.Airport)
 			if loc.Source == SourceUnknown {

@@ -60,3 +60,13 @@ func TestAirportsCmd_TableAndJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestFlightsCmd_SharedCityNameOffersItsAirports(t *testing.T) {
+	cmd := flightsCmd()
+	cmd.SetArgs([]string{"HEL", "Springfield", "2030-02-10"})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), "SGF (") || !strings.Contains(err.Error(), "SPI (") {
+		t.Errorf("err = %v, want both Springfield airports", err)
+	}
+}

@@ -204,3 +204,16 @@ func TestHeuristic_FullNaturalQuery(t *testing.T) {
 		t.Errorf("Date = %q, want 2026-05-07", p.Date)
 	}
 }
+
+func TestHeuristic_CityOutsideTheHandMadeTable(t *testing.T) {
+	for query, want := range map[string]string{
+		"flights from Helsinki to Pittsburgh on 2027-02-10": "HEL-PIT",
+		// "Cluj" used to be cut to the code CLU.
+		"flights from HEL to Cluj on 2027-02-10": "HEL-CLJ",
+	} {
+		p := Heuristic(query, "2027-01-01")
+		if got := p.Origin + "-" + p.Destination; got != want {
+			t.Errorf("%q = %s, want %s", query, got, want)
+		}
+	}
+}

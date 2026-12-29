@@ -164,6 +164,9 @@ func resolveCity(input string) string {
 			return parts[0]
 		}
 	}
+	if name := models.LookupAirportName(upper); name != upper {
+		return name
+	}
 	// Return with first letter capitalized.
 	if len(input) > 0 {
 		return strings.ToUpper(input[:1]) + strings.ToLower(input[1:])

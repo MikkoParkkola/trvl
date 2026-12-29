@@ -102,7 +102,8 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 	if err := models.ValidateIATA(input.AirportCode); err != nil {
 		return nil, fmt.Errorf("invalid airport_code: %w", err)
 	}
-	if _, ok := models.AirportNames[input.AirportCode]; !ok {
+	airport, known := models.LookupAirport(input.AirportCode)
+	if !known {
 		return nil, fmt.Errorf("unknown airport_code %q: airport metadata not available yet", input.AirportCode)
 	}
 	if _, err := models.ParseDate(input.Date); err != nil {
@@ -113,7 +114,10 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 		return nil, fmt.Errorf("invalid arrival_time %q: %w", input.ArrivalTime, err)
 	}
 
-	airportName := models.LookupAirportName(input.AirportCode)
+	airportName, named := models.AirportNames[input.AirportCode]
+	if !named {
+		airportName = airport.Name // the city alone could mean another of its airports
+	}
 	airportCity := models.ResolveAirportCity(input.AirportCode)
 
 	destinationGeo, err := geocodeAirportTransferDestination(ctx, deps.geocode, input.Destination, airportCity)

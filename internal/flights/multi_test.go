@@ -3,6 +3,7 @@ package flights
 import (
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -98,5 +99,18 @@ func TestParseFlightLocations_Empty(t *testing.T) {
 	got := ParseFlightLocations("")
 	if len(got) != 0 {
 		t.Errorf("ParseFlightLocations(\"\") = %v, want []", got)
+	}
+}
+
+// TestParseFlightLocations_ThreeLetterCities pins how a three-letter word is
+// read: capitals and well-known codes are airports, other words may be cities.
+func TestParseFlightLocations_ThreeLetterCities(t *testing.T) {
+	for in, want := range map[string]string{
+		"Pau": "PUF", "Hue": "HUI", "HUE": "HUE", "hel": "HEL", "Man": "MAN", "xyz": "XYZ",
+		"Sacramento, hel": "SMF,HEL",
+	} {
+		if got := strings.Join(ParseFlightLocations(in), ","); got != want {
+			t.Errorf("ParseFlightLocations(%q) = %s, want %s", in, got, want)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/csv"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -15,8 +16,8 @@ import (
 )
 
 // airportCoordsCSV is the single source of airport coordinates and countries:
-// OurAirports rows (public domain) for every airport trvl names. See
-// data/README.md.
+// OurAirports rows (public domain) for every airport with
+// scheduled flights. See data/README.md.
 //
 //go:embed data/airport_coords.csv
 var airportCoordsCSV string
@@ -29,6 +30,7 @@ type Airport struct {
 	Country   string  `json:"country"`
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
+	size      int     // sizeSmall, sizeMedium or sizeLarge
 }
 
 // AirportLookupResult is the reply of an airport lookup by city or code.
@@ -55,6 +57,7 @@ func LookupAirports(query string) AirportLookupResult {
 var (
 	airportsOnce   sync.Once
 	airportsByCode map[string]Airport
+	airportsByCity map[string][]Airport // folded place name -> airports, biggest first
 )
 
 // parseAirports reads the airport CSV, finding columns by header name. Any row
@@ -72,7 +75,7 @@ func parseAirports(text string) (map[string]Airport, error) {
 	for i, h := range rows[0] {
 		col[h] = i
 	}
-	for _, h := range []string{"iata_code", "name", "municipality", "iso_country", "latitude_deg", "longitude_deg"} {
+	for _, h := range []string{"iata_code", "name", "municipality", "iso_country", "latitude_deg", "longitude_deg", "type"} {
 		if _, ok := col[h]; !ok {
 			return nil, fmt.Errorf("airport csv: missing column %q", h)
 		}
@@ -85,7 +88,7 @@ func parseAirports(text string) (map[string]Airport, error) {
 		if err1 != nil || err2 != nil || !IsIATACode(code) {
 			return nil, fmt.Errorf("airport csv: bad row %d (%q)", n+2, code)
 		}
-		out[code] = Airport{Code: code, Name: r[col["name"]], City: r[col["municipality"]], Country: r[col["iso_country"]], Latitude: lat, Longitude: lon}
+		out[code] = Airport{Code: code, Name: r[col["name"]], City: r[col["municipality"]], Country: r[col["iso_country"]], Latitude: lat, Longitude: lon, size: airportSizes[r[col["type"]]]}
 	}
 	return out, nil
 }
@@ -96,6 +99,7 @@ func loadAirports() {
 		panic(err) // embedded data: a test fails first
 	}
 	airportsByCode = m
+	airportsByCity = indexAirportCities(m)
 }
 
 // LookupAirport returns the airport with the given IATA code (case-insensitive).
@@ -119,8 +123,12 @@ func foldAirportText(s string) string {
 			b.WriteRune(r)
 		}
 	}
-	return b.String()
+	return unaccentable.Replace(b.String())
 }
+
+// unaccentable spells the letters that carry no separable accent the way
+// people type them: "Tromso" for Tromsø, "Lodz" for Łódź.
+var unaccentable = strings.NewReplacer("ø", "o", "ł", "l", "đ", "d", "ð", "d", "ı", "i", "ß", "ss", "æ", "ae", "œ", "oe", "’", "'")
 
 // airportMetros lists airports that belong to a metro area but are named after
 // their own town in the provider-facing city maps (Newark, Dulles). Only the
@@ -129,6 +137,19 @@ func foldAirportText(s string) string {
 var airportMetros = map[string][]string{
 	"new york":   {"EWR"},
 	"washington": {"DCA", "IAD"},
+}
+
+// municipalityNames returns the folded names in an airport's municipality,
+// without the part in brackets: "Venezia (VE)" gives venezia.
+func municipalityNames(city string) []string {
+	var out []string
+	for _, part := range strings.Split(city, ",") {
+		part, _, _ = strings.Cut(part, "(")
+		if name := foldAirportText(part); name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // airportNamesCity reports whether the folded query names the airport's city:
@@ -140,13 +161,8 @@ func airportNamesCity(a Airport, want string) bool {
 	if want == "" {
 		return false
 	}
-	for _, part := range strings.Split(a.City, ",") {
-		if i := strings.Index(part, "("); i >= 0 {
-			part = part[:i]
-		}
-		if foldAirportText(part) == want {
-			return true
-		}
+	if slices.Contains(municipalityNames(a.City), want) {
+		return true
 	}
 	if foldAirportText(airportSearchCities[a.Code]) == want {
 		return true
@@ -164,10 +180,10 @@ func airportNamesCity(a Airport, want string) bool {
 
 // AirportsInCity returns the airports with coordinates that serve a city, by
 // city name ("Berlin", accents and case ignored) or by IATA code, sorted by
-// country then code. A trailing ISO country code ("Valencia, ES") keeps only
-// that country's airports; without one, same-named cities in different
-// countries all come back, each carrying its Country. It is empty when the
-// city is unknown.
+// country then code. A name that clearly means one place (London) gives that
+// place; one that fits several (San Jose) gives them all, each carrying its
+// Country. A trailing ISO country code ("London, CA") keeps only that
+// country's airports. It is empty when the city is unknown.
 func AirportsInCity(query string) []Airport {
 	airportsOnce.Do(loadAirports)
 	query = strings.TrimSpace(query)
@@ -185,9 +201,21 @@ func AirportsInCity(query string) []Airport {
 	for _, c := range airportMetros[want] {
 		codes[c] = true
 	}
+	known := slices.Collect(maps.Keys(codes)) // a city of the hand-made tables, or one place of the list
+	elsewhere := func(a Airport) bool {
+		return country == "" && len(known) > 0 && !slices.ContainsFunc(known, func(c string) bool {
+			k := airportsByCode[c]
+			return a.Serves(k.Latitude, k.Longitude)
+		})
+	}
 	for c, a := range airportsByCode {
-		if strings.EqualFold(c, query) || airportNamesCity(a, want) {
+		if strings.EqualFold(c, query) && IsAirportToken(query) || airportNamesCity(a, want) && !elsewhere(a) {
 			codes[c] = true
+		}
+	}
+	for _, a := range airportsNamed(query) {
+		if !elsewhere(a) {
+			codes[a.Code] = true
 		}
 	}
 	out := []Airport{}

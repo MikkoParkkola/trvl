@@ -102,7 +102,8 @@ func placeIs(p echoPlace, asked string, t placeTable) bool {
 
 // knownAirport reports whether trvl's own airport table lists the code.
 func knownAirport(code string) bool {
-	return models.LookupAirportName(code) != code
+	_, ok := models.AirportNames[code]
+	return ok
 }
 
 // placeTable is what the page's place table says: each city entity's city

@@ -35,7 +35,7 @@ type Params struct {
 var iataPattern = regexp.MustCompile(`\b([A-Z]{3})\b`)
 
 // fromToPattern captures "from X to Y" with X and Y being IATA codes.
-var fromToPattern = regexp.MustCompile(`(?i)from\s+([A-Z]{3})\s+to\s+([A-Z]{3})`)
+var fromToPattern = regexp.MustCompile(`(?i)from\s+([A-Z]{3})\s+to\s+([A-Z]{3})\b`)
 
 // fromToCityPattern captures "from <CityName> to <CityName>" with city names.
 // City names may be 1-3 capitalized words (e.g. "New York", "San Francisco").
@@ -170,6 +170,9 @@ func cityToIATA(name string) string {
 	}
 	if code, ok := cityIATAIndex[clean]; ok {
 		return code
+	}
+	if codes := models.ResolveCityToAirports(clean); len(codes) > 0 {
+		return codes[0]
 	}
 	return ""
 }
