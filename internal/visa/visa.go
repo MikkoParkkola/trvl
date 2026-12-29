@@ -63,8 +63,7 @@ func Lookup(passport, destination string) Result {
 }
 
 func lookup(passport, destination string) Result {
-	passport = strings.ToUpper(strings.TrimSpace(passport))
-	destination = strings.ToUpper(strings.TrimSpace(destination))
+	passport, destination = countryCode(passport), countryCode(destination)
 
 	if passport == "" || destination == "" {
 		return Result{Error: "both passport and destination country codes are required"}
@@ -143,6 +142,30 @@ func lookup(passport, destination string) Result {
 func CountryName(code string) string {
 	if name, ok := models.CountryNames[strings.ToUpper(code)]; ok {
 		return name
+	}
+	return code
+}
+
+// countryCode turns a country's name, or a short form people type that is no
+// ISO code, into its code. Anything else comes back in capitals.
+func countryCode(typed string) string {
+	code := strings.ToUpper(strings.TrimSpace(typed))
+	switch code {
+	case "UK", "GREAT BRITAIN", "BRITAIN":
+		return "GB"
+	case "USA":
+		return "US"
+	case "UAE":
+		return "AE"
+	case "CZECHIA":
+		return "CZ"
+	case "T\u00dcRKIYE":
+		return "TR"
+	}
+	for iso, name := range models.CountryNames {
+		if strings.EqualFold(name, code) {
+			return iso
+		}
 	}
 	return code
 }

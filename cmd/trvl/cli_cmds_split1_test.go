@@ -61,13 +61,12 @@ func TestVisaCmd_ListAllJSON(t *testing.T) {
 	}
 }
 
-func TestVisaCmd_FailedLookupNotSuccess(t *testing.T) {
-
+func TestVisaCmd_FailedLookupIsAnError(t *testing.T) {
 	cmd := visaCmd()
 	cmd.SetArgs([]string{"--passport", "XX", "--destination", "JP"})
 
-	if err := cmd.Execute(); err != nil {
-		t.Errorf("unexpected error (expected print to stderr, not error): %v", err)
+	if err := cmd.Execute(); err == nil {
+		t.Error("an unknown country must end the command with an error")
 	}
 }
 
