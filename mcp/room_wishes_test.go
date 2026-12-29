@@ -382,6 +382,65 @@ func TestVerifiedRateTellsWhenItsPriceWasSeen(t *testing.T) {
 	}
 }
 
+// A sighting's room match counts before its price trust, and equal ones settle
+// the same way in any order: the later check wins.
+func TestRepeatedRateSettlesByMatchThenTime(t *testing.T) {
+	early, late := time.Unix(1_700_000_000, 0), time.Unix(1_700_000_900, 0)
+	exact := models.RoomInventoryQuote{Provider: "Quayside", TotalPrice: 180, Currency: "EUR", MatchConfidence: models.RoomInventoryMatchExact, PriceConfidence: models.PriceConfidenceUnverified, CheckedAt: early}
+	similar := exact
+	similar.MatchConfidence, similar.PriceConfidence, similar.PriceBasis = models.RoomInventoryMatchSimilar, models.PriceConfidenceVerified, models.PriceBasisTaxInclusiveTotal
+	fresh := exact
+	fresh.CheckedAt, fresh.ProviderURL = late, "https://quayside.example/late"
+	for _, tc := range []struct {
+		about      string
+		a, b, want models.RoomInventoryQuote
+	}{{"match before trust", exact, similar, exact}, {"later check", exact, fresh, fresh}} {
+		for _, order := range [][]models.RoomInventoryQuote{{tc.a, tc.b}, {tc.b, tc.a}} {
+			got := appendRoomInventoryQuotes(nil, order...)
+			if len(got) != 1 || got[0].MatchConfidence != tc.want.MatchConfidence || got[0].ProviderURL != tc.want.ProviderURL {
+				t.Errorf("%s: kept %+v, want %+v", tc.about, got, tc.want)
+			}
+		}
+	}
+}
+
+func TestQuoteOfAnotherRateIsNotTheRooms(t *testing.T) {
+	room := allIn("Quayside", 180, func(r *hotels.RoomType) {
+		r.RateID, r.Board, r.CancellationPolicy = "Rate-a", "Half board", "Free until 1 March"
+	})
+	same := models.RoomInventoryQuote{Provider: "Quayside", RateID: "Rate-a", Board: "half board ", CancellationPolicy: "Free until 1 March", TotalPrice: 180, Currency: "EUR"}
+	if !quoteIsRoomsRate(same, room) {
+		t.Error("the room's own rate was not recognised")
+	}
+	for what, change := range map[string]func(*models.RoomInventoryQuote){
+		"rate ID": func(q *models.RoomInventoryQuote) { q.RateID = "rate-a" },
+		"board":   func(q *models.RoomInventoryQuote) { q.Board = "Room only" },
+		"policy":  func(q *models.RoomInventoryQuote) { q.CancellationPolicy = "Non-refundable" },
+	} {
+		other := same
+		change(&other)
+		if quoteIsRoomsRate(other, room) {
+			t.Errorf("a quote with another %s passes for the room's rate", what)
+		}
+	}
+}
+
+func TestSearchRowWithSpacedBoardIsNoNewRate(t *testing.T) {
+	a := allIn("Quayside", 180, func(r *hotels.RoomType) { r.Board = "Breakfast" })
+	b := allIn("Quayside", 180, func(r *hotels.RoomType) { r.Board = "breakfast " })
+	if got := mergeDetailAndSearchInventoryRooms([]hotels.RoomType{a}, []hotels.RoomType{b}); len(got) != 1 {
+		t.Errorf("%d rows, want 1", len(got))
+	}
+}
+
+func TestOfferTellsWhenItsPriceWasSeen(t *testing.T) {
+	seen := time.Unix(1_700_000_000, 0)
+	got := lead(t, models.AccommodationNeed{}, models.RoomInventoryQuote{Provider: "Quayside", TotalPrice: 180, Currency: "EUR", CheckedAt: seen})
+	if !got.CheckedAt.Equal(seen) {
+		t.Errorf("checked_at = %v, want %v", got.CheckedAt, seen)
+	}
+}
+
 // Rooms that share a name are told apart by size only while both are listed.
 // The one behind the verified rate stays when its namesake goes.
 func TestReplyCutKeepsTheRoomWhoseNamesakeGoes(t *testing.T) {

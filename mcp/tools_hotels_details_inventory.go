@@ -63,7 +63,7 @@ func leadingRates(hotel models.HotelResult, rooms []hotels.RoomType, need models
 			Currency:              selectedQuote.Currency,
 			PriceBasis:            basis,
 			PriceConfidence:       confidence,
-			CheckedAt:             checkedAt,
+			CheckedAt:             selectedQuote.CheckedAt,
 			Freshness:             firstNonEmpty(selectedQuote.Freshness, models.ClassifyFreshness(firstNonEmpty(selectedQuote.Provider, room.Provider), checkedAt, checkedAt)),
 			CancellationPolicy:    selectedQuote.CancellationPolicy,
 			Refundable:            selectedQuote.Refundable,
@@ -239,7 +239,7 @@ func holdsRate(have, found hotels.RoomType) bool {
 		deny := func(a, b *bool) bool { return a != nil && b != nil && *a != *b }
 		return !deny(q.BreakfastIncluded, found.BreakfastIncluded) && !deny(q.Refundable, found.Refundable) &&
 			!deny(q.FreeCancellation, found.FreeCancellation) && !deny(q.TaxesFeesIncluded, found.TaxesFeesIncluded) &&
-			!differ(q.Board, found.Board) &&
+			!differ(normalizeName(q.Board), normalizeName(found.Board)) &&
 			(q.RateID == "" || found.RateID == "" || q.RateID == found.RateID) && !differ(q.CancellationPolicy, found.CancellationPolicy) &&
 			sellerKey(q.Provider) == sellerKey(found.Provider) &&
 			normalizeName(q.ProviderRoomName) == normalizeName(found.Name) &&
@@ -324,7 +324,8 @@ func quoteIsRoomsRate(quote models.RoomInventoryQuote, room hotels.RoomType) boo
 	term := func(a, b *bool) bool { return a == nil || b == nil || *a == *b }
 	return term(quote.Refundable, room.Refundable) && term(quote.FreeCancellation, room.FreeCancellation) &&
 		term(quote.BreakfastIncluded, room.BreakfastIncluded) && term(quote.TaxesFeesIncluded, room.TaxesFeesIncluded) &&
-		text(quote.Provider, room.Provider) && text(quote.RateID, room.RateID) &&
+		text(quote.Board, room.Board) && text(quote.CancellationPolicy, room.CancellationPolicy) &&
+		(quote.RateID == "" || room.RateID == "" || quote.RateID == room.RateID) && text(quote.Provider, room.Provider) &&
 		text(quote.ProviderRateName, room.RatePlanName) && text(quote.Currency, room.Currency) &&
 		price(quote.NightlyPrice, roomNightlyPrice(room)) && price(quote.TotalPrice, room.TotalPrice)
 }
@@ -397,13 +398,10 @@ func appendRoomInventoryQuotes(existing []models.RoomInventoryQuote, quotes ...m
 		}
 		key := roomInventoryQuoteKey(quote)
 		duplicate := false
-		rank := func(q models.RoomInventoryQuote) int {
-			return roomInventoryPriceRank(q.PriceBasis, q.PriceConfidence, q.MatchConfidence)
-		}
 		for i, current := range existing {
 			if roomInventoryQuoteKey(current) == key {
-				if rank(quote) > rank(current) {
-					existing[i] = quote // the firmer sighting, whichever came first
+				if compareSightings(quote, current) > 0 {
+					existing[i] = quote
 				}
 				duplicate = true
 				break

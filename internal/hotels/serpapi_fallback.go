@@ -479,7 +479,7 @@ func dedupeAndSortRoomTypes(rooms []RoomType) []RoomType {
 	seen := make(map[string]bool, len(rooms))
 	deduped := make([]RoomType, 0, len(rooms))
 	for _, room := range rooms {
-		key := room.Provider + "|" + room.Name + "|" + room.Currency + "|" + formatPriceKey(room.Price) + "|" + room.CancellationPolicy + "|" + room.RatePlanName
+		key := room.Provider + "|" + room.Name + "|" + room.Currency + "|" + formatPriceKey(room.Price) + "|" + formatPriceKey(room.TotalPrice) + "|" + room.CancellationPolicy + "|" + room.RatePlanName
 		if seen[key] {
 			continue
 		}

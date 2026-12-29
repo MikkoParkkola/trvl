@@ -82,6 +82,13 @@ func TestInventoryOptionsApartByRefundTerms(t *testing.T) {
 	}
 }
 
+func TestSerpAPINightAndStayAtOneFigureAreTwoRates(t *testing.T) {
+	night := serpapi.Rate{Extracted: 150}
+	if rooms := nestedRates(t, serpapi.PriceOption{TotalRate: stayFor(150)}, serpapi.PriceOption{RatePerNight: night}); len(rooms) != 2 {
+		t.Errorf("%d rates, want 150 for the stay and 150 a night: %+v", len(rooms), rooms)
+	}
+}
+
 func TestSerpAPIUnpricedRateTakesNoSiblingsPrice(t *testing.T) {
 	rooms := nestedRates(t, serpapi.PriceOption{TotalRate: stayFor(500)}, serpapi.PriceOption{FreeCancellation: true})
 	if len(rooms) != 1 || rooms[0].FreeCancellation != nil {

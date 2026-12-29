@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"encoding/json"
 	"math"
 	"slices"
@@ -72,6 +73,21 @@ func compareJudged(a, b judgedRate) int {
 	return strings.Compare(a.tie, b.tie)
 }
 
+// compareSightings settles which of two sightings of one rate stays, the same
+// way in any order: room match, price trust, the later check, then the text.
+func compareSightings(a, b models.RoomInventoryQuote) int {
+	match := func(q models.RoomInventoryQuote) int { return roomInventoryPriceRank("", "", q.MatchConfidence) }
+	trust := func(q models.RoomInventoryQuote) int {
+		return roomInventoryPriceRank(q.PriceBasis, q.PriceConfidence, q.MatchConfidence)
+	}
+	text := func(q models.RoomInventoryQuote) string {
+		raw, _ := json.Marshal(q) // plain fields: cannot fail
+		return string(raw)
+	}
+	return cmp.Or(cmp.Compare(match(a), match(b)), cmp.Compare(trust(a), trust(b)),
+		a.CheckedAt.Compare(b.CheckedAt), strings.Compare(text(a), text(b)))
+}
+
 // comparisonCurrency is the one currency a hotel's rates are compared in: the
 // asked one, else the hotel's, else the first by name among its rates.
 func comparisonCurrency(asked, hotel string, groups []roomInventoryGroup) string {
@@ -133,7 +149,7 @@ func (h *hotelWithDetails) priceRooms(need models.AccommodationNeed) {
 
 // verifiedRateOf is the best of the rooms' leading rates. It keeps the seller's
 // own currency, since it has no field to say an amount was converted.
-func verifiedRateOf(rates []judgedRate)*hotelVerifiedRate {
+func verifiedRateOf(rates []judgedRate) *hotelVerifiedRate {
 	if len(rates) == 0 {
 		return nil
 	}
