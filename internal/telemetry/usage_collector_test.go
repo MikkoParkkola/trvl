@@ -5,9 +5,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sync"
 	"testing"
+
+	capabilities "github.com/MikkoParkkola/telemetry/capabilities"
 )
 
 // usageReport is a usage request body as the collector decodes it.
@@ -81,16 +82,13 @@ func (c *usageCollector) first(t *testing.T) usageReport {
 	return reports[0]
 }
 
-// approvedNames reads the one capability list the receivers share.
+// approvedNames reads the one capability list the receivers share, from the
+// shared telemetry contract module.
 func approvedNames(t *testing.T) []string {
 	t.Helper()
-	data, err := os.ReadFile("capabilities.json")
-	if err != nil {
-		t.Fatalf("read capabilities: %v", err)
-	}
-	var names []string
-	if err := json.Unmarshal(data, &names); err != nil {
-		t.Fatalf("parse capabilities: %v", err)
+	names := capabilities.UsageCapabilities()
+	if len(names) == 0 {
+		t.Fatal("the shared approved list is empty")
 	}
 	return names
 }

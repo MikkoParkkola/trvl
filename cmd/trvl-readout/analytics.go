@@ -13,7 +13,8 @@ import (
 	"time"
 )
 
-// The production Worker (workers/heartbeat/wrangler.jsonc) writes to this
+// The production Worker (MikkoParkkola/telemetry, worker/wrangler.jsonc)
+// writes to this
 // Analytics Engine dataset of this account.
 const (
 	aeAccount = "e88256e8f368cdae614ec878b7b8f98a"
