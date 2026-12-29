@@ -27,7 +27,7 @@ const (
 
 var (
 	kiwiLimiter = rate.NewLimiter(rate.Every(500*time.Millisecond), 1)
-	kiwiClient  = &http.Client{Timeout: 30 * time.Second}
+	kiwiClient  = &http.Client{Timeout: 30 * time.Second, CheckRedirect: sameHostRedirect}
 )
 
 type kiwiRPCRequest struct {
@@ -298,6 +298,9 @@ func kiwiRPCWithHeaders(ctx context.Context, sessionID string, payload kiwiRPCRe
 	if err := kiwiLimiter.Wait(ctx); err != nil {
 		return nil, kiwiRPCResponse{}, fmt.Errorf("kiwi: rate limiter: %w", err)
 	}
+	if err := kiwiRefused.refusal(); err != nil {
+		return nil, kiwiRPCResponse{}, err
+	}
 
 	reqBody, err := json.Marshal(payload)
 	if err != nil {
@@ -321,6 +324,10 @@ func kiwiRPCWithHeaders(ctx context.Context, sessionID string, payload kiwiRPCRe
 		return nil, kiwiRPCResponse{}, fmt.Errorf("kiwi: HTTP request: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	switch resp.StatusCode {
+	case http.StatusTooManyRequests, http.StatusForbidden, http.StatusBadGateway, http.StatusServiceUnavailable:
+		kiwiRefused.note(pauseFor(resp)) // before the body, which may be slow
+	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
