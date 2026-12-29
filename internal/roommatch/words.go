@@ -18,6 +18,7 @@ const (
 	bedKind    // value: the kind, plus "bed" or "beds" when the phrase says so
 	bedWord    // value: "bed" or "beds"
 	bedTopic   // "bed type", which names no bed
+	roomTopic  // "room category", with the grade after it
 	oddBed     // a bed the rules do not compare; value "extra" when it can be a term
 	place      // what a view can be of
 	viewWord   // needs a place next to it, or after it when the value is "overlooking"
@@ -68,6 +69,7 @@ var lexicon = []struct {
 	{onOffer, "", "available, charge, surcharge, fee"},
 
 	{bedTopic, "bed type", "bed type, bed preference, bed configuration, bedding, type de lit, bettentyp, bedtype, tipo de cama, tipo di letto, vuodetyyppi, sangtyp"},
+	{roomTopic, "", "room category, room type, room class, room grade, category"},
 	{bedWord, "bed", "bed, lit, bett, cama, letto, sanky, sang"},
 	{bedWord, "beds", "betten, bedden, letti, sankya, sangar"},
 	{bedKind, "king", "king, king size, king sized, kingsize"},
@@ -124,8 +126,8 @@ var lexicon = []struct {
 	{translated, "family", "family, familiale, familial, familienzimmer, familiekamer, perhehuone, familiar, famigliare, familjerum"},
 	{bedroom, "", "bedroom, schlafzimmer, slaapkamer, dormitorio, camera da letto, camere da letto, makuuhuone, makuuhuonetta, sovrum, chambre a coucher"},
 	{chambre, "", "chambre, camera, camere"},
-	{bathroom, "private", "private bathroom, ensuite, en suite, ensuite bathroom, en suite bathroom, own bathroom, attached bathroom, private bath, salle de bain privee, salle de bain privative, eigenes bad, eigenes badezimmer, eigen badkamer, bano privado, bagno privato, oma kylpyhuone, banheiro privativo, eget badrum"},
-	{bathroom, "shared", "shared bathroom, shared bath, salle de bain commune, salle de bain partagee, gemeinschaftsbad, gedeelde badkamer, gemeenschappelijke badkamer, bano compartido, bagno in comune, bagno condiviso, yhteinen kylpyhuone, jaettu kylpyhuone, banheiro compartilhado, delat badrum"},
+	{bathroom, "private", "private bathroom, bathroom private, ensuite, en suite, ensuite bathroom, en suite bathroom, own bathroom, attached bathroom, private bath, salle de bain privee, salle de bain privative, eigenes bad, eigenes badezimmer, eigen badkamer, bano privado, bagno privato, oma kylpyhuone, banheiro privativo, eget badrum"},
+	{bathroom, "shared", "shared bathroom, bathroom shared, shared bath, salle de bain commune, salle de bain partagee, gemeinschaftsbad, gedeelde badkamer, gemeenschappelijke badkamer, bano compartido, bagno in comune, bagno condiviso, yhteinen kylpyhuone, jaettu kylpyhuone, banheiro compartilhado, delat badrum"},
 
 	{grade, "standard", "standard, estandar, standaard, standardzimmer, standaardkamer"},
 	{grade, "classic", "classic, classique, clasica, clasico, classica, classico, klassisch, klassiek"},

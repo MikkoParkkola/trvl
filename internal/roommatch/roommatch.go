@@ -129,9 +129,14 @@ func holdsAll(all, some []string) bool {
 }
 
 // sellsBoth reports whether the seller of mine also sells a room that differs
-// from it as theirs does: the other word, with this bed and kind of unit.
+// from it as theirs does: the other word, with this bed and kind of unit. A
+// listing that is silent on a bed or unit that one of the two states proves
+// nothing about it.
 func sellsBoth(list []Room, mine, theirs Room, get func(Room) fact) bool {
 	return slices.ContainsFunc(list, func(r Room) bool {
+		if len(r.beds) == 0 && len(theirs.beds) > 0 || len(r.unit.words) == 0 && len(mine.unit.words)+len(theirs.unit.words) > 0 {
+			return false
+		}
 		return !get(r).unclear && slices.Equal(get(r).words, get(theirs).words) &&
 			compareUnit(r, mine) <= agree &&
 			compareBedding(r, mine) <= agree && compareBedding(r, theirs) != differ
@@ -182,10 +187,14 @@ func compareView(a, b Room, soldApart func(func(Room) fact) bool) verdict {
 	if v != differ || a.view.has(noWindow) || b.view.has(noWindow) {
 		return v
 	}
+	apart := soldApart(func(r Room) fact { return r.view })
 	if holdsAll(a.view.words, b.view.words) || holdsAll(b.view.words, a.view.words) {
+		if apart {
+			return unsure // one name does not settle what a seller tells apart
+		}
 		return oneSided
 	}
-	if !slices.ContainsFunc(a.view.words, b.view.has) && soldApart(func(r Room) fact { return r.view }) {
+	if apart && !slices.ContainsFunc(a.view.words, b.view.has) {
 		return differ
 	}
 	return unsure

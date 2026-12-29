@@ -70,15 +70,17 @@ func read(o offer) roommatch.Room {
 
 // readList reads a seller's list. The list has no descriptions, so the offer
 // being compared stands in for its own line; otherwise it would look like
-// another room of the same name.
+// another room of the same name. A second such line is another room.
 func readList(lines []string, o offer, room roommatch.Room) []roommatch.Room {
 	var rooms []roommatch.Room
+	found := false
 	for _, line := range lines {
 		name, bed := line, ""
 		if i := strings.LastIndex(line, " ["); i >= 0 && strings.HasSuffix(line, "]") {
 			name, bed = line[:i], line[i+2:len(line)-1]
 		}
-		if name == o.Name && bed == o.Bed {
+		if !found && name == o.Name && bed == o.Bed {
+			found = true
 			rooms = append(rooms, room)
 		} else {
 			rooms = append(rooms, read(offer{Name: name, Bed: bed}))

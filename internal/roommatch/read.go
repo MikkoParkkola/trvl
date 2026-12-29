@@ -191,6 +191,7 @@ func (r *Room) readWords(line []hit, where field) {
 		switch {
 		case h.class == unit && where == inName:
 			r.unit.add(h.value)
+			r.unit.unclear = r.unit.unclear || h.mood == foggy
 		case h.class == chambre && where == inName:
 			r.unit.add("room")
 		case h.class == unit && h.value != "room":
@@ -206,7 +207,8 @@ func (r *Room) readWords(line []hit, where field) {
 			r.bathroom.read(h.value+" bathroom", h.mood, true)
 		case h.class == grade && where == inName:
 			r.grade.add(h.value)
-		case h.class == grade && describes:
+			r.grade.unclear = r.grade.unclear || h.mood == foggy
+		case h.class == grade && (describes || i > 0 && line[i-1].class == roomTopic):
 			r.grade.read(h.value, h.mood, len(r.grade.words) == 0)
 		case h.class == access:
 			if h.value != "no" && h.mood == plain && clear {
@@ -224,7 +226,7 @@ func (r *Room) readWords(line []hit, where field) {
 		case h.class == guests && h.mood == plain && (where == inName || describes):
 			r.guests.add(h.value + " guests")
 		case (h.class == atMost || h.class == upTo) && next(line, i) == number:
-			if h.class == atMost || next(line, i+1) == persons {
+			if h.mood == plain && line[i+1].mood == plain && (h.class == atMost || next(line, i+1) == persons) {
 				r.guests.add(fmt.Sprint(line[i+1].n, " guests"))
 				line[i+1].used = true
 			}
@@ -285,9 +287,20 @@ func readSize(r *Room, line []hit, where field) {
 			outside = true
 		case h.class == unit || h.class == chambre:
 			outside = false
+		case h.class == stop && where != inText: // "with terrace, 30 m2"
+			outside = false
 		}
 		if i == 0 || h.class != metres && h.class != feet || line[i-1].class != number {
 			continue
+		}
+		switch next(line, i) { // "a 20 m2 room", "an 8 m2 balcony"
+		case unit, chambre:
+			outside = false
+		case feature, outdoors:
+			outside = ownSize(line[i+1])
+		}
+		if outside || h.mood != plain || line[i-1].mood != plain {
+			continue // not this room's size; in a name it stays an unread word
 		}
 		low, high := line[i-1].size, line[i-1].size
 		line[i-1].used, h.used = true, true
@@ -298,13 +311,7 @@ func readSize(r *Room, line []hit, where field) {
 		if h.class == feet {
 			low, high = low/feetPerMetre, high/feetPerMetre
 		}
-		switch next(line, i) { // "a 20 m2 room", "an 8 m2 balcony"
-		case unit, chambre:
-			outside = false
-		case feature, outdoors:
-			outside = ownSize(line[i+1])
-		}
-		if low <= 0 || where == inText && outside { // zero stands for "not given"
+		if low <= 0 { // zero stands for "not given"
 			continue
 		}
 		if r.high > 0 && sizesDiffer(r.low, r.high, low, high) {
@@ -337,6 +344,7 @@ func readViews(r *Room, line []hit, where field) {
 				value = "partial " + value
 			}
 			r.view.read(value, h.mood, true)
+			r.view.unclear = r.view.unclear || partlyAfter(line, i)
 		case viewWord:
 			places, partial, clear := placesBefore(line, i)
 			if len(places) == 0 || h.value == "overlooking" {
@@ -352,7 +360,7 @@ func readViews(r *Room, line []hit, where field) {
 				line[j].used = true
 				r.view.read(partial+line[j].value+" view", h.mood, clear)
 			}
-			r.view.unclear = r.view.unclear || !clear
+			r.view.unclear = r.view.unclear || !clear || partlyAfter(line, i)
 		case place: // these say what the window shows without "view"
 			if where == inName && (h.value == "courtyard" || h.value == "seafront" || h.value == "waterfront") {
 				if next(line, i) != viewWord && !h.used {
@@ -362,6 +370,15 @@ func readViews(r *Room, line []hit, where field) {
 			}
 		}
 	}
+}
+
+// partlyAfter reports a qualifier behind the view, as in "sea view (partial)",
+// that does not belong to a next view.
+func partlyAfter(line []hit, i int) bool {
+	if next(line, i) == stop {
+		i++
+	}
+	return next(line, i) == partly && next(line, i+1) != place && next(line, i+1) != view
 }
 
 // placesBefore finds the places in "sea and garden view". It is not clear with

@@ -76,7 +76,7 @@ func split(s string) []token {
 			}
 		case strings.ContainsRune("!?;\n•", r):
 			mark(".")
-		case unicode.IsPunct(r) && r != '-' && r != '–':
+		case unicode.IsPunct(r) && r != '-' && r != '–' && r != ':': // a colon joins a label and its value
 			mark(",")
 		default:
 			flush()

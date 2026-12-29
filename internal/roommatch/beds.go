@@ -31,13 +31,8 @@ func readBeds(line []hit, where field) (choice, bool) {
 		switch h.class {
 		case or, filler:
 			// "Of" is Dutch for "or" when it comes straight after a bed.
-			if h.class == or || h.word == "of" && i > 0 && (line[i-1].class == bedKind || line[i-1].class == bedWord) {
+			if h.class == or || h.word == "of" && i > 0 && factOf(line[i-1].class) == bedKind {
 				lastOr = i
-			}
-			continue
-		case unknown: // "a king bed or hammock"
-			if where == inText && lastOr > 0 && lastOr >= i-2 && (line[lastOr-1].class == bedKind || line[lastOr-1].class == bedWord) {
-				clear = false
 			}
 			continue
 		case oddBed:
@@ -61,8 +56,10 @@ func readBeds(line []hit, where field) (choice, bool) {
 			h.used = true
 			continue
 		}
-		if where == inText && nouns[i] == "" && (kind != "twin" || next(line, i) != unit) {
-			continue // "this double room" speaks of guests
+		if where == inText && nouns[i] == "" && (kind == "double" || next(line, i) != unit) {
+			// "This double room" speaks of guests; "a king bed or queen" of a bed.
+			clear = clear && (lastOr < 1 || lastOr != i-1 || factOf(line[i-2].class) != bedKind || next(line, i) == unit)
+			continue
 		}
 		if h.mood != plain {
 			clear = false
@@ -111,10 +108,10 @@ func sizeOfSofa(line []hit, i int, nouns []string) bool {
 }
 
 // bedNouns says for each kind of bed whether the offer calls it a "bed" or
-// "beds", before it, after it or, as in "king or queen bed", after the next one.
+// "beds", before it, after it or, as in "a king and a queen bed", after the next.
 func bedNouns(line []hit) []string {
 	nouns := make([]string, len(line))
-	number := func(plural bool) string {
+	noun := func(plural bool) string {
 		if plural {
 			return "beds"
 		}
@@ -127,12 +124,14 @@ func bedNouns(line []hit) []string {
 		_, own, _ := strings.Cut(line[i].value, " ")
 		switch {
 		case own != "":
-			nouns[i] = number(own == "beds" || line[i].plural)
+			nouns[i] = noun(own == "beds" || line[i].plural)
 		case next(line, i) == bedWord:
-			nouns[i] = number(line[i+1].value == "beds" || line[i+1].plural)
+			nouns[i] = noun(line[i+1].value == "beds" || line[i+1].plural)
 		case i > 0 && line[i-1].class == bedWord:
-			nouns[i] = number(line[i-1].value == "beds" || line[i-1].plural)
-		case next(line, i) == or:
+			nouns[i] = noun(line[i-1].value == "beds" || line[i-1].plural)
+		case i > 0 && line[i-1].class == bedTopic, i > 1 && line[i-1].class == number && line[i-2].class == bedWord:
+			nouns[i] = "bed" // "bed type: king", "beds: 1 king"
+		case next(line, i) == or || next(line, i) == and:
 			for j := i + 2; j < min(len(line), i+4); j++ {
 				if nouns[j] != "" {
 					nouns[i] = "bed"
@@ -177,6 +176,15 @@ func (c choice) settle() choice {
 		}
 		slices.SortFunc(beds, compareBeds)
 		out = append(out, beds)
+	}
+	for i, beds := range out { // a "grand lit" beside a queen bed may make two
+		for j := len(beds) - 1; j > 0; j-- {
+			if beds[j].kind == beds[j-1].kind {
+				beds = slices.Delete(beds, j, j+1)
+				beds[j-1].n = 0
+			}
+		}
+		out[i] = beds
 	}
 	slices.SortFunc(out, func(a, b []bed) int { return slices.CompareFunc(a, b, compareBeds) })
 	return slices.CompactFunc(out, func(a, b []bed) bool { return slices.CompareFunc(a, b, compareBeds) == 0 })
