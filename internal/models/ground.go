@@ -1,6 +1,8 @@
 package models
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -203,4 +205,25 @@ func (r GroundRoute) PriceForRanking() float64 {
 		return r.ComparablePrice
 	}
 	return r.Price
+}
+
+// Operators names who runs a route. Transitous is a timetable, not a railway or
+// a bus company, so its routes are named after the operators of their legs.
+func (r GroundRoute) Operators() string {
+	if r.Provider != "transitous" {
+		return r.Provider
+	}
+	var names []string
+	for _, l := range r.Legs {
+		if l.Provider != "" && l.Provider != r.Provider && !slices.Contains(names, l.Provider) {
+			names = append(names, l.Provider)
+		}
+	}
+	switch {
+	case len(names) == 0:
+		return r.Provider
+	case len(names) > 2:
+		return fmt.Sprintf("%s + %d more", names[0], len(names)-1)
+	}
+	return strings.Join(names, " + ")
 }
