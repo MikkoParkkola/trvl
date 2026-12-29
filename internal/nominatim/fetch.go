@@ -38,6 +38,9 @@ func fetch(ctx context.Context, base, query string) (Place, error) {
 		return Place{}, fmt.Errorf("create nominatim request: %w", err)
 	}
 	req.Header.Set("User-Agent", userAgent)
+	// Without a language the server matches names in the local script only, so
+	// "Athens" was the one in Georgia, USA. Other spellings ("Wien") still match.
+	req.Header.Set("Accept-Language", "en")
 	resp, err := client.Do(req)
 	if err != nil {
 		return Place{}, fmt.Errorf("nominatim request: %w", describe(err, base))

@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `trvl prices rebook` compares what both stays cost in full, for the guests you saved. It used to compare the price of your booking with a price per night, so a stay of several nights could look like a large saving. A price in another currency is refused instead of saved (MIK-11820).
 - `trvl prices rebook` no longer tells you to re-book when a price is lower. trvl does not know which room you booked, so it says the price is lower and what to compare first. In JSON the action is `check_lower_price` instead of `rebook_lower_price`, and `trvl arbitrage-report` gives such a finding low confidence (MIK-11820).
+- Places are looked up by their English names. `trvl hotels Athens` searched Athens in Georgia, USA, and found nothing; Rhodes was taken for a village in France, Heraklion for a place in Egypt and Alexandria for a town in Italy. Local spellings such as Wien still work (MIK-11819).
 
 ## [1.38.0] - 2026-12-28
 
