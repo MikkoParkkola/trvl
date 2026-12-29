@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -212,29 +210,11 @@ func shareSkiplagged(ctx context.Context, origin, destination, date string, opts
 	return res, call.err
 }
 
-// skiplaggedPause is the time a refusal named, for the endpoint that named it.
-type skiplaggedPause struct {
-	endpoint string
-	until    time.Time
-}
-
-var skiplaggedRefusedUntil atomic.Pointer[skiplaggedPause]
-
-// noteSkiplaggedRefusal keeps the latest time a refusal named.
-func noteSkiplaggedRefusal(after time.Duration) {
-	skiplaggedMu.Lock()
-	defer skiplaggedMu.Unlock()
-	p := &skiplaggedPause{endpoint: skiplaggedEndpoint, until: time.Now().Add(after)}
-	if old := skiplaggedRefusedUntil.Load(); old == nil || old.endpoint != p.endpoint || p.until.After(old.until) {
-		skiplaggedRefusedUntil.Store(p)
-	}
-}
-
 // skiplaggedRefusal is the last refusal while the time it named has not come.
 func skiplaggedRefusal() error {
-	p := skiplaggedRefusedUntil.Load()
-	if p == nil || !strings.EqualFold(p.endpoint, skiplaggedEndpoint) || !time.Now().Before(p.until) {
+	left := skiplaggedPause.left()
+	if left == 0 {
 		return nil
 	}
-	return &skiplaggedTransientError{msg: "skiplagged: rate limited (HTTP 429, transient)", after: time.Until(p.until)}
+	return &skiplaggedTransientError{msg: "skiplagged: rate limited, not asked again yet", after: left}
 }
