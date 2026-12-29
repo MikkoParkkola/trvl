@@ -241,6 +241,7 @@ func TestPrintBaggageDetail_FullService(t *testing.T) {
 		CarryOnDimensions: "55x35x25 cm",
 		PersonalItem:      true,
 		CheckedIncluded:   1,
+		CheckedKg:         23,
 		Notes:             "Economy Light does not include checked baggage.",
 	}
 
@@ -254,10 +255,10 @@ func TestPrintBaggageDetail_FullService(t *testing.T) {
 	for _, want := range []string{
 		"Baggage rules",
 		"KLM (KL)",
-		"12 kg",
-		"55x35x25 cm",
-		"Yes (handbag/laptop bag)",
-		"1 bag included (23 kg)",
+		"free (12kg, 55x35x25 cm)",
+		"one small bag under the seat",
+		"free (23kg)",
+		"could not read these rules",
 		"Economy Light",
 	} {
 		if !strings.Contains(out, want) {
@@ -287,35 +288,12 @@ func TestPrintBaggageDetail_LCC(t *testing.T) {
 
 	for _, want := range []string{
 		"Ryanair (FR)",
-		"10 kg",
-		"Personal:    No",
-		"from EUR 30",
-		"under-seat bag free",
-		"Overhead cabin bag requires priority",
+		"Cabin bag:  costs extra",
+		"from about EUR 30",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q", want)
 		}
-	}
-}
-
-func TestPrintBaggageDetail_NoWeightLimit(t *testing.T) {
-	models.UseColor = false
-
-	ab := baggage.AirlineBaggage{
-		Code:            "BA",
-		Name:            "British Airways",
-		CarryOnMaxKg:    0,
-		PersonalItem:    true,
-		CheckedIncluded: 1,
-	}
-
-	out := captureStdout(t, func() {
-		_ = printBaggageDetail(ab)
-	})
-
-	if !strings.Contains(out, "No weight limit") {
-		t.Errorf("expected 'No weight limit' for zero CarryOnMaxKg")
 	}
 }
 
@@ -333,8 +311,8 @@ func TestPrintBaggageDetail_NoCheckedNorFee(t *testing.T) {
 		_ = printBaggageDetail(ab)
 	})
 
-	if !strings.Contains(out, "Not included") {
-		t.Errorf("expected 'Not included' for no checked bags")
+	if !strings.Contains(out, "Checked:    costs extra") {
+		t.Errorf("expected 'costs extra' for no checked bags")
 	}
 }
 
@@ -352,6 +330,7 @@ func TestPrintBaggageList_Multiple(t *testing.T) {
 			CarryOnMaxKg:    12,
 			PersonalItem:    true,
 			CheckedIncluded: 1,
+			CheckedKg:       23,
 		},
 		{
 			Code:         "FR",
@@ -367,6 +346,7 @@ func TestPrintBaggageList_Multiple(t *testing.T) {
 			CarryOnMaxKg:    0,
 			PersonalItem:    true,
 			CheckedIncluded: 2,
+			CheckedKg:       23,
 		},
 	}
 
@@ -379,9 +359,9 @@ func TestPrintBaggageList_Multiple(t *testing.T) {
 
 	for _, want := range []string{
 		"Airline Baggage Rules",
-		"KL", "KLM", "12kg", "yes", "1x23kg",
-		"FR", "Ryanair", "10kg", "no", "~EUR30", "overhead fee",
-		"EK", "Emirates", "no limit", "2x23kg",
+		"KL", "KLM", "23kg free",
+		"FR", "Ryanair", "costs extra", "from ~EUR 30",
+		"EK", "Emirates", "2 x 23kg free",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q", want)

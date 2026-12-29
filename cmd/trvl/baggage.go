@@ -18,15 +18,15 @@ func baggageCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "baggage [AIRLINE]",
 		Short: "Show airline baggage allowance rules",
-		Long: `Look up baggage rules for airlines — carry-on limits, checked bag fees, LCC restrictions.
+		Long: `Look up baggage rules for airlines — the free small bag, the cabin bag and the checked bag of the cheapest economy fare.
 
 Examples:
   trvl baggage finnair            # by name
   trvl baggage KL                 # by code: KLM rules
-  trvl baggage FR                 # Ryanair (LCC) rules
+  trvl baggage FR                 # by code: Ryanair rules
   trvl baggage --all              # list all airlines
   trvl baggage --all --format json
-  trvl baggage --carry-on-only    # only airlines with generous carry-on`,
+  trvl baggage --carry-on-only    # only airlines whose cheapest fare has a cabin bag`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 && !all && !carryOnOnly {
@@ -71,46 +71,9 @@ func printBaggageDetail(ab baggage.AirlineBaggage) error {
 	models.Banner(os.Stdout, "✈️", fmt.Sprintf("Baggage rules · %s (%s)", ab.Name, ab.Code))
 	fmt.Println()
 
-	// Carry-on
-	carryOnWeight := "No weight limit"
-	if ab.CarryOnMaxKg > 0 {
-		carryOnWeight = fmt.Sprintf("%.0f kg", ab.CarryOnMaxKg)
+	for _, line := range ab.Lines() {
+		fmt.Printf("  %s\n", line)
 	}
-	if ab.CarryOnDimensions != "" {
-		carryOnWeight += ", " + ab.CarryOnDimensions
-	}
-	fmt.Printf("  Carry-on:    %s\n", carryOnWeight)
-
-	// Personal item
-	personal := "No"
-	if ab.PersonalItem {
-		personal = "Yes (handbag/laptop bag)"
-	}
-	fmt.Printf("  Personal:    %s\n", personal)
-
-	// Checked
-	checked := "Not included"
-	if ab.CheckedIncluded > 0 {
-		checked = fmt.Sprintf("%d bag included (23 kg)", ab.CheckedIncluded)
-	} else if ab.CheckedFee > 0 {
-		checked = fmt.Sprintf("Not included — from EUR %.0f", ab.CheckedFee)
-	}
-	fmt.Printf("  Checked:     %s\n", checked)
-
-	// LCC warning
-	if ab.OverheadOnly {
-		fmt.Println()
-		fmt.Println("  " + models.Yellow("Base fare: only small under-seat bag free."))
-		fmt.Println("  " + models.Yellow("Overhead cabin bag requires priority/add-on purchase."))
-	}
-
-	// Notes
-	if ab.Notes != "" {
-		fmt.Println()
-		fmt.Printf("  %s\n", models.Dim(ab.Notes))
-	}
-
-	fmt.Println()
 	return nil
 }
 
@@ -118,40 +81,17 @@ func printBaggageList(airlines []baggage.AirlineBaggage) error {
 	models.Banner(os.Stdout, "✈️", "Airline Baggage Rules")
 	fmt.Println()
 
-	headers := []string{"Code", "Airline", "Carry-on", "Personal", "Checked", "LCC"}
+	headers := []string{"Code", "Airline", "Free small bag", "Cabin bag", "Checked bag"}
 	var rows [][]string
 	for _, ab := range airlines {
-		carryOn := "no limit"
-		if ab.CarryOnMaxKg > 0 {
-			carryOn = fmt.Sprintf("%.0fkg", ab.CarryOnMaxKg)
+		small := ab.SmallBag
+		if small == "" {
+			small = "not confirmed"
 		}
-
-		personal := "no"
-		if ab.PersonalItem {
-			personal = "yes"
-		}
-
-		checked := "not included"
-		if ab.CheckedIncluded > 0 {
-			checked = fmt.Sprintf("%dx23kg", ab.CheckedIncluded)
-		} else if ab.CheckedFee > 0 {
-			checked = fmt.Sprintf("~EUR%.0f", ab.CheckedFee)
-		}
-
-		lcc := ""
-		if ab.OverheadOnly {
-			lcc = models.Yellow("overhead fee")
-		}
-
-		rows = append(rows, []string{
-			ab.Code,
-			ab.Name,
-			carryOn,
-			personal,
-			checked,
-			lcc,
-		})
+		cabin, checked := ab.Row()
+		rows = append(rows, []string{ab.Code, ab.Name, small, cabin, checked})
 	}
 	models.FormatTable(os.Stdout, headers, rows)
+	fmt.Println("Cheapest economy fare. Dearer fares include more. Sizes and notes: trvl baggage <airline>")
 	return nil
 }

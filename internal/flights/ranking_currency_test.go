@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/baggage"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -45,17 +46,17 @@ func TestAllInCostInConvertsTheEuroFeeOrSaysItCannot(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	if allIn, _, ok := AllInCostIn(ctx, 100, "EUR", "FR", false, true, nil, 1); !ok || allIn != 115 {
+	if allIn, _, ok := AllInCostIn(ctx, 100, "EUR", "FR", baggage.FareBags{}, false, true, nil, 1); !ok || allIn != 115 {
 		t.Errorf("EUR fare: all-in = %.0f, ok = %v, want 115 true", allIn, ok)
 	}
-	if allIn, _, ok := AllInCostIn(ctx, 100, "USD", "FR", false, true, nil, 1); !ok || allIn != 130 {
+	if allIn, _, ok := AllInCostIn(ctx, 100, "USD", "FR", baggage.FareBags{}, false, true, nil, 1); !ok || allIn != 130 {
 		t.Errorf("USD fare: all-in = %.0f, ok = %v, want 130 true", allIn, ok)
 	}
-	if _, _, ok := AllInCostIn(ctx, 100, "GBP", "FR", false, true, nil, 1); ok {
+	if _, _, ok := AllInCostIn(ctx, 100, "GBP", "FR", baggage.FareBags{}, false, true, nil, 1); ok {
 		t.Errorf("GBP fare: the fee has no rate into GBP, want ok false")
 	}
 	// A carrier with no fee never needs a rate.
-	if allIn, _, ok := AllInCostIn(ctx, 100, "GBP", "ZZ", false, true, nil, 1); !ok || allIn != 100 {
+	if allIn, _, ok := AllInCostIn(ctx, 100, "GBP", "ZZ", baggage.FareBags{}, false, true, nil, 1); !ok || allIn != 100 {
 		t.Errorf("no-fee carrier: all-in = %.0f, ok = %v, want 100 true", allIn, ok)
 	}
 }

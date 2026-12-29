@@ -210,10 +210,10 @@ func TestApplyComparableBaseline_LCCBagRanking(t *testing.T) {
 	leg := func(code string) []models.FlightLeg {
 		return []models.FlightLeg{{AirlineCode: code, DepartureTime: "2026-06-01T08:00"}}
 	}
-	// FR (Ryanair) is OverheadOnly -> +EUR15 carry-on; AY (Finnair) includes bag.
+	// FR (Ryanair) is OverheadOnly -> +EUR15 carry-on; IB (Iberia) includes the bag.
 	flights := []models.FlightResult{
 		{Price: 45, Currency: "EUR", Provider: "ryanair", Legs: leg("FR")},
-		{Price: 55, Currency: "EUR", Provider: "finnair", Legs: leg("AY")},
+		{Price: 55, Currency: "EUR", Provider: "iberia", Legs: leg("IB")},
 	}
 	baselineFees(t.Context(), flights, 1)
 	if flights[0].ComparablePrice == 0 {
@@ -222,14 +222,14 @@ func TestApplyComparableBaseline_LCCBagRanking(t *testing.T) {
 	if flights[0].ComparablePrice <= 45 {
 		t.Errorf("Ryanair comparable %v should exceed base 45", flights[0].ComparablePrice)
 	}
-	// Finnair includes the bag -> no uplift -> ranking value stays 55.
+	// Iberia includes the bag -> no uplift -> ranking value stays 55.
 	if flights[1].PriceForRanking() != 55 {
-		t.Errorf("Finnair ranking value = %v, want 55", flights[1].PriceForRanking())
+		t.Errorf("Iberia ranking value = %v, want 55", flights[1].PriceForRanking())
 	}
-	// If Ryanair all-in (45+15=60) now exceeds Finnair 55, the sort must reflect it.
+	// If Ryanair all-in (45+15=60) now exceeds Iberia 55, the sort must reflect it.
 	sortFlightResults(flights, models.SortCheapest)
-	if flights[0].Provider != "finnair" {
-		t.Errorf("after all-in ranking, cheapest should be finnair, got %s (FR comparable=%v)", flights[0].Provider, comparableOf(flights, "ryanair"))
+	if flights[0].Provider != "iberia" {
+		t.Errorf("after all-in ranking, cheapest should be iberia, got %s (FR comparable=%v)", flights[0].Provider, comparableOf(flights, "ryanair"))
 	}
 }
 

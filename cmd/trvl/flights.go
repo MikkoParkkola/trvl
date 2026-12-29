@@ -539,7 +539,7 @@ func printFlightsTable(ctx context.Context, origin, destination string, result *
 			if airlineCode == "" {
 				continue
 			}
-			allIn, breakdown, ok := allInCostIn(ctx, f.Price, f.Currency, airlineCode, needCheckedBag, needCarryOn, ffStatuses, party)
+			allIn, breakdown, ok := allInCostIn(ctx, f.Price, f.Currency, airlineCode, flights.BagsOf(f), needCheckedBag, needCarryOn, ffStatuses, party)
 			if !ok {
 				allInData[i] = allInInfo{unavailable: true}
 				showAllIn = true

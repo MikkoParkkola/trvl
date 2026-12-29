@@ -22,8 +22,8 @@ func TestGet_KnownAirline(t *testing.T) {
 	if !ab.PersonalItem {
 		t.Error("expected PersonalItem = true for KLM")
 	}
-	if ab.CheckedIncluded != 1 {
-		t.Errorf("CheckedIncluded = %d, want 1", ab.CheckedIncluded)
+	if ab.CheckedIncluded != 0 {
+		t.Errorf("CheckedIncluded = %d, want 0", ab.CheckedIncluded)
 	}
 }
 
@@ -96,18 +96,18 @@ func TestBaggageNote_OverheadOnly(t *testing.T) {
 
 func TestBaggageNote_NoWeightLimit(t *testing.T) {
 	note := BaggageNote("BA")
-	if !strings.Contains(note, "no weight limit") {
-		t.Errorf("expected 'no weight limit' in BA note, got: %q", note)
+	if note != "✓ British Airways allows a cabin bag" {
+		t.Errorf("BA note = %q", note)
 	}
 }
 
 func TestBaggageNote_Normal(t *testing.T) {
-	note := BaggageNote("KL")
-	if !strings.Contains(note, "12kg") {
-		t.Errorf("expected '12kg' in KL note, got: %q", note)
+	note := BaggageNote("IB")
+	if !strings.Contains(note, "10kg") {
+		t.Errorf("expected '10kg' in IB note, got: %q", note)
 	}
 	if !strings.Contains(note, "hidden city") {
-		t.Errorf("expected 'hidden city' in KL note, got: %q", note)
+		t.Errorf("expected 'hidden city' in IB note, got: %q", note)
 	}
 }
 
@@ -157,6 +157,67 @@ func TestFindByNameOrCode(t *testing.T) {
 	} {
 		if ab, ok := Find(in); ab.Code != want || ok != (want != "") {
 			t.Errorf("Find(%q) = %q, %v; want %q", in, ab.Code, ok, want)
+		}
+	}
+}
+
+// The rules read on the airlines' own pages must reach the reader: the small
+// bag with its size, whether the cabin bag is free, and the checked bag.
+func TestLinesStateTheRules(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		want []string
+	}{
+		{"U2", []string{"45x36x20 cm", "Cabin bag:  costs extra", "2026-12-29"}},
+		{"BT", []string{"Checked:    costs extra, from about EUR 25"}},
+		{"AZ", []string{"under the seat, 30x40x15 cm (not confirmed)", "Cabin bag:  free (8kg, 55x35x25 cm), not confirmed"}},
+		{"EK", []string{"under the seat (not confirmed)", "Cabin bag:  free (7kg, 55x38x22 cm)\n"}},
+		{"LH", []string{"40x30x15 cm", "Cabin bag:  costs extra", "Checked:    costs extra", "2026-12-29"}},
+		{"BA", []string{"Cabin bag:  free (56x45x25 cm)", "Checked:    costs extra"}},
+		{"QR", []string{"Checked:    free (20kg)"}},
+		{"LO", []string{"could not read these rules on the airline's own site"}},
+	} {
+		ab, ok := Get(tc.code)
+		if !ok {
+			t.Fatalf("no rules for %s", tc.code)
+		}
+		text := strings.Join(ab.Lines(), "\n")
+		for _, want := range tc.want {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: %q missing in:\n%s", tc.code, want, text)
+			}
+		}
+	}
+}
+
+// Every airline says when its rules were read, or that they were not.
+func TestEveryAirlineIsConfirmedOrSaysSo(t *testing.T) {
+	var open []string
+	for _, ab := range All() {
+		_, checked := ab.Row()
+		if ab.CheckedOn == "" {
+			open = append(open, ab.Code)
+			if !strings.HasSuffix(checked, "(not confirmed)") {
+				t.Errorf("%s does not say its rules are not confirmed: %q", ab.Code, checked)
+			}
+		} else if ab.SmallBag == "" && ab.Code != "EK" {
+			t.Errorf("%s has no size for the small bag", ab.Code)
+		}
+		if ab.CheckedIncluded > 0 && ab.CheckedKg == 0 {
+			t.Errorf("%s includes a checked bag of no weight", ab.Code)
+		}
+	}
+	if got := strings.Join(open, " "); got != "DY LO TK" {
+		t.Errorf("airlines not confirmed = %q, want DY LO TK", got)
+	}
+}
+
+// An allowance that was not confirmed is not promised to the hidden-city
+// traveller, who can take a cabin bag only.
+func TestBaggageNote_NotConfirmed(t *testing.T) {
+	for _, code := range []string{"AZ", "LO", "TK"} {
+		if note := BaggageNote(code); !strings.Contains(note, "check on its site") {
+			t.Errorf("%s: %q", code, note)
 		}
 	}
 }

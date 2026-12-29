@@ -85,7 +85,7 @@ func makeFlightResponseBodyFor(t *testing.T, from, to string, year, month, day f
 	flightInfo[12] = 450000.0 // emissions
 
 	offer := make([]any, 7)
-	offer[6] = []any{0.0, 1.0} // carry-on included, 1 checked bag
+	offer[6] = []any{1.0, 1.0} // 1 checked bag, cabin bag included
 
 	// The booking token names the currency, as the live page's does
 	// (protobuf: a 3-byte string field, EUR).
@@ -435,7 +435,7 @@ func TestSortFlightResults_TiebreakerByProvider(t *testing.T) {
 
 func TestParseBagAllowance_ValidBags(t *testing.T) {
 	offer := make([]any, 7)
-	offer[6] = []any{0.0, 2.0} // carry-on included, 2 checked bags
+	offer[6] = []any{2.0, 1.0} // 2 checked bags, cabin bag included
 
 	var fr models.FlightResult
 	parseBagAllowance(offer, &fr)
@@ -450,7 +450,7 @@ func TestParseBagAllowance_ValidBags(t *testing.T) {
 
 func TestParseBagAllowance_NotIncluded(t *testing.T) {
 	offer := make([]any, 7)
-	offer[6] = []any{1.0, 0.0} // carry-on NOT included, 0 checked bags
+	offer[6] = []any{nil, 0.0} // as on a Ryanair fare: neither
 
 	var fr models.FlightResult
 	parseBagAllowance(offer, &fr)

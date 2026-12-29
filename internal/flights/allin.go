@@ -8,10 +8,16 @@ import (
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/baggage"
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // euroAmount matches an amount the baggage package writes in euro: "€15".
 var euroAmount = regexp.MustCompile(`€(\d+(?:\.\d+)?)`)
+
+// BagsOf is what a flight's own fare says about its bags.
+func BagsOf(f models.FlightResult) baggage.FareBags {
+	return baggage.FareBags{CabinBag: f.CarryOnIncluded, Checked: f.CheckedBagsIncluded}
+}
 
 // AllInCostIn is baggage.AllInCost for a fare in any currency. The baggage
 // package states its fees in euro, so a fare in another currency gets the
@@ -24,8 +30,8 @@ var euroAmount = regexp.MustCompile(`€(\d+(?:\.\d+)?)`)
 // must show it as not available, not fall back to the fare alone or to the raw
 // sum. price is the total for the party; the adjustment is one traveller's, so
 // it is counted once for each, in the total and in the breakdown.
-func AllInCostIn(ctx context.Context, price float64, currency, airlineCode string, needChecked, needCarryOn bool, ff []baggage.FFStatus, party int) (allIn float64, breakdown string, ok bool) {
-	allIn, breakdown = baggage.AllInCost(price, airlineCode, needChecked, needCarryOn, ff)
+func AllInCostIn(ctx context.Context, price float64, currency, airlineCode string, fare baggage.FareBags, needChecked, needCarryOn bool, ff []baggage.FFStatus, party int) (allIn float64, breakdown string, ok bool) {
+	allIn, breakdown = baggage.AllInCost(price, airlineCode, fare, needChecked, needCarryOn, ff)
 	adjustment := allIn - price
 	if party > 1 {
 		adjustment *= float64(party)

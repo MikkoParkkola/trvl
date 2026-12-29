@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Baggage rules match the airlines' own pages, read on 2026-12-29 for 21 of 24 airlines. trvl said a cabin bag or a checked bag came with the cheapest fare on airlines where both cost extra, such as Lufthansa, KLM and Finnair, and gave a cabin bag to easyJet passengers who pay for one. Fees that no airline page confirmed are gone. `trvl baggage` now shows the size of the free small bag, and says which airlines could not be checked (MIK-12040).
+- The total with a checked bag adds a typical fee, marked as an estimate, when the cheapest fare has no checked bag and trvl does not know the fee. It used to say "bags included" (MIK-12040).
+- `require_checked_bag` finds fares with a free checked bag again, and `checked_bags_included` and `carry_on_included` are right. trvl took the cabin bag Google states for a fare for a checked one. The total with bags now uses what the fare states, and the airline's rules only when it states nothing (MIK-12041).
+- `trvl optimize` picks the cheapest flight with the bags you need counted, and says when a bag fee is an estimate (MIK-12041).
+
 ## [1.39.0] - 2026-12-29
 
 ### Added

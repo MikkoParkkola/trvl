@@ -27,7 +27,7 @@ func TestPrintFlightsTable_SaysThePriceIsForTheParty(t *testing.T) {
 	saved := allInCostIn
 	t.Cleanup(func() { allInCostIn = saved })
 	party := 0
-	allInCostIn = func(_ context.Context, price float64, _, _ string, _, _ bool, _ []baggage.FFStatus, p int) (float64, string, bool) {
+	allInCostIn = func(_ context.Context, price float64, _, _ string, _ baggage.FareBags, _, _ bool, _ []baggage.FFStatus, p int) (float64, string, bool) {
 		party = p
 		return price, "", true
 	}
