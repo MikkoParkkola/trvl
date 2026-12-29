@@ -415,7 +415,11 @@ func handleSearchAirportTransfers(ctx context.Context, args map[string]any, elic
 		}
 		return []ContentBlock{{Type: "text", Text: msg}}, result, nil
 	}
+	return airportTransferReply(result)
+}
 
+// airportTransferReply writes a found transfer list as text and data.
+func airportTransferReply(result *trip.AirportTransferResult) ([]ContentBlock, interface{}, error) {
 	// Rows are indices into result.Routes. The cheapest and the fastest route
 	// are pinned, so the comparison's cheapest and fastest labels are the
 	// same as for the full list; the match counts and the rest of the

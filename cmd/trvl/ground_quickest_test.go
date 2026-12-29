@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/trip"
 )
 
 // Madrid to Barcelona opened with a 16-hour bus above the 3-hour trains, whose
@@ -47,5 +48,19 @@ func TestGroundTableNamesQuickestAndOperators(t *testing.T) {
 		if got := r.Operators(); got != want {
 			t.Errorf("Operators() = %q, want %q", got, want)
 		}
+	}
+}
+
+func TestAirportTransferTableShowsTheNote(t *testing.T) {
+	note := "trvl found no train or bus timetable for this trip."
+	out := captureStdout(t, func() {
+		err := printAirportTransferTable(context.Background(), "", &trip.AirportTransferResult{
+			Success: true, Count: 1, Note: note, Routes: []models.GroundRoute{{Provider: "taxi", Type: "taxi", Price: 58, Currency: "EUR"}}})
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	if !strings.Contains(out, note) {
+		t.Errorf("no note in:\n%s", out)
 	}
 }
