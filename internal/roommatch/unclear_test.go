@@ -51,6 +51,77 @@ func TestMentionedButNotUnderstood(t *testing.T) {
 	}
 }
 
+// One test per cause of the last repair.
+func TestLabelAndValue(t *testing.T) {
+	heron := func(text string) Offer { return room("Heron Suite", text) }
+	grades := []Offer{room("Standard King Room"), room("Deluxe King Room")}
+	checkAll(t, []pair{
+		{a: heron("Bed type: king"), b: heron("Bed type: queen"), want: Different, why: byBed},
+		{a: heron("Bed type: king or queen"), b: heron("Bed type: king"), want: NotSure, why: byBed},
+		{a: heron("Beds: 1 king"), b: heron("Beds: 2 twin"), want: Different, why: byBed},
+		{a: heron("Maximum occupancy: 2"), b: heron("Maximum occupancy: 4"), want: Different, why: byGuests},
+		{a: heron("View: sea"), b: heron("View: city"), want: NotSure, why: byView},
+		{a: heron("Bathroom: private"), b: heron("Bathroom: shared"), want: Different, why: byUnit},
+		{a: room("King Room", "Room category: Standard"), b: room("King Room", "Room category: Deluxe"), moreA: grades, want: Different, why: byGrade},
+		{a: room("King Room", "Room category: Standard"), b: room("King Room", "Room category: Deluxe"), want: NotSure, why: byGrade},
+	})
+}
+
+func TestOrBetweenValues(t *testing.T) {
+	king := func(text string) Offer { return room("King Room", text) }
+	for _, p := range []pair{
+		{a: king("Sea view or garden view."), b: king("Sea view and garden view."), why: byView},
+		{a: king("Balcony or terrace."), b: room("King Room with Balcony"), why: byFeature},
+		{a: king("Private or shared bathroom."), b: king("Shared bathroom."), why: byUnit},
+		{a: king("Smoking or non-smoking."), b: king("Non-smoking."), why: bySmoking},
+		{a: room("Standard or Deluxe King Room"), b: room("Deluxe or Standard King Room"), why: byGrade},
+		{a: king("A king bed or a comfortable fold-out couch."), b: king("A king bed."), why: byBed},
+		{a: room("Heron Suite", "A king bed or queen."), b: room("Heron Suite", "A king bed."), why: byBed},
+		{a: room("Heron Suite", "1 or 2 queen beds."), b: room("Heron Suite", "2 queen beds."), why: byBed},
+		{a: Offer{Name: "King Room", Bed: "1 king bed, sea view or garden view"}, b: Offer{Name: "King Room", Bed: "1 king bed, sea view and garden view"}, why: byView},
+	} {
+		p.want = NotSure
+		check(t, p)
+	}
+	check(t, pair{a: Offer{Name: "Deluxe King Room - Disability Access/Non-Smoking"}, b: room("Accessible Deluxe King Room, Non-Smoking"), want: Same, why: byName})
+}
+
+func TestSharedBedNoun(t *testing.T) {
+	heron := func(text string) Offer { return room("Heron Suite", text) }
+	checkAll(t, []pair{
+		{a: heron("A king and a queen bed."), b: heron("A queen bed."), want: Different, why: byBed},
+		{a: heron("A king and a queen bed."), b: heron("1 king bed and 1 queen bed."), want: Same, why: byName},
+		{a: heron("This is a king room."), b: heron("This is a queen room."), want: Different, why: byBed},
+		{a: heron("This double room has a desk."), b: heron("A king bed."), want: Same, why: byName},
+		// Both "grand lit" and "queen" may be the same kind here.
+		{a: heron("1 grand lit and 1 queen bed."), b: heron("1 king bed and 1 queen bed."), want: Different, why: byBed},
+		{a: heron("1 grand lit and 1 queen bed."), b: heron("2 queen beds."), want: NotSure, why: byBed},
+	})
+}
+
+func TestWhatAListProves(t *testing.T) {
+	sea := room("Heron Suite", "Sea view.")
+	checkAll(t, []pair{
+		{a: sea, b: room("Heron Suite", "Sea and city view."), moreA: []Offer{room("Suite, sea and city view")}, want: NotSure, why: byView},
+		{a: room("Standard Room"), b: room("Deluxe King Room"), moreA: []Offer{room("Deluxe Room")}, want: NotSure, why: byBed},
+		{a: room("Standard King Room"), b: room("Deluxe King Room"), moreA: []Offer{room("Deluxe King")}, want: NotSure, why: byGrade},
+	})
+}
+
+func TestNotAboutTheRoom(t *testing.T) {
+	terrace := func(size string) Offer { return Offer{Name: "King Room, 12 m² terrace", Size: size} }
+	king := func(text string) Offer { return Offer{Name: "King Room", Bed: "Sleeps 2", Size: "20 m2", Text: text} }
+	checkAll(t, []pair{
+		{a: terrace("30 m2"), b: terrace("45 m2"), want: Different, why: bySize},
+		{a: terrace("30 m2"), b: terrace("31 m2"), want: Same, why: byName},
+		{a: king("Some rooms measure 30 m2."), b: Offer{Name: "King Room", Size: "30 m2"}, want: Different, why: bySize},
+		{a: king("Some rooms sleep 4."), b: Offer{Name: "King Room", Bed: "Sleeps 4"}, want: Different, why: byGuests},
+		{a: room("King Room", "Sea view (partial)."), b: room("King Room", "Sea view."), want: NotSure, why: byView},
+		{a: room("King Room, sea view (partial)"), b: room("King Room, sea view"), want: NotSure, why: byView},
+		{a: room("King Room", "Sea view, partial city view."), b: room("King Room", "Sea view and partial city view."), want: Same, why: byPromise},
+	})
+}
+
 func TestReviewedOffers(t *testing.T) {
 	sea, city := Offer{Name: "Room, sea view", Bed: "1 King Bed"}, Offer{Name: "Room, city view", Bed: "1 King Bed"}
 	checkAll(t, []pair{
@@ -89,7 +160,7 @@ func TestSizeOfASofaBed(t *testing.T) {
 
 // Every pair of bed lines, with one, two and three sets to choose from.
 func TestOrderDoesNotMatterForBeds(t *testing.T) {
-	sets := []string{"1 king bed", "1 queen bed", "2 twin beds", "double", "1 king bed and 1 sofa bed", "1 sofa bed", "2 sofa beds", "1 king bed and 2 twin beds", "1 grand lit", "futon"}
+	sets := []string{"1 king bed", "1 queen bed", "2 twin beds", "double", "1 king bed and 1 sofa bed", "1 sofa bed", "2 sofa beds", "1 king bed and 2 twin beds", "1 grand lit", "1 grand lit and 1 queen bed", "1 king bed and 1 queen bed", "futon"}
 	var rooms []Room
 	for i, a := range sets {
 		rooms = append(rooms, Read(Offer{Name: "Heron Suite", Bed: a}))
