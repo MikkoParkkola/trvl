@@ -30,7 +30,7 @@ func exploreCmd() *cobra.Command {
 		Short: "Discover cheapest destinations from an airport",
 		Long: `Explore flight destinations from an airport, sorted by price.
 
-ORIGIN is a city ("New York") or an airport code (JFK). It is optional: omit it
+ORIGIN is a city (Helsinki) or an airport code (JFK). It is optional: omit it
 and trvl resolves it from your saved home airport or current location (geo-IP,
 best-effort; disable with --no-geo).
 Returns a list of destinations with the cheapest available prices.

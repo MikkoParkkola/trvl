@@ -26,7 +26,7 @@ func weekendCmd() *cobra.Command {
 		Short: "Find cheap weekend getaway destinations",
 		Long: `Search for affordable weekend getaway destinations from an airport.
 
-ORIGIN is a city ("New York") or an airport code (JFK).
+ORIGIN is a city (Helsinki) or an airport code (JFK).
 Returns the top 10 cheapest destinations ranked by total estimated cost
 (round-trip flight + estimated hotel).
 

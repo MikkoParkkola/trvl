@@ -28,7 +28,7 @@ func suggestCmd() *cobra.Command {
 		Short: "Get smart date suggestions with pricing insights",
 		Long: `Find the cheapest travel dates and get pricing insights.
 
-ORIGIN and DESTINATION are cities ("New York") or airport codes (JFK).
+ORIGIN and DESTINATION are cities (Helsinki) or airport codes (JFK).
 Analyzes prices around your target date and returns the cheapest options
 along with insights like weekday vs weekend savings.
 

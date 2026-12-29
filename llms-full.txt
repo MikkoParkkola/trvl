@@ -24,7 +24,7 @@ Status: current (not deprecated).
 
 ### trvl airport-transfer
 
-Usage: trvl airport-transfer AIRPORT_CODE DESTINATION DATE
+Usage: trvl airport-transfer AIRPORT_OR_CITY DESTINATION DATE
 
 Search airport-to-hotel or airport-to-city ground transport
 

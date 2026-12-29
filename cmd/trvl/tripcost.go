@@ -29,7 +29,7 @@ func tripCostCmd() *cobra.Command {
 		Long: `Calculate the total estimated cost for a trip including outbound flight,
 return flight, and hotel accommodation at the destination.
 
-ORIGIN and DESTINATION are cities ("New York") or airport codes (JFK).
+ORIGIN and DESTINATION are cities (Helsinki) or airport codes (JFK).
 Flights are priced per person; hotels are per room.
 
 Examples:

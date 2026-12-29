@@ -65,7 +65,7 @@ Examples:
 			// else best-effort geo-IP location (disable with --no-geo).
 			resolved, err := resolveCLIOrigin(cmd.Context(), origin, formatOut, noGeo)
 			if err != nil {
-				return fmt.Errorf("--origin is required (or set home_airports in ~/.trvl/preferences.json): %w", err)
+				return err
 			}
 			origin = resolved
 

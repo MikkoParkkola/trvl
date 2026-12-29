@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/watch"
 	"github.com/spf13/cobra"
 )
 
@@ -14,7 +15,7 @@ func TestAirportArg(t *testing.T) {
 		{"Tromsø", "TOS", ""},
 		{"Pau", "PUF", ""},
 		{"PAR", "PAR", ""}, // a code for a whole city stays a code
-		{"London", "", `invalid origin: "London" has several airports; pass one of them:`},
+		{"London", "", `invalid origin: "London" has several airports; pass one of them: LCY (London City Airport), LGW (`},
 		{"Springfield", "", `"Springfield" fits several places`},
 		{"Nowhereville", "", `"Nowhereville" is not an IATA airport code`},
 		{"", "", "invalid origin"},
@@ -81,10 +82,40 @@ func TestCommandsRefuseASharedCityName(t *testing.T) {
 		{"pricetrends", "HEL", "Springfield"},
 		{"airport-transfer", "Springfield", "City Hall", d1},
 		{"add", "HEL", "Springfield", "--depart", d1},
+		{"add", "Springfield", "--depart", d1},
 	} {
 		err := executeCommandExpectError(t, commands[line[0]](), line[1:]...)
 		if err == nil || !strings.Contains(err.Error(), `"Springfield" fits several places`) {
 			t.Errorf("trvl %s: err = %v, want the airports named Springfield", strings.Join(line, " "), err)
 		}
+	}
+}
+
+// A command searches with the code the city resolved to, not the typed name.
+func TestWatchAdd_StoresTheResolvedAirports(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := executeCommandExpectError(t, watchAddCmd(), "Helsinki", "Sacramento", "--depart", "2027-07-01"); err != nil {
+		t.Fatal(err)
+	}
+	store, err := watch.DefaultStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	got := store.List()
+	if len(got) != 1 || got[0].Origin != "HEL" || got[0].Destination != "SMF" {
+		t.Errorf("watches = %+v, want one HEL to SMF", got)
+	}
+}
+
+func TestPlanAllPlaces_TownWithoutAnAirport(t *testing.T) {
+	from, to, err := planAllPlaces("Helsinki", "San Gimignano")
+	if err != nil || from != "HEL" || to != "San Gimignano" {
+		t.Errorf("planAllPlaces = %q, %q, %v; want HEL and the town as typed", from, to, err)
+	}
+	if _, _, err := planAllPlaces("London", "HEL"); err == nil {
+		t.Error("London has several airports and must be refused")
 	}
 }

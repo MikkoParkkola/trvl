@@ -37,7 +37,7 @@ func datesCmd() *cobra.Command {
 		Short: "Find cheapest flight dates across a range",
 		Long: `Search for the cheapest flight prices across a date range.
 
-ORIGIN and DESTINATION are cities ("New York") or airport codes (JFK). ORIGIN is
+ORIGIN and DESTINATION are cities (Helsinki) or airport codes (JFK). ORIGIN is
 optional: omit it and trvl resolves it from your saved home airport or, failing
 that, your current location (geo-IP, best-effort; disable with --no-geo).
 

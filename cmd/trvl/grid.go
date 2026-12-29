@@ -28,7 +28,7 @@ func gridCmd() *cobra.Command {
 		Short: "Show a departure x return price grid",
 		Long: `Show a 2D price grid of departure date x return date combinations.
 
-ORIGIN and DESTINATION are cities ("New York") or airport codes (JFK). ORIGIN is
+ORIGIN and DESTINATION are cities (Helsinki) or airport codes (JFK). ORIGIN is
 optional: omit it and trvl resolves it from your saved home airport or current
 location (geo-IP, best-effort; disable with --no-geo).
 The grid shows the cheapest round-trip price for each date combination.

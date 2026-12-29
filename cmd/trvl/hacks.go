@@ -29,7 +29,7 @@ func hacksCmd() *cobra.Command {
 Detects: throwaway ticketing, hidden city, positioning flights, split ticketing,
 overnight transport (saved hotel), airline stopover programs, date flexibility.
 
-ORIGIN and DESTINATION are cities ("New York") or airport codes (JFK).
+ORIGIN and DESTINATION are cities (Helsinki) or airport codes (JFK).
 DATE is the departure date in YYYY-MM-DD format.
 
 Examples:

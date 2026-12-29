@@ -111,9 +111,14 @@ Examples:
 				origin = ""
 			}
 
-			if watchType == "flight" && origin != "" {
-				if origin, destination, err = routeArgs(origin, destination); err != nil {
+			if watchType == "flight" {
+				if destination, err = airportArg("destination", destination); err != nil {
 					return err
+				}
+				if origin != "" {
+					if origin, err = airportArg("origin", origin); err != nil {
+						return err
+					}
 				}
 			}
 

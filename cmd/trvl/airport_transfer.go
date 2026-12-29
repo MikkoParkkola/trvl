@@ -22,7 +22,7 @@ func airportTransferCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "airport-transfer AIRPORT_CODE DESTINATION DATE",
+		Use:   "airport-transfer AIRPORT_OR_CITY DESTINATION DATE",
 		Short: "Search airport-to-hotel or airport-to-city ground transport",
 		Long: `Search airport transfer options from an arrival airport to a hotel,
 district, or city destination.

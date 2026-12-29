@@ -28,7 +28,7 @@ func tripCmd() *cobra.Command {
 		Long: `Search outbound flights, return flights, and hotels in parallel,
 then display the top options and a cheapest-combination cost summary.
 
-ORIGIN and DESTINATION are cities ("New York") or airport codes (JFK).
+ORIGIN and DESTINATION are cities (Helsinki) or airport codes (JFK).
 
 Examples:
   trvl trip HEL BCN --depart 2026-07-01 --return 2026-07-08 --currency EUR
