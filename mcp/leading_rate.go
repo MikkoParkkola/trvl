@@ -131,6 +131,10 @@ func verifiedRateOf(rates []judgedRate) *hotelVerifiedRate {
 	}
 	best := slices.MinFunc(rates, compareJudged)
 	offer, quote := best.offer, best.quote
+	if quote.MatchConfidence == models.RoomInventoryMatchPropertyLevelOnly {
+		// A price for the hotel vouches for no room, however sure its source is.
+		offer.PriceBasis, offer.PriceConfidence = models.PriceBasisLeadIn, models.PriceConfidenceUnverified
+	}
 	return &hotelVerifiedRate{
 		Provider:           offer.Provider,
 		RoomName:           offer.RoomName,

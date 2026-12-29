@@ -52,14 +52,15 @@ func sameRateIndex(options []models.RoomInventoryQuote, quote models.RoomInvento
 }
 
 // combineSameRate merges two sightings of one rate. The verified sighting is
-// kept, so a duplicate never erases a verified rate, and each rate term either
-// sighting knew is kept, so later rates can still be told apart. changed is
-// false when the result equals prior.
+// kept, so a duplicate never erases a verified rate. The rate ID and the meal
+// are filled from the other one, and refund, cancellation and tax terms only
+// when both share a rate ID. changed is false when the result equals prior.
 func combineSameRate(prior, quote models.RoomInventoryQuote) (models.RoomInventoryQuote, bool) {
 	kept, donor := prior, quote
 	if quote.PriceConfidence == models.PriceConfidenceVerified && prior.PriceConfidence != models.PriceConfidenceVerified {
 		kept, donor = quote, prior
 	}
+	sameID := kept.RateID != "" && kept.RateID == donor.RateID
 	if kept.RateID == "" {
 		kept.RateID = donor.RateID
 	}
@@ -69,13 +70,15 @@ func combineSameRate(prior, quote models.RoomInventoryQuote) (models.RoomInvento
 	if kept.BreakfastIncluded == nil {
 		kept.BreakfastIncluded = donor.BreakfastIncluded
 	}
-	if kept.Refundable == nil {
+	// Without a shared rate ID these stay unknown: a guessed cancellation or tax
+	// rule could be one no seller stated for this rate.
+	if sameID && kept.Refundable == nil {
 		kept.Refundable = donor.Refundable
 	}
-	if kept.FreeCancellation == nil {
+	if sameID && kept.FreeCancellation == nil {
 		kept.FreeCancellation = donor.FreeCancellation
 	}
-	if kept.TaxesFeesIncluded == nil {
+	if sameID && kept.TaxesFeesIncluded == nil {
 		kept.TaxesFeesIncluded = donor.TaxesFeesIncluded
 	}
 	same := kept.RateID == prior.RateID && kept.Board == prior.Board &&

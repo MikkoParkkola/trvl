@@ -61,14 +61,14 @@ func TestSerpAPISoleNestedRateSpeaksForTheOffer(t *testing.T) {
 }
 
 // Quotes that look alike are two rates once both state a term and disagree. A
-// silent one is the same rate, and what the other knew is kept.
+// silent one under the same ID is the same rate, and what the other knew is kept.
 func TestInventoryOptionsApartByRefundTerms(t *testing.T) {
 	for name, set := range map[string]func(*models.RoomInventoryQuote, bool){
 		"refundable":        func(q *models.RoomInventoryQuote, v bool) { q.Refundable = &v },
 		"free cancellation": func(q *models.RoomInventoryQuote, v bool) { q.FreeCancellation = &v },
 		"taxes":             func(q *models.RoomInventoryQuote, v bool) { q.TaxesFeesIncluded = &v },
 	} {
-		silent := models.RoomInventoryQuote{Provider: "Quayside", ProviderRoomName: "Harbour Double", TotalPrice: 180, Currency: "EUR"}
+		silent := models.RoomInventoryQuote{Provider: "Quayside", RateID: "r1", ProviderRoomName: "Harbour Double", TotalPrice: 180, Currency: "EUR"}
 		agrees, denies := silent, silent
 		set(&agrees, true)
 		set(&denies, false)
@@ -105,6 +105,35 @@ func TestSharedRateIDWithOppositeTermsStaysUndecided(t *testing.T) {
 	for _, q := range got {
 		if q.Refundable != nil && q.BreakfastIncluded != nil {
 			t.Errorf("refundable %v took a breakfast no seller stated with it", *q.Refundable)
+		}
+	}
+}
+
+// Two partial sightings make one full rate only when they share a rate ID.
+func TestPartialSightingsJoinTermsOnlyUnderOneRateID(t *testing.T) {
+	for _, id := range []string{"", "r1"} {
+		base := models.RoomInventoryQuote{Provider: "Quayside", RateID: id, TotalPrice: 180, Currency: "EUR"}
+		refund, cancel, tax := base, base, base
+		refund.Refundable, cancel.FreeCancellation, tax.TaxesFeesIncluded = boolPtr(true), boolPtr(true), boolPtr(true)
+		sightings := []models.RoomInventoryQuote{refund, cancel, tax}
+		for first := range sightings {
+			var got []models.RoomInventoryQuote
+			for i := range sightings {
+				got = appendRoomInventoryOption(got, sightings[(first+i)%3])
+			}
+			stated := 0
+			for _, term := range []*bool{got[0].Refundable, got[0].FreeCancellation, got[0].TaxesFeesIncluded} {
+				if term != nil {
+					stated++
+				}
+			}
+			want := 1
+			if id != "" {
+				want = 3
+			}
+			if stated != want {
+				t.Errorf("rate ID %q, sighting %d first: %d terms stated, want %d", id, first, stated, want)
+			}
 		}
 	}
 }

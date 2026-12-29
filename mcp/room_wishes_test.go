@@ -384,6 +384,19 @@ func TestOfferTellsWhenItsPriceWasSeen(t *testing.T) {
 	}
 }
 
+// A price for the hotel vouches for no room, however sure its source is.
+func TestHotelLevelPriceIsNeverAVerifiedRoomRate(t *testing.T) {
+	inn := models.HotelResult{Name: "Harbour Inn", Currency: "EUR", Sources: []models.PriceSource{{
+		Provider: "Quayside", Price: 180, Currency: "EUR",
+		PriceBasis: models.PriceBasisRoomNightly, PriceConfidence: models.PriceConfidenceRoomLevel,
+	}}}
+	h := hotelWithDetails{HotelResult: inn, RoomTypes: roomTypesFromHotelSearchInventory(inn, models.AccommodationNeed{}, time.Unix(1_800_000_000, 0))}
+	h.priceRooms(models.AccommodationNeed{})
+	if v := h.VerifiedRate; v == nil || v.Price != 180 || v.PriceBasis != models.PriceBasisLeadIn || v.PriceConfidence != models.PriceConfidenceUnverified {
+		t.Errorf("verified_rate = %+v, want 180 as an unverified lead-in", v)
+	}
+}
+
 // 150 a night is not the headline's 500 for the stay: one seller, two rates.
 func TestNightRateBorrowsNoForeignStayTotal(t *testing.T) {
 	headline := allIn("Quayside", 500, func(r *hotels.RoomType) { r.FreeCancellation = yes })
