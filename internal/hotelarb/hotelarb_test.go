@@ -2,11 +2,12 @@ package hotelarb
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
-func TestEvaluateRebookRecommendsManualRebookWhenRefundableStayDrops(t *testing.T) {
+func TestEvaluateRebookSaysALowerPriceMayBeAnotherRoom(t *testing.T) {
 	hold := Hold{
 		ID:            "hold_1",
 		HotelName:     "Canal House",
@@ -19,8 +20,8 @@ func TestEvaluateRebookRecommendsManualRebookWhenRefundableStayDrops(t *testing.
 
 	decision := EvaluateRebook(hold, quote, RebookOptions{MinSavings: 25})
 
-	if decision.Action != ActionRebookLowerPrice {
-		t.Fatalf("Action = %q, want %q", decision.Action, ActionRebookLowerPrice)
+	if decision.Action != ActionCheckLowerPrice {
+		t.Fatalf("Action = %q, want %q", decision.Action, ActionCheckLowerPrice)
 	}
 	if decision.Savings != 90 {
 		t.Fatalf("Savings = %.0f, want 90", decision.Savings)
@@ -31,8 +32,8 @@ func TestEvaluateRebookRecommendsManualRebookWhenRefundableStayDrops(t *testing.
 	if !decision.ManualConfirmRequired {
 		t.Fatal("ManualConfirmRequired should be true before any re-book action")
 	}
-	if decision.Reason == "" {
-		t.Fatal("expected human-readable decision reason")
+	if !strings.Contains(decision.Reason, "90.00 EUR cheaper") || !strings.Contains(decision.Reason, "not known to be the same room") {
+		t.Fatalf("Reason = %q, want the difference and that the room may differ", decision.Reason)
 	}
 }
 

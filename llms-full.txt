@@ -56,7 +56,7 @@ Status: current (not deprecated).
 Flags:
 - --cabin stringArray: cabin fare as cabin:price[:carrier] (repeatable)
 - --currency string: trip currency (default EUR)
-- --rebook stringArray: hotel re-book candidate as name:original:current[:currency] (repeatable)
+- --rebook stringArray: hotel re-book candidate as name:original:current[:currency], both prices for the whole stay (repeatable)
 - --travelers int (default 1): number of travelers
 
 ### trvl awards
@@ -790,7 +790,7 @@ Flags:
 - --location string: City or location for fallback searches
 - --name string: Hotel name (defaults to hotel_id)
 - --notes string: Free-form notes about cancellation deadline or room type
-- --price float64: Original held reservation price (required)
+- --price float64: What the reservation costs for the whole stay (required)
 - --provider string: Original booking provider
 - --refundable bool: Reservation can be cancelled/re-booked without penalty
 
@@ -798,15 +798,15 @@ Flags:
 
 Usage: trvl prices rebook <hold_id>
 
-Check whether an active hotel hold should be re-booked
+Check whether a hotel you booked costs less now
 
 Status: current (not deprecated).
 
 Flags:
 - --booking-url string: Booking URL for the current lower-price quote
 - --currency string: Currency for --current-price; defaults to the hold currency
-- --current-price float64: Use this current price instead of fetching live prices
-- --min-savings float64: Minimum absolute savings before recommending a manual re-book
+- --current-price float64: Use this current price for the whole stay instead of fetching live prices
+- --min-savings float64: Smallest price difference that calls for a check
 - --provider string (default manual): Provider label for --current-price
 
 ### trvl pricetrends

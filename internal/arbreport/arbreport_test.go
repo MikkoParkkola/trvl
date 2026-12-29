@@ -221,6 +221,10 @@ func TestDefaultHotelEngineRebook(t *testing.T) {
 	if opps[0].EstimatedSaving != 60 {
 		t.Errorf("expected 60 saving, got %.2f", opps[0].EstimatedSaving)
 	}
+	// Nothing shows that the lower price is for the same room and terms.
+	if opps[0].Confidence != ConfidenceLow {
+		t.Errorf("confidence = %q, want %q", opps[0].Confidence, ConfidenceLow)
+	}
 }
 
 func TestDefaultHotelEngineSkipsWithoutInputs(t *testing.T) {

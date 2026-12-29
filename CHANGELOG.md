@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A hotel search looks up room prices only for hotels where a source can answer: those with a Booking.com page, or all of the top 5 with a SerpAPI key. It stops 9 seconds after the search began. Without either it used to spend about 5 seconds and find nothing. `trvl rooms` still tries every source (MIK-11819).
 - trvl sends Skiplagged one request per search instead of two, none for the quick savings check, and none before the time a refusal names (MIK-11819).
 
+### Fixed
+
+- `trvl prices rebook` compares what both stays cost in full, for the guests you saved. It used to compare the price of your booking with a price per night, so a stay of several nights could look like a large saving. A price in another currency is refused instead of saved (MIK-11820).
+- `trvl prices rebook` no longer tells you to re-book when a price is lower. trvl does not know which room you booked, so it says the price is lower and what to compare first. In JSON the action is `check_lower_price` instead of `rebook_lower_price`, and `trvl arbitrage-report` gives such a finding low confidence (MIK-11820).
+
 ## [1.38.0] - 2026-12-28
 
 ### Added

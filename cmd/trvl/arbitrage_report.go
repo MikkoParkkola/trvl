@@ -49,7 +49,7 @@ Examples:
 		RunE: runArbitrageReport,
 	}
 	cmd.Flags().StringArray("cabin", nil, "cabin fare as cabin:price[:carrier] (repeatable)")
-	cmd.Flags().StringArray("rebook", nil, "hotel re-book candidate as name:original:current[:currency] (repeatable)")
+	cmd.Flags().StringArray("rebook", nil, "hotel re-book candidate as name:original:current[:currency], both prices for the whole stay (repeatable)")
 	cmd.Flags().String("currency", "", "trip currency (default EUR)")
 	cmd.Flags().Int("travelers", 1, "number of travelers")
 	return cmd

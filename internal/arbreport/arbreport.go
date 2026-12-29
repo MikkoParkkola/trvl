@@ -259,14 +259,14 @@ func defaultHotelEngine(_ context.Context, p Params) ([]Opportunity, string) {
 	var out []Opportunity
 	for _, rb := range p.HotelRebooks {
 		d := hotelarb.EvaluateRebook(rb.Hold, rb.Quote, rb.Opts)
-		if d.Action == hotelarb.ActionRebookLowerPrice && d.Savings > 0 {
+		if d.Action == hotelarb.ActionCheckLowerPrice && d.Savings > 0 {
 			out = append(out, Opportunity{
 				Engine:          "hotel",
 				Type:            "hotel_rebook",
 				Description:     fmt.Sprintf("%s: %s", d.HotelName, d.Reason),
 				EstimatedSaving: d.Savings,
 				Currency:        d.Currency,
-				Confidence:      ConfidenceHigh,
+				Confidence:      ConfidenceLow, // the room and terms are unknown
 			})
 		}
 	}

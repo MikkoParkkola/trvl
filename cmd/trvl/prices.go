@@ -264,7 +264,7 @@ The saved hold can later be checked with:
 	cmd.Flags().StringVar(&location, "location", "", "City or location for fallback searches")
 	cmd.Flags().StringVar(&checkIn, "checkin", "", "Check-in date (YYYY-MM-DD, required)")
 	cmd.Flags().StringVar(&checkOut, "checkout", "", "Check-out date (YYYY-MM-DD, required)")
-	cmd.Flags().Float64Var(&price, "price", 0, "Original held reservation price (required)")
+	cmd.Flags().Float64Var(&price, "price", 0, "What the reservation costs for the whole stay (required)")
 	cmd.Flags().StringVar(&currency, "currency", "USD", "Currency code for the held price")
 	cmd.Flags().StringVar(&provider, "provider", "", "Original booking provider")
 	cmd.Flags().BoolVar(&refundable, "refundable", false, "Reservation can be cancelled/re-booked without penalty")
@@ -288,10 +288,11 @@ func pricesRebookCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "rebook <hold_id>",
-		Short: "Check whether an active hotel hold should be re-booked",
-		Long: `Fetch the current hotel price for a saved hold and show a hold-current
-vs. re-book-at-lower-price decision. TRVL never cancels or books for you; any
-lower-price recommendation is gated behind manual confirmation.`,
+		Short: "Check whether a hotel you booked costs less now",
+		Long: `Look up what the stay of a saved hold costs now and compare it with what you
+paid, both for the whole stay. trvl does not know which room you booked, so a
+lower price may be for another room or other terms: compare them before you
+change anything. trvl never cancels or books for you.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			store, err := hotelarb.DefaultHoldStore()
@@ -322,6 +323,12 @@ lower-price recommendation is gated behind manual confirmation.`,
 				}
 			}
 
+			// A price in another currency is not comparable, so it is not
+			// saved as the last one seen either.
+			if !strings.EqualFold(quote.Currency, hold.Currency) {
+				return fmt.Errorf("the hold is in %s and the current price in %s; give a price in %s", hold.Currency, quote.Currency, hold.Currency)
+			}
+
 			decision := hotelarb.EvaluateRebook(hold, quote, hotelarb.RebookOptions{MinSavings: minSavings})
 			hold.LastSeenPrice = quote.Price
 			hold.LastSeenAt = quote.CheckedAt
@@ -336,8 +343,8 @@ lower-price recommendation is gated behind manual confirmation.`,
 		},
 	}
 
-	cmd.Flags().Float64Var(&minSavings, "min-savings", 0, "Minimum absolute savings before recommending a manual re-book")
-	cmd.Flags().Float64Var(&currentPrice, "current-price", 0, "Use this current price instead of fetching live prices")
+	cmd.Flags().Float64Var(&minSavings, "min-savings", 0, "Smallest price difference that calls for a check")
+	cmd.Flags().Float64Var(&currentPrice, "current-price", 0, "Use this current price for the whole stay instead of fetching live prices")
 	cmd.Flags().StringVar(&currentCurrency, "currency", "", "Currency for --current-price; defaults to the hold currency")
 	cmd.Flags().StringVar(&currentProvider, "provider", "manual", "Provider label for --current-price")
 	cmd.Flags().StringVar(&currentURL, "booking-url", "", "Booking URL for the current lower-price quote")
@@ -348,31 +355,46 @@ func fetchHoldCurrentQuote(ctx context.Context, hold hotelarb.Hold) (hotelarb.Pr
 	if hold.HotelID == "" {
 		return hotelarb.PriceQuote{}, fmt.Errorf("hold has no hotel_id; pass --current-price for a manual re-book check")
 	}
-	result, err := hotels.GetHotelPrices(ctx, hold.HotelID, hold.CheckIn, hold.CheckOut, hold.Currency)
+	result, err := hotels.GetHotelPricesWithOpts(ctx, hotels.HotelPriceOpts{
+		HotelID: hold.HotelID, CheckIn: hold.CheckIn, CheckOut: hold.CheckOut, Currency: hold.Currency, Guests: hold.Guests,
+	})
 	if err != nil {
 		return hotelarb.PriceQuote{}, fmt.Errorf("hotel prices: %w", err)
 	}
 	if len(result.Providers) == 0 {
 		return hotelarb.PriceQuote{}, fmt.Errorf("no current provider prices found for hold %s", hold.ID)
 	}
-	cheapest := result.Providers[0]
-	for _, provider := range result.Providers[1:] {
-		if provider.Price > 0 && (cheapest.Price == 0 || provider.Price < cheapest.Price) {
-			cheapest = provider
+	quote, ok := cheapestStay(result.Providers, hold)
+	if !ok {
+		return hotelarb.PriceQuote{}, fmt.Errorf("no current price for the whole stay found for hold %s; pass --current-price", hold.ID)
+	}
+	return quote, nil
+}
+
+// cheapestStay returns the lowest price for the whole stay, the unit a hold
+// is saved in. It leaves out a price in another currency, and one that says
+// neither what a night nor what the stay costs.
+func cheapestStay(providers []models.ProviderPrice, hold hotelarb.Hold) (hotelarb.PriceQuote, bool) {
+	in, _ := time.Parse(time.DateOnly, hold.CheckIn)
+	out, _ := time.Parse(time.DateOnly, hold.CheckOut)
+	nights := out.Sub(in).Hours() / 24 // both are UTC midnights
+	best := hotelarb.PriceQuote{CheckedAt: time.Now().UTC()}
+	for _, p := range providers {
+		total := p.TotalPrice
+		if total <= 0 {
+			total = p.NightlyPrice * nights
+		}
+		if total > 0 && strings.EqualFold(p.Currency, hold.Currency) && (best.Price == 0 || total < best.Price) {
+			best.Price, best.Currency, best.Provider = total, p.Currency, p.Provider
 		}
 	}
-	return hotelarb.PriceQuote{
-		Price:     cheapest.Price,
-		Currency:  cheapest.Currency,
-		Provider:  cheapest.Provider,
-		CheckedAt: time.Now().UTC(),
-	}, nil
+	return best, best.Price > 0
 }
 
 func printRebookDecision(decision hotelarb.RebookDecision) {
 	status := "HOLD"
-	if decision.Action == hotelarb.ActionRebookLowerPrice {
-		status = "REBOOK"
+	if decision.Action == hotelarb.ActionCheckLowerPrice {
+		status = "CHEAPER, CHECK THE ROOM"
 	}
 	fmt.Printf("%s  %s\n", status, decision.HotelName)
 	fmt.Printf("  Held:    %.0f %s\n", decision.OriginalPrice, decision.Currency)
@@ -382,7 +404,7 @@ func printRebookDecision(decision hotelarb.RebookDecision) {
 	}
 	fmt.Println()
 	if decision.Savings > 0 {
-		fmt.Printf("  Savings: %.0f %s (%.1f%%)\n", decision.Savings, decision.Currency, decision.SavingsPercent)
+		fmt.Printf("  Lower by: %.0f %s (%.1f%%)\n", decision.Savings, decision.Currency, decision.SavingsPercent)
 	}
 	if decision.ManualConfirmRequired {
 		fmt.Println("  Manual confirmation required before cancelling the existing reservation.")

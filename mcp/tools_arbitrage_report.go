@@ -29,7 +29,7 @@ func arbitrageReportTool() ToolDef {
 				"currency":    {Type: "string", Description: "Trip currency (default EUR)"},
 				"travelers":   {Type: "integer", Description: "Number of travelers (default 1)"},
 				"cabin_fares": {Type: "array", Description: "Cabin fare ladder entries as 'cabin:price[:carrier]' (cabins: economy, premium_economy, business, first). Enables the cabin engine.", Items: &Property{Type: "string"}},
-				"rebooks":     {Type: "array", Description: "Hotel re-book candidates as 'name:original:current[:currency]'. Enables the hotel engine.", Items: &Property{Type: "string"}},
+				"rebooks":     {Type: "array", Description: "Hotel re-book candidates as 'name:original:current[:currency]', both prices for the whole stay. Enables the hotel engine.", Items: &Property{Type: "string"}},
 			},
 			Required: []string{"origin", "destination", "depart_date"},
 		},
