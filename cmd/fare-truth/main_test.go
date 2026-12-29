@@ -32,7 +32,11 @@ func TestRun(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &questions); err != nil || len(questions) != 1 || questions[0].Depart != "2022-05-01" {
 		t.Errorf("ask gave %s (%v)", out.String(), err)
 	}
-	for _, bad := range [][]string{nil, {"slice"}, {"ask", dir, "x", "1"}, {"ask", dir, "3", "900"}} {
+	out.Reset()
+	if err := run([]string{"cheapest", dir}, nil, &out); err != nil || out.String() != "2022-04-20,ATL,BOS,2022-05-01,9000\n2022-04-20,BOS,ATL,2022-05-01,12050\n" {
+		t.Errorf("cheapest gave %s (%v)", out.String(), err)
+	}
+	for _, bad := range [][]string{nil, {"slice"}, {"cheapest", t.TempDir()}, {"replay", "x"}, {"replay", "1"}, {"ask", dir, "x", "1"}, {"ask", dir, "3", "900"}} {
 		if err := run(bad, strings.NewReader(""), &out); err == nil {
 			t.Errorf("run(%q) must fail", bad)
 		}
