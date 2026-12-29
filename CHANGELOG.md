@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- One hotel sold by several sellers is no longer listed once per seller because one writes "10 Quay St" and the other "10 Quay Street, Oldport"; you see it once, with every seller's price (MIK-11658).
+- Two hotels of one chain in the same building, such as a Courtyard and a Residence Inn, are no longer shown as one (MIK-11658).
+
 ## [1.40.0] - 2026-12-29
 
 ### Added
