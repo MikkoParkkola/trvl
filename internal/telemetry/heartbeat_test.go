@@ -241,6 +241,7 @@ func TestDialHeartbeat_ExplicitEndpointSendsAndCaps(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".trvl", installIDFile)); err != nil {
 		t.Fatalf("install id not written for an explicit endpoint: %v", err)
 	}
+	waitForClaim(t, filepath.Join(home, ".trvl"))
 
 	dialHeartbeat(context.Background(), "1.2.3", srv.URL)
 	select {
@@ -248,6 +249,44 @@ func TestDialHeartbeat_ExplicitEndpointSendsAndCaps(t *testing.T) {
 		t.Fatalf("second send inside 24h: %+v", p)
 	case <-time.After(200 * time.Millisecond):
 	}
+}
+
+// waitForClaim waits until the answered heartbeat has claimed the day.
+func waitForClaim(t *testing.T, dir string) {
+	t.Helper()
+	for end := time.Now().Add(2 * time.Second); dueForSend(dir, time.Now()); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("an answered heartbeat never claimed the day")
+		}
+	}
+}
+
+// A quick command can end before the background send, and the first command of
+// the day can run without a connection. Neither may use up the day.
+func TestDialHeartbeat_OnlyAnArrivedHeartbeatClaimsTheDay(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	stamp := filepath.Join(home, ".trvl", heartbeatFile)
+	reached, answer := make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(reached)
+		<-answer
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	dialHeartbeat(context.Background(), "1.2.3", srv.URL)
+	select {
+	case <-reached:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the heartbeat never reached the receiver")
+	}
+	if _, err := os.Stat(stamp); !os.IsNotExist(err) {
+		t.Errorf("the day was claimed before the receiver answered: %v", err)
+	}
+	close(answer)
+	waitForClaim(t, filepath.Dir(stamp))
 }
 
 func TestHeartbeatInBackground_TestBinaryWritesNothing(t *testing.T) {

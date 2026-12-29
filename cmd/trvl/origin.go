@@ -34,7 +34,7 @@ func resolveCLIOrigin(ctx context.Context, explicit, format string, noGeo bool) 
 		AllowGeoIP: !noGeo,
 	})
 	if !tctx.Origin.HasAirport() {
-		return "", fmt.Errorf("no origin given and none could be resolved from your preferences or location; pass ORIGIN explicitly or set a home airport via `trvl prefs`")
+		return "", fmt.Errorf("no origin given and none could be resolved from your preferences or location; pass ORIGIN explicitly or save your home airport with `trvl prefs set home <city or airport>`")
 	}
 	if format != "json" {
 		name := tctx.Origin.City
@@ -51,30 +51,24 @@ func resolveCLIOrigin(ctx context.Context, explicit, format string, noGeo bool) 
 	return tctx.Origin.Airport, nil
 }
 
-// airportArg turns a typed airport code or city name into the one airport a
-// command can search. A city with several airports is refused with its list,
-// because these commands price a single airport and the choice changes the
-// fare. what names the argument in the error.
+// airportArg turns a typed airport code or city name, or "home" for the saved
+// home airport, into the one airport a command can search. what names the
+// argument in the error.
 func airportArg(what, typed string) (string, error) {
-	typed = strings.TrimSpace(typed)
-	if models.IsAirportToken(typed) {
-		return strings.ToUpper(typed), nil
-	}
-	codes := models.ResolveCityToAirports(typed)
-	switch len(codes) {
-	case 0:
-		return "", fmt.Errorf("invalid %s: %w", what, models.UnresolvedPlace(typed))
-	case 1:
-		return codes[0], nil
-	}
-	names := make([]string, len(codes))
-	for i, code := range codes {
-		names[i] = code
-		if a, ok := models.LookupAirport(code); ok {
-			names[i] += " (" + a.Name + ")"
+	if strings.EqualFold(strings.TrimSpace(typed), "home") {
+		p, err := preferences.Load()
+		if err != nil {
+			return "", fmt.Errorf("read the saved home airport: %w", err)
+		}
+		if typed = p.HomeAirport(); typed == "" {
+			return "", fmt.Errorf("invalid %s: no home airport is saved; save it with `trvl prefs set home <city or airport>`", what)
 		}
 	}
-	return "", fmt.Errorf("invalid %s: %q has several airports; pass one of them: %s", what, typed, strings.Join(names, ", "))
+	code, err := models.AirportFor(typed)
+	if err != nil {
+		return "", fmt.Errorf("invalid %s: %w", what, err)
+	}
+	return code, nil
 }
 
 // routeArgs is airportArg for a command's origin and destination.

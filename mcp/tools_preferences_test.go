@@ -703,3 +703,27 @@ func TestUpdatePreferences_NewFields_PreserveExisting(t *testing.T) {
 		t.Errorf("HomeAirports = %v, want [HEL] (preserved)", result.HomeAirports)
 	}
 }
+
+// An assistant may pass a city; a name that is no airport is refused and the
+// saved one stays.
+func TestUpdatePreferences_HomeAirportByCity(t *testing.T) {
+	t.Parallel()
+	path := setupTempPrefs(t, preferences.Default())
+	_, structured, err := handleUpdatePreferencesWithPath(map[string]any{"home_airports": `["Helsinki"]`}, path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := structured.(*preferences.Preferences).HomeAirport(); got != "HEL" {
+		t.Errorf("home airport = %q, want HEL", got)
+	}
+	if _, _, err := handleUpdatePreferencesWithPath(map[string]any{"home_airports": `["xx"]`}, path, nil); err == nil {
+		t.Error("xx was accepted as a home airport")
+	}
+	p, err := preferences.LoadFrom(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.HomeAirport() != "HEL" {
+		t.Errorf("after a refused change the home airport is %q, want HEL", p.HomeAirport())
+	}
+}
