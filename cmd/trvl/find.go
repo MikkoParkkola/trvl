@@ -136,7 +136,7 @@ Example:
 	cmd.Flags().BoolVar(&noEarlyConn, "no-early-connection", true, "After overnight layover, require next departure at or after preferences.early_connection_floor (default 10:00) — the 'unhurried wake + breakfast' rule")
 	cmd.Flags().BoolVar(&noEarlyConn, "no-aamuyo", true, "Deprecated alias for --no-early-connection")
 	_ = cmd.Flags().MarkHidden("no-aamuyo")
-	cmd.Flags().BoolVar(&loungeRequired, "lounge-required", false, "Only flights with a Priority Pass lounge at every stopover. On by itself when your saved lounge cards include Priority Pass")
+	cmd.Flags().BoolVar(&loungeRequired, "lounge-required", false, "Drop flights that stop where Priority Pass lists no lounge; stops that could not be checked are kept and named. On by itself when your saved lounge cards include Priority Pass")
 	cmd.Flags().BoolVar(&hiddenCity, "hidden-city", false, "Also detect hidden-city candidates")
 	cmd.Flags().IntVar(&topN, "top", 3, "Number of top bundles to present")
 	cmd.Flags().BoolVar(&calendarInsert, "calendar", false, "Insert chosen bundle (top 1) into Google Calendar via gws CLI")

@@ -112,6 +112,7 @@ func TestSearchKeepsNoneApartFromUnknown(t *testing.T) {
 		"a page name with a path":   {countryBody(`{"iata":"HEL","airportSlug":"../../api","countrySlug":"finland"}`), "", false},
 		"another country's list":    {countryBody(`{"iata":"ARN","airportSlug":"arn","countrySlug":"sweden"}`), "", false},
 		"lounges renamed":           {countryBody(hel), strings.Replace(helPage, "LOUNGE", "CLUB", 1), false},
+		"a section without a name":  {countryBody(hel), strings.Replace(helPage, "UNWIND", "", 1), false},
 		"no such page":              {countryBody(hel), "gone", false},
 		"no list":                   {"<html>Maintenance</html>", "", false},
 		"another airport's page":    {countryBody(hel), strings.Replace(helPage, "HEL", "OUL", 1), false},
@@ -206,6 +207,11 @@ func TestCallerGivingUpIsNotARefusal(t *testing.T) {
 	}
 	if _, err := d.search(context.Background(), "HEL"); err != nil || len(*asked) != 2 {
 		t.Errorf("after a cancelled search: %v, asked %v", err, *asked)
+	}
+	for range 50 { // a page already read answers without a request, always
+		if _, err := d.search(gone, "HEL"); err != nil {
+			t.Fatalf("a kept page, for a caller out of time: %v", err)
+		}
 	}
 }
 

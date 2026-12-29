@@ -139,11 +139,15 @@ func readPage[T any](ctx context.Context, d *directory, address string, parse fu
 		return fmt.Errorf("could not read Priority Pass's page (%w); see %s", why, address)
 	}
 	select {
-	case d.turn <- struct{}{}:
-		defer func() { <-d.turn }()
-	case <-ctx.Done():
-		return none, time.Time{}, unread(ctx.Err())
+	case d.turn <- struct{}{}: // a free turn first: a kept page answers even a caller out of time
+	default:
+		select {
+		case d.turn <- struct{}{}:
+		case <-ctx.Done():
+			return none, time.Time{}, unread(ctx.Err())
+		}
 	}
+	defer func() { <-d.turn }()
 	now := d.now()
 	p, seen := d.pages[address]
 	switch age := now.Sub(p.readAt); {
@@ -257,7 +261,7 @@ func parseAirportPage(body []byte, code string) (airportPage, error) {
 	}
 	lounges, unknown := 0, false
 	for _, c := range p.Categories {
-		if c.Items == nil {
+		if c.Key == "" || c.Items == nil {
 			return airportPage{}, errChanged
 		}
 		switch c.Key {

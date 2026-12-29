@@ -173,6 +173,9 @@ func relaxAndRetry(ctx context.Context, req tripsearch.Request, original *tripse
 	if note := original.PartialNote(); note != "" {
 		msg += "\nPartial coverage: " + note
 	}
+	if note := tripsearch.LoungeNote(original.FiltersApplied.LoungeAccess.Unchecked); note != "" {
+		msg += "\n" + note
+	}
 
 	reply, err := elicit(msg, schema)
 	if err != nil {
@@ -359,7 +362,7 @@ func findInputSchema() InputSchema {
 			"min_layover_minutes": {Type: "integer", Description: "Only keep flights with a layover of at least N minutes (0 = no duration constraint)"},
 			"layover_at":          {Type: "array", Items: &Property{Type: "string"}, Description: "Restrict qualifying layovers to these IATA codes (empty = any airport)"},
 			"no_early_connection": {Type: "boolean", Description: "Drop flights whose post-overnight leg departs before preferences.early_connection_floor (default 10:00)"},
-			"lounge_required":     {Type: "boolean", Description: "Only flights with a Priority Pass lounge at every stopover. Set it when the user has a Priority Pass and wants lounges"},
+			"lounge_required":     {Type: "boolean", Description: "Drop flights that stop where Priority Pass lists no lounge; stops that could not be checked are kept and named. Set it when the user has a Priority Pass and wants lounges"},
 			"hidden_city":         {Type: "boolean", Description: "Also consider hidden-city candidates"},
 			"top_n":               {Type: "integer", Description: "Cap returned bundle count (0 = no cap)"},
 		},
