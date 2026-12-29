@@ -83,6 +83,11 @@ type Room struct {
 	MatchConfidence    string   `json:"match_confidence,omitempty"`
 	PriceBasis         string   `json:"price_basis,omitempty"`
 	PriceConfidence    string   `json:"price_confidence,omitempty"`
+	// BudgetStatus is how this room's displayed, bookable price sits against a
+	// traveller's per-night cap: "within", "over", or "not_compared" when the
+	// payable price could not be confirmed in the cap's currency. Empty when no
+	// cap was given. Set by internal/hotels budget tiering (MIK-12056).
+	BudgetStatus       string   `json:"budget_status,omitempty"`
 	SizeM2             float64  `json:"size_m2,omitempty"`           // room size in square meters
 	MaxGuests          int      `json:"max_guests,omitempty"`        // maximum occupancy
 	BedType            string   `json:"bed_type,omitempty"`          // e.g. "1 double bed", "2 single beds"
