@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"github.com/spf13/cobra"
 )
@@ -100,7 +101,15 @@ func runPrefsSet(_ *cobra.Command, args []string) error {
 	}
 
 	if key == "home" || key == "home_airports" {
-		value = strings.Join(p.HomeAirports, ",")
+		// The names show at once when a city meant another place.
+		shown := make([]string, len(p.HomeAirports))
+		for i, code := range p.HomeAirports {
+			shown[i] = code + " (no airport trvl knows)"
+			if a, ok := models.LookupAirport(code); ok {
+				shown[i] = fmt.Sprintf("%s (%s, %s)", code, a.Name, a.Country)
+			}
+		}
+		value = strings.Join(shown, ", ")
 	}
 	fmt.Printf("Set %s = %s\n", key, value)
 	return nil

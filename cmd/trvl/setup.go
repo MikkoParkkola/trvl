@@ -104,13 +104,14 @@ func runSetup(cfg setupConfig) error {
 	}
 
 	// --- Home airport ---
-	home := resolveString(cfg.nonInteractive, cfg.homeFlag, p.HomeAirport(), "")
-	if !cfg.nonInteractive {
-		home = setupPromptIATA(scanner, w, "Home airport (city or airport code)", home)
-	} else if home != "" {
-		if home, err = models.AirportFor(home); err != nil {
+	home := p.HomeAirport()
+	if cfg.homeFlag != "" {
+		if home, err = models.AirportFor(cfg.homeFlag); err != nil {
 			return fmt.Errorf("--home: %w", err)
 		}
+	}
+	if !cfg.nonInteractive {
+		home = setupPromptIATA(scanner, w, "Home airport (city or airport code)", home)
 	}
 	if home != "" {
 		if len(p.HomeAirports) == 0 {

@@ -56,10 +56,13 @@ func resolveCLIOrigin(ctx context.Context, explicit, format string, noGeo bool) 
 // argument in the error.
 func airportArg(what, typed string) (string, error) {
 	if strings.EqualFold(strings.TrimSpace(typed), "home") {
-		if p, err := preferences.Load(); err == nil && p.HomeAirport() != "" {
-			return p.HomeAirport(), nil
+		p, err := preferences.Load()
+		if err != nil {
+			return "", fmt.Errorf("read the saved home airport: %w", err)
 		}
-		return "", fmt.Errorf("invalid %s: no home airport is saved; save it with `trvl prefs set home <city or airport>`", what)
+		if typed = p.HomeAirport(); typed == "" {
+			return "", fmt.Errorf("invalid %s: no home airport is saved; save it with `trvl prefs set home <city or airport>`", what)
+		}
 	}
 	code, err := models.AirportFor(typed)
 	if err != nil {
