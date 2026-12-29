@@ -584,7 +584,7 @@ Flags:
 
 ### trvl nearby
 
-Usage: trvl nearby <lat> <lon>
+Usage: trvl nearby PLACE | LAT LON
 
 Find nearby points of interest
 
@@ -944,7 +944,7 @@ Status: current (not deprecated).
 
 ### trvl restaurants
 
-Usage: trvl restaurants LAT LON
+Usage: trvl restaurants PLACE | LAT LON
 
 Search restaurants and places nearby using Google Maps
 
@@ -1297,16 +1297,16 @@ Flags:
 
 ### trvl visa
 
-Usage: trvl visa
+Usage: trvl visa [PASSPORT DESTINATION]
 
 Check visa and entry requirements for a passport→destination pair
 
 Status: current (not deprecated).
 
 Flags:
-- --destination string: Destination country code (ISO 3166-1 alpha-2, e.g. JP)
+- --destination string: Destination country, name or code (e.g. JP)
 - --list bool: List all supported country codes
-- --passport string: Passport country code (ISO 3166-1 alpha-2, e.g. FI)
+- --passport string: Passport country, name or code (e.g. FI)
 
 ### trvl watch
 
