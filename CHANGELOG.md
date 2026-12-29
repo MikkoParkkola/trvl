@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `trvl prices rebook` no longer tells you to re-book when a price is lower. trvl does not know which room you booked, so it says the price is lower and what to compare first. In JSON the action is `check_lower_price` instead of `rebook_lower_price`, and `trvl arbitrage-report` gives such a finding low confidence (MIK-11820).
 - When Kiwi or Skiplagged refuses a request, trvl stops asking that source for as long as it says, or for a minute when it names no time. The next `trvl` command keeps to that too. Before, the next search, or the search for cheaper days, could ask again at once (MIK-11819).
 - Kiwi and Skiplagged requests follow a redirect only within the same site and over HTTPS (MIK-11819).
+- Places are looked up by their English names. `trvl hotels Athens` searched Athens in Georgia, USA, and found nothing; Rhodes was taken for a village in France, Heraklion for a place in Egypt and Alexandria for a town in Italy. Local spellings such as Wien still work (MIK-11819).
 
 ## [1.38.0] - 2026-12-28
 
