@@ -441,6 +441,37 @@ func TestOfferTellsWhenItsPriceWasSeen(t *testing.T) {
 	}
 }
 
+// Cutting the 30 m² room must not fold the 20 m² one into the row without a
+// size: that row lacks the wifi, so the room would stop fitting and be cut too.
+func TestReplyCutKeepsRoomsApartWhenANamesakeGoes(t *testing.T) {
+	rooms := budgetRooms(80, 1500)
+	for i := range rooms {
+		rooms[i].Amenities = []string{"wifi"}
+	}
+	for i := range 3 {
+		rooms[i].Name = "Harbour Double"
+	}
+	rooms[0].SizeM2, rooms[0].Price, rooms[0].FreeCancellation = 20, 1000, yes
+	rooms[1].SizeM2, rooms[1].Price, rooms[1].FreeCancellation = 30, 2000, no
+	rooms[2].Price, rooms[2].Amenities = 500, nil
+	harbourInn(t, rooms...)
+	args := mergeArgs(budgetDetailArgs, map[string]any{"free_cancellation": true, "amenities": "wifi"})
+	_, structured, err := handleSearchHotelsWithDetails(context.Background(), args, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inn := structured.(hotelDetailsSearchResponse).Hotels[0]
+	if inn.RoomsOmitted == 0 {
+		t.Fatal("the fixture should force a cut")
+	}
+	if !slices.ContainsFunc(inn.RoomTypes, func(r hotels.RoomType) bool { return r.SizeM2 == 20 }) {
+		t.Errorf("the only room that fits was cut; verified_rate = %+v", inn.VerifiedRate)
+	}
+	if v := inn.VerifiedRate; v == nil || v.Price != 1000 {
+		t.Errorf("verified_rate = %+v, want the 1000 of the room that fits", v)
+	}
+}
+
 // Rooms that share a name are told apart by size only while both are listed.
 // The one behind the verified rate stays when its namesake goes.
 func TestReplyCutKeepsTheRoomWhoseNamesakeGoes(t *testing.T) {

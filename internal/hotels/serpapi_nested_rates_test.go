@@ -89,6 +89,34 @@ func TestSerpAPINightAndStayAtOneFigureAreTwoRates(t *testing.T) {
 	}
 }
 
+// Two rates under one ID with opposite refund terms: a sighting that names only
+// the meal cannot tell which it is, so neither takes the breakfast.
+func TestSharedRateIDWithOppositeTermsStaysUndecided(t *testing.T) {
+	rate := func(refundable, breakfast *bool) models.RoomInventoryQuote {
+		return models.RoomInventoryQuote{Provider: "Quayside", RateID: "r1", TotalPrice: 180, Currency: "EUR", Refundable: refundable, BreakfastIncluded: breakfast}
+	}
+	var got []models.RoomInventoryQuote
+	for _, q := range []models.RoomInventoryQuote{rate(boolPtr(true), nil), rate(boolPtr(false), nil), rate(nil, boolPtr(true))} {
+		got = appendRoomInventoryOption(got, q)
+	}
+	for _, q := range got {
+		if q.Refundable != nil && q.BreakfastIncluded != nil {
+			t.Errorf("refundable %v took a breakfast no seller stated with it", *q.Refundable)
+		}
+	}
+}
+
+func TestSerpAPISoleRateKeepsTheRoomsNightPrice(t *testing.T) {
+	offer := serpapi.PriceOption{Source: "Quayside", Rooms: []serpapi.RoomOption{{
+		Name: "Harbour Double", TotalRate: stayFor(500), RatePerNight: serpapi.Rate{Extracted: 100},
+		Rates: []serpapi.PriceOption{{TotalRate: stayFor(500)}},
+	}}}
+	rooms := roomTypesFromSerpAPIHotel(&serpapi.Hotel{Prices: []serpapi.PriceOption{offer}}, "EUR")
+	if len(rooms) != 1 || rooms[0].NightlyPrice != 100 || rooms[0].TotalPrice != 500 {
+		t.Errorf("rooms = %+v; want 100 a night and 500 in total", rooms)
+	}
+}
+
 func TestSerpAPIUnpricedRateTakesNoSiblingsPrice(t *testing.T) {
 	rooms := nestedRates(t, serpapi.PriceOption{TotalRate: stayFor(500)}, serpapi.PriceOption{FreeCancellation: true})
 	if len(rooms) != 1 || rooms[0].FreeCancellation != nil {

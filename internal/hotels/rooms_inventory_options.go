@@ -33,15 +33,20 @@ func appendRoomInventoryOption(options []models.RoomInventoryQuote, quote models
 func sameRateIndex(options []models.RoomInventoryQuote, quote models.RoomInventoryQuote) (int, bool) {
 	want := quoteDisplayKey(quote)
 	found, count := -1, 0
+	byID, sameID := -1, 0 // one ID can hold two rates with opposite terms
 	for i, o := range options {
 		if quoteDisplayKey(o) != want || !sameRateTerms(o, quote) {
 			continue
 		}
 		if quote.RateID != "" && o.RateID == quote.RateID {
-			return i, true
+			byID = i
+			sameID++
 		}
 		found = i
 		count++
+	}
+	if sameID > 0 {
+		return byID, sameID == 1
 	}
 	return found, count == 1
 }

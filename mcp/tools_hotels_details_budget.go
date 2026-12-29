@@ -8,7 +8,7 @@ import (
 
 // fitHotelDetailsReply sends the search_hotels_with_details reply within the
 // 50 KB reply budget (see fitReply).
-func fitHotelDetailsReply(req hotelSearchRequest, result *models.HotelSearchResult, need models.AccommodationNeed, hotelsWithDetails []hotelWithDetails) ([]ContentBlock, interface{}, error) {
+func fitHotelDetailsReply(req hotelSearchRequest, result *models.HotelSearchResult, hotelsWithDetails []hotelWithDetails) ([]ContentBlock, interface{}, error) {
 	totalRooms := 0
 	for _, h := range hotelsWithDetails {
 		totalRooms += len(h.RoomTypes)
@@ -35,14 +35,6 @@ func fitHotelDetailsReply(req hotelSearchRequest, result *models.HotelSearchResu
 	summary := hotelDetailsSummary(newResp(hotelsWithDetails), req.Location)
 	cut := detailsDropStep(req.Options.Currency, stayNights(req.CheckIn, req.CheckOut))
 	return fitReply(hotelsWithDetails, cut, func(shown []hotelWithDetails, trimmed bool) (string, any) {
-		// Offers and verified_rate are rebuilt from the rooms kept, so
-		// room_types, accommodation_offers and verified_rate always name the
-		// same rooms. shown is this probe's own copy.
-		for i := range shown {
-			if h := &shown[i]; h.RoomsOmitted > 0 {
-				h.priceRooms(need)
-			}
-		}
 		resp := newResp(shown)
 		if !trimmed {
 			return summary, resp
@@ -65,20 +57,13 @@ func detailsDropStep(currency string, nights int) func([]hotelWithDetails) ([]ho
 	return func(rows []hotelWithDetails) ([]hotelWithDetails, bool) {
 		most, listed := -1, 1
 		for i := range rows {
-			if n := countRooms(rows[i].RoomTypes); n > listed {
+			if n := countRooms(rows[i].roomKeys); n > listed {
 				most, listed = i, n
 			}
 		}
 		switch {
 		case most >= 0:
-			h := &rows[most]
-			keep := ""
-			if h.VerifiedRate != nil {
-				keep = h.VerifiedRate.roomKey
-			}
-			rooms := cutPriciestRoom(h.RoomTypes, keep, currency, nights)
-			h.RoomsOmitted += len(h.RoomTypes) - len(rooms)
-			h.RoomTypes = rooms
+			rows[most].cutPriciestRoom(currency, nights)
 			return rows, true
 		case len(rows) > 1:
 			return rows[:len(rows)-1], true

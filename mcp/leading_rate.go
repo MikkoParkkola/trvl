@@ -119,9 +119,10 @@ func offersOf(rates []judgedRate) []models.AccommodationOffer {
 // priceRooms fills the offers and the verified rate from the hotel's rooms,
 // both from the same judged rates.
 func (h *hotelWithDetails) priceRooms(need models.AccommodationNeed) {
-	rates := leadingRates(h.HotelResult, h.RoomTypes, need, h.checkedAt)
-	h.AccommodationOffers = offersOf(rates)
-	h.VerifiedRate = verifiedRateOf(rates)
+	h.roomKeys = roomKeys(h.RoomTypes)
+	h.rates = leadingRates(h.HotelResult, h.RoomTypes, need, h.checkedAt)
+	h.AccommodationOffers = offersOf(h.rates)
+	h.VerifiedRate = verifiedRateOf(h.rates)
 }
 
 // verifiedRateOf is the best of the rooms' leading rates. It keeps the seller's

@@ -422,7 +422,10 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 					rate.Benefits = firstNonEmptyBookingString(rate.Benefits, offer.Benefits)
 				}
 				named := roomOption
-				if len(roomOption.Rates) > 1 || rate.TotalRate.Extracted > 0 || rate.RatePerNight.Extracted > 0 {
+				differ := func(a, b serpapi.Rate) bool {
+					return a.Extracted > 0 && b.Extracted > 0 && a.Extracted != b.Extracted
+				}
+				if len(roomOption.Rates) > 1 || differ(rate.TotalRate, named.TotalRate) || differ(rate.RatePerNight, named.RatePerNight) {
 					// The room's price is one of its rates', not surely this one's.
 					named.TotalRate, named.RatePerNight = serpapi.Rate{}, serpapi.Rate{}
 				}

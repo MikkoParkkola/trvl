@@ -59,33 +59,39 @@ func priciestRoomAt(rooms []hotels.RoomType, currency string, nights int, skip f
 	return worst
 }
 
-// cutPriciestRoom returns the rows without the room whose cheapest rate costs
-// the most per night. All rates of a room go together, so a room that stays
-// keeps the one that leads. The room under key keep, the hotel's verified rate,
-// always stays: it can be the dearest and the only one that fits.
-func cutPriciestRoom(rooms []hotels.RoomType, keep, currency string, nights int) []hotels.RoomType {
-	keys, from := roomKeys(rooms), make(map[string]float64)
-	for i, r := range rooms {
+// cutPriciestRoom takes out the room whose cheapest rate costs the most per
+// night, with all its rates and its offer. The verified rate's room always
+// stays: it can be the dearest and the only one that fits. The slices are
+// replaced, never changed: earlier probes of the reply share them.
+func (h *hotelWithDetails) cutPriciestRoom(currency string, nights int) {
+	from := make(map[string]float64)
+	for i, r := range h.RoomTypes {
 		p := roomNightlyIn(r, currency, nights)
-		if low, seen := from[keys[i]]; !seen || p < low {
-			from[keys[i]] = p
+		if low, seen := from[h.roomKeys[i]]; !seen || p < low {
+			from[h.roomKeys[i]] = p
 		}
 	}
-	worst := priciestAmong(keys, from, keep)
-	kept := make([]hotels.RoomType, 0, len(rooms))
-	for i, r := range rooms {
-		if keys[i] != worst {
-			kept = append(kept, r)
+	keep := ""
+	if h.VerifiedRate != nil {
+		keep = h.VerifiedRate.roomKey
+	}
+	worst := priciestAmong(h.roomKeys, from, keep)
+	var rooms []hotels.RoomType
+	var keys []string
+	for i, r := range h.RoomTypes {
+		if h.roomKeys[i] != worst {
+			rooms, keys = append(rooms, r), append(keys, h.roomKeys[i])
 		}
 	}
-	return kept
+	h.RoomsOmitted += len(h.RoomTypes) - len(rooms)
+	h.RoomTypes, h.roomKeys = rooms, keys
+	h.rates = slices.DeleteFunc(slices.Clone(h.rates), func(r judgedRate) bool { return r.roomKey == worst })
+	h.AccommodationOffers = offersOf(h.rates)
 }
 
 // countRooms counts the rooms behind the rows: one room can fill several.
-func countRooms(rows []hotels.RoomType) int {
-	keys := roomKeys(rows)
-	slices.Sort(keys)
-	return len(slices.Compact(keys))
+func countRooms(keys []string) int {
+	return len(slices.Compact(slices.Sorted(slices.Values(keys))))
 }
 
 // priciestAmong is the key with the highest price, keep left aside.
