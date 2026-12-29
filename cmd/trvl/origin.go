@@ -107,7 +107,9 @@ func cityArg(typed string) (string, error) {
 		return "", fmt.Errorf("read the saved home: %w", err)
 	}
 	if len(p.HomeCities) > 0 {
-		if city := strings.TrimSpace(p.HomeCities[0]); city != "" {
+		city := strings.TrimSpace(p.HomeCities[0])
+		// The airport tells which place it is when the saved name is just its city.
+		if city != "" && !strings.EqualFold(city, models.ResolveAirportCity(p.HomeAirport())) {
 			return city, nil
 		}
 	}

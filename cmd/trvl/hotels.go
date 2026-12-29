@@ -110,12 +110,12 @@ func runHotels(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--provider-timeout must not be negative")
 	}
 
-	initProviderRuntime()
-
 	location, err := cityArg(args[0])
 	if err != nil {
 		return err
 	}
+
+	initProviderRuntime()
 
 	checkin, _ := cmd.Flags().GetString("checkin")
 	checkout, _ := cmd.Flags().GetString("checkout")

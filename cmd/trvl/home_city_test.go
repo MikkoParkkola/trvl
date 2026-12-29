@@ -47,6 +47,10 @@ func TestCityArgKnowsHome(t *testing.T) {
 		t.Errorf("home PWM gave %q, %v, want a question for the full name", got, err)
 	}
 
+	saveHome(t, "BHM", "Birmingham")
+	if got, err := cityArg("home"); got != "Birmingham, US" || err != nil {
+		t.Errorf("home BHM with its city saved gave %q, %v", got, err)
+	}
 	saveHome(t, "PWM", " South Portland ")
 	if got, err := cityArg("home"); got != "South Portland" || err != nil {
 		t.Errorf("a saved home city gave %q, %v", got, err)
