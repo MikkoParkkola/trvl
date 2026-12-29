@@ -50,13 +50,18 @@ func fitHotelDetailsReply(req hotelSearchRequest, result *models.HotelSearchResu
 
 // detailsDropStep is the budget drop step for search_hotels_with_details.
 // Rooms go before hotels, since comparing the shortlisted hotels is the point
-// of the tool: the priciest room of the hotel listing the most,
-// then hotels from the tail. Floor: one hotel with one room.
-// The room behind a hotel's verified rate is never cut (cutPriciestRoom).
+// of the tool: the priciest room of the hotel listing the most, then the
+// priciest row where one room fills several, then hotels from the tail.
+// Floor: one hotel with one row. The room and the row behind a hotel's
+// verified rate are never cut (cutPriciestRoom, cutPriciestRow).
 func detailsDropStep(currency string, nights int) func([]hotelWithDetails) ([]hotelWithDetails, bool) {
 	return func(rows []hotelWithDetails) ([]hotelWithDetails, bool) {
 		most, listed := -1, 1
+		longest, length := -1, 1
 		for i := range rows {
+			if n := len(rows[i].RoomTypes); n > length {
+				longest, length = i, n
+			}
 			if n := countRooms(rows[i].roomKeys); n > listed {
 				most, listed = i, n
 			}
@@ -64,6 +69,9 @@ func detailsDropStep(currency string, nights int) func([]hotelWithDetails) ([]ho
 		switch {
 		case most >= 0:
 			rows[most].cutPriciestRoom(currency, nights)
+			return rows, true
+		case longest >= 0:
+			rows[longest].cutPriciestRow(currency, nights)
 			return rows, true
 		case len(rows) > 1:
 			return rows[:len(rows)-1], true

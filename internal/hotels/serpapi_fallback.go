@@ -409,6 +409,7 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 				}
 				continue
 			}
+			before := len(rooms)
 			for _, rate := range roomOption.Rates {
 				if rate.Source == "" {
 					rate.Source = offer.Source
@@ -433,6 +434,12 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 					named.Link = ""
 				}
 				if room, ok := roomTypeFromSerpAPIOffer(rate, &named, currency); ok {
+					rooms = append(rooms, room)
+				}
+			}
+			if len(rooms) == before {
+				// No rate states a price: the room's own stays, its terms unknown.
+				if room, ok := roomTypeFromSerpAPIOffer(serpapi.PriceOption{Source: offer.Source, Link: offer.Link}, &roomOption, currency); ok {
 					rooms = append(rooms, room)
 				}
 			}

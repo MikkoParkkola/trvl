@@ -622,6 +622,9 @@ func roomNightlyPrice(room hotels.RoomType) float64 {
 	if roomMatchConfidence(room) == models.RoomInventoryMatchPropertyLevelOnly {
 		return 0
 	}
+	if floatPricesEqual(room.Price, room.TotalPrice) {
+		return 0 // the price is the stay's, so the night's is not known
+	}
 	return room.Price
 }
 

@@ -441,6 +441,32 @@ func TestOfferTellsWhenItsPriceWasSeen(t *testing.T) {
 	}
 }
 
+// A price that is the stay total is no price per night.
+func TestStayTotalIsNotShownAsANightPrice(t *testing.T) {
+	h := hotelWithDetails{RoomTypes: []hotels.RoomType{allIn("Quayside", 500, nil)}}
+	h.priceRooms(models.AccommodationNeed{CheckIn: "2027-03-10", CheckOut: "2027-03-15"})
+	if o, v := h.AccommodationOffers[0], h.VerifiedRate; o.NightlyPrice != 0 || v.NightlyPrice != 0 || o.TotalPrice != 500 || v.TotalPrice != 500 {
+		t.Errorf("offer %v a night, %v in total; verified_rate %v and %v; want 500 in total only", o.NightlyPrice, o.TotalPrice, v.NightlyPrice, v.TotalPrice)
+	}
+}
+
+// One room can fill the reply with its rates alone. Rows go then, but not the
+// one with the rate that fits.
+func TestReplyCutTrimsTheRatesOfASingleRoom(t *testing.T) {
+	rooms := budgetRooms(80, 1500)
+	for i := range rooms {
+		rooms[i].Name = "Harbour Double"
+		rooms[i].FreeCancellation = boolPtr(i == 0)
+	}
+	inn := cutDetails(t, rooms)[0]
+	if inn.VerifiedRate == nil || inn.VerifiedRate.Price != rooms[0].Price {
+		t.Errorf("verified_rate = %+v, want the %v that fits", inn.VerifiedRate, rooms[0].Price)
+	}
+	if !slices.ContainsFunc(inn.RoomTypes, func(r hotels.RoomType) bool { return r.Price == rooms[0].Price }) {
+		t.Errorf("the row that fits is not among the %d shown", len(inn.RoomTypes))
+	}
+}
+
 // Cutting the 30 m² room must not fold the 20 m² one into the row without a
 // size: that row lacks the wifi, so the room would stop fitting and be cut too.
 func TestReplyCutKeepsRoomsApartWhenANamesakeGoes(t *testing.T) {

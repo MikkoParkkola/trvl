@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/hotels"
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // hotelRoomsResponse is the hotel_rooms reply: room availability, the
@@ -87,6 +88,24 @@ func (h *hotelWithDetails) cutPriciestRoom(currency string, nights int) {
 	h.RoomTypes, h.roomKeys = rooms, keys
 	h.rates = slices.DeleteFunc(slices.Clone(h.rates), func(r judgedRate) bool { return r.roomKey == worst })
 	h.AccommodationOffers = offersOf(h.rates)
+}
+
+// cutPriciestRow takes one row out of a hotel's last room, never the one that
+// holds the verified rate. The offer still lists every rate of the room.
+func (h *hotelWithDetails) cutPriciestRow(currency string, nights int) {
+	keep := -1
+	if at := slices.IndexFunc(h.rates, func(r judgedRate) bool { return r.roomKey == h.VerifiedRate.roomKey }); at >= 0 {
+		want := roomInventoryQuoteKey(h.rates[at].quote)
+		keep = slices.IndexFunc(h.RoomTypes, func(r hotels.RoomType) bool {
+			return slices.ContainsFunc(roomInventoryQuotes(r, models.AccommodationNeed{}, h.checkedAt), func(q models.RoomInventoryQuote) bool {
+				return roomInventoryQuoteKey(q) == want
+			})
+		})
+	}
+	worst := priciestRoomAt(h.RoomTypes, currency, nights, func(pos int) bool { return pos == keep })
+	h.RoomTypes = slices.Delete(slices.Clone(h.RoomTypes), worst, worst+1)
+	h.roomKeys = slices.Delete(slices.Clone(h.roomKeys), worst, worst+1)
+	h.RoomsOmitted++
 }
 
 // countRooms counts the rooms behind the rows: one room can fill several.

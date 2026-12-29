@@ -125,7 +125,7 @@ When the tool's own reply would reach 48,000 bytes (2 KB under the 50 KB cap, le
 |---|---|---|
 | `search_hotels` | hotels from the end of the `sort` order | the lead-in hotel and the highest rated, both named in the summary |
 | `search_flights` | flights from the end of the `sort_by` order | the cheapest flight and the cheapest nonstop |
-| `search_hotels_with_details` | the priciest room per night of the hotel listing the most rooms, then hotels from the end; `rooms_omitted` counts each hotel's cut `room_types` rows, and `room_types`, `accommodation_offers` and `verified_rate` name only rooms kept | one hotel with one room; in every hotel shown, the room behind `verified_rate` |
+| `search_hotels_with_details` | the priciest room per night of the hotel listing the most rooms, then the priciest rows of a room that fills several, then hotels from the end; `rooms_omitted` counts each hotel's cut `room_types` rows, and `room_types`, `accommodation_offers` and `verified_rate` name only rooms kept | one hotel with one row; in every hotel shown, the room and row behind `verified_rate` |
 | `search_accommodations` | rejected offers, then matched offers from the end, then the evidence rows that repeat `provider_statuses` or a candidate's `detail_errors` | the best matched offer and the candidates |
 | `hotel_rooms` | the priciest room per night, with every price put on one basis (nightly, or the stay total divided by the nights) and in one currency; `booking_readiness` is judged on the rooms kept | the cheapest room, named in the summary |
 | `search_airport_transfers` | routes from the end; `exact_matches`, `city_matches` and the comparison card cover the routes listed | the cheapest and the fastest route |

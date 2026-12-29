@@ -99,6 +99,9 @@ func TestSharedRateIDWithOppositeTermsStaysUndecided(t *testing.T) {
 	for _, q := range []models.RoomInventoryQuote{rate(boolPtr(true), nil), rate(boolPtr(false), nil), rate(nil, boolPtr(true))} {
 		got = appendRoomInventoryOption(got, q)
 	}
+	if len(got) != 3 {
+		t.Errorf("%d options, want both rates and the vague sighting", len(got))
+	}
 	for _, q := range got {
 		if q.Refundable != nil && q.BreakfastIncluded != nil {
 			t.Errorf("refundable %v took a breakfast no seller stated with it", *q.Refundable)
@@ -114,6 +117,14 @@ func TestSerpAPISoleRateKeepsTheRoomsNightPrice(t *testing.T) {
 	rooms := roomTypesFromSerpAPIHotel(&serpapi.Hotel{Prices: []serpapi.PriceOption{offer}}, "EUR")
 	if len(rooms) != 1 || rooms[0].NightlyPrice != 100 || rooms[0].TotalPrice != 500 {
 		t.Errorf("rooms = %+v; want 100 a night and 500 in total", rooms)
+	}
+}
+
+// The room's price is all there is: it stays, tied to no rate's terms.
+func TestSerpAPIRoomOfUnpricedRatesKeepsItsPrice(t *testing.T) {
+	rooms := nestedRates(t, serpapi.PriceOption{Benefits: "Room only"}, serpapi.PriceOption{FreeCancellation: true})
+	if len(rooms) != 1 || rooms[0].Name != "Harbour Double" || rooms[0].TotalPrice != 500 || rooms[0].FreeCancellation != nil {
+		t.Errorf("rooms = %+v; want Harbour Double at 500 with terms unknown", rooms)
 	}
 }
 
