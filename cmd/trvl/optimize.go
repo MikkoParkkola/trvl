@@ -38,8 +38,10 @@ Examples:
 }
 
 func runOptimize(cmd *cobra.Command, args []string) error {
-	origin := strings.ToUpper(args[0])
-	dest := strings.ToUpper(args[1])
+	origin, dest, err := routeArgs(args[0], args[1])
+	if err != nil {
+		return err
+	}
 
 	depart, _ := cmd.Flags().GetString("depart")
 	returnDate, _ := cmd.Flags().GetString("return")

@@ -28,9 +28,9 @@ Examples:
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: airportCompletion,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			airport := strings.ToUpper(strings.TrimSpace(args[0]))
-			if err := models.ValidateIATA(airport); err != nil {
-				return fmt.Errorf("invalid airport: %w", err)
+			airport, err := airportArg("airport", args[0])
+			if err != nil {
+				return err
 			}
 
 			ctx, cancel := context.WithTimeout(cmd.Context(), cliTimeout)

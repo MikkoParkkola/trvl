@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `trvl flights` takes city names: `trvl flights Sacramento "New York" 2027-05-01`. It used to take airport codes only (MIK-12030).
+- The commands that search from or to one airport take city names too, such as `trvl weekend Helsinki` and `trvl dates HEL Sacramento`. For a city with several airports, such as London, they list the airports to choose from (MIK-12030).
 - trvl knows all 4,011 airports with scheduled flights instead of 212, so every city with an airport works by name, also for AI assistants, `trvl airports` and `trvl airport-transfer`. A name that fits several places, such as Springfield, is refused with the airports to choose from (MIK-12030).
 
 ### Changed

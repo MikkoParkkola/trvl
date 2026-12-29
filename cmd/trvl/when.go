@@ -50,6 +50,10 @@ Examples:
 			if dest == "" {
 				return fmt.Errorf("--to DESTINATION is required")
 			}
+			dest, err := airportArg("destination", dest)
+			if err != nil {
+				return err
+			}
 			if windowStart == "" {
 				return fmt.Errorf("--from YYYY-MM-DD is required")
 			}
@@ -61,14 +65,9 @@ Examples:
 			// else best-effort geo-IP location (disable with --no-geo).
 			resolved, err := resolveCLIOrigin(cmd.Context(), origin, formatOut, noGeo)
 			if err != nil {
-				return fmt.Errorf("--origin is required (or set home_airports in ~/.trvl/preferences.json): %w", err)
+				return err
 			}
 			origin = resolved
-
-			// Validate origin IATA.
-			if err := models.ValidateIATA(origin); err != nil {
-				return fmt.Errorf("invalid origin: %w", err)
-			}
 
 			// Parse --busy flags.
 			var busy []tripwindow.Interval
@@ -151,7 +150,7 @@ Examples:
 
 	cmd.Flags().String("to", "", "Destination city or IATA code (required)")
 	_ = cmd.MarkFlagRequired("to")
-	cmd.Flags().StringVar(&origin, "origin", "", "Origin IATA code (default: first home_airport from preferences)")
+	cmd.Flags().StringVar(&origin, "origin", "", "Origin city or airport code (default: first home_airport from preferences)")
 	cmd.Flags().BoolVar(&noGeo, "no-geo", false, "Disable geo-IP origin detection (also via TRVL_NO_GEO=1)")
 	cmd.Flags().StringVar(&windowStart, "from", "", "Earliest departure date YYYY-MM-DD (required)")
 	_ = cmd.MarkFlagRequired("from")

@@ -22,7 +22,7 @@ func airportTransferCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "airport-transfer AIRPORT_CODE DESTINATION DATE",
+		Use:   "airport-transfer AIRPORT_OR_CITY DESTINATION DATE",
 		Short: "Search airport-to-hotel or airport-to-city ground transport",
 		Long: `Search airport transfer options from an arrival airport to a hotel,
 district, or city destination.
@@ -42,8 +42,12 @@ Examples:
 			ctx, cancel := context.WithTimeout(cmd.Context(), 45*time.Second)
 			defer cancel()
 
+			airport, err := airportArg("airport", args[0])
+			if err != nil {
+				return err
+			}
 			input := trip.AirportTransferInput{
-				AirportCode: args[0],
+				AirportCode: airport,
 				Destination: args[1],
 				Date:        args[2],
 				ArrivalTime: arrivalAfter,

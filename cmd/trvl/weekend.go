@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -27,7 +26,7 @@ func weekendCmd() *cobra.Command {
 		Short: "Find cheap weekend getaway destinations",
 		Long: `Search for affordable weekend getaway destinations from an airport.
 
-ORIGIN is an IATA airport code (e.g. HEL, JFK, LHR).
+ORIGIN is a city (Helsinki) or an airport code (JFK).
 Returns the top 10 cheapest destinations ranked by total estimated cost
 (round-trip flight + estimated hotel).
 
@@ -37,10 +36,9 @@ Examples:
   trvl weekend JFK --month aug-2026 --nights 3 --format json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			origin := strings.ToUpper(args[0])
-
-			if err := models.ValidateIATA(origin); err != nil {
-				return fmt.Errorf("invalid origin: %w", err)
+			origin, err := airportArg("origin", args[0])
+			if err != nil {
+				return err
 			}
 
 			if month == "" {

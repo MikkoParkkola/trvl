@@ -50,7 +50,7 @@ func multiCityCmd() *cobra.Command {
 		Short: "Optimize routing order for a multi-city trip",
 		Long: `Find the cheapest order to visit multiple cities.
 
-HOME is your home IATA airport code (e.g. HEL, JFK).
+HOME is your home city or airport code (e.g. Helsinki, JFK).
 The optimizer tries all permutations of the visit order to find
 the route with the lowest total flight cost.
 
@@ -67,22 +67,20 @@ Examples:
   trvl multi-city HEL --visit BCN,ATH --dates 2026-06-01,2026-06-14 --format json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			home := strings.ToUpper(args[0])
-
-			if err := models.ValidateIATA(home); err != nil {
-				return fmt.Errorf("invalid home airport: %w", err)
+			home, err := airportArg("home airport", args[0])
+			if err != nil {
+				return err
 			}
 
 			if len(visit) == 0 {
-				return fmt.Errorf("--visit is required (comma-separated IATA codes)")
+				return fmt.Errorf("--visit is required (comma-separated cities or airport codes)")
 			}
 
 			// Normalize city codes.
 			cities := make([]string, len(visit))
 			for i, c := range visit {
-				cities[i] = strings.ToUpper(strings.TrimSpace(c))
-				if err := models.ValidateIATA(cities[i]); err != nil {
-					return fmt.Errorf("invalid city %q: %w", c, err)
+				if cities[i], err = airportArg("city", c); err != nil {
+					return err
 				}
 			}
 
@@ -160,7 +158,7 @@ Examples:
 		},
 	}
 
-	cmd.Flags().StringSliceVar(&visit, "visit", nil, "Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)")
+	cmd.Flags().StringSliceVar(&visit, "visit", nil, "Cities to visit (comma-separated cities or airport codes, e.g. Barcelona,FCO,CDG)")
 	cmd.Flags().Var(&dates, "dates", "Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); the first flight on START, the flight home on END")
 	cmd.Flags().IntSliceVar(&nights, "nights", nil, "Nights in each city, in the order of --visit (e.g. 3,2,2); default: spread evenly between the dates")
 	cmd.Flags().StringVar(&formatOut, "format", "table", "Output format: table, json")

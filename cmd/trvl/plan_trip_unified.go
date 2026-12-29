@@ -38,7 +38,7 @@ Each domain runs in isolation — if one provider fails or times out, the other
 domains still return, clearly flagged in the per-domain status list. Nothing is
 fabricated: a domain with no priced result is reported, never guessed.
 
-origin and destination are IATA airport codes for flights; the same values seed
+origin and destination are cities or airport codes for flights; the same values seed
 the ground "from"/"to" and the hotel location (override the hotel location with
 --hotel).
 
@@ -48,8 +48,10 @@ Examples:
   trvl plan-all HEL BCN 2026-08-01 --hotel "Barcelona" --format json`,
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			origin := strings.ToUpper(strings.TrimSpace(args[0]))
-			destination := strings.ToUpper(strings.TrimSpace(args[1]))
+			origin, destination, err := planAllPlaces(args[0], args[1])
+			if err != nil {
+				return err
+			}
 			departDate := strings.TrimSpace(args[2])
 
 			plan := tripcoalesce.Plan(cmd.Context(), tripcoalesce.Params{
@@ -153,4 +155,21 @@ func domainNote(plan *tripcoalesce.TripPlan, domain string) string {
 		return "no priced results"
 	}
 	return "no results"
+}
+
+// planAllPlaces is routeArgs for a plan that also covers ground and hotels: a
+// town without an airport is kept as typed, and only the flight part reports it.
+func planAllPlaces(from, to string) (origin, destination string, err error) {
+	place := func(what, typed string) (string, error) {
+		code, err := airportArg(what, typed)
+		if typed = strings.TrimSpace(typed); err != nil && typed != "" && len(models.AirportsInCity(typed)) == 0 {
+			return typed, nil
+		}
+		return code, err
+	}
+	if origin, err = place("origin", from); err != nil {
+		return "", "", err
+	}
+	destination, err = place("destination", to)
+	return origin, destination, err
 }
