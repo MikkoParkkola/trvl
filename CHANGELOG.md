@@ -17,12 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A hotel search asks Google Hotels for 3 result pages instead of 9. The other 6 came from Google's two other sort orders, which returned nearly the same hotels: in tests they added 7 of 47 in Lisbon and 2 of 27 in Tampere, none cheaper. This also sends Google fewer requests, which it limits (MIK-11819).
 - A hotel search looks up room prices only for hotels where a source can answer: those with a Booking.com page, or all of the top 5 with a SerpAPI key. It stops 9 seconds after the search began. Without either it used to spend about 5 seconds and find nothing. `trvl rooms` still tries every source (MIK-11819).
 - trvl sends Skiplagged one request per search instead of two, none for the quick savings check, and none before the time a refusal names (MIK-11819).
+- Booking.com answers the first hotel search on a machine in about 3 seconds instead of 11 (five cities tried). trvl opened a browser for a fixed 8 seconds to get past Booking.com's check, so the hotels usually came too late and were left out. The browser now closes as soon as the check is passed (MIK-11819).
+- A hotel search waits at most 8 seconds for the sources besides Google, instead of 10. `--provider-timeout` still sets another time (MIK-11819).
 
 ### Fixed
 
 - When Google refuses a hotel search, that search no longer asks for room prices through a relay set with `GOOGLE_HOTELS_DETAIL_API_BASE` (MIK-11819).
 - `trvl prices rebook` compares what both stays cost in full, for the guests you saved. It used to compare the price of your booking with a price per night, so a stay of several nights could look like a large saving. A price in another currency is refused instead of saved (MIK-11820).
 - `trvl prices rebook` no longer tells you to re-book when a price is lower. trvl does not know which room you booked, so it says the price is lower and what to compare first. In JSON the action is `check_lower_price` instead of `rebook_lower_price`, and `trvl arbitrage-report` gives such a finding low confidence (MIK-11820).
+- When Kiwi or Skiplagged refuses a request, trvl stops asking that source for as long as it says, or for a minute when it names no time. The next `trvl` command keeps to that too. Before, the next search, or the search for cheaper days, could ask again at once (MIK-11819).
+- Kiwi and Skiplagged requests follow a redirect only within the same site and over HTTPS (MIK-11819).
 - Places are looked up by their English names. `trvl hotels Athens` searched Athens in Georgia, USA, and found nothing; Rhodes was taken for a village in France, Heraklion for a place in Egypt and Alexandria for a town in Italy. Local spellings such as Wien still work (MIK-11819).
 
 ## [1.38.0] - 2026-12-28

@@ -275,16 +275,6 @@ func TestSkiplagged_KeptAnswerSaysItsAge(t *testing.T) {
 	}
 }
 
-// A shorter pause does not replace a longer one.
-func TestSkiplaggedRefusal_KeepsTheLongest(t *testing.T) {
-	t.Cleanup(skiplaggedSetEndpointForTest("http://longest.invalid"))
-	noteSkiplaggedRefusal(time.Hour)
-	noteSkiplaggedRefusal(0)
-	if skiplaggedRefusal() == nil {
-		t.Error("the shorter pause ended the longer one")
-	}
-}
-
 // A return trip leaves a late Skiplagged behind too. Without a savings pass it
 // does ask it: the mark on its legs must not reach the return search.
 func TestLateFares_ReturnTrip(t *testing.T) {

@@ -76,15 +76,16 @@ var skiplaggedLimiter = rate.NewLimiter(rate.Every(500*time.Millisecond), 1)
 // calls, separate from the package's flight-search clients so the
 // timeout can be tuned independently.
 var skiplaggedHTTPClient = &http.Client{
-	Timeout: 30 * time.Second,
+	Timeout:       30 * time.Second,
+	CheckRedirect: sameHostRedirect,
 }
 
 // skiplaggedSetEndpointForTest swaps the endpoint URL. Returns a
 // restore function that re-points to the previous URL. Test-only.
 func skiplaggedSetEndpointForTest(url string) func() {
-	prev := skiplaggedEndpoint
-	skiplaggedEndpoint = url
-	return func() { skiplaggedEndpoint = prev }
+	prev, refused := skiplaggedEndpoint, skiplaggedPause
+	skiplaggedEndpoint, skiplaggedPause = url, &providerPause{}
+	return func() { skiplaggedEndpoint, skiplaggedPause = prev, refused }
 }
 
 // ---- JSON-RPC types ----
@@ -208,7 +209,7 @@ func parseRetryAfter(h string) time.Duration {
 		return 0
 	}
 	if secs, err := strconv.Atoi(h); err == nil && secs >= 0 {
-		return time.Duration(min(secs, 86400)) * time.Second // a day; more would overflow
+		return time.Duration(min(secs, 86400)) * time.Second // a day (maxPause); more would overflow
 	}
 	if t, err := http.ParseTime(h); err == nil {
 		if d := time.Until(t); d > 0 {
@@ -225,7 +226,7 @@ func parseRetryAfter(h string) time.Duration {
 //
 // Retries: a single retry on a transient provider response — a 429 rate
 // limit (backing off for the Retry-After the origin asks for, capped)
-// or a Cloudflare 502 origin overload (fixed 1s backoff). Both were
+// or a Cloudflare 502 origin overload (at least 1s backoff). Both were
 // empirically observed as recurring rather than one-off, so a single
 // transparent retry improves caller success without disguising a
 // persistent outage — the second failure surfaces as an error.
@@ -302,18 +303,23 @@ func skiplaggedMCPCallOnce(ctx context.Context, toolName string, args map[string
 		// Rate limited. Honor the Retry-After hint (capped by the
 		// caller) so the single transparent retry returns when the
 		// origin says it is ready, not blindly.
-		after := parseRetryAfter(resp.Header.Get("Retry-After"))
-		noteSkiplaggedRefusal(after)
+		after := pauseFor(resp)
+		skiplaggedPause.note(after)
 		return nil, &skiplaggedTransientError{msg: "skiplagged: rate limited (HTTP 429, transient)", after: after}
 	}
 	if resp.StatusCode == http.StatusBadGateway {
 		// Cloudflare 502 from origin overload. Surface as transient
 		// so the call is retried once rather than treated as a
 		// permanent provider failure.
+		after := pauseFor(resp)
+		skiplaggedPause.note(after)
 		return nil, &skiplaggedTransientError{
 			msg:   "skiplagged: origin bad gateway (HTTP 502, transient)",
-			after: skiplaggedDefaultBackoff,
+			after: max(skiplaggedDefaultBackoff, after),
 		}
+	}
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusServiceUnavailable {
+		skiplaggedPause.note(pauseFor(resp))
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("skiplagged: HTTP %d", resp.StatusCode)
