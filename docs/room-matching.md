@@ -38,7 +38,7 @@ Mark each fact *same*, *different* or *not sure* by the rule above.
 
 **The two-word rule**, for views and grades: two different words are *different* when either seller sells both, with this bed and kind of unit, at this hotel. Otherwise they are *not sure*, because a corner room can have two views and sellers rename grades. "Club Deluxe" against "Deluxe" are two different words too. A seller that lists both sells them as two rooms, and that counts for more than a corner room that might fit both.
 
-**Features in the name.** A balcony or terrace, a jetted tub, a fireplace, a kitchen, a private pool, a corner or lounge access that only one seller puts in the room's name makes the pair *not sure*, because hotels often sell the room without it as well. (Added after the labelling test, and applied to the labels by a program.)
+**Features in the name.** A balcony or terrace, a jetted tub, a fireplace, a kitchen, a private pool or a corner that one seller puts in the room's name, and the other promises nowhere, makes the pair *not sure*, because hotels often sell the room without it as well. When the other seller says the room does not have it, the pair is *different*. (Added after the labelling test, and applied to the labels by a program.)
 
 ## Facts that can only separate
 
@@ -49,7 +49,7 @@ These are often left out or written loosely, so silence on one side is ignored. 
 
 ## The answer
 
-*Different* if any fact is different. One name turns a silent bed, view or bathroom into *same*, within its limits. Otherwise *not sure* if any deciding fact is not sure, if a feature stands in only one name, or if there is nothing to stand on. Otherwise *same*.
+*Different* if any fact is different. One name turns a silent bed, view or bathroom into *same*, within its limits. Otherwise *not sure* if any deciding fact is not sure, if a feature in one name is promised nowhere by the other, or if there is nothing to stand on. Otherwise *same*.
 
 The answer is for two offers and does not carry over: 20 m² fits 22 m², and 22 m² fits 24 m², but 20 m² does not fit 24 m².
 
