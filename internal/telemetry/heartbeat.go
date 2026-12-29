@@ -2,7 +2,8 @@ package telemetry
 
 // Daily heartbeat (MIK-6568).
 //
-// A released build emits at most one heartbeat per install per day to
+// A released build sends one heartbeat per install per day, and tries again on
+// the next command until one was answered, to
 // https://telemetry.revaluator.ai/v1/heartbeat. A non-empty
 // TRVL_TELEMETRY_ENDPOINT replaces that URL. The JSON body never contains an
 // IP, hostname, or username. install_date is the UTC day the install id was

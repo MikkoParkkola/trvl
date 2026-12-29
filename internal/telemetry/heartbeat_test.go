@@ -277,7 +277,11 @@ func TestDialHeartbeat_OnlyAnArrivedHeartbeatClaimsTheDay(t *testing.T) {
 	defer srv.Close()
 
 	dialHeartbeat(context.Background(), "1.2.3", srv.URL)
-	<-reached
+	select {
+	case <-reached:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the heartbeat never reached the receiver")
+	}
 	if _, err := os.Stat(stamp); !os.IsNotExist(err) {
 		t.Errorf("the day was claimed before the receiver answered: %v", err)
 	}
