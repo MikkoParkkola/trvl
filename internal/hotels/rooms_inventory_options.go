@@ -64,7 +64,18 @@ func combineSameRate(prior, quote models.RoomInventoryQuote) (models.RoomInvento
 	if kept.BreakfastIncluded == nil {
 		kept.BreakfastIncluded = donor.BreakfastIncluded
 	}
+	if kept.Refundable == nil {
+		kept.Refundable = donor.Refundable
+	}
+	if kept.FreeCancellation == nil {
+		kept.FreeCancellation = donor.FreeCancellation
+	}
+	if kept.TaxesFeesIncluded == nil {
+		kept.TaxesFeesIncluded = donor.TaxesFeesIncluded
+	}
 	same := kept.RateID == prior.RateID && kept.Board == prior.Board &&
+		kept.Refundable == prior.Refundable && kept.FreeCancellation == prior.FreeCancellation &&
+		kept.TaxesFeesIncluded == prior.TaxesFeesIncluded &&
 		kept.BreakfastIncluded == prior.BreakfastIncluded && kept.PriceConfidence == prior.PriceConfidence
 	return kept, !same
 }
@@ -85,7 +96,7 @@ func quoteDisplayKey(q models.RoomInventoryQuote) string {
 
 // sameRateTerms: quotes with matching display fields are one rate unless both
 // state a term and the terms differ: rate ID (opaque, compared exactly), board
-// (text, case ignored) or whether breakfast is included. A side that leaves a
+// (text, case ignored), breakfast, refund, free cancellation or taxes. A side that leaves a
 // term out cannot tell the rates apart on it (#890).
 func sameRateTerms(a, b models.RoomInventoryQuote) bool {
 	if a.RateID != "" && b.RateID != "" && a.RateID != b.RateID {
@@ -95,8 +106,7 @@ func sameRateTerms(a, b models.RoomInventoryQuote) bool {
 	if ab != "" && bb != "" && !strings.EqualFold(ab, bb) {
 		return false
 	}
-	if a.BreakfastIncluded != nil && b.BreakfastIncluded != nil && *a.BreakfastIncluded != *b.BreakfastIncluded {
-		return false
-	}
-	return true
+	agree := func(x, y *bool) bool { return x == nil || y == nil || *x == *y }
+	return agree(a.BreakfastIncluded, b.BreakfastIncluded) && agree(a.Refundable, b.Refundable) &&
+		agree(a.FreeCancellation, b.FreeCancellation) && agree(a.TaxesFeesIncluded, b.TaxesFeesIncluded)
 }

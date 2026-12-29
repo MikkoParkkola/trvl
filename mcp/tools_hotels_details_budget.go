@@ -2,9 +2,7 @@ package mcp
 
 import (
 	"fmt"
-	"slices"
 
-	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -35,15 +33,14 @@ func fitHotelDetailsReply(req hotelSearchRequest, result *models.HotelSearchResu
 	// The summary describes the full enrichment, failed lookups included,
 	// even when the budget cuts hotels or rooms; the note says what is shown.
 	summary := hotelDetailsSummary(newResp(hotelsWithDetails), req.Location)
-	cut := detailsDropStep(roomCutter(req.Options.Currency, stayNights(req.CheckIn, req.CheckOut)))
+	cut := detailsDropStep(req.Options.Currency, stayNights(req.CheckIn, req.CheckOut))
 	return fitReply(hotelsWithDetails, cut, func(shown []hotelWithDetails, trimmed bool) (string, any) {
 		// Offers and verified_rate are rebuilt from the rooms kept, so
 		// room_types, accommodation_offers and verified_rate always name the
 		// same rooms. shown is this probe's own copy.
 		for i := range shown {
 			if h := &shown[i]; h.RoomsOmitted > 0 {
-				h.AccommodationOffers = accommodationOffersFromRooms(h.HotelResult, h.RoomTypes, need, h.checkedAt)
-				h.VerifiedRate = verifiedRateFromRooms(h.HotelResult, h.RoomTypes, h.checkedAt)
+				h.priceRooms(need)
 			}
 		}
 		resp := newResp(shown)
@@ -61,20 +58,25 @@ func fitHotelDetailsReply(req hotelSearchRequest, result *models.HotelSearchResu
 
 // detailsDropStep is the budget drop step for search_hotels_with_details.
 // Rooms go before hotels, since comparing the shortlisted hotels is the point
-// of the tool: the priciest room (by cutRoom) of the hotel listing the most,
+// of the tool: the priciest room of the hotel listing the most,
 // then hotels from the tail. Floor: one hotel with one room.
-func detailsDropStep(cutRoom func([]hotels.RoomType) ([]hotels.RoomType, bool)) func([]hotelWithDetails) ([]hotelWithDetails, bool) {
+// The room behind a hotel's verified rate is never cut (cutPriciestRoom).
+func detailsDropStep(currency string, nights int) func([]hotelWithDetails) ([]hotelWithDetails, bool) {
 	return func(rows []hotelWithDetails) ([]hotelWithDetails, bool) {
-		most := -1
+		most, listed := -1, 1
 		for i := range rows {
-			if len(rows[i].RoomTypes) > 1 && (most < 0 || len(rows[i].RoomTypes) > len(rows[most].RoomTypes)) {
-				most = i
+			if n := countRooms(rows[i].RoomTypes); n > listed {
+				most, listed = i, n
 			}
 		}
 		switch {
 		case most >= 0:
 			h := &rows[most]
-			rooms, _ := cutRoom(slices.Clone(h.RoomTypes))
+			keep := ""
+			if h.VerifiedRate != nil {
+				keep = h.VerifiedRate.roomKey
+			}
+			rooms := cutPriciestRoom(h.RoomTypes, keep, currency, nights)
 			h.RoomsOmitted += len(h.RoomTypes) - len(rooms)
 			h.RoomTypes = rooms
 			return rows, true

@@ -59,16 +59,44 @@ func priciestRoomAt(rooms []hotels.RoomType, currency string, nights int, skip f
 	return worst
 }
 
-// roomCutter returns the budget drop step for a room list: it removes the
-// priciest room per night (priciestRoomAt), down to one room.
-func roomCutter(currency string, nights int) func([]hotels.RoomType) ([]hotels.RoomType, bool) {
-	return func(rooms []hotels.RoomType) ([]hotels.RoomType, bool) {
-		if len(rooms) <= 1 {
-			return rooms, false
+// cutPriciestRoom returns the rows without the room whose cheapest rate costs
+// the most per night. All rates of a room go together, so a room that stays
+// keeps the one that leads. The room under key keep, the hotel's verified rate,
+// always stays: it can be the dearest and the only one that fits.
+func cutPriciestRoom(rooms []hotels.RoomType, keep, currency string, nights int) []hotels.RoomType {
+	keys, from := roomKeys(rooms), make(map[string]float64)
+	for i, r := range rooms {
+		p := roomNightlyIn(r, currency, nights)
+		if low, seen := from[keys[i]]; !seen || p < low {
+			from[keys[i]] = p
 		}
-		i := priciestRoomAt(rooms, currency, nights, nil)
-		return slices.Delete(rooms, i, i+1), true
 	}
+	worst := priciestAmong(keys, from, keep)
+	kept := make([]hotels.RoomType, 0, len(rooms))
+	for i, r := range rooms {
+		if keys[i] != worst {
+			kept = append(kept, r)
+		}
+	}
+	return kept
+}
+
+// countRooms counts the rooms behind the rows: one room can fill several.
+func countRooms(rows []hotels.RoomType) int {
+	keys := roomKeys(rows)
+	slices.Sort(keys)
+	return len(slices.Compact(keys))
+}
+
+// priciestAmong is the key with the highest price, keep left aside.
+func priciestAmong(keys []string, price map[string]float64, keep string) string {
+	worst, found := "", false
+	for _, key := range keys {
+		if key != keep && (!found || price[key] > price[worst]) {
+			worst, found = key, true
+		}
+	}
+	return worst
 }
 
 // roomNightlyIn puts a room's price on one basis for comparison: the nightly

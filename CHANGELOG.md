@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The same hotel room found on two sites is shown once with both prices, also when the sites name it differently, such as "Deluxe King Room" and "King Deluxe". Two different rooms that share a name stay apart. `exact_room_match` changes with it: two sellers' rooms from different sites are only joined under it when bed, size and the rest agree, not on the name alone. A joined room shows the cheaper offer first, unless only the dearer one's price is confirmed, with that seller's link and terms (MIK-11659).
 - One hotel sold by several sellers is no longer listed once per seller because one writes "10 Quay St" and the other "10 Quay Street, Oldport"; you see it once, with every seller's price (MIK-11658).
 - Two hotels of one chain in the same building, such as a Courtyard and a Residence Inn, are no longer shown as one (MIK-11658).
+- A room with a cheap rate that breaks a wish, such as free cancellation or breakfast, and a dearer one that meets it is offered at the dearer rate instead of being reported as not matching. Prices are compared in one currency, and rates that differ only in meals, refund terms or taxes are all kept. A long `search_hotels_with_details` reply no longer drops the room behind `verified_rate` (MIK-12054).
 
 ## [1.40.0] - 2026-12-29
 

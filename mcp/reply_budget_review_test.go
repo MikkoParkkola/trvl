@@ -110,7 +110,7 @@ func TestReplyBudgetDetailsVerifiedRateIsShown(t *testing.T) {
 	getRoomAvailabilityWithOptsFunc = func(ctx context.Context, opts hotels.RoomSearchOptions) (*hotels.RoomAvailability, error) {
 		a, err := orig(ctx, opts)
 		// verified_rate picks Room 00 by its total (1); the cut ranks it by
-		// its nightly rate (500), the dearest, so it goes first.
+		// its nightly rate (500), the dearest, and still has to leave it.
 		a.Rooms[0].TotalPrice, a.Rooms[0].NightlyPrice = 1, 500
 		return a, err
 	}
@@ -118,17 +118,18 @@ func TestReplyBudgetDetailsVerifiedRateIsShown(t *testing.T) {
 	if got.isError {
 		t.Fatalf("isError: %s", got.errText)
 	}
+	assertUnderPromise(t, got)
 	rows, _ := got.structured["hotels"].([]any)
 	for i, r := range rows {
 		h, _ := r.(map[string]any)
 		vr, _ := h["verified_rate"].(map[string]any)
 		name, _ := vr["room_name"].(string)
 		rooms := rowNames(h, "room_types", "name")
-		if slices.Contains(rooms, "Room 00") {
-			t.Fatalf("hotel %d kept Room 00; the fixture must force it out", i)
+		if name != "Room 00" || !slices.Contains(rooms, name) {
+			t.Errorf("hotel %d lists %v with verified_rate %q; want Room 00 named and listed", i, rooms, name)
 		}
-		if name == "" || !slices.Contains(rooms, name) {
-			t.Errorf("hotel %d verified_rate names %q; want a non-empty rate for a room still listed", i, name)
+		if len(rooms) == 80 {
+			t.Errorf("hotel %d lost no room; the fixture must force a cut", i)
 		}
 	}
 }

@@ -1,0 +1,83 @@
+package hotels
+
+import (
+	"context"
+	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/serpapi"
+)
+
+func stayFor(total float64) serpapi.Rate { return serpapi.Rate{Extracted: total} }
+
+// nestedRates runs one seller's offer through the room fallback. The offer and
+// the room both state 500, the lowest of the rates inside.
+func nestedRates(t *testing.T, rates ...serpapi.PriceOption) []RoomType {
+	t.Helper()
+	stubSerpAPIFallbackNoPlace(t, &serpapi.Response{Properties: []serpapi.Hotel{{
+		Name: "Harbour Inn",
+		Prices: []serpapi.PriceOption{{
+			Source: "Quayside", Benefits: "Free breakfast", FreeCancellation: true, FreeCancellationUntilDate: "2027-03-01", TotalRate: stayFor(500),
+			Rooms: []serpapi.RoomOption{{Name: "Harbour Double", TotalRate: stayFor(500), Rates: rates}},
+		}},
+	}}}, false)
+	rooms, _, _ := trySerpAPIRoomFallback(context.Background(), RoomSearchOptions{
+		HotelID: "Harbour Inn", Location: "Ischia", CheckIn: "2026-07-30", CheckOut: "2026-08-04", Currency: "EUR", Guests: 2,
+	})
+	return rooms
+}
+
+func TestSerpAPINestedRatesKeepTheirOwnPriceAndTerms(t *testing.T) {
+	rooms := nestedRates(t,
+		serpapi.PriceOption{TotalRate: stayFor(500)},
+		serpapi.PriceOption{TotalRate: stayFor(620), Benefits: "Breakfast included", FreeCancellation: true})
+	if len(rooms) != 2 {
+		t.Fatalf("%d rates, want 2: %+v", len(rooms), rooms)
+	}
+	cheap, flexible := rooms[0], rooms[1]
+	if cheap.TotalPrice != 500 || cheap.FreeCancellation != nil || cheap.BreakfastIncluded != nil {
+		t.Errorf("the bare rate reads %+v; want 500 with cancellation and breakfast unknown", cheap)
+	}
+	if flexible.TotalPrice != 620 || flexible.FreeCancellation == nil || flexible.BreakfastIncluded == nil {
+		t.Errorf("the flexible rate reads %+v; want 620 with both terms", flexible)
+	}
+	if cheap.Provider != "Quayside" || flexible.Provider != "Quayside" {
+		t.Errorf("sellers = %q, %q", cheap.Provider, flexible.Provider)
+	}
+}
+
+func TestSerpAPINestedRatesApartByMeals(t *testing.T) {
+	if rooms := nestedRates(t, serpapi.PriceOption{TotalRate: stayFor(500), Benefits: "Room only"},
+		serpapi.PriceOption{TotalRate: stayFor(500), Benefits: "Breakfast included"}); len(rooms) != 2 {
+		t.Errorf("%d rates at one price, want both: %+v", len(rooms), rooms)
+	}
+}
+
+func TestSerpAPISoleNestedRateSpeaksForTheOffer(t *testing.T) {
+	rooms := nestedRates(t, serpapi.PriceOption{})
+	if len(rooms) != 1 || rooms[0].TotalPrice != 500 || rooms[0].FreeCancellation == nil || rooms[0].BreakfastIncluded == nil {
+		t.Errorf("rooms = %+v; want the offer's price and terms", rooms)
+	}
+}
+
+// Quotes that look alike are two rates once both state a term and disagree. A
+// silent one is the same rate, and what the other knew is kept.
+func TestInventoryOptionsApartByRefundTerms(t *testing.T) {
+	for name, set := range map[string]func(*models.RoomInventoryQuote, bool){
+		"refundable":        func(q *models.RoomInventoryQuote, v bool) { q.Refundable = &v },
+		"free cancellation": func(q *models.RoomInventoryQuote, v bool) { q.FreeCancellation = &v },
+		"taxes":             func(q *models.RoomInventoryQuote, v bool) { q.TaxesFeesIncluded = &v },
+	} {
+		silent := models.RoomInventoryQuote{Provider: "Quayside", ProviderRoomName: "Harbour Double", TotalPrice: 180, Currency: "EUR"}
+		agrees, denies := silent, silent
+		set(&agrees, true)
+		set(&denies, false)
+		if got := appendRoomInventoryOption([]models.RoomInventoryQuote{agrees}, denies); len(got) != 2 {
+			t.Errorf("%s: %d options, want 2", name, len(got))
+		}
+		got := appendRoomInventoryOption([]models.RoomInventoryQuote{silent}, agrees)
+		if len(got) != 1 || !sameRateTerms(got[0], agrees) || sameRateTerms(got[0], denies) {
+			t.Errorf("%s: %+v, want one option that states it", name, got)
+		}
+	}
+}

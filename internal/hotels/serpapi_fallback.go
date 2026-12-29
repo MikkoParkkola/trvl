@@ -413,19 +413,23 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 				if rate.Source == "" {
 					rate.Source = offer.Source
 				}
-				if rate.FreeCancellationUntilDate == "" {
-					rate.FreeCancellationUntilDate = offer.FreeCancellationUntilDate
+				// The offer's terms are known to hold for a rate only when it
+				// is the offer's sole one.
+				if len(offer.Rooms) == 1 && len(roomOption.Rates) == 1 {
+					rate.FreeCancellation = rate.FreeCancellation || offer.FreeCancellation
+					rate.FreeCancellationUntilDate = firstNonEmptyBookingString(rate.FreeCancellationUntilDate, offer.FreeCancellationUntilDate)
+					rate.FreeCancellationUntilTime = firstNonEmptyBookingString(rate.FreeCancellationUntilTime, offer.FreeCancellationUntilTime)
+					rate.Benefits = firstNonEmptyBookingString(rate.Benefits, offer.Benefits)
 				}
-				if rate.FreeCancellationUntilTime == "" {
-					rate.FreeCancellationUntilTime = offer.FreeCancellationUntilTime
+				named := roomOption
+				if rate.TotalRate.Extracted > 0 || rate.RatePerNight.Extracted > 0 {
+					// The room's price is its lowest rate's, not this one's.
+					named.TotalRate, named.RatePerNight = serpapi.Rate{}, serpapi.Rate{}
 				}
-				if !rate.FreeCancellation {
-					rate.FreeCancellation = offer.FreeCancellation
+				if rate.Link != "" {
+					named.Link = ""
 				}
-				if rate.Benefits == "" {
-					rate.Benefits = offer.Benefits
-				}
-				if room, ok := roomTypeFromSerpAPIOffer(rate, &roomOption, currency); ok {
+				if room, ok := roomTypeFromSerpAPIOffer(rate, &named, currency); ok {
 					rooms = append(rooms, room)
 				}
 			}
@@ -475,7 +479,7 @@ func dedupeAndSortRoomTypes(rooms []RoomType) []RoomType {
 	seen := make(map[string]bool, len(rooms))
 	deduped := make([]RoomType, 0, len(rooms))
 	for _, room := range rooms {
-		key := room.Provider + "|" + room.Name + "|" + room.Currency + "|" + formatPriceKey(room.Price) + "|" + room.CancellationPolicy
+		key := room.Provider + "|" + room.Name + "|" + room.Currency + "|" + formatPriceKey(room.Price) + "|" + room.CancellationPolicy + "|" + room.RatePlanName
 		if seen[key] {
 			continue
 		}

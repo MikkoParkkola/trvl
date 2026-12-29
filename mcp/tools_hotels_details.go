@@ -28,6 +28,7 @@ type hotelWithDetails struct {
 }
 
 type hotelVerifiedRate struct {
+	roomKey            string                // the room it belongs to (roomKeys), which a reply cut keeps
 	Provider           string                `json:"provider,omitempty"`
 	RoomName           string                `json:"room_name,omitempty"`
 	Price              float64               `json:"price"`
@@ -366,8 +367,7 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 		if hotel.HotelID == "" {
 			if includeRooms && len(searchInventoryRooms) > 0 {
 				detailed.RoomTypes = searchInventoryRooms
-				detailed.VerifiedRate = verifiedRateFromRooms(hotel, searchInventoryRooms, checkedAt)
-				detailed.AccommodationOffers = accommodationOffersFromRooms(hotel, searchInventoryRooms, need, checkedAt)
+				detailed.priceRooms(need)
 			} else {
 				detailed.DetailErrors = append(detailed.DetailErrors, hotelDetailError{
 					Scope:   "hotel",
@@ -406,8 +406,7 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 			searchInventoryRooms = dropImplausibleRooms(searchInventoryRooms, nights)
 			if len(searchInventoryRooms) > 0 {
 				detailed.RoomTypes = searchInventoryRooms
-				detailed.VerifiedRate = verifiedRateFromRooms(hotel, searchInventoryRooms, checkedAt)
-				detailed.AccommodationOffers = accommodationOffersFromRooms(hotel, searchInventoryRooms, need, checkedAt)
+				detailed.priceRooms(need)
 			}
 		}
 		hotelsWithDetails = append(hotelsWithDetails, detailed)

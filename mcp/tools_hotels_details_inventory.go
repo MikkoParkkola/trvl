@@ -13,30 +13,29 @@ import (
 )
 
 func accommodationOffersFromRooms(hotel models.HotelResult, rooms []hotels.RoomType, need models.AccommodationNeed, checkedAt time.Time) []models.AccommodationOffer {
-	if len(rooms) == 0 {
-		return nil
-	}
+	return offersOf(leadingRates(hotel, rooms, need, checkedAt))
+}
+
+// leadingRates judges every rate of every room and returns, room by room, the
+// one that leads (compareJudged).
+func leadingRates(hotel models.HotelResult, rooms []hotels.RoomType, need models.AccommodationNeed, checkedAt time.Time) []judgedRate {
 	groups := groupRoomsByInventoryIdentity(rooms, need, checkedAt)
-	offers := make([]models.AccommodationOffer, 0, len(groups))
+	currency := comparisonCurrency(need.Currency, hotel.Currency, groups)
+	nights := nightsOf(need, groups)
+	leading := make([]judgedRate, 0, len(groups))
 	sameID := make(map[string]int, len(groups))
 	for _, group := range groups {
 		sameID[offerIDForRoom(hotel, canonicalRoomKey(group.selectedRoom.OwnFacts()))]++
 	}
-	for _, group := range groups {
+	judge := func(group roomInventoryGroup, selectedQuote models.RoomInventoryQuote) judgedRate {
 		room := group.selectedRoom
-		selectedQuote := selectedInventoryQuote(group.quotes)
-		// Fallbacks to the room describe the rate it leads with, so another
-		// seller's quote, or another rate, never inherits them (#823).
+		// Only the rate its room leads with may take the room's link and price
+		// trust; any other one has just what it states (#823).
 		own := quoteIsRoomsRate(selectedQuote, room)
-		basis, confidence := "", ""
+		basis, confidence := selectedQuote.PriceBasis, selectedQuote.PriceConfidence
 		if own {
-			basis, confidence = roomPriceTrust(room)
-		}
-		if selectedQuote.PriceBasis != "" {
-			basis = selectedQuote.PriceBasis
-		}
-		if selectedQuote.PriceConfidence != "" {
-			confidence = selectedQuote.PriceConfidence
+			roomBasis, roomConfidence := roomPriceTrust(room)
+			basis, confidence = firstNonEmpty(basis, roomBasis), firstNonEmpty(confidence, roomConfidence)
 		}
 		occupancyAdults, occupancyChildren := roomOccupancyEvidence(room, need)
 		offerID := offerIDForRoom(hotel, canonicalRoomKey(room.OwnFacts()))
@@ -76,9 +75,18 @@ func accommodationOffersFromRooms(hotel models.HotelResult, rooms []hotels.RoomT
 		}
 		offer = normalizeOfferCurrency(offer, need.Currency)
 		offer.BookingURLKind = models.ClassifyBookingURL(offer.Provider, offer.ProviderURL)
-		offers = append(offers, models.EvaluateAccommodationOffer(need, offer, checkedAt))
+		return judgeRate(models.EvaluateAccommodationOffer(need, offer, checkedAt), selectedQuote, group.key, currency, nights)
 	}
-	return offers
+	for _, group := range groups {
+		rates := make([]judgedRate, len(group.quotes))
+		for i, quote := range group.quotes {
+			rates[i] = judge(group, quote)
+		}
+		if len(rates) > 0 {
+			leading = append(leading, slices.MinFunc(rates, compareJudged))
+		}
+	}
+	return leading
 }
 
 // offerProviderURL is the selected quote's link; only the room's own rate
@@ -163,18 +171,28 @@ func roomSizes(rooms []hotels.RoomType) map[string]map[float64]bool {
 	return sizes
 }
 
+// roomKeys names the room each row belongs to: rows with one key are rates of
+// one room.
+func roomKeys(rooms []hotels.RoomType) []string {
+	sizes, keys := roomSizes(rooms), make([]string, len(rooms))
+	for i, room := range rooms {
+		keys[i] = roomGroupKey(room)
+		if m2 := room.OwnFacts().SizeM2; m2 > 0 && len(sizes[keys[i]]) > 1 {
+			keys[i] += fmt.Sprintf("|size:%g", m2)
+		}
+	}
+	return keys
+}
+
 func groupRoomsByInventoryIdentity(rooms []hotels.RoomType, need models.AccommodationNeed, checkedAt time.Time) []roomInventoryGroup {
 	groups := make([]roomInventoryGroup, 0, len(rooms))
 	byKey := make(map[string]int, len(rooms))
-	sizes := roomSizes(rooms)
-	for _, room := range rooms {
+	keys := roomKeys(rooms)
+	for i, room := range rooms {
 		if comparableRoomPrice(room) <= 0 || room.Currency == "" {
 			continue
 		}
-		key := roomGroupKey(room)
-		if m2 := room.OwnFacts().SizeM2; m2 > 0 && len(sizes[key]) > 1 {
-			key += fmt.Sprintf("|size:%g", m2)
-		}
+		key := keys[i]
 		quotes := roomInventoryQuotes(room, need, checkedAt)
 		if len(quotes) == 0 {
 			continue
@@ -218,7 +236,11 @@ func holdsRate(have, found hotels.RoomType) bool {
 	}
 	return slices.ContainsFunc(roomInventoryQuotes(have, models.AccommodationNeed{}, time.Time{}), func(q models.RoomInventoryQuote) bool {
 		differ := func(a, b string) bool { return a != "" && b != "" && !strings.EqualFold(a, b) }
-		return !differ(q.RateID, found.RateID) && !differ(q.CancellationPolicy, found.CancellationPolicy) &&
+		deny := func(a, b *bool) bool { return a != nil && b != nil && *a != *b }
+		return !deny(q.BreakfastIncluded, found.BreakfastIncluded) && !deny(q.Refundable, found.Refundable) &&
+			!deny(q.FreeCancellation, found.FreeCancellation) && !deny(q.TaxesFeesIncluded, found.TaxesFeesIncluded) &&
+			!differ(q.Board, found.Board) &&
+			!differ(q.RateID, found.RateID) && !differ(q.CancellationPolicy, found.CancellationPolicy) &&
 			sellerKey(q.Provider) == sellerKey(found.Provider) &&
 			normalizeName(q.ProviderRoomName) == normalizeName(found.Name) &&
 			normalizeName(q.ProviderRateName) == normalizeName(found.RatePlanName) &&
@@ -385,33 +407,15 @@ func appendRoomInventoryQuotes(existing []models.RoomInventoryQuote, quotes ...m
 	return existing
 }
 
-func selectedInventoryQuote(quotes []models.RoomInventoryQuote) models.RoomInventoryQuote {
-	if len(quotes) == 0 {
-		return models.RoomInventoryQuote{}
-	}
-	selected := quotes[0]
-	for _, quote := range quotes[1:] {
-		if roomInventoryQuoteRank(quote) > roomInventoryQuoteRank(selected) {
-			selected = quote
-			continue
-		}
-		if roomInventoryQuoteRank(quote) == roomInventoryQuoteRank(selected) {
-			qp, sp := roomInventoryQuotePrice(quote), roomInventoryQuotePrice(selected)
-			if qp > 0 && (sp == 0 || qp < sp) {
-				selected = quote
-			}
-		}
-	}
-	return selected
-}
-
 func inventoryCompleteness(quotes []models.RoomInventoryQuote) string {
 	if len(quotes) == 0 {
 		return models.RoomInventoryCompletenessNoProviderInventory
 	}
 	propertyLevel := 0
 	exact := 0
+	sellers := make(map[string]bool)
 	for _, quote := range quotes {
+		sellers[sellerKey(quote.Provider)] = true
 		switch quote.MatchConfidence {
 		case models.RoomInventoryMatchPropertyLevelOnly:
 			propertyLevel++
@@ -422,7 +426,7 @@ func inventoryCompleteness(quotes []models.RoomInventoryQuote) string {
 	if propertyLevel == len(quotes) {
 		return models.RoomInventoryCompletenessPropertyLevelOnly
 	}
-	if len(quotes) == 1 {
+	if len(sellers) == 1 {
 		return models.RoomInventoryCompletenessSingleProvider
 	}
 	if exact == len(quotes) {
@@ -468,10 +472,6 @@ func roomInventoryRoomRank(room hotels.RoomType) int {
 	return roomInventoryPriceRank(basis, confidence, roomMatchConfidence(room))
 }
 
-func roomInventoryQuoteRank(quote models.RoomInventoryQuote) int {
-	return roomInventoryPriceRank(quote.PriceBasis, quote.PriceConfidence, quote.MatchConfidence)
-}
-
 func roomInventoryPriceRank(basis, confidence, matchConfidence string) int {
 	rank := 0
 	switch matchConfidence {
@@ -510,8 +510,17 @@ func roomInventoryQuotePrice(quote models.RoomInventoryQuote) float64 {
 	return quote.NightlyPrice
 }
 
+// roomInventoryQuoteKey: equal keys are one rate listed twice. "No" and "not
+// stated" differ, and a rate ID keeps its case.
 func roomInventoryQuoteKey(quote models.RoomInventoryQuote) string {
-	return strings.ToLower(strings.Join([]string{
+	term := func(v *bool) string {
+		if v == nil {
+			return "|?"
+		}
+		return fmt.Sprintf("|%t", *v)
+	}
+	terms := term(quote.BreakfastIncluded) + term(quote.Refundable) + term(quote.FreeCancellation) + term(quote.TaxesFeesIncluded)
+	return quote.RateID + terms + "|" + normalizeName(quote.Board) + "|" + strings.ToLower(strings.Join([]string{
 		quote.Provider,
 		quote.ProviderRoomName,
 		quote.ProviderRateName,
@@ -642,55 +651,6 @@ func newHotelDetailError(scope, code string, err error) hotelDetailError {
 		Scope:   scope,
 		Code:    code,
 		Message: fmt.Sprintf("%s: %v", scope, err),
-	}
-}
-
-func verifiedRateFromRooms(hotel models.HotelResult, rooms []hotels.RoomType, checkedAt time.Time) *hotelVerifiedRate {
-	if checkedAt.IsZero() {
-		checkedAt = time.Now()
-	}
-	var selected *hotels.RoomType
-	selectedComparable := 0.0
-	for i := range rooms {
-		room := &rooms[i]
-		comparable := comparableRoomPrice(*room)
-		if comparable <= 0 || room.Currency == "" {
-			continue
-		}
-		if selected == nil || comparable < selectedComparable {
-			selected = room
-			selectedComparable = comparable
-		}
-	}
-	if selected == nil {
-		return nil
-	}
-
-	basis, confidence := roomPriceTrust(*selected)
-	nightly := selected.NightlyPrice
-	if nightly == 0 {
-		nightly = selected.Price
-	}
-	return &hotelVerifiedRate{
-		Provider:           selected.Provider,
-		RoomName:           selected.Name,
-		Price:              selectedComparable,
-		NightlyPrice:       nightly,
-		TotalPrice:         selected.TotalPrice,
-		TaxesAndFees:       selected.TaxesAndFees,
-		TaxesFeesIncluded:  selected.TaxesFeesIncluded,
-		Currency:           selected.Currency,
-		BookingURL:         selected.ProviderURL, // never the hotel's link, which can be another seller's
-		BookingURLKind:     models.ClassifyBookingURL(selected.Provider, selected.ProviderURL),
-		PriceBasis:         basis,
-		PriceConfidence:    confidence,
-		RetrievedAt:        checkedAt,
-		Freshness:          models.ClassifyFreshness(selected.Provider, checkedAt, checkedAt),
-		CancellationPolicy: selected.CancellationPolicy,
-		Board:              selected.Board,
-		BreakfastIncluded:  selected.BreakfastIncluded,
-		Refundable:         selected.Refundable,
-		FreeCancellation:   selected.FreeCancellation,
 	}
 }
 
