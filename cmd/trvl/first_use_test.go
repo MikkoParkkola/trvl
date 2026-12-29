@@ -25,7 +25,9 @@ func firstUseRoot() *cobra.Command {
 
 func runFirstUse(t *testing.T, args ...string) error {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // the home folder on Windows
 	root := firstUseRoot()
 	root.SetArgs(args)
 	root.SetOut(io.Discard)
