@@ -414,6 +414,7 @@ func TestSortAirportTransferRoutes_KnownTransfersFirst(t *testing.T) {
 func TestSearchAirportTransfers_AirportOutsideTheHandMadeTable(t *testing.T) {
 	var mu sync.Mutex
 	var asked []string
+	var from [2]float64
 	deps := airportTransferDeps{
 		geocode: func(_ context.Context, query string) (destinations.GeoResult, error) {
 			mu.Lock()
@@ -421,7 +422,8 @@ func TestSearchAirportTransfers_AirportOutsideTheHandMadeTable(t *testing.T) {
 			asked = append(asked, query)
 			return destinations.GeoResult{Locality: "Sacramento"}, nil
 		},
-		searchTransitous: func(context.Context, float64, float64, float64, float64, string) ([]models.GroundRoute, error) {
+		searchTransitous: func(_ context.Context, lat, lon float64, _, _ float64, _ string) ([]models.GroundRoute, error) {
+			from = [2]float64{lat, lon}
 			return nil, nil
 		},
 	}
@@ -433,5 +435,9 @@ func TestSearchAirportTransfers_AirportOutsideTheHandMadeTable(t *testing.T) {
 	}
 	if !slices.Contains(asked, "Sacramento International Airport") {
 		t.Errorf("geocoded %q, want the airport by its own name", asked)
+	}
+	// The lookup answered with a place at 0,0, so the airport's own spot is used.
+	if a, _ := models.LookupAirport("SMF"); from != [2]float64{a.Latitude, a.Longitude} {
+		t.Errorf("routed from %v, want the airport at %v, %v", from, a.Latitude, a.Longitude)
 	}
 }

@@ -88,7 +88,11 @@ func parseAirports(text string) (map[string]Airport, error) {
 		if err1 != nil || err2 != nil || !IsIATACode(code) {
 			return nil, fmt.Errorf("airport csv: bad row %d (%q)", n+2, code)
 		}
-		out[code] = Airport{Code: code, Name: r[col["name"]], City: r[col["municipality"]], Country: r[col["iso_country"]], Latitude: lat, Longitude: lon, size: airportSizes[r[col["type"]]]}
+		name, city := r[col["name"]], r[col["municipality"]]
+		if city == "" { // "Burketown Airport" names its town
+			city = strings.TrimSpace(airportKindWords.ReplaceAllString(name, ""))
+		}
+		out[code] = Airport{Code: code, Name: name, City: city, Country: r[col["iso_country"]], Latitude: lat, Longitude: lon, size: airportSizes[r[col["type"]]]}
 	}
 	return out, nil
 }
@@ -193,6 +197,9 @@ func AirportsInCity(query string) []Airport {
 			query, country = strings.TrimSpace(query[:i]), cc
 		}
 	}
+	if a, ok := airportsByCode[strings.ToUpper(query)]; ok && IsAirportToken(query) && (country == "" || a.Country == country) {
+		return []Airport{a}
+	}
 	want := foldAirportText(query)
 	codes := map[string]bool{}
 	for _, c := range ResolveCityToAirports(query) {
@@ -209,7 +216,7 @@ func AirportsInCity(query string) []Airport {
 		})
 	}
 	for c, a := range airportsByCode {
-		if strings.EqualFold(c, query) && IsAirportToken(query) || airportNamesCity(a, want) && !elsewhere(a) {
+		if airportNamesCity(a, want) && !elsewhere(a) {
 			codes[c] = true
 		}
 	}

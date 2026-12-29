@@ -150,6 +150,9 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 
 	if transitousEnabled || taxiEnabled {
 		originGeo, err := deps.geocode(ctx, buildAirportTransferOriginQuery(airportName))
+		if err == nil && !airport.Serves(originGeo.Lat, originGeo.Lon) {
+			originGeo.Lat, originGeo.Lon = airport.Latitude, airport.Longitude // an airport of the same name elsewhere
+		}
 		if err != nil {
 			if transitousEnabled {
 				outcomes <- airportTransferSearchOutcome{

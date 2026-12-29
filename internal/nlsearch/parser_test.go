@@ -210,6 +210,21 @@ func TestHeuristic_CityOutsideTheHandMadeTable(t *testing.T) {
 		"flights from Helsinki to Pittsburgh on 2027-02-10": "HEL-PIT",
 		// "Cluj" used to be cut to the code CLU.
 		"flights from HEL to Cluj on 2027-02-10": "HEL-CLJ",
+		// A name that fits several cities is left open, not cut to SAN.
+		"HEL to San Jose on 2027-02-10": "HEL-",
+		"Helsinki to San Jose":          "HEL-",
+		// Towns spelled like the code of an airport far away.
+		"Hue to HEL":      "HUI-HEL",
+		"from Pau to HEL": "PUF-HEL",
+		"from LON to PAR": "LON-PAR",
+		// Accents, no "from", words around the names.
+		"flights from Helsinki to Tromsø": "HEL-TOS",
+		"New York to London tomorrow":     "JFK-LHR",
+		"plan a trip to Ho Chi Minh City": "-SGN",
+		"how to get to Paris":             "-CDG",
+		"I want to fly to Rome":           "-FCO",
+		"HEL flights to Rome":             "HEL-FCO",
+		"fly from hel to nrt":             "HEL-NRT",
 	} {
 		p := Heuristic(query, "2027-01-01")
 		if got := p.Origin + "-" + p.Destination; got != want {

@@ -28,41 +28,37 @@ const (
 
 var airportSizes = map[string]int{"medium_airport": sizeMedium, "large_airport": sizeLarge}
 
-// airportCityAliases are everyday names of places that neither the municipality
-// nor the name of their airport in the list gives.
+// airportCityAliases are everyday names of places that the list spells another
+// way or gives only to a smaller place.
 var airportCityAliases = map[string][]string{
-	"azores":     {"PDL"},
-	"bangalore":  {"BLR"},
-	"bariloche":  {"BRC"},
-	"basel":      {"BSL"},
-	"cebu":       {"CEB"},
-	"cluj":       {"CLJ"},
-	"cologne":    {"CGN"},
-	"danang":     {"DAD"},
-	"fez":        {"FEZ"},
-	"florence":   {"FLR"},
-	"genoa":      {"GOA"},
-	"goa":        {"GOI", "GOX"},
-	"gothenburg": {"GOT"},
-	"hanover":    {"HAJ"},
-	"koh samui":  {"USM"},
-	"kona":       {"KOA"},
-	"ljubljana":  {"LJU"},
-	"madeira":    {"FNC"},
-	"maldives":   {"MLE"},
-	"maui":       {"OGG"},
-	"mauritius":  {"MRU"},
-	"okinawa":    {"OKA"},
-	"padua":      {"VCE"},
-	"reunion":    {"RUN"},
-	"seville":    {"SVQ"},
-	"st louis":   {"STL"},
-	"xian":       {"XIY"},
+	"azores":    {"PDL"},
+	"bariloche": {"BRC"},
+	"basel":     {"BSL"},
+	"cebu":      {"CEB"},
+	"cluj":      {"CLJ"},
+	"cologne":   {"CGN"},
+	"danang":    {"DAD"},
+	"fez":       {"FEZ"},
+	"florence":  {"FLR"},
+	"genoa":     {"GOA"},
+	"goa":       {"GOI", "GOX"},
+	"hanover":   {"HAJ"},
+	"koh samui": {"USM"},
+	"kona":      {"KOA"},
+	"ljubljana": {"LJU"},
+	"madeira":   {"FNC"},
+	"maldives":  {"MLE"},
+	"mauritius": {"MRU"},
+	"okinawa":   {"OKA"},
+	"padua":     {"VCE"},
+	"reunion":   {"RUN"},
+	"st louis":  {"STL"},
+	"xian":      {"XIY"},
 }
 
 // airportKindWords end the part of an airport's name that says where it is:
 // "Graz Airport", "Oulu International Airport".
-var airportKindWords = regexp.MustCompile(`\b(airport|international|intercontinental|regional|municipal|metropolitan|domestic|county|memorial|airfield|aerodrome|field|air base)\b.*`)
+var airportKindWords = regexp.MustCompile(`(?i)\b(airport|international|intercontinental|regional|municipal|metropolitan|domestic|county|memorial|airfield|aerodrome|field|air base)\b.*`)
 
 // indexAirportCities lists the airports of each folded place name, biggest
 // first. The municipality counts first. A place no municipality names is taken
@@ -78,7 +74,8 @@ func indexAirportCities(byCode map[string]Airport) map[string][]Airport {
 	others := map[string][]Airport{}
 	add := func(name string, a Airport) {
 		name = strings.Trim(name, " -–/")
-		if len(name) > 2 && towns[name] == nil && !slices.Contains(others[name], a) {
+		_, code := byCode[strings.ToUpper(name)] // "lea" is an airport, not Lea County
+		if len(name) > 2 && !code && towns[name] == nil && !slices.Contains(others[name], a) {
 			others[name] = append(others[name], a)
 		}
 	}
@@ -91,12 +88,9 @@ func indexAirportCities(byCode map[string]Airport) map[string][]Airport {
 		}
 	}
 	for name, codes := range airportCityAliases {
-		if towns[name] != nil {
-			continue
-		}
-		others[name] = nil
+		others[name] = towns[name] // Florence in South Carolina stays, beside the bigger one
 		for _, code := range codes {
-			if a, ok := byCode[code]; ok {
+			if a, ok := byCode[code]; ok && !slices.Contains(others[name], a) {
 				others[name] = append(others[name], a)
 			}
 		}
@@ -161,24 +155,24 @@ func (a Airport) Serves(lat, lon float64) bool {
 
 // NearestAirport returns the airport a traveller at the coordinates would most
 // likely use: the nearest large one within largeAirportKm, else the nearest
-// large or medium one within samePlaceKm.
+// large or medium one within samePlaceKm, else the nearest small one there.
 func NearestAirport(lat, lon float64) (Airport, bool) {
 	airportsOnce.Do(loadAirports)
 	var best Airport
-	bestKm, bestSize := 0.0, sizeSmall
+	bestKm, bestSize := 0.0, -1
 	for _, a := range airportsByCode {
 		km, size := airportKm(a, lat, lon), a.size
 		if size == sizeLarge && km > largeAirportKm {
 			size = sizeMedium
 		}
-		if size == sizeSmall || km > samePlaceKm {
+		if km > samePlaceKm {
 			continue
 		}
 		if size > bestSize || size == bestSize && (km < bestKm || km == bestKm && a.Code < best.Code) {
 			best, bestKm, bestSize = a, km, size
 		}
 	}
-	return best, bestSize > sizeSmall
+	return best, best.Code != ""
 }
 
 // UnresolvedPlace explains a name that gave no airport: it fits several places,
