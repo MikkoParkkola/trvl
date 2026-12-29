@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Train and bus times from Transitous are the local time at each stop. trvl showed them in UTC: an hour early in most of Europe in winter, two in summer, and five or more off in America and Asia (MIK-12038).
+- Train and bus times from Transitous and from the Finnish railways (VR) are the local time at each stop. trvl showed them in UTC: an hour early in most of Europe in winter, two in Finland and in summer, and five or more off in America and Asia (MIK-12038).
 - `trvl airport-transfer` starts at the airport's own station. From Rome Fiumicino it offered only a taxi, although a train takes 32 minutes, and from Copenhagen it missed the 15-minute train. When it finds no timetable at all, it says there may still be a train or bus (MIK-12038).
 - `trvl airport-transfer --arrival-after` looks for trains and buses from that time on, also past midnight. It used to look at the morning and then drop what it found (MIK-12038).
 - A search for trains and buses starts in the morning of the place you leave from, or now if that is later today (MIK-12038).

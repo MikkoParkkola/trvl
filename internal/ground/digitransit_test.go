@@ -179,7 +179,8 @@ func TestMsToISO(t *testing.T) {
 		want string
 	}{
 		{0, ""},
-		{1744275600000, "2025-04-10T09:00:00Z"}, // known UTC epoch
+		{1744275600000, "2025-04-10T12:00:00+03:00"}, // summer, 09:00 UTC
+		{1800425849000, "2027-01-20T08:17:29+02:00"}, // winter, 06:17 UTC
 	}
 	for _, tt := range tests {
 		got := msToISO(tt.ms)

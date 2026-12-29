@@ -322,12 +322,15 @@ func parseDigitransitItineraries(
 	return routes
 }
 
-// msToISO converts a Unix millisecond timestamp to an ISO 8601 string (UTC).
+// finnishZone is the clock of every station Digitransit serves.
+var finnishZone = mustLoadZone("Europe/Helsinki")
+
+// msToISO writes a Unix millisecond timestamp as Finnish local time (ISO 8601).
 func msToISO(ms int64) string {
 	if ms == 0 {
 		return ""
 	}
-	return time.Unix(ms/1000, 0).UTC().Format(time.RFC3339)
+	return time.Unix(ms/1000, 0).In(finnishZone).Format(time.RFC3339)
 }
 
 // buildVRBookingURL returns a VR.fi booking URL for the given city pair and date.
