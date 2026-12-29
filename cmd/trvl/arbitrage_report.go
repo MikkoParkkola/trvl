@@ -56,8 +56,10 @@ Examples:
 }
 
 func runArbitrageReport(cmd *cobra.Command, args []string) error {
-	origin := strings.ToUpper(strings.TrimSpace(args[0]))
-	destination := strings.ToUpper(strings.TrimSpace(args[1]))
+	origin, destination, err := routeArgs(args[0], args[1])
+	if err != nil {
+		return err
+	}
 	departDate := strings.TrimSpace(args[2])
 
 	cabinArgs, _ := cmd.Flags().GetStringArray("cabin")

@@ -29,7 +29,7 @@ func hacksCmd() *cobra.Command {
 Detects: throwaway ticketing, hidden city, positioning flights, split ticketing,
 overnight transport (saved hotel), airline stopover programs, date flexibility.
 
-ORIGIN and DESTINATION are IATA airport codes.
+ORIGIN and DESTINATION are cities ("New York") or airport codes (JFK).
 DATE is the departure date in YYYY-MM-DD format.
 
 Examples:
@@ -37,8 +37,10 @@ Examples:
   trvl hacks HEL AMS 2026-04-15 --return 2026-04-22 --carry-on`,
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			origin := strings.ToUpper(args[0])
-			dest := strings.ToUpper(args[1])
+			origin, dest, err := routeArgs(args[0], args[1])
+			if err != nil {
+				return err
+			}
 			date := args[2]
 
 			ctx, cancel := context.WithTimeout(cmd.Context(), 60*time.Second)

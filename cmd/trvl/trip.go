@@ -28,7 +28,7 @@ func tripCmd() *cobra.Command {
 		Long: `Search outbound flights, return flights, and hotels in parallel,
 then display the top options and a cheapest-combination cost summary.
 
-ORIGIN and DESTINATION are IATA airport codes (e.g. HEL, BCN, JFK).
+ORIGIN and DESTINATION are cities ("New York") or airport codes (JFK).
 
 Examples:
   trvl trip HEL BCN --depart 2026-07-01 --return 2026-07-08 --currency EUR
@@ -36,8 +36,10 @@ Examples:
   trvl trip JFK LHR --depart 2026-08-01 --return 2026-08-10 --format json`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			origin := strings.ToUpper(args[0])
-			dest := strings.ToUpper(args[1])
+			origin, dest, err := routeArgs(args[0], args[1])
+			if err != nil {
+				return err
+			}
 
 			ctx, cancel := context.WithTimeout(cmd.Context(), searchctx.CommandLimit)
 			defer cancel()

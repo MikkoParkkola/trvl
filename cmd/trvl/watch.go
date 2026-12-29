@@ -111,6 +111,12 @@ Examples:
 				origin = ""
 			}
 
+			if watchType == "flight" && origin != "" {
+				if origin, destination, err = routeArgs(origin, destination); err != nil {
+					return err
+				}
+			}
+
 			w := watch.Watch{
 				Type:              watchType,
 				Origin:            origin,

@@ -30,7 +30,7 @@ func exploreCmd() *cobra.Command {
 		Short: "Discover cheapest destinations from an airport",
 		Long: `Explore flight destinations from an airport, sorted by price.
 
-ORIGIN is an IATA airport code (e.g. HEL, JFK, NRT). It is optional: omit it
+ORIGIN is a city ("New York") or an airport code (JFK). It is optional: omit it
 and trvl resolves it from your saved home airport or current location (geo-IP,
 best-effort; disable with --no-geo).
 Returns a list of destinations with the cheapest available prices.
@@ -50,10 +50,6 @@ Examples:
 			origin, err := resolveCLIOrigin(cmd.Context(), originArg, format, noGeo)
 			if err != nil {
 				return err
-			}
-
-			if err := models.ValidateIATA(origin); err != nil {
-				return fmt.Errorf("invalid origin: %w", err)
 			}
 
 			// Default dates: next 30 days.

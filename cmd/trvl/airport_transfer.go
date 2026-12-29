@@ -42,8 +42,12 @@ Examples:
 			ctx, cancel := context.WithTimeout(cmd.Context(), 45*time.Second)
 			defer cancel()
 
+			airport, err := airportArg("airport", args[0])
+			if err != nil {
+				return err
+			}
 			input := trip.AirportTransferInput{
-				AirportCode: args[0],
+				AirportCode: airport,
 				Destination: args[1],
 				Date:        args[2],
 				ArrivalTime: arrivalAfter,

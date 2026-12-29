@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
@@ -30,7 +29,7 @@ func tripCostCmd() *cobra.Command {
 		Long: `Calculate the total estimated cost for a trip including outbound flight,
 return flight, and hotel accommodation at the destination.
 
-ORIGIN and DESTINATION are IATA airport codes (e.g. HEL, BCN, JFK).
+ORIGIN and DESTINATION are cities ("New York") or airport codes (JFK).
 Flights are priced per person; hotels are per room.
 
 Examples:
@@ -39,8 +38,10 @@ Examples:
   trvl trip-cost JFK LHR --depart 2026-08-01 --return 2026-08-10 --currency USD --format json`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			origin := strings.ToUpper(args[0])
-			dest := strings.ToUpper(args[1])
+			origin, dest, err := routeArgs(args[0], args[1])
+			if err != nil {
+				return err
+			}
 
 			ctx, cancel := context.WithTimeout(cmd.Context(), searchctx.CommandLimit)
 			defer cancel()

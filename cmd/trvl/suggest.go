@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/destinations"
@@ -29,7 +28,7 @@ func suggestCmd() *cobra.Command {
 		Short: "Get smart date suggestions with pricing insights",
 		Long: `Find the cheapest travel dates and get pricing insights.
 
-ORIGIN and DESTINATION are IATA airport codes (e.g. HEL, BCN, NRT).
+ORIGIN and DESTINATION are cities ("New York") or airport codes (JFK).
 Analyzes prices around your target date and returns the cheapest options
 along with insights like weekday vs weekend savings.
 
@@ -39,14 +38,9 @@ Examples:
   trvl suggest JFK LHR --around 2026-08-01 --format json`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			origin := strings.ToUpper(args[0])
-			dest := strings.ToUpper(args[1])
-
-			if err := models.ValidateIATA(origin); err != nil {
-				return fmt.Errorf("invalid origin: %w", err)
-			}
-			if err := models.ValidateIATA(dest); err != nil {
-				return fmt.Errorf("invalid destination: %w", err)
+			origin, dest, err := routeArgs(args[0], args[1])
+			if err != nil {
+				return err
 			}
 
 			if around == "" {

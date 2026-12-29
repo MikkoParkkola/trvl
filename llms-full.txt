@@ -224,7 +224,7 @@ Flags:
 - --from string: Earliest departure date YYYY-MM-DD (required)
 - --max-nights int (default 4): Maximum trip length in nights
 - --min-nights int (default 2): Minimum trip length in nights
-- --origin string: Origin IATA code (default: first home_airport)
+- --origin string: Origin city or airport code (default: first home_airport)
 - --top int (default 5): Number of results to show
 - --until string: Latest return date YYYY-MM-DD (required)
 
@@ -555,7 +555,7 @@ Flags:
 - --dates stringSlice: Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); the first flight on START, the flight home on END
 - --format string (default table): Output format: table, json
 - --nights intSlice: Nights in each city, in the order of --visit (e.g. 3,2,2); default: spread evenly between the dates
-- --visit stringSlice: Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)
+- --visit stringSlice: Cities to visit (comma-separated cities or airport codes, e.g. Barcelona,FCO,CDG)
 
 ### trvl multidest
 
@@ -1471,7 +1471,7 @@ Flags:
 - --max-nights int (default 7): Maximum trip length in nights
 - --min-nights int (default 3): Minimum trip length in nights
 - --no-geo bool: Disable geo-IP origin detection (also via TRVL_NO_GEO=1)
-- --origin string: Origin IATA code (default: first home_airport from preferences)
+- --origin string: Origin city or airport code (default: first home_airport from preferences)
 - --prefer stringArray: Preferred interval: YYYY-MM-DD:YYYY-MM-DD (repeatable)
 - --to string: Destination city or IATA code (required)
 - --top int (default 5): Number of windows to show

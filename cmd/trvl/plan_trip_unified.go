@@ -38,7 +38,7 @@ Each domain runs in isolation — if one provider fails or times out, the other
 domains still return, clearly flagged in the per-domain status list. Nothing is
 fabricated: a domain with no priced result is reported, never guessed.
 
-origin and destination are IATA airport codes for flights; the same values seed
+origin and destination are cities or airport codes for flights; the same values seed
 the ground "from"/"to" and the hotel location (override the hotel location with
 --hotel).
 
@@ -48,8 +48,10 @@ Examples:
   trvl plan-all HEL BCN 2026-08-01 --hotel "Barcelona" --format json`,
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			origin := strings.ToUpper(strings.TrimSpace(args[0]))
-			destination := strings.ToUpper(strings.TrimSpace(args[1]))
+			origin, destination, err := routeArgs(args[0], args[1])
+			if err != nil {
+				return err
+			}
 			departDate := strings.TrimSpace(args[2])
 
 			plan := tripcoalesce.Plan(cmd.Context(), tripcoalesce.Params{
