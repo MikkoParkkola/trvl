@@ -54,13 +54,9 @@ func WithReturnPrices(ctx context.Context, origin, destination string, opts Date
 		ctx = withDateSweep(ctx) // one stop list for every stay length
 		weeks := make(chan returnPrices, 1)
 		go func() { weeks <- kiwiReturnWeeks(ctx, origin, destination, days, opts, nights) }()
-		if session, err := skiplaggedInitSession(ctx); err != nil {
-			slog.Debug("skiplagged calendar: no session", "error", logredact.Err(err))
-		} else {
-			for _, n := range nights {
-				for _, row := range skiplaggedCalendar(ctx, session, origin, destination, days, opts, n) {
-					fares.cheapest.keepCheaper(n, row)
-				}
+		for _, n := range nights {
+			for _, row := range skiplaggedCalendar(ctx, origin, destination, days, opts, n) {
+				fares.cheapest.keepCheaper(n, row)
 			}
 		}
 		fares.kiwi = <-weeks

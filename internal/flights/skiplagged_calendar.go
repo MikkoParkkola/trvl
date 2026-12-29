@@ -29,7 +29,7 @@ const (
 // from Skiplagged's price calendar, by departure day. A day the calendar does
 // not name is absent: that says nothing about whether it has flights. A failed
 // request leaves its days absent too, so the caller searches them one by one.
-func skiplaggedCalendar(ctx context.Context, session, origin, destination string, days []time.Time, opts DateSearchOptions, nights int) map[string]models.DatePriceResult {
+func skiplaggedCalendar(ctx context.Context, origin, destination string, days []time.Time, opts DateSearchOptions, nights int) map[string]models.DatePriceResult {
 	priced := map[string]models.DatePriceResult{}
 	currency := RankingCurrency(SearchOptions{Currency: opts.Currency})
 	for len(days) > 0 {
@@ -39,7 +39,7 @@ func skiplaggedCalendar(ctx context.Context, session, origin, destination string
 		block := days[:min(len(days), skiplaggedCalendarDays)]
 		days = days[len(block):]
 		middle := block[len(block)/2]
-		raw, err := skiplaggedMCPCall(ctx, session, "sk_flex_departure_calendar", map[string]any{
+		raw, err := skiplaggedMCPCall(ctx, "sk_flex_departure_calendar", map[string]any{
 			"origin":        origin,
 			"destination":   destination,
 			"departureDate": middle.Format(time.DateOnly),

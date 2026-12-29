@@ -77,54 +77,20 @@ func jsonOneLine(s string) string {
 	return string(out)
 }
 
-// newSkiplaggedTestServer spins up an httptest server that answers the
-// MCP initialize handshake by emitting an Mcp-Session-Id header, then
-// answers a single tools/call by returning the fixed flights body.
-// The returned closer must be called by the test.
-func newSkiplaggedTestServer(t *testing.T, sessionID string, body string) (*httptest.Server, func()) {
+// newSkiplaggedTestServer answers a tools/call with the fixed body, and refuses
+// every other method.
+func newSkiplaggedTestServer(t *testing.T, body string) (*httptest.Server, func()) {
 	t.Helper()
-	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "expected POST", http.StatusMethodNotAllowed)
-			return
-		}
 		var rpc skiplaggedRPCRequest
-		if err := json.NewDecoder(r.Body).Decode(&rpc); err != nil {
-			http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
+		if err := json.NewDecoder(r.Body).Decode(&rpc); err != nil || r.Method != http.MethodPost || rpc.Method != "tools/call" {
+			http.Error(w, "want a posted tools/call", http.StatusBadRequest)
 			return
 		}
-
-		switch rpc.Method {
-		case "initialize":
-			if sessionID != "" {
-				w.Header().Set("Mcp-Session-Id", sessionID)
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
-		case "tools/call":
-			// Verify session header propagation only when the
-			// test harness configured a session ID.
-			if sessionID != "" {
-				if got := r.Header.Get("Mcp-Session-Id"); got != sessionID {
-					http.Error(w, "missing/incorrect Mcp-Session-Id: "+got, http.StatusUnauthorized)
-					return
-				}
-			}
-			calls++
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(body))
-		default:
-			http.Error(w, "unsupported method: "+rpc.Method, http.StatusBadRequest)
-		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
 	}))
-	closer := func() {
-		srv.Close()
-		_ = calls // silence linter on unused
-	}
-	return srv, closer
+	return srv, srv.Close
 }
 
 // fixedSkiplaggedRoundTripBody is a single native round-trip fare: one
@@ -161,7 +127,7 @@ const fixedSkiplaggedRoundTripBody = `{
 }`
 
 func TestSearchSkiplagged_NativeRoundTrip(t *testing.T) {
-	srv, closer := newSkiplaggedTestServer(t, "test-sess-rt", fixedSkiplaggedRoundTripBody)
+	srv, closer := newSkiplaggedTestServer(t, fixedSkiplaggedRoundTripBody)
 	defer closer()
 	defer skiplaggedSetEndpointForTest(srv.URL)()
 
@@ -221,7 +187,7 @@ func TestRunSkiplaggedProvider_OneWaySuppressed(t *testing.T) {
 }
 
 func TestSearchSkiplagged_Success(t *testing.T) {
-	srv, closer := newSkiplaggedTestServer(t, "test-sess-001", fixedSkiplaggedFlightsBody)
+	srv, closer := newSkiplaggedTestServer(t, fixedSkiplaggedFlightsBody)
 	defer closer()
 	defer skiplaggedSetEndpointForTest(srv.URL)()
 
@@ -283,7 +249,7 @@ func TestSearchSkiplagged_Success(t *testing.T) {
 }
 
 func TestSearchSkiplagged_SSEFraming(t *testing.T) {
-	srv, closer := newSkiplaggedTestServer(t, "test-sess-002", fixedSkiplaggedSSEBody)
+	srv, closer := newSkiplaggedTestServer(t, fixedSkiplaggedSSEBody)
 	defer closer()
 	defer skiplaggedSetEndpointForTest(srv.URL)()
 
@@ -301,7 +267,7 @@ func TestSearchSkiplagged_SSEFraming(t *testing.T) {
 
 func TestSearchSkiplagged_RPCError(t *testing.T) {
 	body := `{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"Invalid arguments for tool sk_flights_search"}}`
-	srv, closer := newSkiplaggedTestServer(t, "", body)
+	srv, closer := newSkiplaggedTestServer(t, body)
 	defer closer()
 	defer skiplaggedSetEndpointForTest(srv.URL)()
 
@@ -324,7 +290,7 @@ func TestSearchSkiplagged_RPCError(t *testing.T) {
 // caller can act on it.
 func TestSearchSkiplagged_ToolErrorEnvelope(t *testing.T) {
 	body := `{"jsonrpc":"2.0","id":2,"result":{"isError":true,"content":[{"type":"text","text":"Failed to fetch from search: Invalid range for depart. Must be no greater than 2027-03-22."}]}}`
-	srv, closer := newSkiplaggedTestServer(t, "", body)
+	srv, closer := newSkiplaggedTestServer(t, body)
 	defer closer()
 	defer skiplaggedSetEndpointForTest(srv.URL)()
 
@@ -510,7 +476,7 @@ func TestSkiplaggedMCPCallRetriesOn429(t *testing.T) {
 	restore := skiplaggedSetEndpointForTest(srv.URL)
 	defer restore()
 
-	raw, err := skiplaggedMCPCall(context.Background(), "", "sk_flights_search", map[string]any{})
+	raw, err := skiplaggedMCPCall(context.Background(), "sk_flights_search", map[string]any{})
 	if err != nil {
 		t.Fatalf("expected success after 429 retry, got error: %v", err)
 	}

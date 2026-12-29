@@ -15,7 +15,7 @@ import (
 // answer in less. "trvl hacks" runs every detector to its end.
 const (
 	answerTime       = 8 * time.Second
-	leastSavingsTime = 2 * time.Second
+	leastSavingsTime = time.Second
 )
 
 // savingsTime is the pass's share of answerTime for a search that began then.
@@ -116,7 +116,8 @@ func attachFlightHackSaving(ctx context.Context, result *models.FlightSearchResu
 	// pass of their own, and share one memo whose calls run within the budget.
 	tctx, cancel := context.WithTimeout(ctx, savingsTime(began))
 	defer cancel()
-	hctx := searchctx.StartSavingsPass(tctx)
+	// Skiplagged takes longer than the pass has, so the pass leaves it alone.
+	hctx := disableSkiplaggedOneWay(searchctx.StartSavingsPass(tctx))
 
 	if saving := composeHackSaving(hctx, req); saving != nil {
 		result.HackSaving = saving

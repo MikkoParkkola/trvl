@@ -4,10 +4,9 @@ package flights
 //
 // Uses the Skiplagged MCP server hosted at the public host
 // `mcp.skiplagged.com` (path `/mcp`) — a Streamable HTTP MCP endpoint
-// (protocol version 2025-06-18) that requires no API key. Each search
-// session begins with an `initialize` handshake that returns an
-// `Mcp-Session-Id` header, then a single `tools/call` to
-// `sk_flights_search` returns the flight list.
+// (protocol version 2025-06-18) that requires no API key and keeps no
+// session: a single `tools/call` to `sk_flights_search`, without a
+// handshake, returns the flight list.
 //
 // Skiplagged is the genre-defining brand for hidden-city ticketing.
 // Their MCP server's `sk_flights_search` tool defaults to
@@ -41,11 +40,6 @@ import (
 // path is appended at request time; tests override the full URL via
 // skiplaggedSetEndpointForTest.
 const skiplaggedMCPEndpointDefault = "https" + "://" + "mcp.skiplagged.com" + "/mcp"
-
-// skiplaggedMCPProtocolVersion is the MCP protocol version Skiplagged's
-// Streamable HTTP endpoint reports during initialize. Verified live on
-// 2026-04-27 against `@skiplagged/mcp v0.0.4`.
-const skiplaggedMCPProtocolVersion = "2025-06-18"
 
 // skiplaggedEnabled controls whether SearchSkiplagged makes live HTTP
 // requests. Set to false in tests that mock the transport to prevent
@@ -105,17 +99,6 @@ type skiplaggedRPCRequest struct {
 type skiplaggedToolCallParams struct {
 	Name      string         `json:"name"`
 	Arguments map[string]any `json:"arguments"`
-}
-
-type skiplaggedInitParams struct {
-	ProtocolVersion string               `json:"protocolVersion"`
-	Capabilities    map[string]any       `json:"capabilities"`
-	ClientInfo      skiplaggedClientInfo `json:"clientInfo"`
-}
-
-type skiplaggedClientInfo struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
 }
 
 type skiplaggedRPCResponse struct {
@@ -192,60 +175,6 @@ type skiplaggedFlightReturn struct {
 
 // ---- MCP session management ----
 
-// skiplaggedInitSession performs the MCP initialize handshake and
-// returns the session ID from the Mcp-Session-Id response header.
-// The session ID must be included in subsequent tool-call requests
-// via the same header on the response.
-func skiplaggedInitSession(ctx context.Context) (string, error) {
-	if err := skiplaggedLimiter.Wait(ctx); err != nil {
-		return "", fmt.Errorf("skiplagged: rate limiter: %w", err)
-	}
-
-	reqBody := skiplaggedRPCRequest{
-		JSONRPC: "2.0",
-		ID:      1,
-		Method:  "initialize",
-		Params: skiplaggedInitParams{
-			ProtocolVersion: skiplaggedMCPProtocolVersion,
-			Capabilities:    map[string]any{},
-			ClientInfo: skiplaggedClientInfo{
-				Name:    "trvl",
-				Version: "1.0",
-			},
-		},
-	}
-
-	reqBytes, err := json.Marshal(reqBody)
-	if err != nil {
-		return "", fmt.Errorf("skiplagged: marshal init: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, skiplaggedEndpoint, bytes.NewReader(reqBytes))
-	if err != nil {
-		return "", fmt.Errorf("skiplagged: build init: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
-
-	resp, err := skiplaggedHTTPClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("skiplagged: init HTTP: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("skiplagged: init HTTP %d", resp.StatusCode)
-	}
-
-	sessionID := resp.Header.Get("Mcp-Session-Id")
-	// Some MCP servers omit the header for stateless session models;
-	// in that case we proceed without one and let the tool call
-	// surface any rejection. Skiplagged returns the header in
-	// practice, but we don't hard-require it.
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
-	return sessionID, nil
-}
-
 // ---- MCP caller ----
 
 // skiplaggedTransientError marks a provider response that is worth one
@@ -279,7 +208,7 @@ func parseRetryAfter(h string) time.Duration {
 		return 0
 	}
 	if secs, err := strconv.Atoi(h); err == nil && secs >= 0 {
-		return time.Duration(secs) * time.Second
+		return time.Duration(min(secs, 86400)) * time.Second // a day; more would overflow
 	}
 	if t, err := http.ParseTime(h); err == nil {
 		if d := time.Until(t); d > 0 {
@@ -300,9 +229,9 @@ func parseRetryAfter(h string) time.Duration {
 // empirically observed as recurring rather than one-off, so a single
 // transparent retry improves caller success without disguising a
 // persistent outage — the second failure surfaces as an error.
-func skiplaggedMCPCall(ctx context.Context, sessionID, toolName string, args map[string]any) (json.RawMessage, error) {
+func skiplaggedMCPCall(ctx context.Context, toolName string, args map[string]any) (json.RawMessage, error) {
 	for attempt := 0; attempt < 2; attempt++ {
-		raw, err := skiplaggedMCPCallOnce(ctx, sessionID, toolName, args)
+		raw, err := skiplaggedMCPCallOnce(ctx, toolName, args)
 		if err == nil {
 			return raw, nil
 		}
@@ -315,7 +244,7 @@ func skiplaggedMCPCall(ctx context.Context, sessionID, toolName string, args map
 				wait = skiplaggedDefaultBackoff
 			}
 			if wait > skiplaggedMaxBackoff {
-				wait = skiplaggedMaxBackoff
+				return nil, err // it named a later time; asking before it only gets refused again
 			}
 			select {
 			case <-ctx.Done():
@@ -330,9 +259,15 @@ func skiplaggedMCPCall(ctx context.Context, sessionID, toolName string, args map
 }
 
 // skiplaggedMCPCallOnce performs a single tools/call without retry.
-func skiplaggedMCPCallOnce(ctx context.Context, sessionID, toolName string, args map[string]any) (json.RawMessage, error) {
+func skiplaggedMCPCallOnce(ctx context.Context, toolName string, args map[string]any) (json.RawMessage, error) {
+	if err := skiplaggedRefusal(); err != nil { // no wait for a turn it cannot use
+		return nil, err
+	}
 	if err := skiplaggedLimiter.Wait(ctx); err != nil {
 		return nil, fmt.Errorf("skiplagged: rate limiter: %w", err)
+	}
+	if err := skiplaggedRefusal(); err != nil {
+		return nil, err
 	}
 
 	reqBody := skiplaggedRPCRequest{
@@ -356,9 +291,6 @@ func skiplaggedMCPCallOnce(ctx context.Context, sessionID, toolName string, args
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	if sessionID != "" {
-		req.Header.Set("Mcp-Session-Id", sessionID)
-	}
 
 	resp, err := skiplaggedHTTPClient.Do(req)
 	if err != nil {
@@ -370,10 +302,9 @@ func skiplaggedMCPCallOnce(ctx context.Context, sessionID, toolName string, args
 		// Rate limited. Honor the Retry-After hint (capped by the
 		// caller) so the single transparent retry returns when the
 		// origin says it is ready, not blindly.
-		return nil, &skiplaggedTransientError{
-			msg:   "skiplagged: rate limited (HTTP 429, transient)",
-			after: parseRetryAfter(resp.Header.Get("Retry-After")),
-		}
+		after := parseRetryAfter(resp.Header.Get("Retry-After"))
+		noteSkiplaggedRefusal(after)
+		return nil, &skiplaggedTransientError{msg: "skiplagged: rate limited (HTTP 429, transient)", after: after}
 	}
 	if resp.StatusCode == http.StatusBadGateway {
 		// Cloudflare 502 from origin overload. Surface as transient
@@ -519,22 +450,21 @@ func searchSkiplagged(ctx context.Context, origin, destination, departureDate st
 		return nil, fmt.Errorf("skiplagged: departure date required")
 	}
 
+	return shareSkiplagged(ctx, origin, destination, departureDate, opts)
+}
+
+// askSkiplagged sends the search and reads its answer.
+func askSkiplagged(ctx context.Context, origin, destination, departureDate string, opts SearchOptions) (*models.FlightSearchResult, error) {
 	tripType := "one-way"
 	if opts.ReturnDate != "" {
 		tripType = "round-trip"
-	}
-
-	slog.Debug("skiplagged session init")
-	sessionID, err := skiplaggedInitSession(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("skiplagged init: %w", err)
 	}
 
 	args := buildSkiplaggedFlightSearchArgs(origin, destination, departureDate, opts)
 	slog.Debug("skiplagged flights search", "origin", origin, "destination", destination,
 		"departureDate", departureDate, "returnDate", opts.ReturnDate)
 
-	raw, err := skiplaggedMCPCall(ctx, sessionID, "sk_flights_search", args)
+	raw, err := skiplaggedMCPCall(ctx, "sk_flights_search", args)
 	if err != nil {
 		return nil, fmt.Errorf("skiplagged flights: %w", err)
 	}

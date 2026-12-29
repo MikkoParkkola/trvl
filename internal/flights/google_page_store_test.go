@@ -469,3 +469,19 @@ func TestStoredAnswerRowSaysHowOldTheFaresAre(t *testing.T) {
 		t.Fatalf("age line = %q", got)
 	}
 }
+
+// The return trip's Google row says it too.
+func TestStoredReturnAnswerSaysHowOldTheFaresAre(t *testing.T) {
+	_, now := storeEnv(t)
+	client, pages := pageCounter(t, []byte(liveRoundTripPage(t)))
+	for _, want := range []string{"", "2026-06-01T11:05:00Z"} {
+		_, rows := searchGoogleNativeRoundTrip(WithGoogleGrant(t.Context()), client, "BER", "BCN", "2026-08-18", "2026-08-25", SearchOptions{}, "")
+		if len(rows) != 1 || rows[0].RetrievedAt != want {
+			t.Fatalf("rows %+v, want one dated %q", rows, want)
+		}
+		*now = now.Add(2 * time.Hour)
+	}
+	if got := pages.Load(); got != 1 {
+		t.Errorf("%d pages, want 1", got)
+	}
+}

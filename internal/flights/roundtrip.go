@@ -135,12 +135,26 @@ func searchRoundTripComposed(ctx context.Context, client *batchexec.Client, orig
 	together(
 		func() {
 			googleRT, googleStatuses = searchGoogleNativeRoundTrip(ctx, client, origin, destination, date, returnDate, opts, "")
-		},
-		func() { outbound, outErr = searchLeg(legCtx, client, origin, destination, date, legOpts) },
-		func() {
-			inbound, inErr = searchLeg(legCtx, client, destination, origin, returnDate, legOpts.wayBack())
+			fareFound(ctx, opts, googleRT)
 		},
 		func() {
+			oneWay := withoutLateFares(legCtx) // one way's fare is no answer, both ways' are
+			together(
+				func() { outbound, outErr = searchLeg(oneWay, client, origin, destination, date, legOpts) },
+				func() {
+					inbound, inErr = searchLeg(oneWay, client, destination, origin, returnDate, legOpts.wayBack())
+				},
+			)
+			if outbound != nil && inbound != nil {
+				bothWays := legOpts
+				bothWays.MaxPrice = opts.MaxPrice
+				fareFound(ctx, bothWays, outbound.Flights, inbound.Flights)
+			}
+		},
+		func() {
+			if skiplaggedOneWayDisabled(ctx) {
+				return // the savings pass has no time for it; the legs' own mark is on legCtx
+			}
 			skiplaggedRT, skiplaggedStatuses = searchSkiplaggedNativeRT(legCtx, client, origin, destination, date, returnDate, opts, cur)
 		},
 		func() {

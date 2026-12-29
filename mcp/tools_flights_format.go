@@ -240,7 +240,7 @@ func rowsLeftOutText(result *models.FlightSearchResult) string {
 	var s string
 	for _, st := range result.ProviderStatuses {
 		switch st.FixHintCode {
-		case models.FixHintRowsLeftOut, models.FixHintGoogleNotAsked, models.FixHintGoogleRetryLink:
+		case models.FixHintRowsLeftOut, models.FixHintGoogleNotAsked, models.FixHintGoogleRetryLink, models.FixHintLateFares:
 			s += " " + st.Name + ": " + st.FixHint + "."
 		}
 	}

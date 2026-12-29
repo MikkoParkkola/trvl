@@ -68,6 +68,6 @@ func flightQueryKey(ctx context.Context, client *batchexec.Client, origin, desti
 // by its own stop list, so two sweeps never share a day: each must apply its
 // own provider stops.
 func callerFlagsKey(ctx context.Context, opts SearchOptions) string {
-	return fmt.Sprintf("|savingsoff=%v|skip1w=%v|prefetch=%v|sweep=%v|rtleg=%v|stops=%p|google=%v|grant=%s",
-		flightSavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx), inDateSweep(ctx), inRoundTripLeg(ctx), stopsOf(ctx), googleEligible(ctx), grantID(ctx))
+	return fmt.Sprintf("|savingsoff=%v|skip1w=%v|prefetch=%v|sweep=%v|rtleg=%v|stops=%p|google=%v|grant=%s|late=%v",
+		flightSavingsOff(ctx, opts.NoHacks), skiplaggedOneWayDisabled(ctx), prefetchDisabled(ctx), inDateSweep(ctx), inRoundTripLeg(ctx), stopsOf(ctx), googleEligible(ctx), grantID(ctx), lateFaresOf(ctx, opts) != nil)
 }

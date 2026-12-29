@@ -233,7 +233,11 @@ Examples:
 					return fmt.Errorf("--provider supports exactly one origin and one destination")
 				}
 			}
-			result, err = searchFlightsCommand(cmd.Context(), providerList, origins, destinations, date, opts)
+			searchCtx := cmd.Context()
+			if format != "json" { // a table can be added to; JSON is printed once
+				searchCtx = flights.WithLateFares(searchCtx)
+			}
+			result, err = searchFlightsCommand(searchCtx, providerList, origins, destinations, date, opts)
 			// The ITA Matrix link is built from the final request, and it is
 			// left out under a saved limit Matrix cannot carry. It is set on
 			// every path that returns a result, a failure's result included.
@@ -335,6 +339,11 @@ Examples:
 			}
 			printPricePosition(os.Stdout, pricePos)
 			printSavings(os.Stdout, savings, time.Now())
+			if flights.FaresLate(result) {
+				if err := printLateFares(cmd.Context(), result, origins[0], destinations[0], date, opts, prefs, cmd.Flags().Changed("max-price"), explain); err != nil {
+					return err
+				}
+			}
 
 			// Additive destination intelligence for the arrival city. destArg is
 			// the user's typed destination (city or airport code); Nominatim

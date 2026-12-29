@@ -86,7 +86,7 @@ func withNearbyDays(ctx context.Context, client *batchexec.Client, origin, desti
 	if composeHackSaving == nil || flightSavingsOff(ctx, opts.NoHacks) {
 		return ctx, func() {}
 	}
-	asking, stop := context.WithCancel(ctx)
+	asking, stop := context.WithCancel(withoutLateFares(ctx)) // another day's fare is no answer
 	done := make(chan struct{})
 	var rows []models.FlightResult
 	go func() {
