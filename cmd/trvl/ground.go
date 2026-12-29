@@ -282,7 +282,11 @@ func quickestLine(routes []models.GroundRoute) string {
 		return ""
 	}
 	r := routes[best]
-	line := fmt.Sprintf("Quickest: %s, %s", r.Type, formatDuration(r.Duration))
+	line := "Quickest"
+	if r.Direction != "" {
+		line += " " + r.Direction
+	}
+	line += fmt.Sprintf(": %s, %s", r.Type, formatDuration(r.Duration))
 	if len(r.Departure.Time) >= 16 && len(r.Arrival.Time) >= 16 {
 		line += fmt.Sprintf(", %s to %s%s", formatGroundTime(r.Departure.Time), formatGroundTime(r.Arrival.Time), daysLater(r))
 	}

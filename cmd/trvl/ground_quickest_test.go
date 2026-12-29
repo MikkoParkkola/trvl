@@ -32,6 +32,11 @@ func TestGroundTableNamesQuickestAndOperators(t *testing.T) {
 	if got := quickestLine([]models.GroundRoute{train, bus}); got != "" {
 		t.Errorf("the list opens with the quickest, yet it says %q", got)
 	}
+	back := train
+	back.Direction = "inbound"
+	if got := quickestLine([]models.GroundRoute{bus, back}); !strings.HasPrefix(got, "Quickest inbound: train") {
+		t.Errorf("a return trip reads %q", got)
+	}
 	if got := quickestLine(nil); got != "" {
 		t.Errorf("no routes: %q", got)
 	}
