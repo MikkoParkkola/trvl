@@ -128,7 +128,7 @@ func look(tokens []token) hit {
 			phrase += " " + t.word
 			plural = plural || t.plural
 		}
-		if e, ok := phrases[phrase]; ok {
+		if e, ok := phrases[phrase]; ok && !kindFollows(e, tokens, n) {
 			h := hit{entry: e, word: phrase, words: n, plural: plural}
 			if e.class == number {
 				h.n, _ = strconv.Atoi(e.value)
@@ -145,6 +145,18 @@ func look(tokens []token) hit {
 		}
 	}
 	return h
+}
+
+// kindFollows reports whether the first n tokens are a phrase like "dos camas",
+// a twin room when it stands alone, and the words after it name the bed: "dos
+// camas dobles". Then the number, the bed and its kind are read one by one.
+func kindFollows(e entry, tokens []token, n int) bool {
+	if e.class != bedKind || strings.Contains(e.value, " ") || n == 1 || n == len(tokens) ||
+		phrases[tokens[n-1].word].class != bedWord {
+		return false
+	}
+	// The kind may be a phrase that starts at the bed: "camas individuales".
+	return look(tokens[n-1:]).class == bedKind || look(tokens[n:]).class == bedKind
 }
 
 // parseNumber reads "1,044" and "1.044" as thousands and "22.1" and "22,1" as

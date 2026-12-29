@@ -75,12 +75,12 @@ var lexicon = []struct {
 	{bedKind, "queen bed", "queenbed, keskisuuri parisanky, keskisuurta parisankya, queensize bett"},
 	// Sellers use "grand lit" for a queen bed, others for any double one.
 	{bedKind, "grand-lit bed", "grand lit"},
-	{bedKind, "double", "double, doppelzimmer, tweepersoonskamer, doble, doppia, matrimonio, de matrimonio, matrimoniale, duplo, dupla, de casal, dubbelrum, kahden hengen, doppel"},
+	{bedKind, "double", "double, doppelzimmer, tweepersoonskamer, doble, doppia, matrimonio, de matrimonio, matrimoniale, matrimoniali, duplo, dupla, de casal, dubbelrum, kahden hengen, doppel"},
 	{bedKind, "double bed", "full bed, full size bed, taysikokoinen sanky, parisanky, doppelbett, tweepersoonsbed, dubbelsang, lit deux places, lit 2 place"},
 	{bedKind, "double beds", "taysikokoista sankya, parisankya, doppelbetten, tweepersoonsbedden, dubbelsangar"},
-	{bedKind, "twin", "twin, zweibettzimmer, dos camas, deux lit, twee bedden, due letti, tvabaddsrum, lits jumeaux, jumeaux"},
+	{bedKind, "twin", "twin, zweibettzimmer, dos camas, deux lit, twee bedden, due letti, tvabaddsrum, jumeaux"},
 	{bedKind, "twin bed", "single bed, lit simple, lit 1 place, lit une place, einzelbett, eenpersoonsbed, cama individual, letto singolo, yhden hengen sanky, cama de solteiro, enkelsang"},
-	{bedKind, "twin beds", "letti singoli, einzelbetten, eenpersoonsbedden, yhden hengen sankya, enkelsangar, camas individuales"},
+	{bedKind, "twin beds", "lits jumeaux, letti singoli, einzelbetten, eenpersoonsbedden, yhden hengen sankya, enkelsangar, camas individuales"},
 	{bedKind, "sofa bed", "sofa bed, sofabed, sleeper sofa, sofa sleeper, pull out sofa, double sofa bed, twin sofa bed, queen sofa bed, king sofa bed, single sofa bed, full sofa bed, queen sleeper sofa, canape lit, canape convertible, schlafsofa, schlafcouch, slaapbank, sofa cama, divano letto, vuodesohva, baddsoffa"},
 
 	{place, "sea", "sea, ocean, mer, meer, zee, mar, mare, meri, merelle, hav, havet"},

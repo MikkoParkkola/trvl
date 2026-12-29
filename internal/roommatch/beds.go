@@ -23,7 +23,8 @@ func readBeds(line []hit, where field) choice {
 	lastOr := -1
 	for i := range line {
 		h := &line[i]
-		if h.class == or {
+		// "Of" is Dutch for "or" when it comes straight after a bed.
+		if h.class == or || h.word == "of" && i > 0 && (line[i-1].class == bedKind || line[i-1].class == bedWord) {
 			lastOr = i
 		}
 		if h.class != bedKind {
