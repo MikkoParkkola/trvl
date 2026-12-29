@@ -1,6 +1,7 @@
 package roommatch
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -151,6 +152,71 @@ func TestBedsInWords(t *testing.T) {
 		{a: suite("1 grand lit"), b: suite("1 king bed"), want: Different, why: byBed},
 		{a: suite("1 grand lit"), b: suite("Un grand lit"), want: Same, why: byName},
 	})
+}
+
+// "Dos camas" alone is a twin room, but the word after it may name the bed.
+func TestTheKindAfterTheNumberOfBeds(t *testing.T) {
+	const singles, doubles, either = "2 single beds", "2 double beds", "1 double bed or 2 single beds"
+	for _, c := range []struct{ words, english string }{
+		{"dos camas individuales", singles},
+		{"2 camas individuales", singles},
+		{"dos camas dobles", doubles},
+		{"2 camas dobles", doubles},
+		{"dos camas de matrimonio", doubles},
+		{"dos camas queen", "2 queen beds"},
+		{"una cama doble o dos camas individuales", either},
+		{"1 cama doble o 2 camas individuales", either},
+
+		{"deux lits simples", singles},
+		{"deux lits jumeaux", singles},
+		{"deux lits une place", singles},
+		{"2 lits simples", singles},
+		{"deux lits doubles", doubles},
+		{"deux lits deux places", doubles},
+		{"2 lits doubles", doubles},
+		{"deux lits king size", "2 king beds"},
+		{"un lit double ou deux lits simples", either},
+		{"1 lit double ou 2 lits simples", either},
+
+		{"due letti singoli", singles},
+		{"2 letti singoli", singles},
+		{"due letti matrimoniali", doubles},
+		{"2 letti matrimoniali", doubles},
+		{"un letto matrimoniale o due letti singoli", either},
+		{"1 letto matrimoniale o 2 letti singoli", either},
+
+		{"twee eenpersoonsbedden", singles},
+		{"2 eenpersoonsbedden", singles},
+		{"twee tweepersoonsbedden", doubles},
+		{"twee bedden queensize", "2 queen beds"},
+		{"een tweepersoonsbed of twee eenpersoonsbedden", either},
+		{"1 tweepersoonsbed of 2 eenpersoonsbedden", either},
+
+		{"ein Doppelbett oder zwei Einzelbetten", either},
+		{"uma cama de casal ou duas camas de solteiro", either},
+		{"duas camas de casal", doubles},
+		{"yksi parisänky tai kaksi yhden hengen sänkyä", either},
+		{"en dubbelsäng eller två enkelsängar", either},
+
+		// A phrase that already names the bed keeps its last word.
+		{"un sofá cama individual", "1 sofa bed"},
+		{"un canapé-lit 1 place", "1 sofa bed"},
+	} {
+		want := Read(room("Suite", c.english)).beds
+		for _, o := range []Offer{room("Suite", c.words), {Name: "Suite, " + c.words}, {Name: "Suite", Bed: c.words}} {
+			if got := Read(o).beds; len(want) == 0 || !reflect.DeepEqual(got, want) {
+				t.Errorf("%+v: read %v, want %v", o, got, want)
+			}
+		}
+	}
+	for _, words := range []string{"dos camas", "deux lits", "due letti", "twee bedden"} {
+		check(t, pair{a: room("Superior, " + words), b: room("Superior Twin"), want: Same, why: byName})
+		if got := Read(room("Suite", "Con "+words+".")).beds; got != nil {
+			t.Errorf("%q in a text names no kind of bed, read %v", words, got)
+		}
+	}
+	// In English "of" is no choice.
+	check(t, pair{a: room("Suite", "A king bed with a view of the park and 2 single beds."), b: room("Suite", "1 king bed and 2 single beds, park view."), want: Same, why: byPromise})
 }
 
 func TestOtherFacts(t *testing.T) {
