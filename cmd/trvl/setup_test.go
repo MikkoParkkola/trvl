@@ -230,7 +230,7 @@ func TestSetupPromptIATA_InvalidThenValid(t *testing.T) {
 	}
 
 	out := readAll(t, stdout)
-	if !strings.Contains(out, "Invalid IATA code") {
+	if !strings.Contains(out, "not an IATA airport code") {
 		t.Errorf("expected invalid IATA error in output, got:\n%s", out)
 	}
 }

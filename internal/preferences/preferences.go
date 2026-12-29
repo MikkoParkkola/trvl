@@ -283,6 +283,8 @@ func LoadFrom(path string) (*Preferences, error) {
 		p.MinHotelRating *= 2
 	}
 
+	p.homeAirportsAsCodes()
+
 	// Default-populate NearbyAirports when not set.
 	if len(p.NearbyAirports) == 0 {
 		p.NearbyAirports = defaultNearbyAirports()
