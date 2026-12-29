@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,5 +131,31 @@ func TestHandleArbitrageReport_BadCabinFareErrors(t *testing.T) {
 	}, nil, nil, nil)
 	if err == nil {
 		t.Error("expected error for malformed cabin fare input")
+	}
+}
+
+// A lower hotel price given as text says nothing about the room or its terms,
+// so the report must not present it as a sure saving.
+func TestArbitrageReportLowerHotelPriceIsNotASureSaving(t *testing.T) {
+	// No date: the currency engine is skipped and nothing leaves the machine.
+	_, out, err := handleArbitrageReport(context.Background(), map[string]any{
+		"origin": "HEL", "destination": "LHR",
+		"rebooks": []any{"Grand:300:240:EUR"},
+	}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, ok := out.(arbreport.ArbReport)
+	if !ok {
+		t.Fatalf("result is %T", out)
+	}
+	if len(report.Opportunities) != 1 {
+		t.Fatalf("opportunities = %+v, want one", report.Opportunities)
+	}
+	if got := report.Opportunities[0]; got.EstimatedSaving != 60 || got.Confidence != arbreport.ConfidenceLow {
+		t.Errorf("got saving %.0f with confidence %q, want 60 with %q", got.EstimatedSaving, got.Confidence, arbreport.ConfidenceLow)
+	}
+	if desc := arbitrageReportTool().InputSchema.Properties["rebooks"].Description; !strings.Contains(desc, "whole stay") {
+		t.Errorf("the tool does not say prices are for the whole stay: %q", desc)
 	}
 }
