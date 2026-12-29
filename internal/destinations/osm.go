@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -120,9 +121,12 @@ type overpassCenter struct {
 	Lon float64 `json:"lon"`
 }
 
-// osmOut asks for every match, up to a bound: Overpass orders by id, so a small
-// limit would not give the nearest places.
-const osmOut = "out center 1000;"
+// osmOut asks for every match, up to osmMax: Overpass orders by id, so a cut
+// list may miss the nearest places. fetchPOIs then asks for a smaller circle.
+const (
+	osmMax = 1000
+	osmOut = "out center 1000;"
+)
 
 // GetNearbyPOIs fetches points of interest near a location using OSM Overpass.
 func GetNearbyPOIs(ctx context.Context, lat, lon float64, radiusMeters int, category string) ([]models.NearbyPOI, error) {
@@ -133,13 +137,15 @@ func GetNearbyPOIs(ctx context.Context, lat, lon float64, radiusMeters int, cate
 		radiusMeters = 5000
 	}
 
-	return fetchPOIs(ctx, buildOverpassQuery(lat, lon, radiusMeters, category), lat, lon, category)
+	return fetchPOIs(ctx, func(radius int) string {
+		return buildOverpassQuery(lat, lon, radius, category)
+	}, radiusMeters, lat, lon, category)
 }
 
-// fetchPOIs runs an Overpass query and returns the 20 places nearest to the
-// point. category is the type of a place whose tags name none.
-func fetchPOIs(ctx context.Context, query string, lat, lon float64, category string) ([]models.NearbyPOI, error) {
-	cacheKey := query
+// fetchPOIs runs the Overpass query for a radius and returns the 20 places
+// nearest to the point. category is the type of a place whose tags name none.
+func fetchPOIs(ctx context.Context, query func(radius int) string, radius int, lat, lon float64, category string) ([]models.NearbyPOI, error) {
+	cacheKey := query(radius)
 
 	osmCache.RLock()
 	if entry, ok := osmCache.entries[cacheKey]; ok && time.Since(entry.fetched) < osmCacheTTL {
@@ -148,6 +154,54 @@ func fetchPOIs(ctx context.Context, query string, lat, lon float64, category str
 	}
 	osmCache.RUnlock()
 
+	elements, err := askOverpass(ctx, cacheKey)
+	if err != nil {
+		return nil, err
+	}
+	// A cut list says nothing about distance. The smaller circles come whole;
+	// what the wider ones gave stays, in case the small one holds few places.
+	for r := radius / 4; len(elements) >= osmMax && r >= 50; r /= 4 {
+		closer, err := askOverpass(ctx, query(r))
+		if err != nil {
+			return nil, err
+		}
+		cut := len(closer) >= osmMax
+		seen := make(map[string]bool, len(closer))
+		for _, e := range closer {
+			seen[e.Type+strconv.FormatInt(e.ID, 10)] = true
+		}
+		for _, e := range elements {
+			if !seen[e.Type+strconv.FormatInt(e.ID, 10)] {
+				closer = append(closer, e)
+			}
+		}
+		elements = closer
+		if !cut {
+			break
+		}
+	}
+
+	pois := parseOverpassElements(elements, lat, lon, category)
+
+	// Sort by distance.
+	sort.Slice(pois, func(i, j int) bool {
+		return pois[i].Distance < pois[j].Distance
+	})
+
+	// Cap at 20 results.
+	if len(pois) > 20 {
+		pois = pois[:20]
+	}
+
+	osmCache.Lock()
+	osmCache.entries[cacheKey] = osmCacheEntry{pois: pois, fetched: time.Now()}
+	osmCache.Unlock()
+
+	return pois, nil
+}
+
+// askOverpass sends one query and returns its elements.
+func askOverpass(ctx context.Context, query string) ([]overpassElement, error) {
 	if err := waitForOSMRateLimit(ctx); err != nil {
 		return nil, err
 	}
@@ -179,27 +233,12 @@ func fetchPOIs(ctx context.Context, query string, lat, lon float64, category str
 		return nil, fmt.Errorf("parse overpass response: %w", err)
 	}
 
-	if len(ovResp.Elements) == 0 && strings.Contains(ovResp.Remark, "error") {
+	// A query that ran out of time or memory may still carry some elements.
+	if strings.Contains(ovResp.Remark, "error") {
 		return nil, fmt.Errorf("overpass: %s", ovResp.Remark)
 	}
 
-	pois := parseOverpassElements(ovResp.Elements, lat, lon, category)
-
-	// Sort by distance.
-	sort.Slice(pois, func(i, j int) bool {
-		return pois[i].Distance < pois[j].Distance
-	})
-
-	// Cap at 20 results.
-	if len(pois) > 20 {
-		pois = pois[:20]
-	}
-
-	osmCache.Lock()
-	osmCache.entries[cacheKey] = osmCacheEntry{pois: pois, fetched: time.Now()}
-	osmCache.Unlock()
-
-	return pois, nil
+	return ovResp.Elements, nil
 }
 
 // buildOverpassQuery constructs an Overpass QL query.

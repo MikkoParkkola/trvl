@@ -19,6 +19,12 @@ func TestParseRSS_OnlyPricedOffers(t *testing.T) {
 <item><title>Three nights in Rome</title><description>&lt;p&gt;Save £100. A room for two from just £1,193 per person.&lt;/p&gt;</description></item>
 <item><title>Spa weekend</title><description>starting at 99€ a night</description></item>
 <item><title>Flights from London to Bali for £423</title></item>
+<item><title>Save £100 on a weekend in Rome</title><description>Book from £399</description></item>
+<item><title>Lisbon in May</title><description>Worth $900, now from 1 299 € with £50 off</description></item>
+<item><title>How to use a $300 travel credit</title><category>Guides</category></item>
+<item><title>Get £20 off hotels</title></item>
+<item><title>Beach week for $700</title><category>London → Nowhereville</category><category>Nowhereville → Rome</category></item>
+<item><title>City week for $800</title><category>London, UK → Rome, Italy</category></item>
 </channel></rss>`), "fly4free")
 	if err != nil {
 		t.Fatal(err)
@@ -27,6 +33,10 @@ func TestParseRSS_OnlyPricedOffers(t *testing.T) {
 		{Title: "Three nights in Rome", Price: 1193, Currency: "GBP"},
 		{Title: "Spa weekend", Price: 99, Currency: "EUR"},
 		{Title: "Flights from London to Bali for £423", Price: 423, Currency: "GBP", Origin: "London", Destination: "Bali"},
+		{Title: "Save £100 on a weekend in Rome", Price: 399, Currency: "GBP"},
+		{Title: "Lisbon in May", Price: 1299, Currency: "EUR"},
+		{Title: "Beach week for $700", Price: 700, Currency: "USD"},
+		{Title: "City week for $800", Price: 800, Currency: "USD", Origin: "London", Destination: "Rome"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d deals, want %d: %+v", len(got), len(want), got)
@@ -79,6 +89,8 @@ func TestExtractPriceReadsWholeAmounts(t *testing.T) {
 	}{
 		"£1,299": {1299, "GBP"}, "$2,150.50": {2150.5, "USD"}, "CA$450": {450, "CAD"},
 		"NZ$99": {99, "NZD"}, "EUR 1.299": {1299, "EUR"}, "595 SEK": {595, "SEK"}, "from 1 299 €": {1299, "EUR"},
+		"£1 299": {1299, "GBP"}, "Rome for 595 eur": {595, "EUR"}, "£99 2027": {99, "GBP"}, "Rome 2027 299 €": {299, "EUR"},
+		"5 European cities for $80": {80, "USD"}, "£1,299pp": {1299, "GBP"},
 	} {
 		if p, c := extractPrice(text); p != want.price || c != want.currency {
 			t.Errorf("extractPrice(%q) = %v %s, want %v %s", text, p, c, want.price, want.currency)

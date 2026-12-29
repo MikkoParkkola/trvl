@@ -743,3 +743,11 @@ func TestFormatDestinationCard_Full(t *testing.T) {
 		}
 	}
 }
+
+// A script sees by the exit status that no feed answered.
+func TestPrintDealsTable_AllFeedsFailed(t *testing.T) {
+	err := printDealsTable(context.Background(), "", &deals.DealsResult{Error: "fly4free: HTTP 503"})
+	if err == nil || !strings.Contains(err.Error(), "HTTP 503") {
+		t.Errorf("error = %v, want the feed failure", err)
+	}
+}

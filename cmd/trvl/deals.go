@@ -70,12 +70,7 @@ Examples:
 
 func printDealsTable(ctx context.Context, targetCurrency string, result *deals.DealsResult) error {
 	if !result.Success {
-		if result.Error != "" {
-			_, _ = fmt.Fprintf(os.Stderr, "No deals found: %s\n", result.Error)
-		} else {
-			_, _ = fmt.Fprintln(os.Stderr, "No deals found.")
-		}
-		return nil
+		return fmt.Errorf("no deal feed answered: %s", result.Error)
 	}
 	if result.Error != "" {
 		_, _ = fmt.Fprintf(os.Stderr, "Some sources failed: %s\n", result.Error)

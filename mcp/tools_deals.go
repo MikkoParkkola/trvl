@@ -103,6 +103,9 @@ func handleSearchDeals(ctx context.Context, args map[string]any, elicit ElicitFu
 		scope = originsRaw
 	}
 	_, _ = fmt.Fprintf(&sb, "Found %d travel deals for %s:\n\n", result.Count, scope)
+	if result.Error != "" {
+		_, _ = fmt.Fprintf(&sb, "Some sources failed: %s\n\n", result.Error)
+	}
 
 	limit := result.Count
 	if limit > 10 {

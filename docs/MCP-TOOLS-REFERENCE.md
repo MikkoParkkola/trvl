@@ -30,7 +30,7 @@ Dates in the compact examples are illustrative; use future dates for live provid
 | **plan_journey** | Leave-By Scheduler: when to leave home to reach the gate comfortably (check-in + security buffer, conservative, never optimistic). Pass `origin` to auto-stitch the home→airport leg; `as_ics` returns a calendar event with a leave-home alarm | "when do I leave for my 09:40 HEL flight?" |
 | **search_cars** | Search rental cars with provider statuses when optional credentials are missing | HEL, Jul 1-4, compact |
 | **search_restaurants** | List restaurants near a place, nearest first (OpenStreetMap) | Barcelona, italian cuisine |
-| **search_deals** | Travel deals from 4 RSS feeds (error fares, flash sales) | Deals from HEL under EUR 400 |
+| **search_deals** | Priced travel offers from Fly4Free and Holiday Pirates | Deals from HEL under EUR 400 |
 | **plan_trip** | Plan a complete trip — flights + hotel in one parallel search | AMS→PRG, Jun 15–18, EUR |
 | **search_route** | Multi-modal routing combining flights, trains, buses and ferries | Helsinki → Dubrovnik, arrive by 2026-04-10 |
 | **get_weather** | Get a weather forecast for any city (Open-Meteo, up to 14 days). Pass `city` or its alias `location`, plus optional `from_date` and `to_date` | Prague, weekend forecast |

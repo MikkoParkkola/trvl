@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -174,7 +175,7 @@ func ParseRSS(data []byte, source string) ([]Deal, error) {
 		// in the text; an entry without any price is an article, not an offer.
 		extractPriceAndRoute(&d)
 		if d.Price <= 0 {
-			if m := textPrice.FindStringSubmatch(text); m != nil {
+			if m := textPrice.FindStringSubmatch(saving.ReplaceAllString(text, " ")); m != nil {
 				d.Price, d.Currency = extractPrice(m[1])
 			}
 		}
@@ -201,26 +202,30 @@ func ParseRSS(data []byte, source string) ([]Deal, error) {
 
 // Regex patterns for extracting price, origin, destination from RSS titles.
 var (
-	// amount is plain or grouped by comma or dot, with optional decimals.
-	amount = `((?:\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,]\d{1,2})?)`
-	// "$299", "US$199" or "CA$450"
-	dollarPrice = regexp.MustCompile(`(US|CA|AU|NZ|HK|SG)?\$\s*` + amount)
-	// "EUR 595" or "EUR595"
-	codePrice = regexp.MustCompile(`(?i)(EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK)\s*` + amount)
-	// "595 EUR"
-	priceCode  = regexp.MustCompile(amount + `\s*(EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK)`)
-	poundPrice = regexp.MustCompile(`£\s*` + amount)
+	// moneySign and moneyCode name a currency: "£", "US$", "EUR".
+	moneySign = `(?:(?:US|CA|AU|NZ|HK|SG)?\$|[£€])`
+	moneyCode = `(?i:EUR|GBP|USD|CHF|SEK|NOK|DKK|PLN|CZK)`
+	currency  = regexp.MustCompile(moneySign + `|` + moneyCode)
+
+	// amount is plain, or grouped by space, no-break space, narrow no-break
+	// space, dot or comma, with optional decimals. The patterns below ask for
+	// a non-digit around it, so that "€99 2027" is 99.
+	amount = `(?:\d{1,3}(?:[ \x{00a0}\x{202f}.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)`
+	// amountAfter and amountBefore read the amount next to a currency, with
+	// the gap between them in its own group.
+	amountAfter  = regexp.MustCompile(`^([\s\x{00a0}\x{202f}]*)(` + amount + `)(?:\D|$)`)
+	amountBefore = regexp.MustCompile(`(?:^|\D)(` + amount + `)([\s\x{00a0}\x{202f}]*)$`)
+
+	// money is one price in running text.
+	money = `(?:(?:` + moneySign + `|\b` + moneyCode + `)[\s\x{00a0}\x{202f}]?` + amount + `(?:\D|$)|` +
+		amount + `[\s\x{00a0}\x{202f}]?(?:` + moneySign + `|` + moneyCode + `\b))`
 	// textPrice finds the price an offer's text names: "from £193",
 	// "starting at just 99€".
-	textPrice = regexp.MustCompile(`(?i)\b(?:from|starting at|starts? at|only|just)\s+(?:only\s+|just\s+|around\s+)?((?:[A-Z]{2})?[£€$]\s?\d[\d.,]*|\d[\d.,]*\s?[£€$])`)
-
-	// euroAmountPart is a euro amount: plain, or grouped by space, no-break
-	// space, narrow no-break space, dot or comma, with optional decimals.
-	euroAmountPart = `((?:\d{1,3}(?:[ \x{00a0}\x{202f}.,]\d{3})+|\d+)(?:[.,]\d{1,2})?)`
-	// euroAfterSign reads the amount right after a "€"; group 1 is the gap.
-	euroAfterSign = regexp.MustCompile(`^([\s\x{00a0}\x{202f}]*)` + euroAmountPart)
-	// euroBeforeSign reads the amount right before a "€"; group 2 is the gap.
-	euroBeforeSign = regexp.MustCompile(euroAmountPart + `([\s\x{00a0}\x{202f}]*)$`)
+	textPrice = regexp.MustCompile(`(?i:\b(?:from|starting at|starts? at|only|just)\s+(?:(?:only|just|around)\s+)?)(` + money + `)`)
+	// saving is an amount nobody pays: "save up to £100", "£50 off",
+	// "$300 travel credit".
+	saving = regexp.MustCompile(`(?i:\b(?:save|saving|savings of|discount of|was|worth)\s+(?:(?:up to|over|around|an extra|at least)\s+)?)` + money +
+		`|` + money + `\s*(?i:(?:off|discount|savings?|cheaper|cash ?back)\b|(?:[a-z]+\s+)?(?:credits?|vouchers?|gift cards?)\b)`)
 
 	// placeName is up to four capitalised words: "Rome", "Ho Chi Minh City",
 	// "Rio de Janeiro".
@@ -251,44 +256,53 @@ var (
 	cabinPattern = regexp.MustCompile(`(?i)\b(economy|premium economy|business class|business|first class|first)\b`)
 )
 
-// euroAmount returns the first positive amount bound to a "€" in title. At
-// each sign the amount after it ("€299") and the one before it ("299 €")
-// compete: the one with less space between it and the sign wins, the amount
-// before the sign on a tie (European style writes "299 €"). So "Paris 2027
-// €299" is 299 and "299 € 3 nights" is 299. A sign whose bound amount is zero
-// ("0 € deposit") is skipped for the next sign.
-func euroAmount(title string) float64 {
-	for i := 0; i < len(title); {
-		j := strings.Index(title[i:], "€")
-		if j < 0 {
-			return 0
+// extractPrice returns the first positive price in text and its currency code,
+// or zero. At each currency the amount after it ("€299") and the one before it
+// ("299 €") compete: the one with less space between wins, the amount before on
+// a tie (European style writes "299 €"). So "Paris 2027 €299" is 299 and
+// "299 € 3 nights" is 299. A zero amount ("0 € deposit") is skipped.
+func extractPrice(text string) (float64, string) {
+	for _, at := range currency.FindAllStringIndex(text, -1) {
+		name := strings.ToUpper(text[at[0]:at[1]])
+		left, _ := utf8.DecodeLastRuneInString(text[:at[0]])
+		right, _ := utf8.DecodeRuneInString(text[at[1]:])
+		isCode := !strings.HasSuffix(name, "$") && name != "£" && name != "€"
+		if isCode && (unicode.IsLetter(left) || unicode.IsLetter(right)) {
+			continue // part of a word, as in "Europe"
 		}
-		at := i + j
-		next := at + len("€")
-		after := euroAfterSign.FindStringSubmatch(title[next:])
-		// Only a short window before the sign can hold its amount; scanning
-		// the whole prefix at every sign would be quadratic. The window never
-		// starts inside a number, which would cut it short.
-		from := max(0, at-40)
-		for from > 0 && from < at && strings.ContainsRune("0123456789.,", rune(title[from-1])) {
+		after := amountAfter.FindStringSubmatch(text[at[1]:])
+		// Only a short window before the currency can hold its amount; scanning
+		// the whole prefix each time would be quadratic. The window never starts
+		// inside a number, which would cut it short.
+		from := max(0, at[0]-40)
+		for from > 0 && from < at[0] && strings.ContainsRune("0123456789.,", rune(text[from-1])) {
 			from++
 		}
-		before := euroBeforeSign.FindStringSubmatch(title[from:at])
+		before := amountBefore.FindStringSubmatch(text[from:at[0]])
 		// Spacing is compared in characters: a no-break space is one gap
 		// like a plain space, though it takes two bytes.
-		var amount string
+		var found string
 		switch {
 		case after != nil && (before == nil || utf8.RuneCountInString(after[1]) < utf8.RuneCountInString(before[2])):
-			amount = after[2]
+			found = after[2]
 		case before != nil:
-			amount = before[1]
+			found = before[1]
 		}
-		if v := parseGroupedAmount(amount); v > 0 {
-			return v
+		if v := parseGroupedAmount(found); v > 0 {
+			switch {
+			case name == "$":
+				name = "USD"
+			case name == "£":
+				name = "GBP"
+			case name == "€":
+				name = "EUR"
+			case !isCode:
+				name = strings.TrimSuffix(name, "$") + "D"
+			}
+			return v, name
 		}
-		i = next
 	}
-	return 0
+	return 0, ""
 }
 
 // parseGroupedAmount reads "1,299", "1.299", "9,50" or "57". A final separator
@@ -305,30 +319,6 @@ func parseGroupedAmount(s string) float64 {
 		return parseFloat(digits.Replace(s))
 	}
 	return parseFloat(digits.Replace(s[:last]) + "." + s[last+1:])
-}
-
-// extractPrice returns the first price in text and its currency code, or zero.
-func extractPrice(text string) (float64, string) {
-	if m := dollarPrice.FindStringSubmatch(text); m != nil {
-		country := m[1]
-		if country == "" {
-			country = "US"
-		}
-		return parseGroupedAmount(m[2]), country + "D"
-	}
-	if m := codePrice.FindStringSubmatch(text); m != nil {
-		return parseGroupedAmount(m[2]), strings.ToUpper(m[1])
-	}
-	if m := priceCode.FindStringSubmatch(text); m != nil {
-		return parseGroupedAmount(m[1]), m[2]
-	}
-	if m := poundPrice.FindStringSubmatch(text); m != nil {
-		return parseGroupedAmount(m[1]), "GBP"
-	}
-	if v := euroAmount(text); v > 0 {
-		return v, "EUR"
-	}
-	return 0, ""
 }
 
 // regions are holiday places that are neither a country nor a city with an
@@ -383,7 +373,7 @@ func placeAtEnd(words string) string {
 func extractPriceAndRoute(d *Deal) {
 	title := d.Title
 
-	d.Price, d.Currency = extractPrice(title)
+	d.Price, d.Currency = extractPrice(saving.ReplaceAllString(title, " "))
 
 	if m := routeDash.FindStringSubmatch(title); m != nil && isAirport(m[1]) && isAirport(m[2]) {
 		d.Origin, d.Destination = m[1], m[2]
@@ -414,11 +404,8 @@ func extractFromCategories(d *Deal, categories []string) {
 		// Route: "Burbank, USA → Vancouver, Canada"
 		if m := categoryRoutePattern.FindStringSubmatch(cat); m != nil {
 			from, to := extractCityFromRoute(m[1]), extractCityFromRoute(m[2])
-			if d.Origin == "" && isPlace(from) {
-				d.Origin = from
-			}
-			if d.Destination == "" && isPlace(to) {
-				d.Destination = to
+			if d.Origin == "" && d.Destination == "" && isPlace(from) && isPlace(to) {
+				d.Origin, d.Destination = from, to
 			}
 			continue
 		}

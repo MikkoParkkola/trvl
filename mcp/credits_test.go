@@ -26,3 +26,9 @@ func TestGuideSummaryCarriesItsAttribution(t *testing.T) {
 		t.Fatalf("summary lacks the credit: %q", got)
 	}
 }
+
+func TestNearbySummaryNamesTheMapFailure(t *testing.T) {
+	if got := nearbyPlacesSummary(&destinations.NearbyResult{Error: "OpenStreetMap failed: timeout"}, "all"); !strings.Contains(got, "OpenStreetMap failed: timeout") {
+		t.Errorf("summary = %q", got)
+	}
+}

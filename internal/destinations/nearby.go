@@ -15,6 +15,8 @@ type NearbyResult struct {
 	Attractions []models.Attraction `json:"attractions,omitempty"`
 	// Attribution names the data source whose terms ask for a credit line.
 	Attribution string `json:"attribution,omitempty"`
+	// Error says that OpenStreetMap failed while another source answered.
+	Error string `json:"error,omitempty"`
 }
 
 // nearbyCredits returns the credit line for the POI sources that answered.
@@ -108,6 +110,9 @@ func GetNearbyPlaces(ctx context.Context, lat, lon float64, radiusMeters int, ca
 	// With nothing from any source, a failure must not read as "no places".
 	if osmErr != nil && len(result.POIs)+len(result.RatedPlaces)+len(result.Attractions) == 0 {
 		return nil, osmErr
+	}
+	if osmErr != nil {
+		result.Error = "OpenStreetMap failed: " + osmErr.Error()
 	}
 
 	result.Attribution = nearbyCredits(usedOSM, usedGeoapify)

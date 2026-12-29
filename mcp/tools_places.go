@@ -37,24 +37,29 @@ func nearbyPlacesTool() ToolDef {
 	}
 }
 
+// nearbyPOISchema describes one place from the map.
+func nearbyPOISchema() map[string]interface{} {
+	return map[string]interface{}{
+		"type": "object",
+		"properties": map[string]interface{}{
+			"name":          schemaString(),
+			"type":          schemaString(),
+			"lat":           schemaNum(),
+			"lon":           schemaNum(),
+			"distance_m":    schemaInt(),
+			"cuisine":       schemaString(),
+			"opening_hours": schemaString(),
+			"phone":         schemaString(),
+			"website":       schemaString(),
+		},
+	}
+}
+
 func nearbyPlacesOutputSchema() interface{} {
 	return map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
-			"pois": schemaArray(map[string]interface{}{
-				"type": "object",
-				"properties": map[string]interface{}{
-					"name":          schemaString(),
-					"type":          schemaString(),
-					"lat":           schemaNum(),
-					"lon":           schemaNum(),
-					"distance_m":    schemaInt(),
-					"cuisine":       schemaString(),
-					"opening_hours": schemaString(),
-					"phone":         schemaString(),
-					"website":       schemaString(),
-				},
-			}),
+			"pois": schemaArray(nearbyPOISchema()),
 			"rated_places": schemaArray(map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
@@ -76,6 +81,8 @@ func nearbyPlacesOutputSchema() interface{} {
 					"wikipedia_url": schemaString(),
 				},
 			}),
+			"attribution": schemaString(),
+			"error":       schemaString(),
 		},
 	}
 }
@@ -129,6 +136,10 @@ func nearbyPlacesSummary(result *destinations.NearbyResult, category string) str
 
 	if len(result.Attractions) > 0 {
 		parts = append(parts, fmt.Sprintf("%d tourist attractions nearby", len(result.Attractions)))
+	}
+
+	if result.Error != "" {
+		parts = append(parts, result.Error)
 	}
 
 	return strings.Join(parts, ". ") + "."

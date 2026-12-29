@@ -40,23 +40,10 @@ func restaurantSearchOutputSchema() interface{} {
 	return map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
-			"success":  schemaBool(),
-			"location": schemaString(),
-			"count":    schemaInt(),
-			"restaurants": schemaArray(map[string]interface{}{
-				"type": "object",
-				"properties": map[string]interface{}{
-					"name":          schemaString(),
-					"type":          schemaString(),
-					"cuisine":       schemaString(),
-					"opening_hours": schemaString(),
-					"phone":         schemaString(),
-					"website":       schemaString(),
-					"distance_m":    schemaInt(),
-					"lat":           schemaNum(),
-					"lon":           schemaNum(),
-				},
-			}),
+			"success":     schemaBool(),
+			"location":    schemaString(),
+			"count":       schemaInt(),
+			"restaurants": schemaArray(nearbyPOISchema()),
 			"error":       schemaString(),
 			"attribution": schemaString(),
 		},

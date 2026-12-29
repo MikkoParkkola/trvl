@@ -26,13 +26,15 @@ var placeKinds = map[string]string{
 func SearchRestaurants(ctx context.Context, lat, lon float64, query string, limit int) ([]models.NearbyPOI, error) {
 	filters := restaurantFilters(query)
 	for _, radius := range []int{1000, 5000} {
-		var q strings.Builder
-		q.WriteString("[out:json][timeout:10];\n(\n")
-		for _, f := range filters {
-			fmt.Fprintf(&q, "  nwr(around:%d,%.6f,%.6f)%s;\n", radius, lat, lon, f)
-		}
-		q.WriteString(");\n" + osmOut)
-		places, err := fetchPOIs(ctx, q.String(), lat, lon, "restaurant")
+		places, err := fetchPOIs(ctx, func(radius int) string {
+			var q strings.Builder
+			q.WriteString("[out:json][timeout:10];\n(\n")
+			for _, f := range filters {
+				fmt.Fprintf(&q, "  nwr(around:%d,%.6f,%.6f)%s;\n", radius, lat, lon, f)
+			}
+			q.WriteString(");\n" + osmOut)
+			return q.String()
+		}, radius, lat, lon, "restaurant")
 		if err != nil {
 			return nil, err
 		}
@@ -46,16 +48,20 @@ func SearchRestaurants(ctx context.Context, lat, lon float64, query string, limi
 // restaurantFilters turns a query into Overpass tag filters; a place matches
 // when any of them does.
 func restaurantFilters(query string) []string {
-	// Only letters, digits, spaces and hyphens reach the Overpass query.
+	// Only letters, digits, spaces and apostrophes reach the Overpass query.
 	clean := strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r) {
 			return unicode.ToLower(r)
+		}
+		if r == '\'' || r == '’' {
+			return '\''
 		}
 		return ' '
 	}, query)
 	var words []string
 	for _, w := range strings.Fields(clean) {
-		if w != "restaurant" && w != "restaurants" {
+		w = strings.Trim(w, "'")
+		if w != "" && w != "restaurant" && w != "restaurants" {
 			words = append(words, w)
 		}
 	}
@@ -65,10 +71,11 @@ func restaurantFilters(query string) []string {
 	if kind := placeKinds[strings.Join(words, " ")]; kind != "" {
 		return []string{"[amenity=" + kind + "]"}
 	}
-	pattern := strings.Join(words, "[ _-]")
+	// The map writes either apostrophe.
+	pattern := strings.ReplaceAll(strings.Join(words, "[ _-]"), "'", "('|’)")
 	return []string{
 		eatingPlaces + `[cuisine~"` + pattern + `",i]`,
 		eatingPlaces + `[name~"` + pattern + `",i]`,
-		eatingPlaces + `["diet:` + strings.Join(words, "_") + `"~"^(yes|only)$"]`,
+		eatingPlaces + `["diet:` + strings.ReplaceAll(strings.Join(words, "_"), "'", "") + `"~"^(yes|only)$"]`,
 	}
 }
