@@ -7,8 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `trvl ground` names the quickest trip below the table when the list does not start with it, and marks an arrival on the next day with +1 (MIK-12039).
+
 ### Fixed
 
+- Trains and buses found through Transitous show who runs them, such as Renfe or iryo, so you know where to buy the ticket. trvl read the name from the wrong field and showed "transitous" (MIK-12039).
+- Train and bus times from Transitous and from the Finnish railways (VR) are the local time at each stop. trvl showed them in UTC: an hour early in most of Europe in winter, two in Finland and in summer, and five or more off in America and Asia (MIK-12038).
+- `trvl airport-transfer` starts at the airport's own station. From Rome Fiumicino it offered only a taxi, although a train takes 32 minutes, and from Copenhagen it missed the 15-minute train. When it finds no timetable at all, it says there may still be a train or bus (MIK-12038).
+- `trvl airport-transfer --arrival-after` looks for trains and buses from that time on, also past midnight. It used to look at the morning and then drop what it found (MIK-12038).
+- A search for trains and buses starts in the morning of the place you leave from, or now if that is later today (MIK-12038).
 - Baggage rules match the airlines' own pages, read on 2026-12-29 for 21 of 24 airlines. trvl said a cabin bag or a checked bag came with the cheapest fare on airlines where both cost extra, such as Lufthansa, KLM and Finnair, and gave a cabin bag to easyJet passengers who pay for one. Fees that no airline page confirmed are gone. `trvl baggage` now shows the size of the free small bag, and says which airlines could not be checked (MIK-12040).
 - The total with a checked bag adds a typical fee, marked as an estimate, when the cheapest fare has no checked bag and trvl does not know the fee. It used to say "bags included" (MIK-12040).
 - `require_checked_bag` finds fares with a free checked bag again, and `checked_bags_included` and `carry_on_included` are right. trvl took the cabin bag Google states for a fare for a checked one. The total with bags now uses what the fare states, and the airline's rules only when it states nothing (MIK-12041).

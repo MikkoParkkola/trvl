@@ -101,7 +101,7 @@ func TestNonLiveProducer_TransitousSchedule(t *testing.T) {
 					From:      transitousPlace{Name: "Helsinki Railway Station"},
 					To:        transitousPlace{Name: "Tampere Railway Station"},
 					StartTime: "2026-07-01T08:00:00+03:00", EndTime: "2026-07-01T09:30:00+03:00",
-					Route: &transitousRoute{Agency: "VR", ShortName: "IC 123"},
+					AgencyName: "VR",
 				}},
 			}},
 		})
