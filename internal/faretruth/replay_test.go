@@ -13,6 +13,9 @@ import (
 
 var six = []string{"ATL", "BOS", "CLT", "DEN", "DFW", "DTW"}
 
+func newCacheSized(s cacheSetting, t *Table) *cache { return newCache(s, t.routes(), len(t.cents)) }
+func newModelSized(s modelSetting, t *Table) *model { return newModel(s, t.routes(), len(t.cents)) }
+
 // world makes a table from a price rule; a price of none leaves the fare out.
 func world(days int, price func(day, route, lead int) int32) *Table {
 	t := newTable(time.Date(2022, 5, 2, 0, 0, 0, 0, time.UTC), six)
@@ -45,8 +48,8 @@ func ask(m method, t *Table, day, route int, leads ...int) (paid []int, answer i
 
 func bothMethods(t *Table) map[string]method {
 	return map[string]method{
-		"cache": newCache(cacheSetting{Age: 7, Least: 1, Margin: 1}, t),
-		"model": newModel(modelSetting{Fade: .85, Memory: 7, Risk: .2}, t),
+		"cache": newCacheSized(cacheSetting{Age: 7, Least: 1, Margin: 1}, t),
+		"model": newModelSized(modelSetting{Fade: .85, Memory: 7, Risk: .2}, t),
 	}
 }
 
@@ -66,7 +69,7 @@ func TestCacheByHand(t *testing.T) {
 	}
 	table := world(9, func(d, _, l int) int32 { return prices[[2]int{d, d + l}] * 100 })
 	const r = 1
-	m := newCache(cacheSetting{Age: 2, Least: 1, Margin: 1.2}, table)
+	m := newCacheSized(cacheSetting{Age: 2, Least: 1, Margin: 1.2}, table)
 	check := func(what string, day int, wantTravel []int, want int32) {
 		t.Helper()
 		paid, got := ask(m, table, day, r, 10-day, 11-day, 12-day)
@@ -84,13 +87,13 @@ func TestCacheByHand(t *testing.T) {
 	// the route's mean of the last two days, also 120. Only 150 is left at the end.
 	check("too old falls back to the route", 3, []int{10, 11, 12}, 150)
 
-	edge := newCache(cacheSetting{Age: 14, Least: 1, Margin: 1.2}, table)
+	edge := newCacheSized(cacheSetting{Age: 14, Least: 1, Margin: 1.2}, table)
 	edge.learn(0, option{r, 10}, 10000)
 	edge.learn(0, option{r, 11}, 10000)
 	if paid, _ := ask(edge, table, 1, r, 9, 10); len(paid) != 1 {
 		t.Errorf("120 against 1.2 x 100 must stop, paid for %v", paid)
 	}
-	twice := newCache(cacheSetting{Age: 14, Least: 2, Margin: 1.2}, table)
+	twice := newCacheSized(cacheSetting{Age: 14, Least: 2, Margin: 1.2}, table)
 	twice.learn(0, option{r, 10}, 10000)
 	twice.learn(0, option{r, 11}, 90000)
 	if paid, _ := ask(twice, table, 1, r, 9, 10); len(paid) != 2 {
@@ -99,7 +102,7 @@ func TestCacheByHand(t *testing.T) {
 }
 
 func TestCacheForgetsAfterItsAge(t *testing.T) {
-	m := newCache(cacheSetting{Age: 2, Least: 1, Margin: 1}, world(9, func(_, _, _ int) int32 { return none }))
+	m := newCacheSized(cacheSetting{Age: 2, Least: 1, Margin: 1}, world(9, func(_, _, _ int) int32 { return none }))
 	m.learn(0, option{1, 10}, 5000)
 	m.learn(2, option{1, 40}, 9000)
 	if two, three := m.guess(2, option{1, 8}), m.guess(3, option{1, 7}); two != 5000 || three != 9000 {
@@ -109,7 +112,7 @@ func TestCacheForgetsAfterItsAge(t *testing.T) {
 
 func TestModelRemembersAndStops(t *testing.T) {
 	table := world(3, func(_, _, _ int) int32 { return 10000 })
-	m := newModel(modelSetting{Fade: .5, Memory: 7, Risk: .5}, table)
+	m := newModelSized(modelSetting{Fade: .5, Memory: 7, Risk: .5}, table)
 	m.learn(0, option{1, 10}, 10000)
 	m.learn(0, option{1, 11}, 20000)
 	for lead, want := range map[int]float64{10: 10000, 11: 20000} {
@@ -117,14 +120,15 @@ func TestModelRemembersAndStops(t *testing.T) {
 			t.Errorf("a fare just paid for is guessed at %.0f, want %.0f", math.Exp(g), want)
 		}
 	}
-	next, group, _ := m.guess(1, option{1, 10})
-	if halfway := (math.Log(20000) + m.base(1, option{1, 10})) / 2; group != 1 || math.Abs(next-halfway) > 1e-9 {
-		t.Error("after a day the last price must keep half its weight")
+	above := math.Log(20000) - m.base(0, option{1, 11})
+	next, group, _ := m.guess(2, option{1, 9})
+	if left := next - m.base(2, option{1, 9}); group != 2 || math.Abs(left-above/4) > 1e-9 {
+		t.Errorf("after two days a quarter of the surprise must be left on top of today's base, got %v of %v", left, above)
 	}
 	// With equal guesses the other fare is over 5% cheaper with chance
 	// Phi(ln(1/1.05)/0.35) = 0.445: below a risk of 0.5, above one of 0.4.
 	for risk, want := range map[float64]int{.5: 1, .4: 2} {
-		m := newModel(modelSetting{Fade: 1, Memory: 7, Risk: risk}, table)
+		m := newModelSized(modelSetting{Fade: 1, Memory: 7, Risk: risk}, table)
 		m.learn(0, option{1, 10}, 10000)
 		if paid, _ := ask(m, table, 0, 1, 20, 21); len(paid) != want {
 			t.Errorf("risk %v: paid for %v, want %d", risk, paid, want)
@@ -205,10 +209,10 @@ func TestModelLearnsAPlainPattern(t *testing.T) {
 		week := []float64{0, .3, .1, .4, .2, .5, .6}[(d+l)%7]
 		return int32(10000 * math.Exp(.1*float64(r%6)+week+.4/float64(1+l)))
 	})
-	m := newModel(modelSetting{Fade: .85, Memory: 21, Risk: .1}, table)
+	m := newModelSized(modelSetting{Fade: .85, Memory: 21, Risk: .1}, table)
 	end := total(play(m, table, questions(table, d7, 100, 2))[40:])
-	if end.within() < .99 || end.saved() < .75 {
-		t.Errorf("%.2f saved, %.2f right; want at least .75 and .99", end.saved(), end.within())
+	if end.Within != end.Priced || end.saved() < .85 { // one search of seven saves .857
+		t.Errorf("%.3f saved, %d of %d right; want at least .85 and all", end.saved(), end.Within, end.Priced)
 	}
 }
 
@@ -218,7 +222,7 @@ func TestCoinPricesGiveTheAccuracyOfChance(t *testing.T) {
 	// 100 (3 in 4) or all seven are 200 (1 in 128): together 0.758.
 	rng := rand.New(rand.NewPCG(9, 9))
 	table := world(60, func(_, _, _ int) int32 { return int32(10000 + 10000*rng.IntN(2)) })
-	m := newCache(cacheSetting{Age: 0, Least: 2, Margin: 100}, table)
+	m := newCacheSized(cacheSetting{Age: 0, Least: 2, Margin: 100}, table)
 	paid, right, asked := 0, 0, 0
 	for d := range 60 {
 		for r := 1; r < 6; r++ {
@@ -291,7 +295,7 @@ func TestReportIsTunedOnTheFirstPartOnly(t *testing.T) {
 	}
 	volumes := []int{5}
 	a, b := Replay(build(1), 1, volumes), Replay(build(3), 1, volumes)
-	if len(a.Cells) != 3 || a.Cells[0].Later == nil || a.Decision == "" {
+	if len(a.Cells) != 3 || a.Cells[0].Later == nil {
 		t.Fatalf("want three shapes with a later part: %+v", a)
 	}
 	if n, all := a.Cells[0].Later.Cache.Questions, a.Cells[0].Later.FromEmpty[0].Questions; n != 5*(100-tuneEnd) || all != 5*100 {
@@ -314,7 +318,7 @@ func TestReportIsTunedOnTheFirstPartOnly(t *testing.T) {
 	cut := build(1)
 	cut.days = cut.days[:tuneEnd]
 	half := Replay(cut, 1, volumes)
-	if half.Cells[0].Later != nil || half.Decision != "" || !reflect.DeepEqual(half.Cells[0].Cache, a.Cells[0].Cache) {
+	if half.Cells[0].Later != nil || !reflect.DeepEqual(half.Cells[0].Cache, a.Cells[0].Cache) {
 		t.Error("a table of the first 85 days must give the same tuning and no later part")
 	}
 }
@@ -338,19 +342,29 @@ func TestDecision(t *testing.T) {
 	for _, c := range []struct {
 		name         string
 		cache, model float64
-		diff, low    float64
+		fewer        int // searches of 1,000
+		low          float64
 		want         string
 	}{
-		{"clearly better", .95, .96, .05, .01, "model"},
-		{"just short of five points", .95, .96, .049, .01, "cache"},
-		{"not certain", .95, .96, .08, 0, "cache"},
-		{"model misses", .95, .949, .2, .1, "cache"},
-		{"cache misses", .949, .95, -.1, -.2, "model"},
-		{"both miss", .9, .9, .2, .1, "neither"},
+		{"exactly five points better", .95, .96, 50, .01, "model"},
+		{"just short of five points", .95, .96, 49, .01, "cache"},
+		{"not certain", .95, .96, 80, 0, "cache"},
+		{"model misses", .95, .949, 200, .1, "cache"},
+		{"cache misses", .949, .95, -100, -.2, "model"},
+		{"both miss", .9, .9, 200, .1, "neither"},
 	} {
-		l := later{Cache: summary{Within: c.cache}, Model: summary{Within: c.model}, Difference: c.diff, Weeks: [2]float64{c.low, 1}}
-		if got := decide(l); got != c.want {
+		l := &later{
+			Cache: summary{Within: c.cache, Searches: 1000, Paid: 700},
+			Model: summary{Within: c.model, Searches: 1000, Paid: 700 - c.fewer},
+			Weeks: [2]float64{c.low, 1},
+		}
+		at := cell{Shape: d7.Name, PerDay: decideAt, Later: l}
+		if got := decision([]cell{{Shape: d30.Name, PerDay: decideAt, Later: l}, at}); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+		at.PerDay = 5
+		if got := decision([]cell{at}); got != "" {
+			t.Errorf("%s: decided %q on another cell", c.name, got)
 		}
 	}
 }

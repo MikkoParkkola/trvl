@@ -13,7 +13,8 @@ const (
 	tuneEnd   = 85  // search days before this one choose the settings
 	aimTune   = .96 // share of questions within 5% asked while choosing
 	aim       = .95 // and asked of the later days
-	leastGain = .05 // more searches saved before the model is worth building
+	leastGain = 20  // the model must save one search in this many more than the cache
+	decideAt  = 200 // questions a day at which the decision is taken
 	resamples = 1000
 	moreSeeds = 5
 )
@@ -52,6 +53,9 @@ func questions(t *Table, sh shape, perDay int, seed uint64) []question {
 		}
 	}
 	slices.Sort(starts)
+	if len(sold) == 0 || sh.cities && len(starts) == 0 {
+		return nil // nothing sold that fits this shape
+	}
 	rng := rand.New(rand.NewPCG(seed, uint64(sh.Options*10000+perDay))) // #nosec G404 -- repeatable, not secret
 	var all []question
 	for _, day := range t.days {
@@ -106,7 +110,7 @@ func total(days []tally) (sum tally) {
 
 func share(a, b int) float64 { return float64(a) / float64(max(b, 1)) }
 
-func (a tally) saved() float64  { return 1 - share(a.Paid, a.Options) }
+func (a tally) saved() float64  { return share(a.Options-a.Paid, a.Options) }
 func (a tally) within() float64 { return share(a.Within, a.Priced) }
 
 // play puts the questions to a method in order and counts, by search day.
@@ -156,7 +160,7 @@ func pick(runs []tally) (best int, reached bool) {
 }
 
 type summary struct {
-	Questions, Searches, Paid          int
+	Questions, Priced, Searches, Paid  int
 	Saved, Within, MeanOver, WorstOver float64
 	RecordedQuestions                  int // with a fare for every option
 	RecordedSaved, RecordedWithin      float64
@@ -165,9 +169,9 @@ type summary struct {
 
 func summarize(t tally) summary {
 	return summary{
-		Questions: t.Questions, Searches: t.Options, Paid: t.Paid, Saved: t.saved(), Within: t.within(),
+		Questions: t.Questions, Priced: t.Priced, Searches: t.Options, Paid: t.Paid, Saved: t.saved(), Within: t.within(),
 		MeanOver: t.Over / float64(max(t.Priced, 1)), WorstOver: t.Worst,
-		RecordedQuestions: t.full, RecordedSaved: 1 - share(t.fullPaid, t.fullOptions), RecordedWithin: share(t.fullWithin, t.full),
+		RecordedQuestions: t.full, RecordedSaved: share(t.fullOptions-t.fullPaid, t.fullOptions), RecordedWithin: share(t.fullWithin, t.full),
 	}
 }
 
@@ -236,9 +240,12 @@ func Replay(t *Table, seed uint64, volumes []int) Comparison {
 	for _, sh := range shapes {
 		for _, perDay := range volumes {
 			qs := questions(t, sh, perDay, seed)
+			if qs == nil {
+				continue
+			}
 			first := qs[:min(tuneEnd, len(t.days))*perDay]
-			makeCache := func(s cacheSetting) method { return newCache(s, t) }
-			makeModel := func(s modelSetting) method { return newModel(s, t) }
+			makeCache := func(s cacheSetting) method { return newCache(s, t.routes(), len(t.cents)) }
+			makeModel := func(s modelSetting) method { return newModel(s, t.routes(), len(t.cents)) }
 			c := cell{
 				Shape: sh.Name, PerDay: perDay, AskedBefore: askedBefore(qs),
 				Cache: tune(t, first, cacheSettings(), makeCache),
@@ -246,10 +253,7 @@ func Replay(t *Table, seed uint64, volumes []int) Comparison {
 			}
 			if len(t.days) > tuneEnd {
 				run := func(seed uint64) (cache, model []tally) {
-					asked := qs
-					if seed != 0 {
-						asked = questions(t, sh, perDay, seed)
-					}
+					asked := questions(t, sh, perDay, seed)
 					return play(makeCache(c.Cache.Setting), t, asked), play(makeModel(c.Model.Setting), t, asked)
 				}
 				c.Later = measure(run, seed)
@@ -257,15 +261,22 @@ func Replay(t *Table, seed uint64, volumes []int) Comparison {
 			out.Cells = append(out.Cells, c)
 		}
 	}
-	// The decision was fixed beforehand on seven days at the middle volume.
-	if l := out.Cells[len(volumes)/2].Later; l != nil {
-		out.Decision = decide(*l)
-	}
+	out.Decision = decision(out.Cells)
 	return out
 }
 
+// decision looks at the one cell that was named before any result was known.
+func decision(cells []cell) string {
+	for _, c := range cells {
+		if c.Shape == d7.Name && c.PerDay == decideAt && c.Later != nil {
+			return decide(*c.Later)
+		}
+	}
+	return ""
+}
+
 func measure(run func(seed uint64) (cache, model []tally), seed uint64) *later {
-	cacheAll, modelAll := run(0)
+	cacheAll, modelAll := run(seed)
 	cache, model := cacheAll[tuneEnd:], modelAll[tuneEnd:]
 	over := func(days []tally, idx []int) (sum tally) {
 		for _, i := range idx {
@@ -294,7 +305,7 @@ func decide(l later) string {
 	switch cache, model := l.Cache.Within >= aim, l.Model.Within >= aim; {
 	case !cache && !model:
 		return "neither"
-	case model && (!cache || l.Difference >= leastGain && l.Weeks[0] > 0):
+	case model && (!cache || leastGain*(l.Cache.Paid-l.Model.Paid) >= l.Cache.Searches && l.Weeks[0] > 0):
 		return "model"
 	}
 	return "cache"

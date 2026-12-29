@@ -12,8 +12,7 @@ type question struct {
 }
 
 // method answers a question with a price it paid for inside that question.
-// It learns prices only through pay and learn; the table it is made from is
-// read for its size alone.
+// It learns prices only through pay and learn and is never given the table.
 type method interface {
 	answer(q question, pay func(i int) int32) int32
 	learn(day int, o option, cents int32)
@@ -70,12 +69,14 @@ type paidFare struct {
 	cents int32
 }
 
-func newCache(s cacheSetting, t *Table) *cache {
+const roundOff = 1e-6 // of a cent
+
+func newCache(s cacheSetting, routes, days int) *cache {
 	m := &cache{cacheSetting: s}
-	for range t.routes() {
-		m.seen = append(m.seen, make([]paidFare, len(t.cents)+maxLead+1))
-		m.sum = append(m.sum, make([]float64, len(t.cents)))
-		m.count = append(m.count, make([]int, len(t.cents)))
+	for range routes {
+		m.seen = append(m.seen, make([]paidFare, days+maxLead+1))
+		m.sum = append(m.sum, make([]float64, days))
+		m.count = append(m.count, make([]int, days))
 	}
 	return m
 }
@@ -120,7 +121,7 @@ func (m *cache) answer(q question, pay func(int) int32) int32 {
 	})
 	best, paid := none, make([]int32, 0, len(order))
 	for n, i := range order {
-		if best != none && n >= m.Least && guesses[i] >= 0 && float64(best) <= m.Margin*guesses[i] {
+		if best != none && n >= m.Least && guesses[i] >= 0 && float64(best) <= m.Margin*guesses[i]+roundOff {
 			break
 		}
 		paid = append(paid, pay(i))
@@ -133,7 +134,7 @@ func (m *cache) answer(q question, pay func(int) int32) int32 {
 }
 
 type modelSetting struct {
-	Fade   float64 // weight that a fare's last price keeps after a day
+	Fade   float64 // what is left of a fare's last surprise after a day
 	Memory float64 // days a route's price level is remembered
 	Risk   float64 // stop when the summed chance of a clearly cheaper fare is below this
 }
@@ -159,22 +160,28 @@ const (
 // average moves towards what it is told.
 type average struct{ value, weight float64 }
 
+// surprise is a fare paid for and how far its logarithm was above the base then.
+type surprise struct {
+	paidFare
+	above float64
+}
+
 // model guesses the logarithm of a price as route level plus an effect of the
-// days to departure and one of the weekday, pulled towards the fare's last price.
+// days to departure and one of the weekday, plus what is left of the fare's last surprise.
 type model struct {
 	modelSetting
 	level  []average // by route
 	levels []int     // search day of the last change
 	lead   [maxLead + 1]average
 	week   [7]average
-	last   [][]paidFare // by route and travel day
+	last   [][]surprise // by route and travel day
 	errors [6]average   // squared errors by age of the last price
 }
 
-func newModel(s modelSetting, t *Table) *model {
-	m := &model{modelSetting: s, level: make([]average, t.routes()), levels: make([]int, t.routes())}
-	for range t.routes() {
-		m.last = append(m.last, make([]paidFare, len(t.cents)+maxLead+1))
+func newModel(s modelSetting, routes, days int) *model {
+	m := &model{modelSetting: s, level: make([]average, routes), levels: make([]int, routes)}
+	for range routes {
+		m.last = append(m.last, make([]surprise, days+maxLead+1))
 	}
 	return m
 }
@@ -203,8 +210,10 @@ func (m *model) guess(day int, o option) (value float64, group int, known bool) 
 	}
 	value, group = m.base(day, o), neverPaid
 	if p := m.last[o.route][day+o.lead]; p.cents != none {
-		value += (math.Log(float64(p.cents)) - value) * math.Pow(m.Fade, float64(day-p.day))
-		group = ageGroup(day - p.day)
+		if group = ageGroup(day - p.day); group == 0 {
+			return math.Log(float64(p.cents)), group, true
+		}
+		value += p.above * math.Pow(m.Fade, float64(day-p.day))
 	}
 	return value, group, true
 }
@@ -230,7 +239,7 @@ func (m *model) learn(day int, o option, cents int32) {
 		effect.weight++
 		effect.value += (price - m.base(day, o)) / (effect.weight + slowEffect)
 	}
-	m.last[o.route][day+o.lead] = paidFare{day, cents}
+	m.last[o.route][day+o.lead] = surprise{paidFare{day, cents}, price - m.base(day, o)}
 }
 
 func (m *model) answer(q question, pay func(int) int32) int32 {
@@ -241,9 +250,11 @@ func (m *model) answer(q question, pay func(int) int32) int32 {
 		cents         int32
 	}
 	states, best := make([]state, len(q.options)), none
+	var order []int
 	buy := func(i int) {
 		states[i].paid, states[i].cents = true, pay(i)
 		best = lower(best, states[i].cents)
+		order = append(order, i)
 	}
 	for i, o := range q.options {
 		guess, group, known := m.guess(q.day, o)
@@ -280,10 +291,8 @@ func (m *model) answer(q question, pay func(int) int32) int32 {
 			e.value += (miss*miss - e.value) / e.weight
 		}
 	}
-	for i, s := range states {
-		if s.paid {
-			m.learn(q.day, q.options[i], s.cents)
-		}
+	for _, i := range order {
+		m.learn(q.day, q.options[i], states[i].cents)
 	}
 	return best
 }
