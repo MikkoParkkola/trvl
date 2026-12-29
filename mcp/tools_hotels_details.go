@@ -227,7 +227,7 @@ func hotelVerifiedRateSchema() map[string]interface{} {
 		"properties": map[string]interface{}{
 			"provider":            schemaString(),
 			"room_name":           schemaString(),
-			"price":               schemaNumDesc("Comparable price used for ranking; total_price when available, otherwise room nightly/display price."),
+			"price":               schemaNumDesc("The seller's own price: total_price when available, otherwise the price per night."),
 			"nightly_price":       schemaNumDesc("Nightly room price when the provider exposes it separately."),
 			"total_price":         schemaNumDesc("Total stay price when the provider exposes it separately."),
 			"taxes_and_fees":      schemaNumDesc("Tax and fee amount when exposed separately by the provider."),
@@ -366,8 +366,7 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 		if hotel.HotelID == "" {
 			if includeRooms && len(searchInventoryRooms) > 0 {
 				detailed.RoomTypes = searchInventoryRooms
-				detailed.VerifiedRate = verifiedRateFromRooms(hotel, searchInventoryRooms, checkedAt)
-				detailed.AccommodationOffers = accommodationOffersFromRooms(hotel, searchInventoryRooms, need, checkedAt)
+				detailed.priceRooms(need)
 			} else {
 				detailed.DetailErrors = append(detailed.DetailErrors, hotelDetailError{
 					Scope:   "hotel",
@@ -406,8 +405,7 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 			searchInventoryRooms = dropImplausibleRooms(searchInventoryRooms, nights)
 			if len(searchInventoryRooms) > 0 {
 				detailed.RoomTypes = searchInventoryRooms
-				detailed.VerifiedRate = verifiedRateFromRooms(hotel, searchInventoryRooms, checkedAt)
-				detailed.AccommodationOffers = accommodationOffersFromRooms(hotel, searchInventoryRooms, need, checkedAt)
+				detailed.priceRooms(need)
 			}
 		}
 		hotelsWithDetails = append(hotelsWithDetails, detailed)

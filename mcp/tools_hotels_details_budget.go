@@ -42,8 +42,7 @@ func fitHotelDetailsReply(req hotelSearchRequest, result *models.HotelSearchResu
 		// same rooms. shown is this probe's own copy.
 		for i := range shown {
 			if h := &shown[i]; h.RoomsOmitted > 0 {
-				h.AccommodationOffers = accommodationOffersFromRooms(h.HotelResult, h.RoomTypes, need, h.checkedAt)
-				h.VerifiedRate = verifiedRateFromRooms(h.HotelResult, h.RoomTypes, h.checkedAt)
+				h.priceRooms(need)
 			}
 		}
 		resp := newResp(shown)
