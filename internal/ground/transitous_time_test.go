@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -13,11 +14,11 @@ import (
 )
 
 // stubTransitous answers every request to the service with body.
-func stubTransitous(t *testing.T, body string) *http.Request {
+func stubTransitous(t *testing.T, body string) <-chan *url.URL {
 	t.Helper()
-	var seen http.Request
+	seen := make(chan *url.URL, 1)
 	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen = *r
+		seen <- r.URL
 		_, _ = w.Write([]byte(body))
 	}))
 	client, limiter := transitousClient, transitousLimiter
@@ -27,7 +28,7 @@ func stubTransitous(t *testing.T, body string) *http.Request {
 		stub.Close()
 		transitousClient, transitousLimiter = client, limiter
 	})
-	return &seen
+	return seen
 }
 
 // The service answers in UTC. Train AVE 03093 leaves Madrid at 09:27, and trvl
@@ -67,6 +68,17 @@ func TestTransitousTimesAreLocal(t *testing.T) {
 	}
 }
 
+func TestLocalTimeSummerAndHalfHours(t *testing.T) {
+	for zone, want := range map[string]string{
+		"Europe/Madrid": "2027-07-20T10:27:00+02:00",
+		"Asia/Kolkata":  "2027-07-20T13:57:00+05:30",
+	} {
+		if got := localTime("2027-07-20T08:27:00Z", zone); got != want {
+			t.Errorf("%s: %s, want %s", zone, got, want)
+		}
+	}
+}
+
 func TestTransitousStart(t *testing.T) {
 	now := time.Date(2027, 1, 20, 15, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
@@ -101,8 +113,8 @@ func TestAirportStation(t *testing.T) {
 		want  string
 	}{
 		{"named after the airport beats nearer", []transitousMapStop{at("Parco Leonardo", 0.5, rail), at("FIUMICINO AEROPORTO", 1.2, rail)}, "FIUMICINO AEROPORTO"},
-		{"nearest of two", []transitousMapStop{at("Terminal 2", 2, rail), at("Terminal 1", 1, rail)}, "Terminal 1"},
-		{"a far one with another name is not it", []transitousMapStop{at("Parco", 1.5, rail)}, ""},
+		{"nearest of two", []transitousMapStop{at("Aeroporto T2", 2, rail), at("Aeroporto T1", 1.2, rail)}, "Aeroporto T1"},
+		{"a far one with another name is not it", []transitousMapStop{at("Parco", 1.5, rail), at("Bus Terminal", 2, rail)}, ""},
 		{"a close one with another name", []transitousMapStop{at("Parco", 0.5, rail)}, "Parco"},
 		{"a bus stop is no station", []transitousMapStop{at("Aeroporto T3", 0.1, []string{"BUS"})}, ""},
 	} {
@@ -120,7 +132,7 @@ func TestAirportStation(t *testing.T) {
 	if err != nil || got.Station != "FIUMICINO AEROPORTO" || got.Lat != 41.7934 {
 		t.Errorf("AirportStation = %+v, %v", got, err)
 	}
-	if seen.URL.Path != "/api/v1/map/stops" || seen.URL.Query().Get("min") == "" || seen.URL.Query().Get("max") == "" {
-		t.Errorf("asked %s", seen.URL)
+	if u := <-seen; u.Path != "/api/v1/map/stops" || u.Query().Get("min") == "" || u.Query().Get("max") == "" {
+		t.Errorf("asked %s", u)
 	}
 }

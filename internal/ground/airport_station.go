@@ -117,7 +117,7 @@ func isRailMode(mode string) bool {
 var airportWords = []string{
 	"airport", "aero", "aéro", "αερο", "flughafen", "lufthavn", "lufthamn", "flygplats", "lento",
 	"luchthaven", "lotnisko", "letišt", "repülőt", "havaliman", "havaalan", "аэропорт", "аеропорт",
-	"空港", "机场", "機場", "공항", "terminal",
+	"空港", "机场", "機場", "공항",
 }
 
 // namesAirport reports whether a station's name holds a word for airport or the

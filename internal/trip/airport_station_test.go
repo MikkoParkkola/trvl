@@ -17,6 +17,7 @@ func TestAirportTransferStartsAtTheStation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	airport, _ := models.LookupAirport("FCO")
 	station := ground.AirportStop{Station: "FIUMICINO AEROPORTO", Lat: 41.7934, Lon: 12.2519, Zone: rome}
 	train := func(at string) models.GroundRoute {
 		return models.GroundRoute{Provider: "transitous", Type: "train", Duration: 32, Departure: models.GroundStop{Time: at}}
@@ -36,15 +37,16 @@ func TestAirportTransferStartsAtTheStation(t *testing.T) {
 		{"after arrival, also past midnight", station, nil, "23:30",
 			[]models.GroundRoute{train("2027-01-20T23:23:00+01:00"), train("2027-01-20T23:38:00+01:00"), train("2027-01-21T00:08:00+01:00")},
 			41.7934, "2027-01-20T23:30:00+01:00", 3, false},
-		{"only the zone is known", ground.AirportStop{Zone: rome}, nil, "14:30", nil, 41.8, "2027-01-20T14:30:00+01:00", 1, true},
-		{"lookup failed", ground.AirportStop{}, errors.New("down"), "", nil, 41.8, "2027-01-20", 1, true},
+		{"only the zone is known", ground.AirportStop{Zone: rome}, nil, "14:30", nil, airport.Latitude, "2027-01-20T14:30:00+01:00", 1, true},
+		{"lookup failed", ground.AirportStop{}, errors.New("down"), "", nil, airport.Latitude, "2027-01-20", 1, true},
+		{"lookup failed after arrival", ground.AirportStop{}, errors.New("down"), "14:30", nil, airport.Latitude, "2027-01-20T14:30:00+01:00", 1, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var lat float64
 			var from string
 			deps := airportTransferDeps{
 				geocode: func(context.Context, string) (destinations.GeoResult, error) {
-					return destinations.GeoResult{Lat: 41.8, Lon: 12.25, Locality: "Rome"}, nil
+					return destinations.GeoResult{Lat: 41.9, Lon: 12.5, Locality: "Rome"}, nil
 				},
 				airportStation: func(context.Context, models.Airport) (ground.AirportStop, error) { return tc.stop, tc.stopErr },
 				searchTransitous: func(_ context.Context, fromLat, _, _, _ float64, date string) ([]models.GroundRoute, error) {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -95,10 +96,6 @@ func SearchAirportTransfers(ctx context.Context, input AirportTransferInput) (*A
 	return searchAirportTransfers(ctx, input, defaultAirportTransferDeps)
 }
 
-// airportGroundsKm is how far a looked-up airport may lie from its coordinates
-// in the airport list. Further away, the lookup found another place.
-const airportGroundsKm = 10
-
 func searchAirportTransfers(ctx context.Context, input AirportTransferInput, deps airportTransferDeps) (*AirportTransferResult, error) {
 	input.AirportCode = strings.ToUpper(strings.TrimSpace(input.AirportCode))
 	input.Destination = strings.TrimSpace(input.Destination)
@@ -157,83 +154,60 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 	outcomes := make(chan airportTransferSearchOutcome, 3)
 	var wg sync.WaitGroup
 
-	if transitousEnabled || taxiEnabled {
-		originGeo, err := deps.geocode(ctx, buildAirportTransferOriginQuery(airportName))
-		if err == nil && airport.KmFrom(originGeo.Lat, originGeo.Lon) > airportGroundsKm {
-			originGeo.Lat, originGeo.Lon = airport.Latitude, airport.Longitude
-		}
-		if err != nil {
-			if transitousEnabled {
-				outcomes <- airportTransferSearchOutcome{
-					label: "exact airport routing",
-					exact: true,
-					err:   fmt.Errorf("geocode airport: %w", err),
+	if transitousEnabled {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			fromLat, fromLon, start := transitStart(ctx, deps, airport, input.Date, earliestDeparture)
+			routes, err := deps.searchTransitous(ctx, fromLat, fromLon, destinationGeo.Lat, destinationGeo.Lon, start)
+			if err == nil {
+				bookingURL := ground.BuildTransitousURL(fromLat, fromLon, destinationGeo.Lat, destinationGeo.Lon)
+				for i := range routes {
+					if routes[i].BookingURL == "" {
+						routes[i].BookingURL = bookingURL
+					}
 				}
 			}
-			if taxiEnabled {
-				outcomes <- airportTransferSearchOutcome{
-					label: "taxi estimate",
-					exact: true,
-					err:   fmt.Errorf("geocode airport: %w", err),
-				}
+			outcomes <- airportTransferSearchOutcome{
+				label:  "exact airport routing",
+				exact:  true,
+				routes: routes,
+				err:    err,
+			}
+		}()
+	}
+	if taxiEnabled {
+		if deps.estimateTaxi == nil {
+			outcomes <- airportTransferSearchOutcome{
+				label: "taxi estimate",
+				exact: true,
+				err:   fmt.Errorf("taxi estimate provider not configured"),
 			}
 		} else {
-			if transitousEnabled {
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
-					fromLat, fromLon, start := transitStart(ctx, deps, airport, originGeo, input.Date, earliestDeparture)
-					routes, err := deps.searchTransitous(ctx, fromLat, fromLon, destinationGeo.Lat, destinationGeo.Lon, start)
-					if err == nil {
-						bookingURL := ground.BuildTransitousURL(fromLat, fromLon, destinationGeo.Lat, destinationGeo.Lon)
-						for i := range routes {
-							if routes[i].BookingURL == "" {
-								routes[i].BookingURL = bookingURL
-							}
-						}
-					}
-					outcomes <- airportTransferSearchOutcome{
-						label:  "exact airport routing",
-						exact:  true,
-						routes: routes,
-						err:    err,
-					}
-				}()
-			}
-			if taxiEnabled {
-				if deps.estimateTaxi == nil {
-					outcomes <- airportTransferSearchOutcome{
-						label: "taxi estimate",
-						exact: true,
-						err:   fmt.Errorf("taxi estimate provider not configured"),
-					}
-				} else {
-					wg.Add(1)
-					go func() {
-						defer wg.Done()
-						route, err := deps.estimateTaxi(ctx, ground.TaxiEstimateInput{
-							FromName:    airportName,
-							ToName:      input.Destination,
-							FromLat:     originGeo.Lat,
-							FromLon:     originGeo.Lon,
-							ToLat:       destinationGeo.Lat,
-							ToLon:       destinationGeo.Lon,
-							CountryCode: destinationGeo.CountryCode,
-							Currency:    input.Currency,
-						})
-						var routes []models.GroundRoute
-						if err == nil {
-							routes = []models.GroundRoute{route}
-						}
-						outcomes <- airportTransferSearchOutcome{
-							label:  "taxi estimate",
-							exact:  true,
-							routes: routes,
-							err:    err,
-						}
-					}()
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				route, err := deps.estimateTaxi(ctx, ground.TaxiEstimateInput{
+					FromName:    airportName,
+					ToName:      input.Destination,
+					FromLat:     airport.Latitude,
+					FromLon:     airport.Longitude,
+					ToLat:       destinationGeo.Lat,
+					ToLon:       destinationGeo.Lon,
+					CountryCode: destinationGeo.CountryCode,
+					Currency:    input.Currency,
+				})
+				var routes []models.GroundRoute
+				if err == nil {
+					routes = []models.GroundRoute{route}
 				}
-			}
+				outcomes <- airportTransferSearchOutcome{
+					label:  "taxi estimate",
+					exact:  true,
+					routes: routes,
+					err:    err,
+				}
+			}()
 		}
 	}
 
@@ -288,6 +262,7 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 	}
 
 	routes := mergeAirportTransferRoutes(exactRoutes, cityRoutes)
+	onlyTaxi := !slices.ContainsFunc(routes, func(r airportTransferRoute) bool { return r.route.Provider != airportTransferTaxiProvider })
 	routes = filterAirportTransferRoutesByConstraints(routes, input.MaxPrice, input.Type)
 	if earliestDeparture >= 0 {
 		routes = filterAirportTransferRoutes(routes, input.Date, earliestDeparture)
@@ -299,9 +274,7 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 	models.AnnotateGroundBookingURLKinds(result.Routes)
 	result.Count = len(result.Routes)
 	result.Success = result.Count > 0
-	if result.Success && transitousEnabled && !slices.ContainsFunc(result.Routes, func(r models.GroundRoute) bool {
-		return r.Provider != airportTransferTaxiProvider
-	}) {
+	if result.Success && transitousEnabled && onlyTaxi {
 		result.Note = "trvl found no train or bus timetable for this trip. There may still be one: look at the airport's own website."
 	}
 	if !result.Success {
@@ -318,15 +291,18 @@ func searchAirportTransfers(ctx context.Context, input AirportTransferInput, dep
 // transitStart is where and when the search for trains and buses begins: at the
 // airport's station, and after the arrival when the traveller gave one. Without
 // a station it is the airport itself.
-func transitStart(ctx context.Context, deps airportTransferDeps, airport models.Airport, origin destinations.GeoResult, date string, earliest int) (lat, lon float64, start string) {
-	lat, lon, start = origin.Lat, origin.Lon, date
+func transitStart(ctx context.Context, deps airportTransferDeps, airport models.Airport, date string, earliest int) (lat, lon float64, start string) {
+	lat, lon, start = airport.Latitude, airport.Longitude, date
 	if deps.airportStation == nil {
 		return lat, lon, start
 	}
 	stop, err := deps.airportStation(ctx, airport)
 	if err != nil {
 		slog.Debug("airport station lookup", "airport", airport.Code, "error", err)
-		return lat, lon, start
+		// The longitude gives the clock to within an hour or two; the filter
+		// on the real departure time follows the search.
+		hours := int(math.Round(airport.Longitude / 15))
+		stop = ground.AirportStop{Zone: time.FixedZone("", hours*3600)}
 	}
 	if stop.Station != "" {
 		lat, lon = stop.Lat, stop.Lon
@@ -394,13 +370,6 @@ func parseAirportTransferClock(value string) (int, error) {
 		return 0, fmt.Errorf("expected HH:MM")
 	}
 	return t.Hour()*60 + t.Minute(), nil
-}
-
-func buildAirportTransferOriginQuery(airportName string) string {
-	if strings.Contains(strings.ToLower(airportName), "airport") {
-		return airportName
-	}
-	return airportName + " airport"
 }
 
 func geocodeAirportTransferDestination(ctx context.Context, geocode func(context.Context, string) (destinations.GeoResult, error), destination, airportCity string) (destinations.GeoResult, error) {
