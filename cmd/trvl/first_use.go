@@ -29,6 +29,10 @@ func helpFirstUse(root *cobra.Command, now time.Time) {
 	root.Example = freshExampleDates(root.Example, now)
 	root.LocalFlags().VisitAll(func(f *pflag.Flag) { f.Usage = freshExampleDates(f.Usage, now) })
 	if !root.HasParent() {
+		// Every command below takes this one.
+		root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+			return fmt.Errorf("%w. Write it as: %s", err, howToWrite(cmd))
+		})
 		return
 	}
 
@@ -38,12 +42,9 @@ func helpFirstUse(root *cobra.Command, now time.Time) {
 			if len(args) == 0 {
 				return nil
 			}
-			hint := fmt.Sprintf("see '%s --help'", cmd.CommandPath())
-			if cmd.SuggestionsMinimumDistance <= 0 {
-				cmd.SuggestionsMinimumDistance = 2 // cobra sets it for the root only
-			}
-			if near := cmd.SuggestionsFor(args[0]); len(near) > 0 {
-				hint = "did you mean " + strings.Join(near, " or ") + "?"
+			hint := didYouMean(cmd, args[0])
+			if hint == "" {
+				hint = fmt.Sprintf("see '%s --help'", cmd.CommandPath())
 			}
 			return fmt.Errorf("unknown command %q for %q; %s", args[0], cmd.CommandPath(), hint)
 		}
@@ -74,6 +75,18 @@ func helpFirstUse(root *cobra.Command, now time.Time) {
 		}
 		return nil
 	}
+}
+
+// didYouMean names the subcommands of cmd that look like word, or is empty.
+func didYouMean(cmd *cobra.Command, word string) string {
+	if cmd.SuggestionsMinimumDistance <= 0 {
+		cmd.SuggestionsMinimumDistance = 2 // cobra sets it for the root only
+	}
+	near := cmd.SuggestionsFor(word)
+	if len(near) == 0 {
+		return ""
+	}
+	return "did you mean " + strings.Join(near, " or ") + "?"
 }
 
 // howToWrite is the command's usage line and its first example.

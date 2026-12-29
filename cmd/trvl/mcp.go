@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"github.com/MikkoParkkola/trvl/mcp"
 	"github.com/spf13/cobra"
 )
@@ -23,8 +24,16 @@ func mcpCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use: "mcp",
-		// A client's configured line may carry extra words; the server still starts.
-		Args:  cobra.ArbitraryArgs,
+		// A client's configured line may carry extra words, and the server still
+		// starts; a mistyped subcommand does not start one.
+		Args: func(cmd *cobra.Command, args []string) error {
+			for _, a := range args {
+				if hint := didYouMean(cmd, a); hint != "" {
+					return fmt.Errorf("unknown command %q for %q; %s", a, cmd.CommandPath(), hint)
+				}
+			}
+			return nil
+		},
 		Short: "Start the MCP (Model Context Protocol) server",
 		Long: `Start the trvl MCP server for AI agent integration.
 

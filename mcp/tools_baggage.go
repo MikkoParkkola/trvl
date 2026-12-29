@@ -13,7 +13,7 @@ func getBaggageRulesTool() ToolDef {
 	return ToolDef{
 		Name:        "get_baggage_rules",
 		Title:       "Airline Baggage Rules",
-		Description: "Look up carry-on and checked baggage allowances for airlines. Covers full-service European carriers (KLM, Finnair, Lufthansa, BA, etc.), Gulf carriers (Emirates, Qatar, Singapore), and low-cost carriers (Ryanair, Wizz Air, easyJet, etc.). Pass airline IATA code for a specific airline, or \"all\" to list all.",
+		Description: "Look up carry-on and checked baggage allowances for airlines. Covers full-service European carriers (KLM, Finnair, Lufthansa, BA, etc.), Gulf carriers (Emirates, Qatar, Singapore), and low-cost carriers (Ryanair, Wizz Air, easyJet, etc.). Pass an airline code or name for a specific airline, or \"all\" to list all.",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{

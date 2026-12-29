@@ -275,6 +275,16 @@ func TestHandleGetBaggageRules_SpecificAirline(t *testing.T) {
 	}
 }
 
+func TestHandleGetBaggageRules_ByCodeOrName(t *testing.T) {
+	t.Parallel()
+	for airline, want := range map[string]string{"ay": "Finnair (AY)", "finnair": "Finnair (AY)", "BRITISH airways": "British Airways (BA)", "ALL": "KLM"} {
+		content, _, err := handleGetBaggageRules(context.Background(), map[string]any{"airline_code": airline}, nil, nil, nil)
+		if err != nil || len(content) == 0 || !strings.Contains(content[0].Text, want) {
+			t.Errorf("%q: content = %+v, %v; want %s", airline, content, err, want)
+		}
+	}
+}
+
 func TestHandleGetBaggageRules_UnknownAirline(t *testing.T) {
 	t.Parallel()
 	content, result, err := handleGetBaggageRules(context.Background(), map[string]any{"airline_code": "ZZ"}, nil, nil, nil)

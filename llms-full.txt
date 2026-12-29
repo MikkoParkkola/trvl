@@ -1452,7 +1452,7 @@ Flags:
 - --budget float64: Maximum total budget (0 = no limit)
 - --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
 - --format string (default table): Output format: table, json
-- --month string: Month to search (e.g. july-2026, 2026-07); default: next month
+- --month string: Month to search (e.g. 2026-07, or by name as july-YYYY); default: next month
 - --nights int (default 2): Number of nights (default: 2)
 
 ### trvl when

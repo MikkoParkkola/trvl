@@ -73,6 +73,7 @@ func TestWrongWordsShowHowToWriteIt(t *testing.T) {
 		"prefs foo":                 `unknown command "foo" for "trvl prefs"`,
 		"watch foo":                 `unknown command "foo" for "trvl watch"`,
 		"route HEL DBV 2026-07-01":  "in the past",
+		"baggage --formt json":      "unknown flag: --formt. Write it as: trvl baggage [AIRLINE]",
 		"baggage finnair ryanair":   "write it as: trvl baggage",
 		"baggage \x00British Wings": "unknown airline",
 	} {
@@ -94,6 +95,9 @@ func TestRightWordsStillWork(t *testing.T) {
 	helpFirstUse(parent, firstUseNow)
 	if mcp.Args(mcp, []string{"stdio"}) != nil {
 		t.Error("trvl mcp refuses an extra word")
+	}
+	if err := mcp.Args(mcp, []string{"isntall"}); err == nil || !strings.Contains(err.Error(), "did you mean install?") {
+		t.Errorf("a mistyped install: %v", err)
 	}
 	for _, words := range [][]string{
 		{"baggage", "finnair"}, {"baggage", "BRITISH airways"}, {"baggage", "ay"},

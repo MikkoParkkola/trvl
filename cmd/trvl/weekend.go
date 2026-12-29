@@ -89,7 +89,7 @@ Examples:
 		},
 	}
 
-	cmd.Flags().StringVar(&month, "month", "", "Month to search (e.g. july-2026, 2026-07); default: next month")
+	cmd.Flags().StringVar(&month, "month", "", "Month to search (e.g. 2026-07, or by name as july-YYYY); default: next month")
 	cmd.Flags().Float64Var(&budget, "budget", 0, "Maximum total budget (0 = no limit)")
 	cmd.Flags().IntVar(&nights, "nights", 2, "Number of nights (default: 2)")
 	cmd.Flags().StringVar(&formatOut, "format", "table", "Output format: table, json")
