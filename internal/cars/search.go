@@ -156,11 +156,12 @@ func searchSkyscanner(ctx context.Context, opts SearchOptions) ([]models.CarOffe
 			ID:          ProviderSkyscanner,
 			Name:        "Skyscanner Car Hire",
 			Status:      "skipped",
-			Error:       skyscannerAPIKeyEnv + " is not configured, and trvl has no other source of car prices. " + compareElsewhere(opts),
+			Error:       skyscannerAPIKeyEnv + " is not configured",
 			FixHint:     "Skyscanner car-hire access is partner-gated. Set SKYSCANNER_API_KEY after enabling Car Hire Live Prices, or use the provider status as a setup-required fallback.",
 			FixHintCode: "MISSING_CREDENTIAL",
 		}
-		logCarProviderHealth(status, start, 0)
+		logCarProviderHealth(status, start, 0) // before the trip's place and dates go in
+		status.Error += ", and trvl has no other source of car prices. " + compareElsewhere(opts)
 		return nil, status
 	}
 
