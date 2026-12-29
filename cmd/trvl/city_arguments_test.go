@@ -30,7 +30,7 @@ func TestAirportArg(t *testing.T) {
 // Every command that searches airports must read its places through
 // airportArg: a shared name is refused before anything is searched.
 func TestCommandsRefuseASharedCityName(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setTestHome(t, t.TempDir())
 	t.Setenv("TRAVELPAYOUTS_TOKEN", "test")
 	const d1, d2, d3, d4 = "2027-07-01", "2027-07-05", "2027-07-20", "2027-07-24"
 	commands := map[string]func() *cobra.Command{
@@ -93,7 +93,7 @@ func TestCommandsRefuseASharedCityName(t *testing.T) {
 
 // A command searches with the code the city resolved to, not the typed name.
 func TestWatchAdd_StoresTheResolvedAirports(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	setTestHome(t, t.TempDir())
 	if err := executeCommandExpectError(t, watchAddCmd(), "Helsinki", "Sacramento", "--depart", "2027-07-01"); err != nil {
 		t.Fatal(err)
 	}
