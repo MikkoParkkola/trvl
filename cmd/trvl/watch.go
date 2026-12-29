@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/hotels"
 	"github.com/MikkoParkkola/trvl/internal/livecheck"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/watch"
@@ -718,9 +719,15 @@ func (c *liveRoomChecker) CheckRooms(ctx context.Context, w watch.Watch) ([]watc
 	if err != nil {
 		return nil, err
 	}
+	return roomMatches(w, result.Rooms), nil
+}
 
+// roomMatches picks the rooms a watch's keywords hit. Split out of CheckRooms
+// so the matching — including that a room matches when another seller's name
+// for it does — is testable without the live rooms API.
+func roomMatches(w watch.Watch, rooms []hotels.RoomType) []watch.RoomMatch {
 	var matches []watch.RoomMatch
-	for _, room := range result.Rooms {
+	for _, room := range rooms {
 		if watch.MatchRoomKeywords(w.RoomKeywords, room.Name, room.Description, room.InventoryOptions...) {
 			matches = append(matches, watch.RoomMatch{
 				Name:        room.Name,
@@ -731,5 +738,5 @@ func (c *liveRoomChecker) CheckRooms(ctx context.Context, w watch.Watch) ([]watc
 			})
 		}
 	}
-	return matches, nil
+	return matches
 }
