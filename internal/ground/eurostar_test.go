@@ -281,7 +281,7 @@ func TestBuildEurostarRoutes_OneRoutePerDate(t *testing.T) {
 	if len(routes) != 2 {
 		t.Fatalf("expected 2 routes, got %d", len(routes))
 	}
-	// Without timetable, times should be formatted dates like "Jun 01".
+	// Times are formatted dates like "Jun 01".
 	if routes[0].Departure.Time != "Jun 01" {
 		t.Errorf("routes[0].Departure.Time = %q, want Jun 01", routes[0].Departure.Time)
 	}
@@ -313,19 +313,19 @@ func TestAllEurostarStationsHaveRequiredFields(t *testing.T) {
 // One ground search asks Eurostar for ordinary and for Snap fares. Neither
 // question may wait for the other, and nothing else is asked.
 func TestSearchEurostar_OrdinaryAndSnapFaresDoNotWait(t *testing.T) {
-	origDo, origLimiter := eurostarDo, eurostarLimiter
-	t.Cleanup(func() { eurostarDo, eurostarLimiter = origDo, origLimiter })
+	origClient, origLimiter := eurostarClient, eurostarLimiter
+	t.Cleanup(func() { eurostarClient, eurostarLimiter = origClient, origLimiter })
 	eurostarLimiter = rate.NewLimiter(origLimiter.Limit(), origLimiter.Burst())
 
 	asked := 0
-	eurostarDo = func(*http.Request) (*http.Response, error) {
+	eurostarClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		asked++
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Body:       io.NopCloser(strings.NewReader(`{"data":{"cheapestFaresSearch":[{"cheapestFares":[{"date":"2026-04-10","price":49}]}]}}`)),
 			Header:     make(http.Header),
 		}, nil
-	}
+	})}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

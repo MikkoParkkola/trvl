@@ -392,10 +392,6 @@ func TestFetchDFDSAvailability_OfferDate(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// searchEurostarTimetable — mock via eurostarDo
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // SearchEurostar — additional branches
 // ---------------------------------------------------------------------------
 
@@ -421,39 +417,6 @@ func TestSearchEurostar_NonOKStatus_v2(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "HTTP 500") {
 		t.Errorf("expected HTTP 500 error, got %v", err)
 	}
-}
-
-func TestSearchEurostar_DefaultCurrency_v2(t *testing.T) {
-	origDo := eurostarDo
-	origLimiter := eurostarLimiter
-	origClient := eurostarClient
-	t.Cleanup(func() {
-		eurostarDo = origDo
-		eurostarLimiter = origLimiter
-		eurostarClient = origClient
-	})
-	eurostarLimiter = rate.NewLimiter(rate.Limit(1000), 1)
-
-	eurostarDo = func(req *http.Request) (*http.Response, error) {
-		rec := httptest.NewRecorder()
-		rec.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(rec, `{"data":{"cheapestFaresSearch":[{"cheapestFares":[]}]},"errors":[]}`)
-		return rec.Result(), nil
-	}
-
-	// Override eurostarClient with a no-op that immediately errors so that
-	// searchEurostarTimetable (called from parseEurostarSearchResponse) never
-	// opens a real TCP/TLS connection. Timetable errors are non-fatal.
-	eurostarClient = &http.Client{
-		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-			return nil, fmt.Errorf("test: no real connections allowed")
-		}),
-	}
-
-	ctx := context.Background()
-	// currency="" → defaults to GBP; mock returns empty fares so 0 routes returned.
-	_, err := SearchEurostar(ctx, "london", "paris", "2026-08-15", "2026-08-22", "", false)
-	_ = err // empty fares → no routes, error from timetable is non-fatal
 }
 
 func TestSearchEurostar_UnknownStation_v2(t *testing.T) {
