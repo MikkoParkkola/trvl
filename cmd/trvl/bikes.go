@@ -24,10 +24,14 @@ Examples:
   trvl bikes "Helsinki" --limit 15 --format json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			city, err := cityArg(args[0])
+			if err != nil {
+				return err
+			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 25*time.Second)
 			defer cancel()
 
-			res, err := mobility.FindBikes(ctx, args[0], limit)
+			res, err := mobility.FindBikes(ctx, city, limit)
 			if err != nil {
 				return err
 			}

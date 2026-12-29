@@ -38,7 +38,15 @@ Examples:
   trvl plan "Stockholm" "Tallinn" 2026-07-01 --allow-browser-fallbacks`,
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			from, to, date := args[0], args[1], args[2]
+			date := args[2]
+			from, err := cityArg(args[0])
+			if err != nil {
+				return err
+			}
+			to, err := cityArg(args[1])
+			if err != nil {
+				return err
+			}
 
 			planner := multimodal.NewPlanner(allowBrowserFallbacks)
 			plan, err := planner.Plan(cmd.Context(), from, to, date, currency)

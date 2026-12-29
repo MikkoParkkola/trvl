@@ -39,9 +39,17 @@ Examples:
   trvl cars Prague 2026-07-01 2026-07-04 --dropoff-location Vienna --vehicle-class compact`,
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			pickup, err := cityArg(args[0])
+			if err != nil {
+				return err
+			}
+			dropoff, err := cityArg(dropoffLocation)
+			if err != nil {
+				return err
+			}
 			opts := cars.SearchOptions{
-				PickupLocation:  args[0],
-				DropoffLocation: dropoffLocation,
+				PickupLocation:  pickup,
+				DropoffLocation: dropoff,
 				PickupDate:      args[1],
 				DropoffDate:     args[2],
 				PickupTime:      pickupTime,

@@ -25,10 +25,14 @@ Examples:
   trvl air "Helsinki" --format json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			city, err := cityArg(args[0])
+			if err != nil {
+				return err
+			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 20*time.Second)
 			defer cancel()
 
-			res, err := weather.GetAirQuality(ctx, args[0])
+			res, err := weather.GetAirQuality(ctx, city)
 			if err != nil {
 				return err
 			}
@@ -68,10 +72,14 @@ Examples:
   trvl sun "Helsinki" --date 2026-06-21 --format json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			city, err := cityArg(args[0])
+			if err != nil {
+				return err
+			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 20*time.Second)
 			defer cancel()
 
-			res, err := weather.GetSunTimes(ctx, args[0], date)
+			res, err := weather.GetSunTimes(ctx, city, date)
 			if err != nil {
 				return err
 			}

@@ -60,45 +60,7 @@ func TestLLMSTxtIgnoresCobraRuntimeState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootCmd.SetOut(io.Discard)
-	rootCmd.SetErr(io.Discard)
-	registered := map[*cobra.Command]bool{}
-	for _, c := range rootCmd.Commands() {
-		registered[c] = true
-	}
-	// Remember every flag's value and Changed marker so the tree is left as found.
-	type flagState struct {
-		f       *pflag.Flag
-		value   string
-		changed bool
-	}
-	var flagStates []flagState
-	remember := func(fs *pflag.FlagSet) {
-		fs.VisitAll(func(f *pflag.Flag) { flagStates = append(flagStates, flagState{f, f.Value.String(), f.Changed}) })
-	}
-	remember(rootCmd.PersistentFlags())
-	for _, c := range llmsCommands(rootCmd) {
-		remember(c.Flags())
-		remember(c.PersistentFlags())
-	}
-	t.Cleanup(func() {
-		rootCmd.SetOut(nil)
-		rootCmd.SetErr(nil)
-		rootCmd.SetArgs(nil)
-		// Executing adds cobra's own help and completion commands; take them
-		// back out (collected first: RemoveCommand edits the live slice).
-		var added []*cobra.Command
-		for _, c := range rootCmd.Commands() {
-			if !registered[c] {
-				added = append(added, c)
-			}
-		}
-		rootCmd.RemoveCommand(added...)
-		for _, s := range flagStates {
-			_ = s.f.Value.Set(s.value)
-			s.f.Changed = s.changed
-		}
-	})
+	keepCommandTree(t)
 	for _, args := range [][]string{{"flights", "--help"}, {"hotels", "--help"}, {"airports", "--help"}, {"mcp", "--help"}} {
 		rootCmd.SetArgs(args)
 		if _, err := rootCmd.ExecuteC(); err != nil {
@@ -308,4 +270,49 @@ func TestLLMSTxtDoesNotExistTableIsTrue(t *testing.T) {
 			t.Errorf("%q is listed as the real name for %q but it does not exist", n.Real, n.Invented)
 		}
 	}
+}
+
+// keepCommandTree silences the shared command tree for a test that executes
+// it, and afterwards leaves the tree and its flags as they were.
+func keepCommandTree(t *testing.T) {
+	t.Helper()
+	rootCmd.SetOut(io.Discard)
+	rootCmd.SetErr(io.Discard)
+	registered := map[*cobra.Command]bool{}
+	for _, c := range rootCmd.Commands() {
+		registered[c] = true
+	}
+	// Remember every flag's value and Changed marker so the tree is left as found.
+	type flagState struct {
+		f       *pflag.Flag
+		value   string
+		changed bool
+	}
+	var flagStates []flagState
+	remember := func(fs *pflag.FlagSet) {
+		fs.VisitAll(func(f *pflag.Flag) { flagStates = append(flagStates, flagState{f, f.Value.String(), f.Changed}) })
+	}
+	remember(rootCmd.PersistentFlags())
+	for _, c := range llmsCommands(rootCmd) {
+		remember(c.Flags())
+		remember(c.PersistentFlags())
+	}
+	t.Cleanup(func() {
+		rootCmd.SetOut(nil)
+		rootCmd.SetErr(nil)
+		rootCmd.SetArgs(nil)
+		// Executing adds cobra's own help and completion commands; take them
+		// back out (collected first: RemoveCommand edits the live slice).
+		var added []*cobra.Command
+		for _, c := range rootCmd.Commands() {
+			if !registered[c] {
+				added = append(added, c)
+			}
+		}
+		rootCmd.RemoveCommand(added...)
+		for _, s := range flagStates {
+			_ = s.f.Value.Set(s.value)
+			s.f.Changed = s.changed
+		}
+	})
 }

@@ -32,7 +32,10 @@ Examples:
 }
 
 func runGuide(cmd *cobra.Command, args []string) error {
-	location := args[0]
+	location, err := cityArg(args[0])
+	if err != nil {
+		return err
+	}
 	format, _ := cmd.Flags().GetString("format")
 
 	ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Second)
