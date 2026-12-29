@@ -45,15 +45,15 @@ type transitousItinerary struct {
 }
 
 type transitousLeg struct {
-	Mode      string           `json:"mode"` // WALK, BUS, TRAM, SUBWAY, RAIL, REGIONAL_RAIL, etc.
-	From      transitousPlace  `json:"from"`
-	To        transitousPlace  `json:"to"`
-	Duration  int              `json:"duration"` // seconds
-	StartTime string           `json:"startTime"`
-	EndTime   string           `json:"endTime"`
-	Route     *transitousRoute `json:"route,omitempty"`
-	TripId    string           `json:"tripId,omitempty"`
-	HeadSign  string           `json:"headsign,omitempty"`
+	Mode       string          `json:"mode"` // WALK, BUS, TRAM, SUBWAY, RAIL, REGIONAL_RAIL, etc.
+	From       transitousPlace `json:"from"`
+	To         transitousPlace `json:"to"`
+	Duration   int             `json:"duration"` // seconds
+	StartTime  string          `json:"startTime"`
+	EndTime    string          `json:"endTime"`
+	AgencyName string          `json:"agencyName,omitempty"`
+	TripId     string          `json:"tripId,omitempty"`
+	HeadSign   string          `json:"headsign,omitempty"`
 }
 
 type transitousPlace struct {
@@ -64,13 +64,6 @@ type transitousPlace struct {
 	StopID    string   `json:"stopId,omitempty"`
 	Departure string   `json:"departure,omitempty"`
 	Arrival   string   `json:"arrival,omitempty"`
-}
-
-type transitousRoute struct {
-	ShortName string `json:"shortName,omitempty"`
-	LongName  string `json:"longName,omitempty"`
-	Agency    string `json:"agency,omitempty"`
-	Mode      string `json:"mode,omitempty"`
 }
 
 // SearchTransitous searches Transitous (MOTIS 2) for transit connections
@@ -296,8 +289,8 @@ func motisModeTo(mode string) string {
 
 // transitousLegProvider extracts the operator/agency from a leg.
 func transitousLegProvider(leg transitousLeg) string {
-	if leg.Route != nil && leg.Route.Agency != "" {
-		return leg.Route.Agency
+	if leg.AgencyName != "" {
+		return leg.AgencyName
 	}
 	return "transitous"
 }

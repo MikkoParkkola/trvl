@@ -591,7 +591,7 @@ func buildGroundRouteSummary(header string, routes []models.GroundRoute, maxRows
 		arrTime := safeTimeSlice(r.Arrival.Time)
 
 		_, _ = fmt.Fprintf(&sb, "%d. **%s** %s | %s | %s | %s %s→%s",
-			i+1, price, r.Type, dur, transfers, r.Provider, depTime, arrTime)
+			i+1, price, r.Type, dur, transfers, r.Operators(), depTime, arrTime)
 
 		if r.SeatsLeft != nil && *r.SeatsLeft <= 10 {
 			_, _ = fmt.Fprintf(&sb, " | %d seats left", *r.SeatsLeft)

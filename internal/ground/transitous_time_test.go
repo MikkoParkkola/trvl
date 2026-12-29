@@ -36,7 +36,7 @@ func stubTransitous(t *testing.T, body string) <-chan *url.URL {
 func TestTransitousTimesAreLocal(t *testing.T) {
 	stubTransitous(t, `{"itineraries":[
 	 {"duration":9000,"startTime":"2027-01-20T08:20:00Z","endTime":"2027-01-20T10:57:00Z","legs":[
-	  {"mode":"HIGHSPEED_RAIL","duration":9000,"startTime":"2027-01-20T08:27:00Z","endTime":"2027-01-20T10:57:00Z",
+	  {"mode":"HIGHSPEED_RAIL","agencyName":"RENFE OPERADORA","duration":9000,"startTime":"2027-01-20T08:27:00Z","endTime":"2027-01-20T10:57:00Z",
 	   "from":{"name":"Madrid-Atocha","tz":"Europe/Madrid"},"to":{"name":"London St Pancras","tz":"Europe/London"}}]},
 	 {"duration":9000,"startTime":"2027-01-20T08:20:00Z","endTime":"2027-01-20T10:57:00Z","legs":[
 	  {"mode":"BUS","duration":9000,"startTime":"2027-01-20T08:27:00Z","endTime":"2027-01-20T10:57:00Z",
@@ -50,6 +50,9 @@ func TestTransitousTimesAreLocal(t *testing.T) {
 	}
 	if len(routes) != 2 {
 		t.Fatalf("got %d routes, want 2: the one by plane is no train or bus", len(routes))
+	}
+	if got := routes[0].Operators(); got != "RENFE OPERADORA" {
+		t.Errorf("operators = %q, want the railway the service names", got)
 	}
 	for i, want := range [][2]string{
 		{"2027-01-20T09:27:00+01:00", "2027-01-20T10:57:00Z"},

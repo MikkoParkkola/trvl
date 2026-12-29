@@ -134,7 +134,7 @@ func TestTransitousLegProvider(t *testing.T) {
 	}{
 		{
 			"with agency",
-			transitousLeg{Route: &transitousRoute{Agency: "SNCF"}},
+			transitousLeg{AgencyName: "SNCF"},
 			"SNCF",
 		},
 		{
@@ -144,7 +144,7 @@ func TestTransitousLegProvider(t *testing.T) {
 		},
 		{
 			"empty agency",
-			transitousLeg{Route: &transitousRoute{Agency: ""}},
+			transitousLeg{AgencyName: ""},
 			"transitous",
 		},
 	}

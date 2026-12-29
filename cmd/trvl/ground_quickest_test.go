@@ -1,0 +1,51 @@
+package main
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
+)
+
+// Madrid to Barcelona opened with a 16-hour bus above the 3-hour trains, whose
+// operator read "transitous" (seen live 2026-12-29).
+func TestGroundTableNamesQuickestAndOperators(t *testing.T) {
+	bus := models.GroundRoute{Provider: "flixbus", Type: "bus", Price: 63.23, Currency: "EUR", Duration: 970,
+		Departure: models.GroundStop{Time: "2027-01-20T15:10:00+01:00"}, Arrival: models.GroundStop{Time: "2027-01-21T07:20:00+01:00"}}
+	train := models.GroundRoute{Provider: "transitous", Type: "train", Duration: 189,
+		Departure: models.GroundStop{Time: "2027-01-20T08:57:00+01:00"}, Arrival: models.GroundStop{Time: "2027-01-20T12:06:00+01:00"},
+		Legs: []models.GroundLeg{{Provider: "RENFE OPERADORA"}, {Provider: "RENFE OPERADORA"}}}
+
+	out := captureStdout(t, func() {
+		err := printGroundTable(context.Background(), "", &models.GroundSearchResult{Success: true, Count: 2, Routes: []models.GroundRoute{bus, train}})
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	for _, want := range []string{"07:20 +1", "| RENFE OPERADORA |", "Quickest: train, 3h 9m, 08:57 to 12:06 with RENFE OPERADORA (trvl has no price for it)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	if got := quickestLine([]models.GroundRoute{train, bus}); got != "" {
+		t.Errorf("the list opens with the quickest, yet it says %q", got)
+	}
+	if got := quickestLine(nil); got != "" {
+		t.Errorf("no routes: %q", got)
+	}
+
+	for want, legs := range map[string][]string{
+		"transitous":    {"transitous", ""},
+		"SNCF + SBB":    {"SNCF", "SBB"},
+		"ATAC + 2 more": {"ATAC", "Trenitalia", "ATM"},
+	} {
+		r := models.GroundRoute{Provider: "transitous"}
+		for _, l := range legs {
+			r.Legs = append(r.Legs, models.GroundLeg{Provider: l})
+		}
+		if got := r.Operators(); got != want {
+			t.Errorf("Operators() = %q, want %q", got, want)
+		}
+	}
+}
