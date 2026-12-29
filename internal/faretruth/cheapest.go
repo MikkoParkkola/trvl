@@ -72,10 +72,12 @@ func WriteCheapest(w io.Writer, dir string) error {
 		}
 		slices.SortFunc(keys, func(a, b [3]string) int { return slices.Compare(a[:], b[:]) })
 		for _, k := range keys {
-			fmt.Fprintf(out, "%s,%s,%s,%s,%d\n", day.Search, k[0], k[1], k[2], day.byDate[k][0].Cents)
+			if _, err := fmt.Fprintf(out, "%s,%s,%s,%s,%d\n", day.Search, k[0], k[1], k[2], day.byDate[k][0].Cents); err != nil {
+				return err
+			}
 		}
 	}
-	return out.Flush() // reports any earlier write error
+	return out.Flush()
 }
 
 // ReadCheapest reads what WriteCheapest wrote.

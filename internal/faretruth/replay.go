@@ -56,7 +56,7 @@ func questions(t *Table, sh shape, perDay int, seed uint64) []question {
 	if len(sold) == 0 || sh.cities && len(starts) == 0 {
 		return nil // nothing sold that fits this shape
 	}
-	rng := rand.New(rand.NewPCG(seed, uint64(sh.Options*10000+perDay))) // #nosec G404 -- repeatable, not secret
+	rng := rand.New(rand.NewPCG(seed, uint64(sh.Options*10000+perDay))) // #nosec G404 G115 -- repeatable, not secret; small and positive
 	var all []question
 	for _, day := range t.days {
 		for range perDay {
@@ -315,7 +315,7 @@ func decide(l later) string {
 // again and again. It describes the spread; the memory is not replayed.
 func blockRange(days, block int, seed uint64, figure func(days []int) float64) [2]float64 {
 	block = min(block, days)
-	rng := rand.New(rand.NewPCG(seed, uint64(block))) // #nosec G404 -- repeatable, not secret
+	rng := rand.New(rand.NewPCG(seed, uint64(block))) // #nosec G404 G115 -- repeatable, not secret; small and positive
 	values := make([]float64, resamples)
 	for i := range values {
 		idx := make([]int, 0, days+block)
