@@ -436,13 +436,15 @@ func loungeStep(ctx context.Context, flts []models.FlightResult, step *FilterSte
 	return kept
 }
 
-// Summary says what the step dropped and what it could not check.
-func (s FilterStep) Summary() string {
-	text := fmt.Sprintf("-%d", s.Dropped)
-	if len(s.Unchecked) > 0 {
-		text += " (lounges not checked at " + strings.Join(s.Unchecked, ", ") + ")"
+// LoungeNote says which airports the lounge filter got no answer for, and is
+// empty when it got one for all.
+func LoungeNote(unchecked []string) string {
+	if len(unchecked) == 0 {
+		return ""
 	}
-	return text
+	airports := slices.Clone(unchecked)
+	slices.Sort(airports)
+	return "Lounges could not be checked at " + strings.Join(slices.Compact(airports), ", ") + ". No flight was left out because of that."
 }
 
 // ApplyFilters runs the Mikko filter stack in canonical order and returns

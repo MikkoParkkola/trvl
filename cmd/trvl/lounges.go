@@ -14,8 +14,9 @@ import (
 func loungesCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "lounges AIRPORT",
-		Short: "Search airport lounges and check your access",
-		Long: `Find airport lounges and see which ones you can enter for free.
+		Short: "Search airport lounges and check which list your card",
+		Long: `Find airport lounges and see which ones list your Priority Pass. A lounge can still
+charge or refuse entry: its page has the rules.
 
 The lounges come from Priority Pass's own pages, read when you ask. Airline and
 card-company lounges are not covered.

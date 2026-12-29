@@ -23,14 +23,15 @@ func TestApplyConnectionFiltersNamesUncheckedLounges(t *testing.T) {
 	offline, stop := context.WithCancel(context.Background())
 	stop()
 
-	got := applyConnectionFilters(offline, map[string]any{"lounge_required": true}, nil, &res)
-	if want := "Lounges could not be checked at AMS, RIX; flights through there are kept."; got != want {
-		t.Errorf("note = %q, want %q", got, want)
+	applyConnectionFilters(offline, map[string]any{"lounge_required": true}, nil, &res)
+	if want := "Lounges could not be checked at AMS, RIX. No flight was left out because of that."; res.LoungeNote != want {
+		t.Errorf("note = %q, want %q", res.LoungeNote, want)
 	}
 	if res.Count != 2 || len(res.Flights) != 2 || len(res.UnrankedFares) != 1 {
 		t.Errorf("a flight was lost: %+v", res)
 	}
-	if got := applyConnectionFilters(offline, nil, nil, &res); got != "" {
-		t.Errorf("lounges not asked for, yet the note is %q", got)
+	applyConnectionFilters(offline, nil, nil, &res)
+	if res.LoungeNote != "" {
+		t.Errorf("lounges not asked for, yet the note is %q", res.LoungeNote)
 	}
 }

@@ -3,6 +3,7 @@ package lounges
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +31,7 @@ func scripted(data string) string {
 func countryBody(entries string) string { return scripted(`24:["$",{"airports":[` + entries + `]}]`) }
 
 const (
-	hel = `{"name":"Made Up","iata":"HEL","airportSlug":"made-up","type":"AIRPORT"}`
+	hel = `{"name":"Made Up","iata":"HEL","airportSlug":"made-up","countrySlug":"finland","type":"AIRPORT"}`
 	day = `[{"startTime":"05:00","endTime":"09:00"},{"startTime":"13:00","endTime":"18:00"}]`
 )
 
@@ -39,7 +40,7 @@ var helPage = scripted(`{"airportData":{"code":"HEL","categories":[
   {"name":"North \"Quiet\" Lounge","terminalName":"Terminal 9","openHours":"05:00 - 09:00","accessTimes":{"accessHours":{
    "monday":` + day + `,"tuesday":` + day + `,"wednesday":` + day + `,"thursday":` + day + `,"friday":` + day + `,"saturday":` + day + `,"sunday":[{"startTime":"10:00","endTime":"12:00"}]}}},
   {"name":"South Lounge","terminalName":"Terminal 8","openHours":"06:00 - 23:59","accessTimes":{}}]},
- {"key":"SPA","items":[{"name":"A Spa"}]}]}}`)
+ {"key":"UNWIND","items":[{"name":"A Spa"}]}]}}`)
 
 // site answers with the given pages and counts what was asked.
 func site(t *testing.T, pages map[string]string) (*directory, *[]string) {
@@ -51,6 +52,8 @@ func site(t *testing.T, pages map[string]string) (*directory, *[]string) {
 		switch {
 		case !ok:
 			w.WriteHeader(http.StatusForbidden)
+		case body == "gone":
+			w.WriteHeader(http.StatusNotFound)
 		case strings.HasPrefix(body, "->"):
 			http.Redirect(w, r, body[2:], http.StatusFound)
 		default:
@@ -96,8 +99,8 @@ func TestSearchReadsTheAirportsPage(t *testing.T) {
 
 // No lounge is a fact only when a page said so.
 func TestSearchKeepsNoneApartFromUnknown(t *testing.T) {
-	other := `{"iata":"RVN","airportSlug":"rvn"}`
-	empty := scripted(`"airportData":{"code":"HEL","categories":[{"key":"SPA","items":[{"name":"A Spa"}]}]}`)
+	other := `{"iata":"RVN","airportSlug":"rvn","countrySlug":"finland"}`
+	empty := scripted(`"airportData":{"code":"HEL","categories":[{"key":"UNWIND","items":[{"name":"A Spa"}]}]}`)
 	for name, tc := range map[string]struct {
 		country, airport string
 		known            bool
@@ -105,8 +108,11 @@ func TestSearchKeepsNoneApartFromUnknown(t *testing.T) {
 		"not listed in the country": {countryBody(other), "", true},
 		"only a spa":                {countryBody(hel), empty, true},
 		"no airport at all":         {countryBody(""), "", false},
-		"an entry without a code":   {countryBody(other + `,{"airportSlug":"x"}`), "", false},
-		"a page name with a path":   {countryBody(`{"iata":"HEL","airportSlug":"../../api"}`), "", false},
+		"an entry without a code":   {countryBody(other + `,{"airportSlug":"x","countrySlug":"finland"}`), "", false},
+		"a page name with a path":   {countryBody(`{"iata":"HEL","airportSlug":"../../api","countrySlug":"finland"}`), "", false},
+		"another country's list":    {countryBody(`{"iata":"ARN","airportSlug":"arn","countrySlug":"sweden"}`), "", false},
+		"lounges renamed":           {countryBody(hel), strings.Replace(helPage, "LOUNGE", "CLUB", 1), false},
+		"no such page":              {countryBody(hel), "gone", false},
 		"no list":                   {"<html>Maintenance</html>", "", false},
 		"another airport's page":    {countryBody(hel), strings.Replace(helPage, "HEL", "OUL", 1), false},
 		"no categories":             {countryBody(hel), scripted(`"airportData":{"code":"HEL"}`), false},
@@ -140,13 +146,13 @@ func TestSearchKeepsNoneApartFromUnknown(t *testing.T) {
 }
 
 func TestSearchNeverLeavesTheLoungePages(t *testing.T) {
-	for _, target := range []string{"/api/lounges", "/en-GB/blog", "http://127.0.0.1:1/en-GB/lounges/finland"} {
+	for _, target := range []string{"/api/lounges", "/en-GB/blog", "/en-GB/lounges/../../api", "/en-GB/lounges/%2e%2e/%2e%2e/api", "http://127.0.0.1:1/en-GB/lounges/finland"} {
 		d, asked := site(t, map[string]string{finland: "->" + target})
 		if _, err := d.search(context.Background(), "HEL"); err == nil || !slices.Equal(*asked, []string{finland}) {
 			t.Errorf("redirect to %s: %v, asked %v", target, err, *asked)
 		}
 	}
-	d, _ := site(t, map[string]string{finland: "->/en-GB/lounges/suomi", "/en-GB/lounges/suomi": countryBody(`{"iata":"OUL","airportSlug":"oulu"}`)})
+	d, _ := site(t, map[string]string{finland: "->/en-GB/lounges/suomi", "/en-GB/lounges/suomi": countryBody(`{"iata":"OUL","airportSlug":"oulu","countrySlug":"finland"}`)})
 	if _, err := d.search(context.Background(), "HEL"); err != nil {
 		t.Errorf("a redirect inside the lounge pages: %v", err)
 	}
@@ -160,10 +166,34 @@ func TestRefusalPausesTheSite(t *testing.T) {
 	if first == nil || second == nil || len(*asked) != 1 {
 		t.Fatalf("%v, %v, asked %v", first, second, *asked)
 	}
+	if !strings.Contains(second.Error(), "/lounges/france") {
+		t.Errorf("the second answer links to another page: %v", second)
+	}
 	d.now = func() time.Time { return time.Now().Add(11 * time.Minute) }
 	_, _ = d.search(context.Background(), "CDG")
 	if len(*asked) != 2 {
 		t.Errorf("not asked again after the pause: %v", *asked)
+	}
+}
+
+// A missing page says nothing about the pages of other airports.
+func TestMissingPageDoesNotPauseTheSite(t *testing.T) {
+	d, asked := site(t, map[string]string{finland: "gone"})
+	_, _ = d.search(context.Background(), "HEL")
+	_, _ = d.search(context.Background(), "CDG")
+	if len(*asked) != 2 {
+		t.Errorf("asked %v, want both countries", *asked)
+	}
+}
+
+// A search whose time is up does not wait for another one's page.
+func TestWaitingCallerCanGiveUp(t *testing.T) {
+	d, asked := site(t, nil)
+	d.turn <- struct{}{} // another search is loading a page
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	if _, err := d.search(ctx, "HEL"); !errors.Is(err, context.DeadlineExceeded) || len(*asked) != 0 {
+		t.Errorf("%v, asked %v", err, *asked)
 	}
 }
 

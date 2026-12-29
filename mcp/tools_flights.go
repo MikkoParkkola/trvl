@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -142,8 +141,7 @@ type enrichedFlightSearchResult struct {
 	// CurrencyNote says, when no exchange rate existed, that the fares are
 	// ranked in their own currency instead of the chosen one.
 	CurrencyNote string `json:"currency_note,omitempty"`
-	// LoungeNote names the connection airports whose lounges could not be
-	// checked; their flights stay in the list.
+	// LoungeNote names the stopover airports whose lounges could not be checked.
 	LoungeNote     string                  `json:"lounge_note,omitempty"`
 	Error          string                  `json:"error,omitempty"`
 	Suggestions    []Suggestion            `json:"suggestions,omitempty"`
@@ -332,7 +330,6 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	}
 	flights.AttachMatrixLink(result, flights.ParseAirports(origin), flights.ParseAirports(dest), date, opts, matrixLimits)
 
-	loungeNote := ""
 	// Apply Mikko-mental-model filters when the caller set them. Parity with
 	// plan_flight_bundle — lets agents stick with search_flights and still
 	// get the filter stack.
@@ -346,7 +343,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 			result.UnrankedFares = flights.FilterByAirline(result.UnrankedFares, opts.Airlines)
 			result.Count = len(result.Flights)
 		}
-		loungeNote = applyConnectionFilters(ctx, args, prefs, result)
+		applyConnectionFilters(ctx, args, prefs, result)
 	}
 
 	// --first: trim to single best-priced result. Runs last so mental-model
@@ -500,7 +497,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		UnrankedOmitted:  result.UnrankedOmitted,
 		BudgetNote:       result.BudgetNote,
 		CurrencyNote:     result.CurrencyNote,
-		LoungeNote:       loungeNote,
+		LoungeNote:       result.LoungeNote,
 		Error:            result.Error,
 		Suggestions:      suggestions,
 		Hacks:            flightHacks,
@@ -528,8 +525,8 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	// cuts the list, the lowest-ranked rows go first and the flights the
 	// summary names stay. Rows are indices into enrichedFlights.
 	summary := flightSummary(result, origin, dest)
-	if loungeNote != "" {
-		summary += " " + loungeNote
+	if result.LoungeNote != "" {
+		summary += " " + result.LoungeNote
 	}
 	idx := make([]int, len(enrichedFlights))
 	pinned := map[int]bool{}
@@ -555,9 +552,8 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 }
 
 // applyConnectionFilters runs the lounge and early-connection filters the
-// caller asked for over every fare of result. The returned note names the
-// airports whose lounges could not be checked, and is empty when all were.
-func applyConnectionFilters(ctx context.Context, args map[string]any, prefs *preferences.Preferences, result *models.FlightSearchResult) string {
+// caller asked for over every fare of result.
+func applyConnectionFilters(ctx context.Context, args map[string]any, prefs *preferences.Preferences, result *models.FlightSearchResult) {
 	req := tripsearch.Request{
 		LoungeRequired:    argBool(args, "lounge_required", false),
 		NoEarlyConnection: argBool(args, "no_early_connection", false),
@@ -566,12 +562,7 @@ func applyConnectionFilters(ctx context.Context, args map[string]any, prefs *pre
 	result.Flights, log = tripsearch.ApplyFilters(ctx, result.Flights, req, prefs)
 	result.UnrankedFares, unranked = tripsearch.ApplyFilters(ctx, result.UnrankedFares, req, prefs)
 	result.Count = len(result.Flights)
-	unchecked := append(log.LoungeAccess.Unchecked, unranked.LoungeAccess.Unchecked...)
-	if len(unchecked) == 0 {
-		return ""
-	}
-	slices.Sort(unchecked)
-	return "Lounges could not be checked at " + strings.Join(slices.Compact(unchecked), ", ") + "; flights through there are kept."
+	result.LoungeNote = tripsearch.LoungeNote(append(log.LoungeAccess.Unchecked, unranked.LoungeAccess.Unchecked...))
 }
 
 // bookingContext is the time-and-place context attached to a flight search

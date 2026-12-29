@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -31,9 +30,10 @@ type directory struct {
 	client *http.Client
 	now    func() time.Time
 
-	// ponytail: one lock, held while a page loads. Requests go out one after
-	// another, and two callers never load the same page.
-	mu    sync.Mutex
+	// ponytail: one turn, held while a page loads. Requests go out one after
+	// another, two callers never load the same page, and a caller whose time
+	// is up stops waiting.
+	turn  chan struct{}
 	pages map[string]page
 	// The site refused or did not answer: nothing is asked before this time.
 	downUntil time.Time
@@ -48,21 +48,22 @@ type page struct {
 }
 
 func newDirectory(site string) *directory {
-	d := &directory{site: site, now: time.Now, pages: map[string]page{}}
+	d := &directory{site: site, now: time.Now, pages: map[string]page{}, turn: make(chan struct{}, 1)}
 	d.client = &http.Client{Timeout: 8 * time.Second, CheckRedirect: d.staysOnPages}
 	return d
 }
 
 func (d *directory) staysOnPages(next *http.Request, earlier []*http.Request) error {
-	if len(earlier) > 3 || !strings.HasPrefix(next.URL.String(), d.site+pagePath) {
+	if len(earlier) > 3 || !strings.HasPrefix(next.URL.String(), d.site+pagePath) || strings.Contains(next.URL.Path, "..") {
 		return errors.New("redirected away from the lounge pages")
 	}
 	return nil
 }
 
 type airportEntry struct {
-	IATA string `json:"iata"`
-	Slug string `json:"airportSlug"`
+	IATA    string `json:"iata"`
+	Slug    string `json:"airportSlug"`
+	Country string `json:"countrySlug"`
 }
 
 type airportPage struct {
@@ -95,7 +96,9 @@ func (d *directory) search(ctx context.Context, code string) (*SearchResult, err
 		return nil, fmt.Errorf("trvl knows no Priority Pass page for the country of %s; see %s/en-GB/lounges", code, d.site)
 	}
 	address := d.site + pagePath + slug
-	found, readAt, err := readPage(ctx, d, address, parseCountryPage)
+	found, readAt, err := readPage(ctx, d, address, func(body []byte) (map[string]string, error) {
+		return parseCountryPage(body, slug)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -131,9 +134,16 @@ func (d *directory) search(ctx context.Context, code string) (*SearchResult, err
 
 // readPage returns the parsed page at address, from memory while it is fresh.
 func readPage[T any](ctx context.Context, d *directory, address string, parse func([]byte) (T, error)) (T, time.Time, error) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
 	var none T
+	unread := func(why error) error {
+		return fmt.Errorf("could not read Priority Pass's page (%w); see %s", why, address)
+	}
+	select {
+	case d.turn <- struct{}{}:
+		defer func() { <-d.turn }()
+	case <-ctx.Done():
+		return none, time.Time{}, unread(ctx.Err())
+	}
 	now := d.now()
 	p, seen := d.pages[address]
 	switch age := now.Sub(p.readAt); {
@@ -142,16 +152,17 @@ func readPage[T any](ctx context.Context, d *directory, address string, parse fu
 	case seen && p.err != nil && age < keepFailure:
 		return none, time.Time{}, p.err
 	case now.Before(d.downUntil):
-		return none, time.Time{}, d.downErr
+		return none, time.Time{}, unread(d.downErr)
 	}
 
-	unread := func(why error) error {
-		return fmt.Errorf("could not read Priority Pass's page (%w); see %s", why, address)
-	}
 	var body bytes.Buffer
 	if err := d.load(ctx, address, &body); err != nil {
-		if ctx.Err() == nil { // the caller giving up says nothing about the site
-			d.downUntil, d.downErr = now.Add(keepFailure), unread(err)
+		switch {
+		case ctx.Err() != nil: // the caller giving up says nothing about the site
+		case errors.Is(err, errNoPage):
+			d.pages[address] = page{err: unread(err), readAt: now}
+		default:
+			d.downUntil, d.downErr = now.Add(keepFailure), err
 		}
 		return none, time.Time{}, unread(err)
 	}
@@ -175,6 +186,9 @@ func (d *directory) load(ctx context.Context, address string, body *bytes.Buffer
 		return err
 	}
 	defer answer.Body.Close() //nolint:errcheck // read only
+	if answer.StatusCode == http.StatusNotFound || answer.StatusCode == http.StatusGone {
+		return fmt.Errorf("HTTP %d: %w", answer.StatusCode, errNoPage)
+	}
 	if answer.StatusCode != http.StatusOK {
 		return fmt.Errorf("HTTP %d", answer.StatusCode)
 	}
@@ -188,7 +202,10 @@ func (d *directory) load(ctx context.Context, address string, body *bytes.Buffer
 	}
 }
 
-var errChanged = errors.New("its layout has changed")
+var (
+	errChanged = errors.New("its layout has changed")
+	errNoPage  = errors.New("there is no such page")
+)
 
 // The pages carry their data in script calls, each with one string literal. A
 // long value can run on from one call to the next.
@@ -218,14 +235,14 @@ var (
 
 // parseCountryPage maps the airports a country page lists to their page names.
 // It takes the list only whole: a missing airport reads as "no lounge there".
-func parseCountryPage(body []byte) (map[string]string, error) {
+func parseCountryPage(body []byte, country string) (map[string]string, error) {
 	var entries []airportEntry
 	if err := pageValue(body, "airports", &entries); err != nil || len(entries) == 0 {
 		return nil, errChanged
 	}
 	found := make(map[string]string, len(entries))
 	for _, e := range entries {
-		if !iataCode.MatchString(e.IATA) || !airportSlug.MatchString(e.Slug) {
+		if !iataCode.MatchString(e.IATA) || !airportSlug.MatchString(e.Slug) || e.Country != country {
 			return nil, errChanged
 		}
 		found[e.IATA] = e.Slug
@@ -238,15 +255,26 @@ func parseAirportPage(body []byte, code string) (airportPage, error) {
 	if err := pageValue(body, "airportData", &p); err != nil || p.Code != code || p.Categories == nil {
 		return airportPage{}, errChanged
 	}
+	lounges, unknown := 0, false
 	for _, c := range p.Categories {
-		if c.Key == "" || c.Items == nil {
+		if c.Items == nil {
 			return airportPage{}, errChanged
+		}
+		switch c.Key {
+		case "LOUNGE":
+			lounges += len(c.Items)
+		case "EAT", "REFRESH", "REST", "UNWIND":
+		default:
+			unknown = true
 		}
 		for _, o := range c.Items {
 			if o.Name == "" {
 				return airportPage{}, errChanged
 			}
 		}
+	}
+	if lounges == 0 && unknown { // the lounges may be under the new name
+		return airportPage{}, errChanged
 	}
 	return p, nil
 }

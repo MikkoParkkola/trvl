@@ -183,6 +183,7 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 		}
 	}
 
+	loungeNote := tripsearch.LoungeNote(result.FiltersApplied.LoungeAccess.Unchecked)
 	if format == "json" {
 		// Reassemble the classic FlightSearchResult shape so downstream
 		// tooling and tests consuming the old schema keep working.
@@ -195,11 +196,13 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 			Completeness:     result.Completeness,
 			UnrankedFares:    result.UnrankedFares,
 			UnrankedOmitted:  result.UnrankedOmitted,
+			LoungeNote:       loungeNote,
 		}
 		return models.FormatJSON(os.Stdout, fsr)
 	}
 
 	printPartialNote(result.PartialNote())
+	printLoungeNote(loungeNote)
 	defer printUnrankedFares(result.UnrankedFares, result.UnrankedOmitted) // below the table or the no-results line
 	if len(result.Flights) == 0 {
 		fmt.Println("No profile-compliant flights found. Loosen filters or extend search window.")
@@ -229,6 +232,13 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 	return nil
 }
 
+// printLoungeNote prints which airports' lounges went unchecked, if any.
+func printLoungeNote(note string) {
+	if note != "" {
+		fmt.Printf("%s\n\n", note)
+	}
+}
+
 // filterSummary renders which filters dropped how many flights. Used in the
 // "no results" explainer so the user knows which knob to loosen.
 func filterSummary(log tripsearch.FilterLog) string {
@@ -237,7 +247,7 @@ func filterSummary(log tripsearch.FilterLog) string {
 		parts = append(parts, fmt.Sprintf("long-layover=-%d", log.LongLayover.Dropped))
 	}
 	if log.LoungeAccess.Ran {
-		parts = append(parts, "lounge="+log.LoungeAccess.Summary())
+		parts = append(parts, fmt.Sprintf("lounge=-%d", log.LoungeAccess.Dropped))
 	}
 	if log.NoEarlyConnection.Ran {
 		parts = append(parts, fmt.Sprintf("no-early-connection=-%d", log.NoEarlyConnection.Dropped))
@@ -386,6 +396,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 	// A sweep asks Google no page on any day: one page per day cannot be sent
 	// safely (MIK-11488 RT.7); the other providers price every day.
 	sweepCtx := flights.WithoutGooglePage(ctx)
+	var unchecked []string // airports the lounge filter got no answer for
 	for _, d := range dates {
 		req := base
 		req.Date = d
@@ -426,6 +437,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		merged.Origins = res.Origins
 		merged.TripType = res.TripType
 		merged.PreFilterCount += res.PreFilterCount
+		unchecked = append(unchecked, res.FiltersApplied.LoungeAccess.Unchecked...)
 	}
 	if skipped > 0 && skipped == len(dates) {
 		msg := "No date searched: every swept date departs after the return date " + base.ReturnDate
@@ -461,6 +473,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 			Flights: merged.Flights, Count: merged.Count,
 			ProviderStatuses: merged.ProviderStatuses, Completeness: merged.Completeness,
 			UnrankedFares: apart, UnrankedOmitted: merged.UnrankedOmitted,
+			LoungeNote: tripsearch.LoungeNote(unchecked),
 		})
 	}
 	// The fares left out of the ranking are shown below the table, or below the
@@ -469,6 +482,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 	if note := merged.PartialNote(); note != "" {
 		printPartialNote(fmt.Sprintf("counts are provider checks across %d dates. %s", len(dates), note))
 	}
+	printLoungeNote(tripsearch.LoungeNote(unchecked))
 	if merged.Count == 0 {
 		fmt.Println("Swept 0 profile-compliant bundles across all dates.")
 		return nil

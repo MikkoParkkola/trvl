@@ -302,6 +302,11 @@ func formatFindSummary(r *tripsearch.Result) string {
 		if note := r.PartialNote(); note != "" {
 			summary += "\nPartial coverage: " + note
 		}
+		if r != nil {
+			if note := tripsearch.LoungeNote(r.FiltersApplied.LoungeAccess.Unchecked); note != "" {
+				summary += "\n" + note
+			}
+		}
 		return summary
 	}
 	var b strings.Builder
@@ -317,6 +322,9 @@ func formatFindSummary(r *tripsearch.Result) string {
 	if note := r.PartialNote(); note != "" {
 		_, _ = fmt.Fprintf(&b, "Partial coverage: %s\n", note)
 	}
+	if note := tripsearch.LoungeNote(r.FiltersApplied.LoungeAccess.Unchecked); note != "" {
+		_, _ = fmt.Fprintln(&b, note)
+	}
 	return b.String()
 }
 
@@ -327,7 +335,7 @@ func filterImpactText(log tripsearch.FilterLog) string {
 		parts = append(parts, fmt.Sprintf("long-layover −%d", log.LongLayover.Dropped))
 	}
 	if log.LoungeAccess.Ran {
-		parts = append(parts, "lounge "+log.LoungeAccess.Summary())
+		parts = append(parts, fmt.Sprintf("lounge −%d", log.LoungeAccess.Dropped))
 	}
 	if log.NoEarlyConnection.Ran {
 		parts = append(parts, fmt.Sprintf("no-early-connection −%d", log.NoEarlyConnection.Dropped))
@@ -409,7 +417,7 @@ func filterStepSchema() interface{} {
 			"ran":       schemaBool(),
 			"dropped":   schemaInt(),
 			"kept":      schemaInt(),
-			"unchecked": schemaStringArrayDesc("Airports without an answer; their flights were kept"),
+			"unchecked": schemaStringArrayDesc("Airports without an answer; no flight was left out because of them"),
 		},
 	}
 }

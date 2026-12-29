@@ -308,7 +308,7 @@ func TestApplyFilters_KeepsFlightsItCannotCheck(t *testing.T) {
 		{DepartureAirport: models.AirportInfo{Code: "RIX"}, LayoverMinutes: 90},
 	}}}
 	out, log := ApplyFilters(context.Background(), flts, Request{LoungeRequired: true}, nil)
-	if len(out) != 1 || log.LoungeAccess.Dropped != 0 || log.LoungeAccess.Summary() != "-0 (lounges not checked at RIX)" {
+	if len(out) != 1 || log.LoungeAccess.Dropped != 0 || LoungeNote(log.LoungeAccess.Unchecked) != "Lounges could not be checked at RIX. No flight was left out because of that." {
 		t.Errorf("kept %d, %+v", len(out), log.LoungeAccess)
 	}
 }

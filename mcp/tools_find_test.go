@@ -103,8 +103,8 @@ func TestFilterImpactText_OmitsFiltersThatDidntRun(t *testing.T) {
 		LoungeAccess: tripsearch.FilterStep{Ran: true, Dropped: 3},
 	}
 	got := filterImpactText(log)
-	if !strings.Contains(got, "lounge -3") {
-		t.Errorf("expected 'lounge -3' in %q", got)
+	if !strings.Contains(got, "lounge −3") {
+		t.Errorf("expected 'lounge −3' in %q", got)
 	}
 	if strings.Contains(got, "long-layover") || strings.Contains(got, "no-early-connection") {
 		t.Errorf("should omit non-running filters in %q", got)
@@ -150,5 +150,20 @@ func TestReorderFlightsFirst_HoistsPicked(t *testing.T) {
 	}
 	if len(result.Flights) != 4 {
 		t.Errorf("length changed: %d", len(result.Flights))
+	}
+}
+
+// The text an assistant reads names unchecked airports with and without
+// bundles, also when the filter dropped nothing.
+func TestFormatFindSummary_NamesUncheckedLounges(t *testing.T) {
+	t.Parallel()
+	log := tripsearch.FilterLog{LoungeAccess: tripsearch.FilterStep{Ran: true, Kept: 1, Unchecked: []string{"RIX"}}}
+	for _, r := range []*tripsearch.Result{
+		{FiltersApplied: log},
+		{FiltersApplied: log, Count: 1, PreFilterCount: 1, Flights: []models.FlightResult{{Price: 99}}},
+	} {
+		if got := formatFindSummary(r); !strings.Contains(got, "Lounges could not be checked at RIX.") {
+			t.Errorf("%d bundles: %q", r.Count, got)
+		}
 	}
 }
