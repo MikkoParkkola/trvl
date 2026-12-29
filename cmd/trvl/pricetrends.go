@@ -36,7 +36,10 @@ Examples:
 			if !flights.TravelpayoutsConfigured() {
 				return fmt.Errorf("pricetrends is opt-in: set TRAVELPAYOUTS_TOKEN (free key from travelpayouts.com/developers/api)")
 			}
-			origin, destination := args[0], args[1]
+			origin, destination, err := routeArgs(args[0], args[1])
+			if err != nil {
+				return err
+			}
 			if len(args) == 3 {
 				when = args[2]
 			}

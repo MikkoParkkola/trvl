@@ -31,16 +31,21 @@ but disembark at HUB, using the cheaper long-haul ticket.
 
 Only safe with carry-on luggage — checked bags travel to HUB_BEYOND.
 
-ORIGIN, HUB, and HUB_BEYOND are IATA airport codes.
+ORIGIN, HUB, and HUB_BEYOND are cities or airport codes.
 
 Examples:
   trvl hidden-city AMS HEL RIX --price 89.50 --carrier AY --layover-min 90 --carry-on --date 2026-05-15
   trvl hidden-city AMS FRA MUC --price 110 --carrier LH --layover-min 60 --date 2026-06-01`,
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			origin := strings.ToUpper(args[0])
-			hub := strings.ToUpper(args[1])
-			hubBeyond := strings.ToUpper(args[2])
+			origin, hub, err := routeArgs(args[0], args[1])
+			if err != nil {
+				return err
+			}
+			hubBeyond, err := airportArg("place beyond the hub", args[2])
+			if err != nil {
+				return err
+			}
 
 			if price <= 0 {
 				return fmt.Errorf("--price is required and must be > 0")

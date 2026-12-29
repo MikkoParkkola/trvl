@@ -54,8 +54,9 @@ Examples:
 			if origin == "" {
 				return fmt.Errorf("--origin is required (or set home_airports in ~/.trvl/preferences.json)")
 			}
-			if err := models.ValidateIATA(origin); err != nil {
-				return fmt.Errorf("invalid origin: %w", err)
+			origin, err := airportArg("origin", origin)
+			if err != nil {
+				return err
 			}
 
 			ctx, cancel := context.WithTimeout(cmd.Context(), 240*time.Second)
@@ -104,7 +105,7 @@ Examples:
 		},
 	}
 
-	cmd.Flags().StringVar(&origin, "origin", "", "Origin IATA code (default: first home_airport)")
+	cmd.Flags().StringVar(&origin, "origin", "", "Origin city or airport code (default: first home_airport)")
 	cmd.Flags().StringVar(&from, "from", "", "Earliest departure date YYYY-MM-DD (required)")
 	cmd.Flags().StringVar(&until, "until", "", "Latest return date YYYY-MM-DD (required)")
 	cmd.Flags().Float64Var(&budget, "budget", 0, "Maximum total cost in EUR (required)")

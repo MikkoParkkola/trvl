@@ -91,8 +91,8 @@ func TestDiscover_FridayWindowsExceedUntil(t *testing.T) {
 // ============================================================
 
 func TestFindBreakfastNearHotel_EmptyWhenLookupCancelled(t *testing.T) {
-	// GetNearbyPlaces returns an empty result, not an error, when its sources
-	// fail, so the helper yields an empty list (MIK-8107: no live lookup).
+	// GetNearbyPlaces returns an error when its sources fail; a trip plan
+	// goes on without breakfast (MIK-8107: no live lookup).
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if spots := findBreakfastNearHotel(ctx, 0, 0); len(spots) != 0 {

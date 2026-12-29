@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -19,7 +20,7 @@ const overpassURL = "https://overpass-api.de/api/interpreter" // #nosec G101 -- 
 
 var overpassAPIURL = overpassURL
 
-// osmCache stores POI results keyed by "lat,lon,radius,category".
+// osmCache stores POI results keyed by the query.
 var osmCache = struct {
 	sync.RWMutex
 	entries map[string]osmCacheEntry
@@ -101,6 +102,8 @@ var osmAmenityCategories = map[string]bool{
 // overpassResponse is the JSON shape from the Overpass API.
 type overpassResponse struct {
 	Elements []overpassElement `json:"elements"`
+	// Remark carries a failure, such as a timeout, that comes with status 200.
+	Remark string `json:"remark"`
 }
 
 type overpassElement struct {
@@ -117,6 +120,13 @@ type overpassCenter struct {
 	Lon float64 `json:"lon"`
 }
 
+// osmOut asks for every match, up to osmMax: Overpass orders by id, so a cut
+// list may miss the nearest places. fetchPOIs then asks for a smaller circle.
+const (
+	osmMax = 1000
+	osmOut = "out center 1000;"
+)
+
 // GetNearbyPOIs fetches points of interest near a location using OSM Overpass.
 func GetNearbyPOIs(ctx context.Context, lat, lon float64, radiusMeters int, category string) ([]models.NearbyPOI, error) {
 	if radiusMeters <= 0 {
@@ -126,7 +136,15 @@ func GetNearbyPOIs(ctx context.Context, lat, lon float64, radiusMeters int, cate
 		radiusMeters = 5000
 	}
 
-	cacheKey := fmt.Sprintf("%.4f,%.4f,%d,%s", lat, lon, radiusMeters, category)
+	return fetchPOIs(ctx, func(radius int) string {
+		return buildOverpassQuery(lat, lon, radius, category)
+	}, radiusMeters, lat, lon, category)
+}
+
+// fetchPOIs runs the Overpass query for a radius and returns the 20 places
+// nearest to the point. category is the type of a place whose tags name none.
+func fetchPOIs(ctx context.Context, query func(radius int) string, radius int, lat, lon float64, category string) ([]models.NearbyPOI, error) {
+	cacheKey := query(radius)
 
 	osmCache.RLock()
 	if entry, ok := osmCache.entries[cacheKey]; ok && time.Since(entry.fetched) < osmCacheTTL {
@@ -135,40 +153,30 @@ func GetNearbyPOIs(ctx context.Context, lat, lon float64, radiusMeters int, cate
 	}
 	osmCache.RUnlock()
 
-	query := buildOverpassQuery(lat, lon, radiusMeters, category)
-
-	if err := waitForOSMRateLimit(ctx); err != nil {
+	elements, err := askOverpass(ctx, cacheKey)
+	if err != nil {
 		return nil, err
 	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, overpassAPIURL, strings.NewReader("data="+query))
-	if err != nil {
-		return nil, fmt.Errorf("create overpass request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", "trvl/1.0 (nearby POI search)")
-
-	resp, err := destinationsSlowClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("overpass request: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return nil, fmt.Errorf("read overpass response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("overpass returned status %d: %s", resp.StatusCode, string(body))
+	// A cut list says nothing about distance, a smaller circle comes whole.
+	// Look for one that holds a named place and is not cut.
+	empty, full := 0, radius
+	for tries := 0; len(elements) >= osmMax && tries < 5; tries++ {
+		r := full / 4
+		if empty > 0 {
+			r = (empty + full) / 2
+		}
+		closer, err := askOverpass(ctx, query(r))
+		if err != nil {
+			return nil, err
+		}
+		if len(parseOverpassElements(closer, lat, lon, category)) == 0 {
+			empty = r
+			continue
+		}
+		full, elements = r, closer
 	}
 
-	var ovResp overpassResponse
-	if err := json.Unmarshal(body, &ovResp); err != nil {
-		return nil, fmt.Errorf("parse overpass response: %w", err)
-	}
-
-	pois := parseOverpassElements(ovResp.Elements, lat, lon, category)
+	pois := parseOverpassElements(elements, lat, lon, category)
 
 	// Sort by distance.
 	sort.Slice(pois, func(i, j int) bool {
@@ -187,6 +195,47 @@ func GetNearbyPOIs(ctx context.Context, lat, lon float64, radiusMeters int, cate
 	return pois, nil
 }
 
+// askOverpass sends one query and returns its elements.
+func askOverpass(ctx context.Context, query string) ([]overpassElement, error) {
+	if err := waitForOSMRateLimit(ctx); err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, overpassAPIURL, strings.NewReader("data="+url.QueryEscape(query)))
+	if err != nil {
+		return nil, fmt.Errorf("create overpass request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", "trvl/1.0 (nearby POI search)")
+
+	resp, err := destinationsSlowClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("overpass request: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return nil, fmt.Errorf("read overpass response: %w", err)
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("overpass returned status %d: %s", resp.StatusCode, string(body))
+	}
+
+	var ovResp overpassResponse
+	if err := json.Unmarshal(body, &ovResp); err != nil {
+		return nil, fmt.Errorf("parse overpass response: %w", err)
+	}
+
+	// A query that ran out of time or memory may still carry some elements.
+	if strings.Contains(ovResp.Remark, "error") {
+		return nil, fmt.Errorf("overpass: %s", ovResp.Remark)
+	}
+
+	return ovResp.Elements, nil
+}
+
 // buildOverpassQuery constructs an Overpass QL query.
 func buildOverpassQuery(lat, lon float64, radius int, category string) string {
 	if category == "all" || category == "" {
@@ -198,7 +247,7 @@ func buildOverpassQuery(lat, lon float64, radius int, category string) string {
   node(around:%d,%.6f,%.6f)[tourism~"hotel|museum|attraction|gallery|viewpoint"];
   way(around:%d,%.6f,%.6f)[tourism~"hotel|museum|attraction|gallery|viewpoint"];
 );
-out center 20;`, radius, lat, lon, radius, lat, lon, radius, lat, lon, radius, lat, lon)
+`+osmOut, radius, lat, lon, radius, lat, lon, radius, lat, lon, radius, lat, lon)
 	}
 
 	// Check if it's a tourism category.
@@ -208,7 +257,7 @@ out center 20;`, radius, lat, lon, radius, lat, lon, radius, lat, lon, radius, l
   node(around:%d,%.6f,%.6f)[tourism=%s];
   way(around:%d,%.6f,%.6f)[tourism=%s];
 );
-out center 20;`, radius, lat, lon, category, radius, lat, lon, category)
+`+osmOut, radius, lat, lon, category, radius, lat, lon, category)
 	}
 
 	// Default: amenity category — validate against whitelist to prevent Overpass QL injection.
@@ -219,14 +268,14 @@ out center 20;`, radius, lat, lon, category, radius, lat, lon, category)
   node(around:%d,%.6f,%.6f)[amenity=restaurant];
   way(around:%d,%.6f,%.6f)[amenity=restaurant];
 );
-out center 20;`, radius, lat, lon, radius, lat, lon)
+`+osmOut, radius, lat, lon, radius, lat, lon)
 	}
 	return fmt.Sprintf(`[out:json][timeout:10];
 (
   node(around:%d,%.6f,%.6f)[amenity=%s];
   way(around:%d,%.6f,%.6f)[amenity=%s];
 );
-out center 20;`, radius, lat, lon, category, radius, lat, lon, category)
+`+osmOut, radius, lat, lon, category, radius, lat, lon, category)
 }
 
 // parseOverpassElements converts Overpass elements to NearbyPOI models.

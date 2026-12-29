@@ -191,6 +191,9 @@ type FlightSearchResult struct {
 	// CurrencyNote says, when no exchange rate existed, that the fares are
 	// ranked in their own currency instead of the chosen one.
 	CurrencyNote string `json:"currency_note,omitempty"`
+	// LoungeNote names the stopover airports whose lounges could not be
+	// checked; the lounge filter left out no flight because of them.
+	LoungeNote string `json:"lounge_note,omitempty"`
 	// HackSaving, when non-nil, is the single best money-saving option the
 	// travel-hacks savings engine auto-composed from this naive search (e.g. a
 	// hidden-city or positioning fare cheaper than the naive cheapest flight).

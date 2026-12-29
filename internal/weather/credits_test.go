@@ -8,7 +8,7 @@ import (
 
 func TestSunTimesCarryTheirCredit(t *testing.T) {
 	t.Parallel()
-	res, err := parseSunTimes("Helsinki", []byte(`{"sunrise":"05:00","sunset":"20:00","solar_noon":"12:30","sun_status":"normal"}`))
+	res, err := parseSunTimes("Helsinki", []byte(`{"date":"2026-06-21","tzid":"Etc/UTC","sunrise":"05:00","sunset":"20:00","solar_noon":"12:30","sun_status":"normal"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

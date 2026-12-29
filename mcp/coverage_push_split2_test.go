@@ -3,8 +3,6 @@ package mcp
 import (
 	"context"
 	"testing"
-
-	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 func TestDispatchNatural_HotelMissingLocation(t *testing.T) {
@@ -181,21 +179,6 @@ func TestHandleSearchRestaurants_ZeroLimit(t *testing.T) {
 		},
 		nil, nil, nil)
 	_ = err
-}
-
-// --- restaurantSummary edge cases ---
-
-func TestRestaurantSummary_WithCategoryAndAddress(t *testing.T) {
-	places := []models.RatedPlace{
-		{Name: "Olo", Rating: 4.8, Category: "Fine Dining", Address: "Pohjoisesplanadi 5"},
-	}
-	s := restaurantSummary(places, "Helsinki")
-	if !contains(s, "Fine Dining") {
-		t.Error("expected category")
-	}
-	if !contains(s, "Pohjoisesplanadi") {
-		t.Error("expected address")
-	}
 }
 
 // --- handleHotelPrices validation (54.2% coverage) ---

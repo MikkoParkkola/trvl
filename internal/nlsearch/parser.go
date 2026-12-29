@@ -7,8 +7,10 @@
 package nlsearch
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,13 +37,7 @@ type Params struct {
 var iataPattern = regexp.MustCompile(`\b([A-Z]{3})\b`)
 
 // fromToPattern captures "from X to Y" with X and Y being IATA codes.
-var fromToPattern = regexp.MustCompile(`(?i)from\s+([A-Z]{3})\s+to\s+([A-Z]{3})`)
-
-// fromToCityPattern captures "from <CityName> to <CityName>" with city names.
-// City names may be 1-3 capitalized words (e.g. "New York", "San Francisco").
-// We match anything between "from" and "to"/"on"/end-of-string and resolve
-// against models.AirportNames in cityToIATA().
-var fromToCityPattern = regexp.MustCompile(`(?i)from\s+([A-Za-z][A-Za-z\s.\-]{1,40}?)\s+to\s+([A-Za-z][A-Za-z\s.\-]{1,40}?)(?:\s+on|\s+for|\s+next|\s+this|\s+in|,|$)`)
+var fromToPattern = regexp.MustCompile(`(?i)from\s+([A-Z]{3})\s+to\s+([A-Z]{3})\b`)
 
 // isoDatePattern captures ISO 8601 calendar dates (year-month-day, dash-separated).
 var isoDatePattern = regexp.MustCompile(`\b(\d{4})-(\d{2})-(\d{2})\b`)
@@ -171,7 +167,62 @@ func cityToIATA(name string) string {
 	if code, ok := cityIATAIndex[clean]; ok {
 		return code
 	}
+	if codes := models.ResolveCityToAirports(clean); len(codes) > 0 {
+		return codes[0]
+	}
 	return ""
+}
+
+// codeOrTown resolves a three-letter word to an airport code: the town of that
+// name when it is one, else the word itself.
+func codeOrTown(word string) string {
+	if !models.IsAirportToken(word) {
+		if code := cityToIATA(word); code != "" {
+			return code
+		}
+	}
+	return strings.ToUpper(word)
+}
+
+// maxPlaceWords is the length of the longest city name, "Ho Chi Minh City".
+const maxPlaceWords = 4
+
+// placesAroundTo finds the places before and after a "to" in the query. shared
+// is true when a name there fits several cities, so that nothing is guessed.
+func placesAroundTo(query string) (origin, destination string, shared bool) {
+	words := strings.Fields(query)
+	for i, w := range words {
+		if !strings.EqualFold(w, "to") {
+			continue
+		}
+		before, after := words[:i], words[i+1:]
+		for n := min(maxPlaceWords, len(after)); n > 0 && destination == "" && !shared; n-- {
+			destination, shared = placeCode(after[:n])
+		}
+		if destination == "" && !shared {
+			continue
+		}
+		sharedOrigin := false
+		for n := min(maxPlaceWords, len(before)); n > 0 && origin == "" && !sharedOrigin; n-- {
+			origin, sharedOrigin = placeCode(before[len(before)-n:])
+		}
+		return origin, destination, shared || sharedOrigin
+	}
+	return "", "", false
+}
+
+// placeCode resolves words that are exactly one place: a city, or an airport
+// code in capitals or of the hand-made table.
+func placeCode(words []string) (code string, shared bool) {
+	name := strings.Trim(strings.Join(words, " "), ",.;:!?\"'()")
+	up := strings.ToUpper(name)
+	if _, known := models.LookupAirport(name); known && (name == up || models.AirportNames[up] != "") && !commonEnglishUppercase[up] {
+		return up, false
+	}
+	if code := cityToIATA(name); code != "" {
+		return code, false
+	}
+	return "", len(name) > 3 && len(models.AirportsInCity(name)) > 0
 }
 
 // extractNaturalDate looks for "<day> <Month> <year>" or "<Month> <day>, <year>"
@@ -220,8 +271,8 @@ func validISODate(date string) bool {
 //
 // Extraction order:
 //  1. Intent detection (hotel/flight/deals/route default).
-//  2. IATA codes via fromToPattern (uppercase), then "from <City> to <City>"
-//     resolution against models.AirportNames, then bare 3-letter uppercase tokens.
+//  2. IATA codes via fromToPattern (uppercase), then the places
+//     on both sides of a "to", then bare 3-letter uppercase tokens.
 //  3. ISO 8601 dates, then natural-language dates ("7 May 2026", "May 7 2026").
 //  4. "next weekend" / "this weekend" relative dates (only if no date found).
 func Heuristic(query, today string) Params {
@@ -244,34 +295,28 @@ func Heuristic(query, today string) Params {
 		p.Intent = "deals"
 	}
 
-	// 2a. IATA extraction — explicit 3-letter codes first.
-	if m := fromToPattern.FindStringSubmatch(query); len(m) == 3 {
-		p.Origin = strings.ToUpper(m[1])
-		p.Destination = strings.ToUpper(m[2])
-	}
+	// 2a. Places on both sides of a "to": "from Helsinki to Prague",
+	// "New York to London", "HEL to San Jose".
+	var shared bool
+	p.Origin, p.Destination, shared = placesAroundTo(query)
 
-	// 2b. City-name extraction — only when IATA codes are absent. This handles
-	// "from Helsinki to Prague" / "from New York to London" patterns advertised
-	// in the tool description.
-	if (p.Origin == "" || p.Destination == "") && fromToCityPattern.MatchString(query) {
-		if m := fromToCityPattern.FindStringSubmatch(query); len(m) == 3 {
-			if p.Origin == "" {
-				if code := cityToIATA(m[1]); code != "" {
-					p.Origin = code
-				}
-			}
-			if p.Destination == "" {
-				if code := cityToIATA(m[2]); code != "" {
-					p.Destination = code
-				}
-			}
-		}
+	// 2b. "from X to Y" with three letters each, for codes that are no airport
+	// (LON) and airport codes in lower case.
+	if m := fromToPattern.FindStringSubmatch(query); len(m) == 3 && !shared {
+		p.Origin = cmp.Or(p.Origin, codeOrTown(m[1]))
+		p.Destination = cmp.Or(p.Destination, codeOrTown(m[2]))
 	}
 
 	// 2c. Bare uppercase IATA fallback.
-	if p.Origin == "" || p.Destination == "" {
-		if codes := iataPattern.FindAllString(upper, -1); len(codes) > 0 {
+	// Not when a place fits several cities: "San Jose" is not San Diego's SAN.
+	typed := upper
+	if p.Origin != "" || p.Destination != "" {
+		typed = query // one place is known: "fly" is no code beside it, "HEL" is
+	}
+	if !shared && (p.Origin == "" || p.Destination == "") {
+		if codes := iataPattern.FindAllString(typed, -1); len(codes) > 0 {
 			filtered := filterFalsePositiveIATA(codes)
+			filtered = slices.DeleteFunc(filtered, func(c string) bool { return c == p.Origin || c == p.Destination })
 			if p.Origin == "" && p.Destination == "" {
 				if len(filtered) >= 2 {
 					p.Origin = filtered[0]

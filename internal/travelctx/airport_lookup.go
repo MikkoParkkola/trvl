@@ -38,26 +38,29 @@ var countryPrimaryAirport = map[string]string{
 	"CU": "HAV", "DO": "SDQ", "JM": "MBJ",
 }
 
-// airportForLocation maps a resolved (city, country) pair to a best-guess
-// origin airport IATA code. It tries, in order:
+// airportForLocation maps a detected location to a best-guess origin airport
+// IATA code. It tries, in order:
 //
-//  1. City name → airports serving it (models.ResolveCityToAirports), taking
-//     the alphabetically-first for determinism. This reuses trvl's existing
-//     243-airport table, so no new data to maintain for cities.
-//  2. Country code → that country's primary hub (countryPrimaryAirport).
+//  1. City name → the first airport serving it (models.ResolveCityToAirports)
+//     that lies in the country and near the coordinates, as far as both are known.
+//  2. Coordinates → the nearest airport.
+//  3. Country code → that country's primary hub (countryPrimaryAirport).
 //
-// Returns "" when neither yields a match — the caller treats that as
+// Returns "" when none yields a match — the caller treats that as
 // "origin unresolved" and falls back to requiring an explicit argument.
-func airportForLocation(city, country string) string {
-	if c := strings.TrimSpace(city); c != "" {
-		if codes := models.ResolveCityToAirports(c); len(codes) > 0 {
-			return codes[0] // sorted; deterministic
-		}
-	}
-	if cc := strings.ToUpper(strings.TrimSpace(country)); cc != "" {
-		if code, ok := countryPrimaryAirport[cc]; ok {
+func airportForLocation(loc Location) string {
+	country := strings.ToUpper(strings.TrimSpace(loc.Country))
+	placed := loc.Lat != 0 || loc.Lon != 0
+	for _, code := range models.ResolveCityToAirports(loc.City) {
+		a, ok := models.LookupAirport(code)
+		if ok && (country == "" || a.Country == country) && (!placed || a.Serves(loc.Lat, loc.Lon)) {
 			return code
 		}
 	}
-	return ""
+	if placed {
+		if a, ok := models.NearestAirport(loc.Lat, loc.Lon); ok {
+			return a.Code
+		}
+	}
+	return countryPrimaryAirport[country]
 }

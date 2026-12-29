@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,13 +16,15 @@ import (
 
 func nearbyCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "nearby <lat> <lon>",
+		Use:   "nearby PLACE | LAT LON",
 		Short: "Find nearby points of interest",
 		Long: `Find restaurants, cafes, attractions, pharmacies, and more near a location
 using OpenStreetMap. Optionally enriched with Foursquare ratings when
 FOURSQUARE_API_KEY is set.
 
 Examples:
+  trvl nearby Rome
+  trvl nearby "Sagrada Familia, Barcelona" --category cafe
   trvl nearby 41.38 2.17 --category restaurant
   trvl nearby 41.38 2.17 --category all --radius 1000
   trvl nearby 35.68 139.76 --format json
@@ -37,7 +40,7 @@ Examples:
 }
 
 func runNearby(cmd *cobra.Command, args []string) error {
-	lat, lon, err := parseLatLonArgs(args)
+	lat, lon, err := placeArgs(cmd, args)
 	if err != nil {
 		return err
 	}
@@ -62,7 +65,10 @@ func runNearby(cmd *cobra.Command, args []string) error {
 }
 
 func formatNearbyCard(result *destinations.NearbyResult) error {
-	if len(result.POIs) == 0 && len(result.Attractions) == 0 {
+	if result.Error != "" {
+		_, _ = fmt.Fprintf(os.Stderr, "Some sources failed: %s\n", result.Error)
+	}
+	if len(result.POIs)+len(result.RatedPlaces)+len(result.Attractions) == 0 {
 		fmt.Println("\n  No nearby places found.")
 		return nil
 	}
@@ -127,6 +133,43 @@ func formatNearbyCard(result *destinations.NearbyResult) error {
 		fmt.Println("  " + result.Attribution)
 	}
 	return nil
+}
+
+// geocodePlace finds a place by name; tests replace it.
+var geocodePlace = destinations.Geocode
+
+// placeArgs reads the arguments as coordinates when they are numbers, or when
+// one has a decimal point ("41.38 east" is a mistake, "Route 66" a place).
+// Anything else is the name of a place. It says on stderr which place a name was
+// taken for, because several places can share one.
+func placeArgs(cmd *cobra.Command, args []string) (lat, lon float64, err error) {
+	name := strings.TrimSpace(strings.Join(args, " "))
+	if name == "" {
+		return 0, 0, fmt.Errorf("name a place, or give its latitude and longitude")
+	}
+	fields := args
+	if len(args) == 1 {
+		fields = strings.Split(args[0], ",")
+	}
+	isName := func(s string) bool { return !isNumber(s) }
+	isDecimal := func(s string) bool { return isNumber(s) && strings.Contains(s, ".") }
+	if len(fields) <= 2 && (!slices.ContainsFunc(fields, isName) || slices.ContainsFunc(fields, isDecimal)) {
+		return parseLatLonArgs(args)
+	}
+	ctx, cancel := context.WithTimeout(cmd.Context(), 20*time.Second)
+	defer cancel()
+	place, err := geocodePlace(ctx, name)
+	if err != nil {
+		return 0, 0, fmt.Errorf("find %q: %w", name, err)
+	}
+	_, _ = fmt.Fprintf(os.Stderr, "Near %s\n", place.DisplayName)
+	return place.Lat, place.Lon, nil
+}
+
+// isNumber also asks for a digit: Nan is a town, and ParseFloat reads it.
+func isNumber(s string) bool {
+	_, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	return err == nil && strings.ContainsAny(s, "0123456789")
 }
 
 // parseLatLonArgs accepts either 1 arg ("lat,lon") or 2 args ("lat" "lon").

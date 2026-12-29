@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/MikkoParkkola/trvl/internal/credits"
 	"github.com/MikkoParkkola/trvl/internal/destinations"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
@@ -15,12 +16,12 @@ func searchRestaurantsTool() ToolDef {
 	return ToolDef{
 		Name:        "search_restaurants",
 		Title:       "Restaurant Search",
-		Description: "Search for restaurants near a location using Google Maps. Returns name, rating, category, address, and distance. Free, no API key required.",
+		Description: "List restaurants, cafes and bars near a place, nearest first, from OpenStreetMap. Returns name, cuisine, opening hours, website and distance; no ratings. No API key required.",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
 				"location": {Type: "string", Description: "City or place name (e.g., Helsinki, Barcelona, Shibuya Tokyo)"},
-				"query":    {Type: "string", Description: "Optional cuisine or restaurant type filter (e.g., italian, sushi, pizza)"},
+				"query":    {Type: "string", Description: "Optional cuisine, diet, kind of place or part of a name (e.g., italian, vegan, cafes)"},
 				"limit":    {Type: "integer", Description: "Maximum number of results (default: 10, max: 20)"},
 			},
 			Required: []string{"location"},
@@ -39,21 +40,12 @@ func restaurantSearchOutputSchema() interface{} {
 	return map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
-			"success":  schemaBool(),
-			"location": schemaString(),
-			"count":    schemaInt(),
-			"restaurants": schemaArray(map[string]interface{}{
-				"type": "object",
-				"properties": map[string]interface{}{
-					"name":        schemaString(),
-					"rating":      schemaNum(),
-					"category":    schemaString(),
-					"price_level": schemaInt(),
-					"distance_m":  schemaInt(),
-					"address":     schemaString(),
-				},
-			}),
-			"error": schemaString(),
+			"success":     schemaBool(),
+			"location":    schemaString(),
+			"count":       schemaInt(),
+			"restaurants": schemaArray(nearbyPOISchema()),
+			"error":       schemaString(),
+			"attribution": schemaString(),
 		},
 		"required": []string{"success", "count"},
 	}
@@ -66,11 +58,6 @@ func handleSearchRestaurants(ctx context.Context, args map[string]any, elicit El
 	}
 
 	query := argString(args, "query")
-	if query == "" {
-		query = "restaurants"
-	} else {
-		query = query + " restaurants"
-	}
 
 	limit := argInt(args, "limit", 10)
 	if limit <= 0 {
@@ -86,8 +73,7 @@ func handleSearchRestaurants(ctx context.Context, args map[string]any, elicit El
 		return nil, nil, fmt.Errorf("could not find location %q: %w", location, err)
 	}
 
-	// Search Google Maps for restaurants near those coordinates.
-	places, err := destinations.SearchGoogleMapsPlaces(ctx, geo.Lat, geo.Lon, query, limit)
+	places, err := destinations.SearchRestaurants(ctx, geo.Lat, geo.Lon, query, limit)
 	if err != nil {
 		result := map[string]interface{}{
 			"success":     false,
@@ -109,6 +95,7 @@ func handleSearchRestaurants(ctx context.Context, args map[string]any, elicit El
 		"location":    location,
 		"count":       len(places),
 		"restaurants": places,
+		"attribution": credits.Lines(credits.OpenStreetMap),
 	}
 
 	summary := restaurantSummary(places, location)
@@ -120,22 +107,19 @@ func handleSearchRestaurants(ctx context.Context, args map[string]any, elicit El
 	return content, result, nil
 }
 
-func restaurantSummary(places []models.RatedPlace, location string) string {
+func restaurantSummary(places []models.NearbyPOI, location string) string {
 	if len(places) == 0 {
-		return fmt.Sprintf("No restaurants found in %s.", location)
+		return fmt.Sprintf("OpenStreetMap lists no matching place within 5 km of %s.", location)
 	}
 
 	parts := []string{
-		fmt.Sprintf("Found %d restaurants in %s", len(places), location),
+		fmt.Sprintf("The nearest %d places to eat in %s, from OpenStreetMap", len(places), location),
 	}
 
 	top := places[0]
-	detail := fmt.Sprintf("Top: %s (%.1f rating)", top.Name, top.Rating)
-	if top.Category != "" {
-		detail += fmt.Sprintf(", %s", top.Category)
-	}
-	if top.Address != "" {
-		detail += fmt.Sprintf(" - %s", top.Address)
+	detail := fmt.Sprintf("Nearest: %s, %d m", top.Name, top.Distance)
+	if top.Cuisine != "" {
+		detail += ", " + top.Cuisine
 	}
 	parts = append(parts, detail)
 

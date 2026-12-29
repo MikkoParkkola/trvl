@@ -1,8 +1,8 @@
 # trvl
 
-> Google Flights + Hotels from your terminal. Free, no API keys.
+> Flights, hotels, trains, buses and ferries from your terminal. Free, no API keys.
 
-Generated for trvl 1.38.0 (the newest release in CHANGELOG.md). Do not edit by hand: it is rendered from the command tree and the JSON tags of the result types by `go test ./cmd/trvl -run LLMSTxt -update`, and a test fails when it is stale. When something was added: see CHANGELOG.md.
+Generated for trvl 1.39.0 (the newest release in CHANGELOG.md). Do not edit by hand: it is rendered from the command tree and the JSON tags of the result types by `go test ./cmd/trvl -run LLMSTxt -update`, and a test fails when it is stale. When something was added: see CHANGELOG.md.
 
 ## Global flags
 
@@ -24,7 +24,7 @@ Status: current (not deprecated).
 
 ### trvl airport-transfer
 
-Usage: trvl airport-transfer AIRPORT_CODE DESTINATION DATE
+Usage: trvl airport-transfer AIRPORT_OR_CITY DESTINATION DATE
 
 Search airport-to-hotel or airport-to-city ground transport
 
@@ -76,7 +76,7 @@ Flags:
 
 ### trvl baggage
 
-Usage: trvl baggage [AIRLINE_CODE]
+Usage: trvl baggage [AIRLINE]
 
 Show airline baggage allowance rules
 
@@ -224,7 +224,7 @@ Flags:
 - --from string: Earliest departure date YYYY-MM-DD (required)
 - --max-nights int (default 4): Maximum trip length in nights
 - --min-nights int (default 2): Minimum trip length in nights
-- --origin string: Origin IATA code (default: first home_airport)
+- --origin string: Origin city or airport code (default: first home_airport)
 - --top int (default 5): Number of results to show
 - --until string: Latest return date YYYY-MM-DD (required)
 
@@ -272,7 +272,7 @@ Flags:
 
 Usage: trvl find DESTINATION | find ORIGIN DESTINATION [DATE]
 
-Orchestrated flight search applying Mikko's mental model
+Find the best flights for a trip, checked against your preferences
 
 Status: current (not deprecated).
 
@@ -282,7 +282,7 @@ Flags:
 - --format string (default table): Output format: table, json
 - --hidden-city bool: Also detect hidden-city candidates
 - --layover-at stringSlice: Restrict layovers to these airports
-- --lounge-required bool (default true): Require lounge at transit airports (default on)
+- --lounge-required bool: Drop flights that stop where Priority Pass lists no lounge; stops that could not be checked are kept and named. On by itself when your saved lounge cards include Priority Pass
 - --min-layover string: Minimum layover duration (e.g. 12h)
 - --no-calendar bool: Skip Google Calendar / icalBuddy busy-interval lookup when auto-inferring the departure date.
 - --no-early-connection bool (default true): After overnight layover, require next departure at or after preferences.early_connection_floor (default 10:00) — the 'unhurried wake + breakfast' rule
@@ -503,7 +503,7 @@ Flags:
 
 Usage: trvl lounges AIRPORT
 
-Search airport lounges and check your access
+Search airport lounges and check which list your card
 
 Status: current (not deprecated).
 
@@ -555,7 +555,7 @@ Flags:
 - --dates stringSlice: Travel dates as YYYY-MM-DD: START, START,END, or the flag twice (--dates START --dates END); the first flight on START, the flight home on END
 - --format string (default table): Output format: table, json
 - --nights intSlice: Nights in each city, in the order of --visit (e.g. 3,2,2); default: spread evenly between the dates
-- --visit stringSlice: Cities to visit (comma-separated IATA codes, e.g. BCN,ROM,PAR)
+- --visit stringSlice: Cities to visit (comma-separated cities or airport codes, e.g. Barcelona,FCO,CDG)
 
 ### trvl multidest
 
@@ -584,7 +584,7 @@ Flags:
 
 ### trvl nearby
 
-Usage: trvl nearby <lat> <lon>
+Usage: trvl nearby PLACE | LAT LON
 
 Find nearby points of interest
 
@@ -944,15 +944,15 @@ Status: current (not deprecated).
 
 ### trvl restaurants
 
-Usage: trvl restaurants LAT LON
+Usage: trvl restaurants PLACE | LAT LON
 
-Search restaurants and places nearby using Google Maps
+List restaurants near a place
 
 Status: current (not deprecated).
 
 Flags:
 - --limit int (default 10): Maximum number of results (1-20)
-- --query string (default restaurants): Search query (e.g., breakfast, sushi, cafes)
+- --query string (default restaurants): Kind of place, cuisine, diet or part of a name (e.g., cafes, sushi, vegan)
 
 ### trvl reviews
 
@@ -1297,16 +1297,16 @@ Flags:
 
 ### trvl visa
 
-Usage: trvl visa
+Usage: trvl visa [PASSPORT DESTINATION]
 
 Check visa and entry requirements for a passport→destination pair
 
 Status: current (not deprecated).
 
 Flags:
-- --destination string: Destination country code (ISO 3166-1 alpha-2, e.g. JP)
+- --destination string: Destination country, name or code (e.g. JP)
 - --list bool: List all supported country codes
-- --passport string: Passport country code (ISO 3166-1 alpha-2, e.g. FI)
+- --passport string: Passport country, name or code (e.g. FI)
 
 ### trvl watch
 
@@ -1452,7 +1452,7 @@ Flags:
 - --budget float64: Maximum total budget (0 = no limit)
 - --currency string: Convert prices to this currency (e.g. EUR, USD). Empty = show API default
 - --format string (default table): Output format: table, json
-- --month string: Month to search (e.g. july-2026, 2026-07); default: next month
+- --month string: Month to search (e.g. 2026-07, or by name as july-YYYY); default: next month
 - --nights int (default 2): Number of nights (default: 2)
 
 ### trvl when
@@ -1471,7 +1471,7 @@ Flags:
 - --max-nights int (default 7): Maximum trip length in nights
 - --min-nights int (default 3): Minimum trip length in nights
 - --no-geo bool: Disable geo-IP origin detection (also via TRVL_NO_GEO=1)
-- --origin string: Origin IATA code (default: first home_airport from preferences)
+- --origin string: Origin city or airport code (default: first home_airport from preferences)
 - --prefer stringArray: Preferred interval: YYYY-MM-DD:YYYY-MM-DD (repeatable)
 - --to string: Destination city or IATA code (required)
 - --top int (default 5): Number of windows to show
@@ -1584,6 +1584,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - unranked_omitted: number (optional)
 - budget_note: string (optional)
 - currency_note: string (optional)
+- lounge_note: string (optional)
 - hack_saving: object HackSaving (optional)
 - matrix_url: string (optional)
 - matrix_note: string (optional)

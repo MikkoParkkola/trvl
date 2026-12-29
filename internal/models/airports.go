@@ -259,10 +259,18 @@ var airportSearchCities = map[string]string{
 }
 
 // LookupAirportName returns the city/airport name for an IATA code.
-// Returns the code itself if no match is found.
+// An airport outside AirportNames is named by its municipality. Returns the
+// code itself if no match is found.
 func LookupAirportName(code string) string {
 	if name, ok := AirportNames[code]; ok {
 		return name
+	}
+	if a, ok := LookupAirport(code); ok {
+		city, _, _ := strings.Cut(a.City, "(")
+		city, _, _ = strings.Cut(city, ",")
+		if city = strings.TrimSpace(city); city != "" {
+			return city
+		}
 	}
 	return code
 }
@@ -292,9 +300,7 @@ func ResolveLocationName(s string) string {
 	// Only resolve if it looks like an IATA code (2-3 uppercase letters).
 	upper := strings.ToUpper(s)
 	if len(upper) <= 3 && upper == s {
-		if name, ok := AirportNames[upper]; ok {
-			return name
-		}
+		return LookupAirportName(upper)
 	}
 	return s
 }
@@ -314,9 +320,7 @@ func ResolveHotelCity(s string) string {
 		if city, ok := airportSearchCities[upper]; ok {
 			return city
 		}
-		if name, ok := AirportNames[upper]; ok {
-			return name
-		}
+		return LookupAirportName(upper)
 	}
 	return s
 }
@@ -376,8 +380,10 @@ func buildCityAirports() {
 }
 
 // ResolveCityToAirports returns the IATA codes for airports serving the named
-// city. Matching is case-insensitive and exact. Returns nil if the city is
-// unknown. Results are sorted alphabetically for determinism.
+// city. Case and accents do not matter. The hand-made tables answer first,
+// alphabetically; a city they lack comes from the airport list, biggest airport
+// first. Returns nil if the city is unknown, or if the name fits several places
+// (see UnresolvedPlace).
 func ResolveCityToAirports(name string) []string {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -386,7 +392,7 @@ func ResolveCityToAirports(name string) []string {
 	cityAirportsOnce.Do(buildCityAirports)
 	codes := cityAirports[foldAirportText(name)]
 	if len(codes) == 0 {
-		return nil
+		return catalogCityAirports(name)
 	}
 	out := make([]string, len(codes))
 	copy(out, codes)
@@ -408,9 +414,18 @@ func SimilarCities(name string, limit int) []string {
 		dist int
 	}
 	var matches []match
-	for city := range cityAirports {
+	add := func(city string) {
 		if d := EditDistance(name, city); d <= 2 {
 			matches = append(matches, match{city, d})
+		}
+	}
+	for city := range cityAirports {
+		add(city)
+	}
+	airportsOnce.Do(loadAirports)
+	for city := range airportsByCity {
+		if _, known := cityAirports[city]; !known {
+			add(city)
 		}
 	}
 	sort.Slice(matches, func(i, j int) bool {

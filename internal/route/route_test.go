@@ -517,6 +517,13 @@ func TestResolveCity(t *testing.T) {
 	if got != "Helsinki" {
 		t.Errorf("resolveCity(Helsinki) = %q, want Helsinki", got)
 	}
+	// Outside the hand-made table: a code gives its city, but a town spelled
+	// like the code of an airport far away stays the town.
+	for in, want := range map[string]string{"SMF": "Sacramento", "Pau": "Pau", "Hue": "Hue"} {
+		if got := resolveCity(in); got != want {
+			t.Errorf("resolveCity(%s) = %q, want %q", in, got, want)
+		}
+	}
 }
 
 func TestSingleLegItinerary(t *testing.T) {

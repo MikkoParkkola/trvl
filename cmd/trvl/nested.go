@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/hacks"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -29,8 +28,10 @@ Example:
   trvl nested HEL AMS 2026-07-01 2026-07-05 2026-07-20 2026-07-24`,
 		Args: cobra.ExactArgs(6),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			origin := strings.ToUpper(args[0])
-			dest := strings.ToUpper(args[1])
+			origin, dest, err := routeArgs(args[0], args[1])
+			if err != nil {
+				return err
+			}
 			w1d, w1r, w2d, w2r := args[2], args[3], args[4], args[5]
 			for _, d := range []string{w1d, w1r, w2d, w2r} {
 				if err := validateCLIDate(d); err != nil {

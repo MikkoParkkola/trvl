@@ -17,6 +17,7 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/pricesignal"
 	"github.com/MikkoParkkola/trvl/internal/seaturl"
 	"github.com/MikkoParkkola/trvl/internal/travelctx"
+	"github.com/MikkoParkkola/trvl/internal/tripsearch"
 )
 
 // dispatchFlightSearchFunc is the provider call, swappable in tests.
@@ -57,7 +58,7 @@ func searchFlightsTool() ToolDef {
 				"min_layover_minutes": {Type: "integer", Description: "Only keep flights with a layover of at least N minutes (0 = no duration constraint)"},
 				"layover_at":          {Type: "array", Items: &Property{Type: "string"}, Description: "Restrict qualifying layovers to these IATA codes (empty = any airport)"},
 				"no_early_connection": {Type: "boolean", Description: "Drop flights whose post-overnight leg departs before preferences.early_connection_floor (default 10:00)."},
-				"lounge_required":     {Type: "boolean", Description: "Drop flights where a layover airport lacks lounge coverage from user's cards."},
+				"lounge_required":     {Type: "boolean", Description: "Drop flights that connect at an airport where Priority Pass lists no lounge."},
 				"first_result":        {Type: "boolean", Description: "Return only the first result with a valid price after sorting. Combine with sort_by to get e.g. the shortest priced flight (duration) or cheapest. Default: false."},
 				"airline":             {Type: "array", Items: &Property{Type: "string"}, Description: "Restrict results to these airline IATA codes (e.g. AY, AF, KL). Accepts a JSON array or a comma-separated string. Empty = no filter. Mirrors the CLI --airline flag: the codes are passed to the provider and the results are also narrowed post-search to flights with at least one matching leg."},
 				"provider":            {Type: "string", Description: "Flight provider, or a comma-separated list of providers to run side by side (merged; one slow provider never blocks the rest; google and kiwi cannot be listed). Empty (default) = Google Flights + Kiwi + Skiplagged merge, 'skiplagged' = Skiplagged MCP only (hidden-city + virtual-interlining defaults), 'afklm' (aliases: af-klm, airfranceklm) = Air France-KLM Offers API only (opt-in, native round-trip fares; requires a credential), ryanair, wizzair, transavia, easyjet, vueling, norwegian = that low-cost carrier. Use a solo provider when you want to cross-validate candidates."},
@@ -139,7 +140,9 @@ type enrichedFlightSearchResult struct {
 	BudgetNote string `json:"budget_note,omitempty"`
 	// CurrencyNote says, when no exchange rate existed, that the fares are
 	// ranked in their own currency instead of the chosen one.
-	CurrencyNote   string                  `json:"currency_note,omitempty"`
+	CurrencyNote string `json:"currency_note,omitempty"`
+	// LoungeNote names the stopover airports whose lounges could not be checked.
+	LoungeNote     string                  `json:"lounge_note,omitempty"`
 	Error          string                  `json:"error,omitempty"`
 	Suggestions    []Suggestion            `json:"suggestions,omitempty"`
 	Hacks          []hacks.Hack            `json:"hacks,omitempty"`
@@ -340,24 +343,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 			result.UnrankedFares = flights.FilterByAirline(result.UnrankedFares, opts.Airlines)
 			result.Count = len(result.Flights)
 		}
-		if argBool(args, "lounge_required", false) {
-			var cards []string
-			if prefs != nil {
-				cards = prefs.LoungeCards
-			}
-			result.Flights = flights.FilterByLoungeAccess(result.Flights, cards, nil)
-			result.UnrankedFares = flights.FilterByLoungeAccess(result.UnrankedFares, cards, nil)
-			result.Count = len(result.Flights)
-		}
-		if argBool(args, "no_early_connection", false) {
-			floor := ""
-			if prefs != nil {
-				floor = prefs.EarlyConnectionFloor
-			}
-			result.Flights = flights.FilterByEarlyConnection(result.Flights, floor)
-			result.UnrankedFares = flights.FilterByEarlyConnection(result.UnrankedFares, floor)
-			result.Count = len(result.Flights)
-		}
+		applyConnectionFilters(ctx, args, prefs, result)
 	}
 
 	// --first: trim to single best-priced result. Runs last so mental-model
@@ -511,6 +497,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		UnrankedOmitted:  result.UnrankedOmitted,
 		BudgetNote:       result.BudgetNote,
 		CurrencyNote:     result.CurrencyNote,
+		LoungeNote:       result.LoungeNote,
 		Error:            result.Error,
 		Suggestions:      suggestions,
 		Hacks:            flightHacks,
@@ -538,6 +525,9 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	// cuts the list, the lowest-ranked rows go first and the flights the
 	// summary names stay. Rows are indices into enrichedFlights.
 	summary := flightSummary(result, origin, dest)
+	if result.LoungeNote != "" {
+		summary += " " + result.LoungeNote
+	}
 	idx := make([]int, len(enrichedFlights))
 	pinned := map[int]bool{}
 	for i := range idx {
@@ -559,6 +549,20 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 		view.Count, view.BudgetOmitted = len(shown), len(enrichedFlights)-len(shown)
 		return summary + budgetNote(len(shown), len(enrichedFlights), "flights", "max_stops, airline, max_price or sort_by"), view
 	})
+}
+
+// applyConnectionFilters runs the lounge and early-connection filters the
+// caller asked for over every fare of result.
+func applyConnectionFilters(ctx context.Context, args map[string]any, prefs *preferences.Preferences, result *models.FlightSearchResult) {
+	req := tripsearch.Request{
+		LoungeRequired:    argBool(args, "lounge_required", false),
+		NoEarlyConnection: argBool(args, "no_early_connection", false),
+	}
+	var log, unranked tripsearch.FilterLog
+	result.Flights, log = tripsearch.ApplyFilters(ctx, result.Flights, req, prefs)
+	result.UnrankedFares, unranked = tripsearch.ApplyFilters(ctx, result.UnrankedFares, req, prefs)
+	result.Count = len(result.Flights)
+	result.LoungeNote = tripsearch.LoungeNote(append(log.LoungeAccess.Unchecked, unranked.LoungeAccess.Unchecked...))
 }
 
 // bookingContext is the time-and-place context attached to a flight search

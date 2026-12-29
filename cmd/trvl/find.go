@@ -1,7 +1,7 @@
 // Package main -- find.go
 //
 // `trvl find` — the primary user-facing trip search command. Profile-driven,
-// applies Mikko's mental-model pipeline with sensible defaults so a single
+// applies the whole search pipeline with sensible defaults so a single
 // `trvl find PRG` expands origin from preferences, fans out to rail+fly and
 // nearby airports, filters on lounge access + no-early-connection, ranks by
 // price, and returns the top bundles.
@@ -23,19 +23,21 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/calendarbusy"
 	"github.com/MikkoParkkola/trvl/internal/flights"
+	"github.com/MikkoParkkola/trvl/internal/lounges"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"github.com/MikkoParkkola/trvl/internal/tripsearch"
 	"github.com/spf13/cobra"
 )
 
-// findCmd returns the primary `trvl find` command (Mikko's orchestrated
+// findCmd returns the primary `trvl find` command (the orchestrated
 // search). findCmdWith takes a cobra Use template so both `find` and the
 // hidden `hunt` alias can share the implementation.
 func findCmd() *cobra.Command {
@@ -71,8 +73,8 @@ func findCmdWith(use string, hidden bool) *cobra.Command {
 		Hidden: hidden,
 		// Two arguments are ORIGIN and DESTINATION; a date only ever comes third.
 		Annotations: map[string]string{dateLayoutAnnotation: "3:2"},
-		Short:       "Orchestrated flight search applying Mikko's mental model",
-		Long: `Run Mikko's full 7-step flight search algorithm end-to-end:
+		Short:       "Find the best flights for a trip, checked against your preferences",
+		Long: `Search flights the way a careful traveller would, in seven steps:
 
 1. Multi-airport origin spread (home + nearby from preferences)
 2. RT via primary airline (google_flights)
@@ -109,6 +111,9 @@ Example:
 				HiddenCity:        hiddenCity,
 				TopN:              topN,
 			}
+			if !cmd.Flags().Changed("lounge-required") {
+				req.LoungeRequired = holdsPriorityPass()
+			}
 			applyRelax(&req, relax)
 			if withinDays > 0 {
 				// The sweep moves a --return-nights return with each date;
@@ -131,7 +136,7 @@ Example:
 	cmd.Flags().BoolVar(&noEarlyConn, "no-early-connection", true, "After overnight layover, require next departure at or after preferences.early_connection_floor (default 10:00) — the 'unhurried wake + breakfast' rule")
 	cmd.Flags().BoolVar(&noEarlyConn, "no-aamuyo", true, "Deprecated alias for --no-early-connection")
 	_ = cmd.Flags().MarkHidden("no-aamuyo")
-	cmd.Flags().BoolVar(&loungeRequired, "lounge-required", true, "Require lounge at transit airports (default on)")
+	cmd.Flags().BoolVar(&loungeRequired, "lounge-required", false, "Drop flights that stop where Priority Pass lists no lounge; stops that could not be checked are kept and named. On by itself when your saved lounge cards include Priority Pass")
 	cmd.Flags().BoolVar(&hiddenCity, "hidden-city", false, "Also detect hidden-city candidates")
 	cmd.Flags().IntVar(&topN, "top", 3, "Number of top bundles to present")
 	cmd.Flags().BoolVar(&calendarInsert, "calendar", false, "Insert chosen bundle (top 1) into Google Calendar via gws CLI")
@@ -178,6 +183,7 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 		}
 	}
 
+	loungeNote := tripsearch.LoungeNote(result.FiltersApplied.LoungeAccess.Unchecked)
 	if format == "json" {
 		// Reassemble the classic FlightSearchResult shape so downstream
 		// tooling and tests consuming the old schema keep working.
@@ -190,11 +196,13 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 			Completeness:     result.Completeness,
 			UnrankedFares:    result.UnrankedFares,
 			UnrankedOmitted:  result.UnrankedOmitted,
+			LoungeNote:       loungeNote,
 		}
 		return models.FormatJSON(os.Stdout, fsr)
 	}
 
 	printPartialNote(result.PartialNote())
+	printLoungeNote(loungeNote)
 	defer printUnrankedFares(result.UnrankedFares, result.UnrankedOmitted) // below the table or the no-results line
 	if len(result.Flights) == 0 {
 		fmt.Println("No profile-compliant flights found. Loosen filters or extend search window.")
@@ -222,6 +230,13 @@ func runFind(ctx context.Context, req tripsearch.Request, format string, calenda
 	}
 
 	return nil
+}
+
+// printLoungeNote prints which airports' lounges went unchecked, if any.
+func printLoungeNote(note string) {
+	if note != "" {
+		fmt.Printf("%s\n\n", note)
+	}
 }
 
 // filterSummary renders which filters dropped how many flights. Used in the
@@ -333,6 +348,12 @@ func baselineDirectPrice(fls []models.FlightResult, currency string) float64 {
 	return best
 }
 
+// holdsPriorityPass reports whether the saved lounge cards include one.
+func holdsPriorityPass() bool {
+	prefs, _ := preferences.Load()
+	return prefs != nil && slices.ContainsFunc(prefs.LoungeCards, lounges.IsPriorityPass)
+}
+
 // applyRelax pre-disables filters listed in the --relax flag. Filter names
 // that are not recognised are silently skipped so a typo never blocks a
 // search — the user can rerun with a corrected value.
@@ -375,6 +396,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 	// A sweep asks Google no page on any day: one page per day cannot be sent
 	// safely (MIK-11488 RT.7); the other providers price every day.
 	sweepCtx := flights.WithoutGooglePage(ctx)
+	var unchecked []string // airports the lounge filter got no answer for
 	for _, d := range dates {
 		req := base
 		req.Date = d
@@ -415,6 +437,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 		merged.Origins = res.Origins
 		merged.TripType = res.TripType
 		merged.PreFilterCount += res.PreFilterCount
+		unchecked = append(unchecked, res.FiltersApplied.LoungeAccess.Unchecked...)
 	}
 	if skipped > 0 && skipped == len(dates) {
 		msg := "No date searched: every swept date departs after the return date " + base.ReturnDate
@@ -450,6 +473,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 			Flights: merged.Flights, Count: merged.Count,
 			ProviderStatuses: merged.ProviderStatuses, Completeness: merged.Completeness,
 			UnrankedFares: apart, UnrankedOmitted: merged.UnrankedOmitted,
+			LoungeNote: tripsearch.LoungeNote(unchecked),
 		})
 	}
 	// The fares left out of the ranking are shown below the table, or below the
@@ -458,6 +482,7 @@ func runFindSweep(ctx context.Context, base tripsearch.Request, format string, w
 	if note := merged.PartialNote(); note != "" {
 		printPartialNote(fmt.Sprintf("counts are provider checks across %d dates. %s", len(dates), note))
 	}
+	printLoungeNote(tripsearch.LoungeNote(unchecked))
 	if merged.Count == 0 {
 		fmt.Println("Swept 0 profile-compliant bundles across all dates.")
 		return nil

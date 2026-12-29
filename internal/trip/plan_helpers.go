@@ -189,7 +189,7 @@ func firstSectionByKey(sections map[string]string, candidates ...string) (string
 
 // findBreakfastNearHotel returns up to 5 cafes and restaurants within 600m of
 // the hotel, sorted by distance. Queries multiple POI sources (OSM +
-// Google Maps + Foursquare if configured) via GetNearbyPlaces for resilience.
+// Foursquare if configured) via GetNearbyPlaces for resilience.
 // Returns empty on error so a breakfast search failure does not break the
 // trip plan.
 func findBreakfastNearHotel(ctx context.Context, lat, lon float64) []PlanBreakfast {
@@ -234,7 +234,7 @@ func filterBreakfastSpots(result *destinations.NearbyResult) []PlanBreakfast {
 		}
 	}
 
-	// Merge rated places (Google Maps / Foursquare) as restaurants.
+	// Merge rated places (Foursquare) as restaurants.
 	for _, rp := range result.RatedPlaces {
 		if rp.Distance > 600 {
 			continue

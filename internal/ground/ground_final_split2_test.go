@@ -127,12 +127,8 @@ func TestSearchEurostar_UnknownStation(t *testing.T) {
 func TestSearchEurostar_200OK(t *testing.T) {
 	origDo := eurostarDo
 	origLimiter := eurostarLimiter
-	origClient := eurostarClient
-	t.Cleanup(func() { eurostarDo = origDo; eurostarLimiter = origLimiter; eurostarClient = origClient })
+	t.Cleanup(func() { eurostarDo = origDo; eurostarLimiter = origLimiter })
 	eurostarLimiter = rate.NewLimiter(rate.Inf, 1)
-	eurostarClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		return nil, fmt.Errorf("test: timetable disabled")
-	})}
 
 	gqlResponse := `{
 		"data": {
@@ -171,12 +167,8 @@ func TestSearchEurostar_200OK(t *testing.T) {
 func TestSearchEurostar_DefaultCurrency(t *testing.T) {
 	origDo := eurostarDo
 	origLimiter := eurostarLimiter
-	origClient := eurostarClient
-	t.Cleanup(func() { eurostarDo = origDo; eurostarLimiter = origLimiter; eurostarClient = origClient })
+	t.Cleanup(func() { eurostarDo = origDo; eurostarLimiter = origLimiter })
 	eurostarLimiter = rate.NewLimiter(rate.Inf, 1)
-	eurostarClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		return nil, fmt.Errorf("test: timetable disabled")
-	})}
 
 	eurostarDo = func(req *http.Request) (*http.Response, error) {
 		return &http.Response{
@@ -236,7 +228,7 @@ func TestSearchEurostar_403_NabFallback(t *testing.T) {
 		}, nil
 	}
 	eurostarBrowserCookies = func(_ context.Context, _ string) string { return "" }
-	eurostarFetchViaNab = func(context.Context, []byte, EurostarStation, EurostarStation, string, string, bool) ([]models.GroundRoute, error) {
+	eurostarFetchViaNab = func(context.Context, []byte, EurostarStation, EurostarStation, string, bool) ([]models.GroundRoute, error) {
 		return []models.GroundRoute{
 			{Provider: "eurostar", Type: "train", Price: 39, Currency: "GBP",
 				Departure: models.GroundStop{City: "London"},
@@ -258,18 +250,13 @@ func TestSearchEurostar_403_BrowserCookieRetry(t *testing.T) {
 	origBrowserCookies := eurostarBrowserCookies
 	origFetchViaNab := eurostarFetchViaNab
 	origLimiter := eurostarLimiter
-	origClient := eurostarClient
 	t.Cleanup(func() {
 		eurostarDo = origDo
 		eurostarBrowserCookies = origBrowserCookies
 		eurostarFetchViaNab = origFetchViaNab
 		eurostarLimiter = origLimiter
-		eurostarClient = origClient
 	})
 	eurostarLimiter = rate.NewLimiter(rate.Inf, 1)
-	eurostarClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		return nil, fmt.Errorf("test: timetable disabled")
-	})}
 
 	callCount := 0
 	eurostarDo = func(req *http.Request) (*http.Response, error) {
@@ -289,7 +276,7 @@ func TestSearchEurostar_403_BrowserCookieRetry(t *testing.T) {
 		}, nil
 	}
 	eurostarBrowserCookies = func(_ context.Context, _ string) string { return "session=abc" }
-	eurostarFetchViaNab = func(context.Context, []byte, EurostarStation, EurostarStation, string, string, bool) ([]models.GroundRoute, error) {
+	eurostarFetchViaNab = func(context.Context, []byte, EurostarStation, EurostarStation, string, bool) ([]models.GroundRoute, error) {
 		return nil, fmt.Errorf("nab unavailable")
 	}
 
@@ -305,12 +292,8 @@ func TestSearchEurostar_403_BrowserCookieRetry(t *testing.T) {
 func TestSearchEurostar_SnapOnly(t *testing.T) {
 	origDo := eurostarDo
 	origLimiter := eurostarLimiter
-	origClient := eurostarClient
-	t.Cleanup(func() { eurostarDo = origDo; eurostarLimiter = origLimiter; eurostarClient = origClient })
+	t.Cleanup(func() { eurostarDo = origDo; eurostarLimiter = origLimiter })
 	eurostarLimiter = rate.NewLimiter(rate.Inf, 1)
-	eurostarClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		return nil, fmt.Errorf("test: timetable disabled")
-	})}
 
 	eurostarDo = func(req *http.Request) (*http.Response, error) {
 		return &http.Response{

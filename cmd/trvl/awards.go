@@ -47,8 +47,10 @@ Examples:
     --balance MR:120000 --balance UR:50000`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			origin := strings.ToUpper(args[0])
-			destination := strings.ToUpper(args[1])
+			origin, destination, err := routeArgs(args[0], args[1])
+			if err != nil {
+				return err
+			}
 
 			// Parse seat fixtures.
 			if len(seatFlags) == 0 {

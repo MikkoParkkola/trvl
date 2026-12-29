@@ -9,20 +9,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A hotel search asks Google Hotels for 3 result pages instead of 9. The other 6 came from Google's two other sort orders, which returned nearly the same hotels: in tests they added 7 of 47 in Lisbon and 2 of 27 in Tampere, none cheaper. This also sends Google fewer requests, which it limits (MIK-11819).
+- A hotel search looks up room prices only for hotels where a source can answer: those with a Booking.com page, or all of the top 5 with a SerpAPI key. It stops 9 seconds after the search began. Without either it used to spend about 5 seconds and find nothing. `trvl rooms` still tries every source (MIK-11819).
+
+### Fixed
+
+- When Google refuses a hotel search, that search no longer asks for room prices through a relay set with `GOOGLE_HOTELS_DETAIL_API_BASE` (MIK-11819).
+
+## [1.39.0] - 2026-12-29
+
+### Added
+
+- `trvl baggage finnair` and `trvl baggage "British Airways"` work: the rules came by airline code only, also for AI assistants (MIK-12035).
+- `trvl flights` takes city names: `trvl flights Sacramento "New York" 2027-05-01`. It used to take airport codes only (MIK-12030).
+- The commands that search from or to one airport take city names too, such as `trvl weekend Helsinki` and `trvl dates HEL Sacramento`. For a city with several airports, such as London, they list the airports to choose from (MIK-12030).
+- trvl knows all 4,011 airports with scheduled flights instead of 212, so every city with an airport works by name, also for AI assistants, `trvl airports` and `trvl airport-transfer`. A name that fits several places, such as Springfield, is refused with the airports to choose from (MIK-12030).
+- `trvl nearby Rome` and `trvl restaurants Rome` work: both took coordinates only. `trvl visa FI JP` and `trvl visa Finland "South Korea"` work without `--passport` and `--destination`, and country names work for AI assistants too. An unknown country now ends `trvl visa` with an error status (MIK-12033).
+
+### Changed
+
+- The examples in the help texts can be copied as they are: their dates move along, so none has passed. They were fixed dates in 2026, and trvl refused most of them (MIK-12035).
+- A command written wrong says how to write it, with an example. It used to say "accepts between 2 and 3 arg(s), received 0". A word that is no subcommand, such as `trvl trips ad`, is refused with the nearest names; it used to be ignored. A departure date in the past is refused before any search (MIK-12035).
+- `trvl deals` lists priced offers only, with routes between real places. It took articles such as credit card advice for deals, and read routes such as "How -> keep" from their headlines. Offers of Holiday Pirates now show their price, and a discount such as "save £100" is never taken for the price. When no feed answers, the command fails instead of saying that there are no deals. Secret Flying has no feed any more and The Points Guy's holds news, so both are gone (MIK-12034).
+- `trvl restaurants` works again, with OpenStreetMap: the nearest places with cuisine and opening hours, and queries such as `--query sushi` or `--query vegan`. It said "No places found." everywhere. There are no ratings any more, and MCP's `search_restaurants` returns `cuisine`, `opening_hours`, `website` and `type` in place of `rating`, `category`, `price_level` and `address` (MIK-12034).
+- One message over 1 MB no longer ends the MCP server. It gets an error, and the server goes on with the next message. Found and traced by @mustafasabahy, with a test case from @alex09x (#1133).
+- `trvl nearby` lists the nearest places. It used to pick 20 by age of the map entry and sort those. When the map service fails, it says so (MIK-12034).
+- `trvl ground Paris London`, and other trips with both ordinary and Snap Eurostar fares, no longer wait 20 seconds between trvl's two questions to Eurostar. trvl also stops asking for a Eurostar timetable that Eurostar no longer answers (MIK-12036).
+- `trvl sun` shows the city's own time, such as `06:50` for sunrise in Tokyo, and names the day and time zone. It used to show UTC, and could take the sunrise from the next day. In JSON the times carry the city's offset, with new `date` and `time_zone` fields (MIK-12037).
+- `trvl sun` and `trvl air` end with an error status when the lookup fails (MIK-12037).
+- `trvl lounges` and `search_lounges` read the lounges from Priority Pass's own page for the airport, with terminal, opening hours, the page's address and when it was read. They used to answer from a list inside trvl that covered 30 airports and named lounges and cards nobody had checked. Airline and card-company lounges are no longer listed, because trvl has no source for them. When the page cannot be read, trvl says so and links to it (MIK-12031).
+- `trvl find` skips connections without a lounge only when your saved lounge cards include Priority Pass. It used to do so for everyone, and dropped every connection outside a list of 20 airports. `--lounge-required` still turns it on (MIK-12031).
+- The lounge filter drops a flight only when Priority Pass lists no lounge at a stopover. An airport that could not be checked keeps its flights, and the answer names it (MIK-12031).
 - Searches answer sooner. A flight search asks Google Flights, Kiwi, Skiplagged and the airlines at the same time, and a round trip asks for its fares and both of its legs at the same time. A hotel search asks its other sources while Google's pages load. Before, each waited for the one before it (MIK-11819).
 - The cheaper-day tip asks Kiwi once for the three days either side of yours, while the flight search runs, with your filters. It used to run six full searches afterwards and often ran out of time (MIK-11819).
 - The search for a cheaper alternative takes what is left of about 8 seconds, and at least 1, instead of up to 12 seconds on top of the flight search. `trvl hacks` still checks everything (MIK-11819).
 - Kiwi and the airlines are asked for prices in the currency you see, not in the one Google answered in (MIK-11819).
 - A flight search from one airport to another waits at most 5 seconds for Skiplagged once other sources have a price. In the terminal, a cheaper Skiplagged fare is added below the table when it arrives. An assistant is told to ask again with `provider=skiplagged`, which gets the fares of the same request. `--format json`, `--provider` and `--provider-timeout` wait as before, and so does a search with no other fare (MIK-11819).
-- A hotel search asks Google Hotels for 3 result pages instead of 9. The other 6 came from Google's two other sort orders, which returned nearly the same hotels: in tests they added 7 of 47 in Lisbon and 2 of 27 in Tampere, none cheaper. This also sends Google fewer requests, which it limits (MIK-11819).
-- A hotel search looks up room prices only for hotels where a source can answer: those with a Booking.com page, or all of the top 5 with a SerpAPI key. It stops 9 seconds after the search began. Without either it used to spend about 5 seconds and find nothing. `trvl rooms` still tries every source (MIK-11819).
 - trvl sends Skiplagged one request per search instead of two, none for the quick savings check, and none before the time a refusal names (MIK-11819).
 - Booking.com answers the first hotel search on a machine in about 3 seconds instead of 11 (five cities tried). trvl opened a browser for a fixed 8 seconds to get past Booking.com's check, so the hotels usually came too late and were left out. The browser now closes as soon as the check is passed (MIK-11819).
 - A hotel search waits at most 8 seconds for the sources besides Google, instead of 10. `--provider-timeout` still sets another time (MIK-11819).
 
 ### Fixed
 
-- When Google refuses a hotel search, that search no longer asks for room prices through a relay set with `GOOGLE_HOTELS_DETAIL_API_BASE` (MIK-11819).
+- Free text reads places the way people write them: "New York to London tomorrow", "Helsinki to Tromsø" and "plan a trip to Ho Chi Minh City" now work. A name that fits several cities is left open; "HEL to San Jose" used to search San Diego (MIK-12030).
+- Without a starting point, trvl takes an airport near you. In a city it did not know it took the country's main airport, so someone on Tenerife got Madrid (MIK-12030).
 - `trvl prices rebook` compares what both stays cost in full, for the guests you saved. It used to compare the price of your booking with a price per night, so a stay of several nights could look like a large saving. A price in another currency is refused instead of saved (MIK-11820).
 - `trvl prices rebook` no longer tells you to re-book when a price is lower. trvl does not know which room you booked, so it says the price is lower and what to compare first. In JSON the action is `check_lower_price` instead of `rebook_lower_price`, and `trvl arbitrage-report` gives such a finding low confidence (MIK-11820).
 - When Kiwi or Skiplagged refuses a request, trvl stops asking that source for as long as it says, or for a minute when it names no time. The next `trvl` command keeps to that too. Before, the next search, or the search for cheaper days, could ask again at once (MIK-11819).

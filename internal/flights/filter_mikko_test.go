@@ -78,37 +78,6 @@ func TestFilterByEarlyConnection_Default10AM(t *testing.T) {
 	}
 }
 
-func TestFilterByLoungeAccess_AllAirportsCovered(t *testing.T) {
-	q := func(ap string) map[string]bool {
-		return map[string]bool{"Priority Pass": true}
-	}
-	flts := []models.FlightResult{
-		mkFlightMikko(100,
-			[4]any{"HEL", "AMS", "2026-06-01T18:00", 0},
-			[4]any{"AMS", "PRG", "2026-06-01T21:00", 180}),
-	}
-	got := FilterByLoungeAccess(flts, []string{"PP"}, q)
-	if len(got) != 1 {
-		t.Fatalf("all airports covered should pass: got %d", len(got))
-	}
-}
-
-func TestFilterByLoungeAccess_NoCoverageAtLayover(t *testing.T) {
-	q := func(ap string) map[string]bool {
-		// No coverage anywhere
-		return map[string]bool{}
-	}
-	flts := []models.FlightResult{
-		mkFlightMikko(100,
-			[4]any{"HEL", "AMS", "2026-06-01T18:00", 0},
-			[4]any{"AMS", "PRG", "2026-06-01T21:00", 180}),
-	}
-	got := FilterByLoungeAccess(flts, []string{"PP"}, q)
-	if len(got) != 0 {
-		t.Fatalf("no coverage should drop flight: got %d", len(got))
-	}
-}
-
 func TestExtractLegDepartureHHMM(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"2026-06-01T18:00", "18:00"},

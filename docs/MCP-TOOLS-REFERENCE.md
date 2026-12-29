@@ -29,8 +29,8 @@ Dates in the compact examples are illustrative; use future dates for live provid
 | **search_airport_transfers** | Door-to-door comparison card: every mode (transit, airport express, taxi, ride-hail) with time, price, pros/cons, grounded steps, and cheapest/fastest/best-value labels | CDG -> Hotel Lutetia Paris, after 14:30 |
 | **plan_journey** | Leave-By Scheduler: when to leave home to reach the gate comfortably (check-in + security buffer, conservative, never optimistic). Pass `origin` to auto-stitch the home→airport leg; `as_ics` returns a calendar event with a leave-home alarm | "when do I leave for my 09:40 HEL flight?" |
 | **search_cars** | Search rental cars with provider statuses when optional credentials are missing | HEL, Jul 1-4, compact |
-| **search_restaurants** | Find restaurants near a location (Google Maps) | Barcelona, italian cuisine |
-| **search_deals** | Travel deals from 4 RSS feeds (error fares, flash sales) | Deals from HEL under EUR 400 |
+| **search_restaurants** | List restaurants near a place, nearest first (OpenStreetMap) | Barcelona, italian cuisine |
+| **search_deals** | Priced travel offers from Fly4Free and Holiday Pirates | Deals from HEL under EUR 400 |
 | **plan_trip** | Plan a complete trip — flights + hotel in one parallel search | AMS→PRG, Jun 15–18, EUR |
 | **search_route** | Multi-modal routing combining flights, trains, buses and ferries | Helsinki → Dubrovnik, arrive by 2026-04-10 |
 | **get_weather** | Get a weather forecast for any city (Open-Meteo, up to 14 days). Pass `city` or its alias `location`, plus optional `from_date` and `to_date` | Prague, weekend forecast |
@@ -40,7 +40,7 @@ Dates in the compact examples are illustrative; use future dates for live provid
 | **detect_accommodation_hacks** | Find hotel split savings (e.g. 2-city stay cheaper than 1 hotel) | Prague, Jun 15-22 |
 | **search_natural** | Natural language search using keyword heuristics — dispatches to the right tool automatically | "cheapest weekend in July from Helsinki" |
 | **find_trip_window** | Find optimal travel windows by intersecting price calendars with your busy intervals (pass from your calendar tool) | "best week for Prague, May-Aug" |
-| **search_lounges** | Find airport lounges, access rules, and card/status eligibility | HEL lounges with Priority Pass or Oneworld status |
+| **search_lounges** | Lounges Priority Pass lists at an airport, with terminal, opening hours, source and time read | HEL lounges with a Priority Pass |
 | **check_visa** | Check visa and entry requirements for a passport→destination country pair | FI passport → TH |
 | **calculate_points_value** | Compare cash price vs points required for a redemption | EUR 450 vs 20k Finnair Plus points |
 | **search_awards** | Rank award-seat sweet spots across points balances and transfer partners | VS seat + MR/UR/Bilt balances |

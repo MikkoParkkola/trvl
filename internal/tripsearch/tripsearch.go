@@ -16,11 +16,13 @@ package tripsearch
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/flights"
+	"github.com/MikkoParkkola/trvl/internal/lounges"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 )
@@ -56,8 +58,8 @@ type Request struct {
 	// departs before EarlyConnectionFloor (default 10:00).
 	NoEarlyConnection bool
 
-	// LoungeRequired, when true, drops flights where a layover airport lacks
-	// lounge coverage from any of the user's lounge cards.
+	// LoungeRequired, when true, drops flights with a layover airport where
+	// Priority Pass lists no lounge.
 	LoungeRequired bool
 
 	// HiddenCity, when true, runs flights.DetectHiddenCity after the main
@@ -188,6 +190,8 @@ type FilterStep struct {
 	Ran     bool `json:"ran"`
 	Dropped int  `json:"dropped"`
 	Kept    int  `json:"kept"`
+	// Unchecked names airports the step got no answer for. Their flights stay.
+	Unchecked []string `json:"unchecked,omitempty"`
 }
 
 // Progress is an optional progress-reporting callback. CLI supplies nil; MCP
@@ -279,7 +283,10 @@ func Search(ctx context.Context, req Request, search SearchFunc, progress Progre
 
 	// Step 4: filter stack.
 	progress("filter_stack", 2, 5)
-	flts, log := ApplyFilters(result.Flights, req, prefs)
+	flts, log := ApplyFilters(ctx, result.Flights, req, prefs)
+	if req.LoungeRequired {
+		result.UnrankedFares = loungeStep(ctx, result.UnrankedFares, &log.LoungeAccess)
+	}
 
 	// Step 5: rank + slice.
 	progress("ranking", 3, 5)
@@ -404,9 +411,45 @@ func AddRailFlyOrigins(origins []string) []string {
 	return origins
 }
 
+// hasLounge asks whether an airport has a lounge; tests replace it.
+var hasLounge = lounges.HasLounge
+
+// loungeBudget bounds the lounge check of one search. The airports it did not
+// reach count as unchecked.
+const loungeBudget = 15 * time.Second
+
+// loungeStep runs the lounge filter and adds what it did to step.
+func loungeStep(ctx context.Context, flts []models.FlightResult, step *FilterStep) []models.FlightResult {
+	ctx, cancel := context.WithTimeout(ctx, loungeBudget)
+	defer cancel()
+	kept, unchecked := flights.FilterByLoungeAccess(flts, func(airport string) (bool, error) {
+		return hasLounge(ctx, airport)
+	})
+	step.Ran = true
+	step.Dropped += len(flts) - len(kept)
+	step.Kept += len(kept)
+	for _, airport := range unchecked {
+		if !slices.Contains(step.Unchecked, airport) {
+			step.Unchecked = append(step.Unchecked, airport)
+		}
+	}
+	return kept
+}
+
+// LoungeNote says which airports the lounge filter got no answer for, and is
+// empty when it got one for all.
+func LoungeNote(unchecked []string) string {
+	if len(unchecked) == 0 {
+		return ""
+	}
+	airports := slices.Clone(unchecked)
+	slices.Sort(airports)
+	return "Lounges could not be checked at " + strings.Join(slices.Compact(airports), ", ") + ". No flight was left out because of that."
+}
+
 // ApplyFilters runs the Mikko filter stack in canonical order and returns
 // both the filtered list and a step-by-step log.
-func ApplyFilters(flts []models.FlightResult, req Request, prefs *preferences.Preferences) ([]models.FlightResult, FilterLog) {
+func ApplyFilters(ctx context.Context, flts []models.FlightResult, req Request, prefs *preferences.Preferences) ([]models.FlightResult, FilterLog) {
 	log := FilterLog{}
 
 	if req.MinLayoverMinutes > 0 || len(req.LayoverAirports) > 0 {
@@ -416,13 +459,7 @@ func ApplyFilters(flts []models.FlightResult, req Request, prefs *preferences.Pr
 	}
 
 	if req.LoungeRequired {
-		var cards []string
-		if prefs != nil {
-			cards = prefs.LoungeCards
-		}
-		before := len(flts)
-		flts = flights.FilterByLoungeAccess(flts, cards, nil)
-		log.LoungeAccess = FilterStep{Ran: true, Dropped: before - len(flts), Kept: len(flts)}
+		flts = loungeStep(ctx, flts, &log.LoungeAccess)
 	}
 
 	if req.NoEarlyConnection {

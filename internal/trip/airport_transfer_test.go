@@ -3,6 +3,7 @@ package trip
 import (
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -405,5 +406,38 @@ func TestSortAirportTransferRoutes_KnownTransfersFirst(t *testing.T) {
 	sortAirportTransferRoutes(routes)
 	if routes[0].route.TransfersUnknown {
 		t.Errorf("first route's count is not known; want the known one first")
+	}
+}
+
+// TestSearchAirportTransfers_AirportOutsideTheHandMadeTable pins that a newly
+// listed airport is served and looked up by its own name, not by its city's.
+func TestSearchAirportTransfers_AirportOutsideTheHandMadeTable(t *testing.T) {
+	var mu sync.Mutex
+	var asked []string
+	var from [2]float64
+	deps := airportTransferDeps{
+		geocode: func(_ context.Context, query string) (destinations.GeoResult, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			asked = append(asked, query)
+			return destinations.GeoResult{Locality: "Sacramento"}, nil
+		},
+		searchTransitous: func(_ context.Context, lat, lon float64, _, _ float64, _ string) ([]models.GroundRoute, error) {
+			from = [2]float64{lat, lon}
+			return nil, nil
+		},
+	}
+	_, err := searchAirportTransfers(context.Background(), AirportTransferInput{
+		AirportCode: "SMF", Destination: "State Capitol", Date: "2030-07-01", Providers: []string{"transitous"},
+	}, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(asked, "Sacramento International Airport") {
+		t.Errorf("geocoded %q, want the airport by its own name", asked)
+	}
+	// The lookup answered with a place at 0,0, so the airport's own spot is used.
+	if a, _ := models.LookupAirport("SMF"); from != [2]float64{a.Latitude, a.Longitude} {
+		t.Errorf("routed from %v, want the airport at %v, %v", from, a.Latitude, a.Longitude)
 	}
 }

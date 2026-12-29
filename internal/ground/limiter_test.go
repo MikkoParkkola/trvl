@@ -23,22 +23,15 @@ func assertLimiterConfiguration(t *testing.T, limiter *rate.Limiter, wantEvery t
 	probe := rate.NewLimiter(gotLimit, wantBurst)
 	now := time.Unix(0, 0)
 
-	first := probe.ReserveN(now, 1)
-	if !first.OK() {
-		t.Fatal("fresh limiter should allow first reservation")
-	}
-	if delay := first.DelayFrom(now); delay != 0 {
-		t.Fatalf("fresh limiter first reservation delay = %v, want 0", delay)
+	for range wantBurst {
+		if delay := probe.ReserveN(now, 1).DelayFrom(now); delay != 0 {
+			t.Fatalf("fresh limiter delay within the burst = %v, want 0", delay)
+		}
 	}
 
-	second := probe.ReserveN(now, 1)
-	if !second.OK() {
-		t.Fatal("fresh limiter should allow second reservation")
-	}
-
-	delay := second.DelayFrom(now)
+	delay := probe.ReserveN(now, 1).DelayFrom(now)
 	tolerance := max(wantEvery/20, 10*time.Millisecond)
 	if diff := delay - wantEvery; diff < -tolerance || diff > tolerance {
-		t.Fatalf("fresh limiter second reservation delay = %v, want %v (+/-%v)", delay, wantEvery, tolerance)
+		t.Fatalf("fresh limiter delay after the burst = %v, want %v (+/-%v)", delay, wantEvery, tolerance)
 	}
 }
