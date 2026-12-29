@@ -231,3 +231,25 @@ func TestPureProviderParsingHelpers(t *testing.T) {
 		t.Fatal("boolValue maybe should be unknown")
 	}
 }
+
+// Without a partner key the answer still leads to prices, for the right place.
+func TestSearch_WithoutKeyLinksToAComparison(t *testing.T) {
+	t.Setenv(skyscannerAPIKeyEnv, "")
+	for _, c := range []struct{ pickup, dropoff, want string }{
+		{"Prague", "", "for PRG airport: https://www.kayak.com/cars/PRG/2027-05-01/2027-05-03"},
+		{"prg", "", "for PRG airport: https://www.kayak.com/cars/PRG/2027-05-01/2027-05-03"},
+		{"London", "", "for LHR airport: https://www.kayak.com/cars/LHR/2027-05-01/2027-05-03"},
+		{"Nowhereville", "", "https://www.kayak.com/cars"},
+		{"Prague", "Vienna", "enter the drop-off Vienna: https://www.kayak.com/cars/PRG/2027-05-01/2027-05-03"},
+	} {
+		result, err := Search(context.Background(), SearchOptions{
+			PickupLocation: c.pickup, DropoffLocation: c.dropoff, PickupDate: "2027-05-01", DropoffDate: "2027-05-03",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasSuffix(result.Error, c.want) {
+			t.Errorf("%s: %q, want it to end with %q", c.pickup, result.Error, c.want)
+		}
+	}
+}

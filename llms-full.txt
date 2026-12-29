@@ -756,6 +756,14 @@ Set a single preference value
 
 Status: current (not deprecated).
 
+### trvl prefs show
+
+Usage: trvl prefs show
+
+Show current preferences, as prefs alone does
+
+Status: current (not deprecated).
+
 ### trvl prices
 
 Usage: trvl prices <hotel_id>

@@ -155,7 +155,7 @@ func searchSkyscanner(ctx context.Context, opts SearchOptions) ([]models.CarOffe
 			ID:          ProviderSkyscanner,
 			Name:        "Skyscanner Car Hire",
 			Status:      "skipped",
-			Error:       skyscannerAPIKeyEnv + " is not configured",
+			Error:       skyscannerAPIKeyEnv + " is not configured, and trvl has no other source of car prices. " + compareElsewhere(opts),
 			FixHint:     "Skyscanner car-hire access is partner-gated. Set SKYSCANNER_API_KEY after enabling Car Hire Live Prices, or use the provider status as a setup-required fallback.",
 			FixHintCode: "MISSING_CREDENTIAL",
 		}
@@ -184,6 +184,30 @@ func searchSkyscanner(ctx context.Context, opts SearchOptions) ([]models.CarOffe
 	}
 	logCarProviderHealth(status, start, len(offers))
 	return offers, status
+}
+
+// compareElsewhere sends the traveller to KAYAK, for the traveller to open: its
+// robots.txt keeps programs out of /cars/. The link names the airport by code,
+// because KAYAK takes some city names for another place.
+func compareElsewhere(opts SearchOptions) string {
+	code := strings.ToUpper(opts.PickupLocation)
+	if !models.IsAirportToken(opts.PickupLocation) {
+		codes := models.ResolveCityToAirports(opts.PickupLocation)
+		if len(codes) == 0 {
+			return "Compare them at https://www.kayak.com/cars"
+		}
+		code = codes[0]
+		if a, ok := models.LookupAirport(code); ok && len(codes) > 1 {
+			if main, ok := models.NearestAirport(a.Latitude, a.Longitude); ok {
+				code = main.Code
+			}
+		}
+	}
+	dropoff := ""
+	if !strings.EqualFold(opts.DropoffLocation, opts.PickupLocation) {
+		dropoff = " and enter the drop-off " + opts.DropoffLocation
+	}
+	return fmt.Sprintf("Compare them for %s airport%s: https://www.kayak.com/cars/%s/%s/%s", code, dropoff, code, opts.PickupDate, opts.DropoffDate)
 }
 
 func createSkyscannerSession(ctx context.Context, key string, opts SearchOptions) (string, error) {
