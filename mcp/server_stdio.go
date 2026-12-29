@@ -3,6 +3,7 @@ package mcp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -181,9 +182,7 @@ func (s *Server) ServeStdio(in io.Reader, out io.Writer) error {
 	}
 	defer s.Shutdown()
 
-	scanner := bufio.NewScanner(in)
-	// Allow up to 1MB per line for large tool call results.
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	reader := bufio.NewReaderSize(in, 64*1024)
 
 	// Set up the notification writer for server->client messages. The read loop
 	// below owns the only reader; handlers receive client responses (elicitation)
@@ -201,15 +200,21 @@ func (s *Server) ServeStdio(in io.Reader, out io.Writer) error {
 	// handler has flushed its response before ServeStdio returns (clean shutdown;
 	// deterministic for buffered callers and tests).
 	var handlers sync.WaitGroup
-	for scanner.Scan() {
-		b := scanner.Bytes()
-		if len(b) == 0 {
+	var readErr error
+	for readErr == nil {
+		var line []byte
+		var tooLong bool
+		line, tooLong, readErr = readMessage(reader)
+		if tooLong {
+			s.writeMessage(out, Response{
+				JSONRPC: "2.0",
+				Error:   &Error{Code: -32600, Message: fmt.Sprintf("message too long: the limit is %d bytes", maxMessageBytes)},
+			})
 			continue
 		}
-		// scanner reuses its buffer on the next Scan; copy before handing to a
-		// goroutine that may outlive this iteration.
-		line := make([]byte, len(b))
-		copy(line, b)
+		if len(line) == 0 {
+			continue
+		}
 
 		// A response to a server->client request (elicitation) carries no method;
 		// route it to the waiting handler instead of treating it as a request.
@@ -239,10 +244,34 @@ func (s *Server) ServeStdio(in io.Reader, out io.Writer) error {
 	}
 
 	handlers.Wait()
-	if err := scanner.Err(); err != nil {
-		return fmt.Errorf("read stdin: %w", err)
+	if readErr != io.EOF {
+		return fmt.Errorf("read stdin: %w", readErr)
 	}
 	return nil
+}
+
+// maxMessageBytes is the longest message the stdio server takes, large tool
+// call results included.
+const maxMessageBytes = 1024 * 1024
+
+// readMessage reads one line, without its line ending, into memory of its own.
+// Of a line over maxMessageBytes it reads to the end and keeps nothing, so that
+// the next message starts where it should.
+func readMessage(r *bufio.Reader) (line []byte, tooLong bool, err error) {
+	for {
+		part, err := r.ReadSlice('\n')
+		if err == nil {
+			part = bytes.TrimRight(part, "\r\n")
+		}
+		if tooLong || len(line)+len(part) > maxMessageBytes {
+			line, tooLong = nil, true
+		} else {
+			line = append(line, part...)
+		}
+		if err != bufio.ErrBufferFull {
+			return line, tooLong, err
+		}
+	}
 }
 
 // writeMessage serializes a JSON-RPC message to the stdio output. notifyMu

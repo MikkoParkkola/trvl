@@ -4,7 +4,8 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Shipped
 
-- **v1.38.0** (2026-12-28): current release line. Google Flights is asked for the airline, alliance and connecting airport you want; flights take a time window for each direction; a month of return trips is priced in under a minute; a return search always shows a nonstop when a source has one; multi-city trips are priced on the days they fly; a search that runs out of time keeps what it found. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.39.0** (2026-12-29): current release line. Every command that searches airports takes city names, for all 4,011 airports with scheduled flights; prices show sooner, because all sources are asked at the same time; restaurants, deals and nearby places give real answers again; lounges come from the airport's own page; help examples can be copied as they are. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.38.0** (2026-12-28): Google Flights is asked for the airline, alliance and connecting airport you want; flights take a time window for each direction; a month of return trips is priced in under a minute; a return search always shows a nonstop when a source has one; multi-city trips are priced on the days they fly; a search that runs out of time keeps what it found. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.37.0** (2026-12-26): Kiwi's fares are back in most searches; a search for a group shows the group's total; a saving is always measured against a live price; multi-city and trip planning ask every flight source again; Google Flights pages from one machine are at least 25 seconds apart; the ITA Matrix link comes with more kinds of search. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.36.0** (2026-12-25): Google Flights fares are reused for 3 hours, with their age; ground search names Tallink's current discount codes; a ferry search lists each sailing once and prefers live departures over the built-in timetable; Google's front page in place of results is named as such. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.35.0** (2026-12-25): The room and price tools take guests, children's ages and rooms and say which party they priced; hotel searches for families no longer count the children twice; a round trip on fixed dates carries a link to the same search on ITA Matrix; a Google Flights miss says when Google can be asked again and links the page; `search_hotels` keeps its hotel list when one row has a very long room list; a failed `--format json` flight search prints one JSON object.
@@ -46,7 +47,7 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Next
 
-v1.38.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
+v1.39.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
 
 ## Meta
 
