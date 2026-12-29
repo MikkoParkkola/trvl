@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-12-29
+
 ### Added
 
 - `trvl baggage finnair` and `trvl baggage "British Airways"` work: the rules came by airline code only, also for AI assistants (MIK-12035).
@@ -21,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A command written wrong says how to write it, with an example. It used to say "accepts between 2 and 3 arg(s), received 0". A word that is no subcommand, such as `trvl trips ad`, is refused with the nearest names; it used to be ignored. A departure date in the past is refused before any search (MIK-12035).
 - `trvl deals` lists priced offers only, with routes between real places. It took articles such as credit card advice for deals, and read routes such as "How -> keep" from their headlines. Offers of Holiday Pirates now show their price, and a discount such as "save £100" is never taken for the price. When no feed answers, the command fails instead of saying that there are no deals. Secret Flying has no feed any more and The Points Guy's holds news, so both are gone (MIK-12034).
 - `trvl restaurants` works again, with OpenStreetMap: the nearest places with cuisine and opening hours, and queries such as `--query sushi` or `--query vegan`. It said "No places found." everywhere. There are no ratings any more, and MCP's `search_restaurants` returns `cuisine`, `opening_hours`, `website` and `type` in place of `rating`, `category`, `price_level` and `address` (MIK-12034).
+- One message over 1 MB no longer ends the MCP server. It gets an error, and the server goes on with the next message. Found and traced by @mustafasabahy, with a test case from @alex09x (#1133).
 - `trvl nearby` lists the nearest places. It used to pick 20 by age of the map entry and sort those. When the map service fails, it says so (MIK-12034).
 - `trvl ground Paris London`, and other trips with both ordinary and Snap Eurostar fares, no longer wait 20 seconds between trvl's two questions to Eurostar. trvl also stops asking for a Eurostar timetable that Eurostar no longer answers (MIK-12036).
 - `trvl sun` shows the city's own time, such as `06:50` for sunrise in Tokyo, and names the day and time zone. It used to show UTC, and could take the sunrise from the next day. In JSON the times carry the city's offset, with new `date` and `time_zone` fields (MIK-12037).
