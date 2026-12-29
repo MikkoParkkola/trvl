@@ -31,6 +31,8 @@ func TestPlaceArgs(t *testing.T) {
 		{[]string{"New", "York"}, "New York", 41.9, 12.5, ""},
 		{[]string{"Trastevere, Rome"}, "Trastevere, Rome", 41.9, 12.5, ""},
 		{[]string{"10", "Downing", "Street"}, "10 Downing Street", 41.9, 12.5, ""},
+		{[]string{"Route", "66"}, "Route 66", 41.9, 12.5, ""},
+		{[]string{"41", "2"}, "", 41, 2, ""},
 		{[]string{"Nan"}, "Nan", 41.9, 12.5, ""}, // a town in Thailand, not a number
 		{[]string{"Nowhereville"}, "Nowhereville", 0, 0, `find "Nowhereville"`},
 		{[]string{"41.38", "2.17"}, "", 41.38, 2.17, ""},
@@ -65,12 +67,22 @@ func TestVisaTakesPlainArguments(t *testing.T) {
 		{[]string{"FI", "Atlantis"}, "unknown destination"},
 		{nil, "give the passport country"},
 	} {
-		cmd := visaCmd()
-		cmd.SilenceUsage, cmd.SilenceErrors = true, true
-		cmd.SetArgs(append([]string{}, tc.args...))
-		err := cmd.Execute()
-		if (err == nil) != (tc.wantErr == "") || err != nil && !strings.Contains(err.Error(), tc.wantErr) {
-			t.Errorf("visa %q: error %v, want %q", tc.args, err, tc.wantErr)
+		for _, as := range []string{"table", "json"} {
+			visaRun(t, as, tc.args, tc.wantErr)
 		}
+	}
+}
+
+func visaRun(t *testing.T, as string, args []string, wantErr string) {
+	t.Helper()
+	old := format
+	format = as
+	defer func() { format = old }()
+	cmd := visaCmd()
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	cmd.SetArgs(append([]string{}, args...))
+	err := cmd.Execute()
+	if (err == nil) != (wantErr == "") || err != nil && !strings.Contains(err.Error(), wantErr) {
+		t.Errorf("visa %q as %s: error %v, want %q", args, as, err, wantErr)
 	}
 }

@@ -135,8 +135,9 @@ func formatNearbyCard(result *destinations.NearbyResult) error {
 // geocodePlace finds a place by name; tests replace it.
 var geocodePlace = destinations.Geocode
 
-// placeArgs reads the arguments as coordinates or, when neither of them is a
-// number, as the name of a place. It says on stderr which place a name was
+// placeArgs reads the arguments as coordinates when they are numbers, or when
+// one has a decimal point ("41.38 east" is a mistake, "Route 66" a place).
+// Anything else is the name of a place. It says on stderr which place a name was
 // taken for, because several places can share one.
 func placeArgs(cmd *cobra.Command, args []string) (lat, lon float64, err error) {
 	name := strings.TrimSpace(strings.Join(args, " "))
@@ -147,7 +148,9 @@ func placeArgs(cmd *cobra.Command, args []string) (lat, lon float64, err error) 
 	if len(args) == 1 {
 		fields = strings.Split(args[0], ",")
 	}
-	if len(fields) <= 2 && slices.ContainsFunc(fields, isNumber) {
+	isName := func(s string) bool { return !isNumber(s) }
+	isDecimal := func(s string) bool { return isNumber(s) && strings.Contains(s, ".") }
+	if len(fields) <= 2 && (!slices.ContainsFunc(fields, isName) || slices.ContainsFunc(fields, isDecimal)) {
 		return parseLatLonArgs(args)
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), 20*time.Second)

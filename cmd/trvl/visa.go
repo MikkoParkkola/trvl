@@ -66,12 +66,11 @@ Examples:
 
 			result := visa.Lookup(passport, destination)
 
-			if format == "json" {
-				return models.FormatJSON(os.Stdout, result)
-			}
-
 			if !result.Success {
 				return errors.New(result.Error)
+			}
+			if format == "json" {
+				return models.FormatJSON(os.Stdout, result)
 			}
 
 			return printVisaResult(result)
