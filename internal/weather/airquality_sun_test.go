@@ -62,7 +62,7 @@ func TestGetAirQuality_EndToEnd(t *testing.T) {
 }
 
 func TestParseSunTimes(t *testing.T) {
-	body := []byte(`{"sunrise":"2026-06-21T05:00:00+00:00","sunset":"2026-06-21T20:00:00+00:00","solar_noon":"2026-06-21T12:30:00+00:00","day_length":54000,"civil_twilight_begin":"2026-06-21T04:30:00+00:00","civil_twilight_end":"2026-06-21T20:30:00+00:00","sun_status":"normal"}`)
+	body := []byte(`{"date":"2026-06-21","tzid":"Etc/UTC","sunrise":"2026-06-21T05:00:00+00:00","sunset":"2026-06-21T20:00:00+00:00","solar_noon":"2026-06-21T12:30:00+00:00","day_length":54000,"civil_twilight_begin":"2026-06-21T04:30:00+00:00","civil_twilight_end":"2026-06-21T20:30:00+00:00","sun_status":"normal"}`)
 	res, err := parseSunTimes("Helsinki", body)
 	if err != nil {
 		t.Fatalf("parseSunTimes: %v", err)

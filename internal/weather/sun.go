@@ -25,10 +25,10 @@ import (
 // callers MUST surface the "sunrise-sunset.org" credit in user-facing output.
 type SunTimes struct {
 	City               string `json:"city"`
-	Date               string `json:"date"`                 // the day in the city, YYYY-MM-DD
-	TimeZone           string `json:"time_zone"`            // e.g. Asia/Tokyo
-	Sunrise            string `json:"sunrise"`              // "" when the sun does not rise
-	Sunset             string `json:"sunset"`               // "" when the sun does not set
+	Date               string `json:"date"`      // the day in the city, YYYY-MM-DD
+	TimeZone           string `json:"time_zone"` // e.g. Asia/Tokyo
+	Sunrise            string `json:"sunrise"`   // "" when the sun does not rise
+	Sunset             string `json:"sunset"`    // "" when the sun does not set
 	SolarNoon          string `json:"solar_noon"`
 	DayLength          int    `json:"day_length"`           // seconds; 86400 in the midnight sun
 	CivilTwilightBegin string `json:"civil_twilight_begin"` // dawn; "" when there is none
@@ -138,9 +138,9 @@ func sunResult(city string, status int, body []byte) (*SunTimesResult, error) {
 	return parseSunTimes(city, body)
 }
 
-// parseSunTimes decodes a v2 answer body. An answer without a known sun status
-// or a solar noon is no sun-times answer (an old v1 body, say): it fails,
-// never a success with empty times.
+// parseSunTimes decodes a v2 answer body. An answer without a known sun status,
+// a solar noon, a date or a time zone is no sun-times answer (an old v1 body,
+// say): it fails, never a success with empty times.
 func parseSunTimes(city string, body []byte) (*SunTimesResult, error) {
 	var raw sunResponse
 	if err := json.Unmarshal(body, &raw); err != nil {
@@ -150,10 +150,11 @@ func parseSunTimes(city string, body []byte) (*SunTimesResult, error) {
 	// the midnight sun or the polar night the sun can rise without setting on
 	// that date, or the reverse, and the missing one prints "none". A normal
 	// day with neither is no answer.
-	if !sunStatuses[raw.SunStatus] || raw.SolarNoon == "" ||
+	if !sunStatuses[raw.SunStatus] || raw.SolarNoon == "" || raw.Date == "" || raw.TimeZone == "" ||
 		(raw.SunStatus == "normal" && raw.Sunrise == "" && raw.Sunset == "") {
 		return &SunTimesResult{Success: false, City: city,
-			Error: fmt.Sprintf("sunrise-sunset: unexpected answer (sun_status %q, solar_noon %q)", raw.SunStatus, raw.SolarNoon)}, nil
+			Error: fmt.Sprintf("sunrise-sunset: unexpected answer (sun_status %q, solar_noon %q, date %q, tzid %q)",
+				raw.SunStatus, raw.SolarNoon, raw.Date, raw.TimeZone)}, nil
 	}
 	return &SunTimesResult{
 		Success:     true,
