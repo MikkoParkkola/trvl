@@ -412,8 +412,13 @@ func doFlightSearchSingleflight(ctx context.Context, key string, fn func(context
 // tests count its runs, since a savings pass no longer asks Google (RT.7).
 var flightsCore = searchFlightsCore
 
+// askGooglePage is SearchGooglePage; tests replace it.
+var askGooglePage = SearchGooglePage
+
 // searchFlightsCore performs the actual flight search without singleflight wrapping.
 func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, destination, date string, opts SearchOptions) (*models.FlightSearchResult, error) {
+	ctx, stopNearby := withNearbyDays(ctx, client, origin, destination, date, opts)
+	defer stopNearby()
 	// Google Flights gets the per-provider deadline too when one is set; without
 	// one it stays bounded by the whole-search budget only, as before.
 	googleCtx, cancelGoogle := googlePageCtx(ctx, client, opts.ProviderTimeout)
@@ -425,19 +430,54 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	warm := !googleEligible(ctx)
 	var googleResult *models.FlightSearchResult
 	var googleErr error
-	if !warm {
-		googleResult, googleErr = SearchGooglePage(googleCtx, client, origin, destination, date, opts)
-		// Not asked, not failed: the action's one page went to another search,
-		// or another page went out too short a time ago.
-		warm = pageNotSent(googleErr)
+	askGoogle := func() {
+		if !warm {
+			googleResult, googleErr = askGooglePage(googleCtx, client, origin, destination, date, opts)
+			// Not asked, not failed: the action's one page went to another search,
+			// or another page went out too short a time ago.
+			warm = pageNotSent(googleErr)
+		}
+		// A pair of a typed list reads its share of the action's one list page.
+		if res, ok, err := listPageFor(ctx, origin, destination, date, opts.ReturnDate); ok {
+			googleResult, googleErr = res, err
+			warm = pageNotSent(err)
+		}
 	}
-	// A pair of a typed list reads its share of the action's one list page.
-	if res, ok, err := listPageFor(ctx, origin, destination, date, opts.ReturnDate); ok {
-		googleResult, googleErr = res, err
-		warm = pageNotSent(err)
+	// The other sources are asked in the currency the search ranks in, so they
+	// run at the same time as Google and as each other, with bounded parallelism,
+	// per-provider timeout, and failure isolation. Outcomes are returned in task
+	// order so the merged status list and downstream merge stay deterministic
+	// regardless of completion order.
+	currency := RankingCurrency(opts)
+	tasks := []providerTask{
+		kiwiTask(ctx, client, origin, destination, date, currency, opts),
+		{name: "skiplagged", local: !skiplaggedSearchEligible(client, opts), run: func(ctx context.Context) providerOutcome {
+			return runSkiplaggedProvider(ctx, client, origin, destination, date, opts)
+		}},
+		carrierTask("ryanair", ryanairSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
+			return runRyanairProvider(ctx, client, origin, destination, date, currency, opts)
+		}),
+		carrierTask("wizzair", wizzairSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
+			return runWizzairProvider(ctx, client, origin, destination, date, currency, opts)
+		}),
+		carrierTask("transavia", transaviaSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
+			return runTransaviaProvider(ctx, client, origin, destination, date, currency, opts)
+		}),
+		carrierTask("easyjet", easyjetSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
+			return runEasyjetProvider(ctx, client, origin, destination, date, currency, opts)
+		}),
+		carrierTask("vueling", vuelingSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
+			return runVuelingProvider(ctx, client, origin, destination, date, currency, opts)
+		}),
+		carrierTask("norwegian", norwegianSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
+			return runNorwegianProvider(ctx, client, origin, destination, date, currency, opts)
+		}),
 	}
+	var outcomes []providerOutcome
+	together(askGoogle, func() {
+		outcomes = runProviderTasks(ctx, tasks, providerConcurrencyLimit, EffectiveProviderTimeout(opts.ProviderTimeout))
+	})
 	googleSucceeded := googleErr == nil && !warm
-	currency := flightSearchCurrency(googleResult)
 
 	var googleFlights []models.FlightResult
 	if googleSucceeded && googleResult != nil {
@@ -467,36 +507,6 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 		noteGoogleMiss(ctx, &googleStatus, client, googleErr, origin, destination, date, opts)
 	}
 
-	// Secondary providers depend only on the session currency (derived from the
-	// Google result above), so they run concurrently with bounded parallelism,
-	// per-provider timeout, and failure isolation. Outcomes are returned in task
-	// order so the merged status list and downstream merge stay deterministic
-	// regardless of completion order.
-	tasks := []providerTask{
-		kiwiTask(ctx, client, origin, destination, date, currency, opts),
-		{name: "skiplagged", local: !skiplaggedSearchEligible(client, opts), run: func(ctx context.Context) providerOutcome {
-			return runSkiplaggedProvider(ctx, client, origin, destination, date, opts)
-		}},
-		carrierTask("ryanair", ryanairSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
-			return runRyanairProvider(ctx, client, origin, destination, date, currency, opts)
-		}),
-		carrierTask("wizzair", wizzairSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
-			return runWizzairProvider(ctx, client, origin, destination, date, currency, opts)
-		}),
-		carrierTask("transavia", transaviaSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
-			return runTransaviaProvider(ctx, client, origin, destination, date, currency, opts)
-		}),
-		carrierTask("easyjet", easyjetSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
-			return runEasyjetProvider(ctx, client, origin, destination, date, currency, opts)
-		}),
-		carrierTask("vueling", vuelingSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
-			return runVuelingProvider(ctx, client, origin, destination, date, currency, opts)
-		}),
-		carrierTask("norwegian", norwegianSearchEligible(client, opts), origin, destination, date, opts.Adults, func(ctx context.Context) providerOutcome {
-			return runNorwegianProvider(ctx, client, origin, destination, date, currency, opts)
-		}),
-	}
-	outcomes := runProviderTasks(ctx, tasks, providerConcurrencyLimit, EffectiveProviderTimeout(opts.ProviderTimeout))
 	kiwiOut := outcomes[0]
 	skiplaggedOut := outcomes[1]
 	ryanairOut := outcomes[2]

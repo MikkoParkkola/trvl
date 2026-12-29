@@ -1,61 +1,54 @@
 package hacks
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/flights"
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-// detectDateFlex searches ±3 days around the requested departure date and
-// flags cheaper alternatives when the saving exceeds a threshold.
-const dateFlexWindow = 3 // days each direction
 const dateFlexMinSaving = 20.0
 
-// detectDateFlex finds cheaper dates within ±3 days of the requested date.
+// detectDateFlex finds cheaper days close to the requested date, with the same
+// number of days away. One Kiwi search answers for all of them.
 func detectDateFlex(ctx context.Context, in DetectorInput) []Hack {
 	if !in.priceable() {
 		return nil
 	}
 	currency := in.target()
-
-	// Channel to collect results from parallel searches.
-	type searchResult struct {
-		date  string
-		price float64
+	nearby := in.NearbyDays
+	if nearby == nil {
+		if in.SearchOverride != nil {
+			return nil // a caller with its own search never reaches the network
+		}
+		nearby = func(ctx context.Context) []models.FlightResult {
+			return flights.NearbyDayFares(ctx, flights.DefaultClient(), in.Origin, in.Destination, in.Date, in.searchOptions(in.ReturnDate))
+		}
 	}
 
-	ch := make(chan searchResult, dateFlexWindow*2)
-	pending := 0
-
-	for delta := -dateFlexWindow; delta <= dateFlexWindow; delta++ {
-		if delta == 0 {
-			continue
-		}
-		altDate := addDays(in.Date, delta)
-		if altDate == "" {
-			continue
-		}
-		pending++
-
-		returnDate := adjustReturnDate(in.ReturnDate, delta)
-
-		go func(d, ret string) {
-			ch <- searchResult{date: d, price: in.total([]float64{in.fare(ctx, in.Origin, in.Destination, d, ret)}, nil)}
-		}(altDate, returnDate)
-	}
-
-	bestDate := ""
+	bestDate, bestURL := "", ""
 	bestPrice := in.NaivePrice
-
-	for i := 0; i < pending; i++ {
-		r := <-ch
-		if isMoney(r.price) && r.price < bestPrice {
-			bestPrice = r.price
-			bestDate = r.date
+	for _, f := range nearby(ctx) {
+		if len(f.Legs) == 0 || len(f.Legs[0].DepartureTime) < len(time.DateOnly) {
+			continue
+		}
+		day := f.Legs[0].DepartureTime[:len(time.DateOnly)]
+		price, ok := convertCurrency(ctx, f.Price, f.Currency, currency)
+		if ok && day != in.Date && isMoney(price) && roundCents(price) < bestPrice {
+			bestPrice, bestDate, bestURL = roundCents(price), day, f.BookingURL
 		}
 	}
 
 	if !in.saves(bestPrice, dateFlexMinSaving) {
 		return nil
+	}
+
+	when := bestDate
+	if back := adjustReturnDate(in.ReturnDate, dateDelta(in.Date, bestDate)); back != "" {
+		when += ", back on " + back
 	}
 
 	return []Hack{{
@@ -65,19 +58,19 @@ func detectDateFlex(ctx context.Context, in DetectorInput) []Hack {
 		Price:    bestPrice,
 		Description: fmt.Sprintf(
 			"Flying on %s costs %s %.0f; on %s it is %.0f.",
-			bestDate, currency, bestPrice, in.Date, in.NaivePrice,
+			when, currency, bestPrice, in.Date, in.NaivePrice,
 		),
 		Risks: []string{
 			"Verify your flexibility with any hotel/accommodation bookings",
 			"Prices may change between searching and booking",
 		},
 		Steps: []string{
-			fmt.Sprintf("Search flights %s→%s on %s", in.Origin, in.Destination, bestDate),
+			fmt.Sprintf("Search flights %s→%s on %s", in.Origin, in.Destination, when),
 			"Book the cheaper date",
 			"Update any hotel or connecting-transport bookings accordingly",
 		},
 		Citations: []string{
-			googleFlightsURL(in.Destination, in.Origin, bestDate),
+			cmp.Or(bestURL, googleFlightsURL(in.Destination, in.Origin, bestDate)),
 		},
 	}}
 }

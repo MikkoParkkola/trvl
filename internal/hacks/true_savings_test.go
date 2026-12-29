@@ -37,6 +37,12 @@ func (m *fakeMarket) input(from, to, ret string, naive float64) DetectorInput {
 			found := m.flights[o+">"+d+"|"+date+"|"+opts.ReturnDate]
 			return &models.FlightSearchResult{Success: len(found) > 0, Flights: found, Count: len(found)}, nil
 		},
+		NearbyDays: func(context.Context) (found []models.FlightResult) {
+			for delta := -3; delta <= 3; delta++ {
+				found = append(found, m.flights[from+">"+to+"|"+addDays(tsOut, delta)+"|"+adjustReturnDate(ret, delta)]...)
+			}
+			return found
+		},
 		GroundSearchOverride: func(_ context.Context, a, b, date string, _ ground.SearchOptions) (*models.GroundSearchResult, error) {
 			found := m.ground[a+">"+b+"|"+date]
 			return &models.GroundSearchResult{Success: len(found) > 0, Routes: found, Count: len(found)}, nil

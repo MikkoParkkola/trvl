@@ -55,7 +55,7 @@ func noMatchInput() DetectorInput {
 //
 //  1. TIMEOUT APPROPRIATENESS: The 20s per-detector timeout is appropriate for
 //     production use. Detectors that make multiple chained API calls (e.g.,
-//     detectDateFlex searches +-3 days = 7 parallel flight searches) need time
+//     detectTuesdayBooking searches several days in parallel) need time
 //     for all sub-calls. However, for the MCP server response path, the caller
 //     should impose its own context deadline (e.g., 30s) to cap total latency.
 //     The child context.WithTimeout correctly inherits the parent's earlier

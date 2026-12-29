@@ -16,8 +16,8 @@ var expensiveDays = map[time.Weekday]bool{
 }
 
 // tuesdayBookingWindow is the number of days either side to search for cheaper
-// weekday alternatives. Larger than dateFlexWindow (3) to cover the nearest
-// cheap-day candidates.
+// weekday alternatives. Larger than the 3 days detectDateFlex covers, to reach
+// the nearest cheap-day candidates.
 const tuesdayBookingWindow = 5
 
 // tuesdayBookingMinSaving is the minimum saving (EUR) to surface this hack.

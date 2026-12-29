@@ -9,10 +9,19 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/searchctx"
 )
 
-// hackComposeTimeout bounds the auto-compose savings engine so a slow detector
-// never blocks the naive flight results. The naive search has already returned
-// by the time this runs; if the budget is exceeded we simply surface no saving.
-const hackComposeTimeout = 12 * time.Second
+// answerTime is how long a search and its savings pass aim to take together. A
+// pass gets what the search left of it, but at least leastSavingsTime: the
+// detectors that need no search, and the nearby days asked during the search,
+// answer in less. "trvl hacks" runs every detector to its end.
+const (
+	answerTime       = 8 * time.Second
+	leastSavingsTime = 2 * time.Second
+)
+
+// savingsTime is the pass's share of answerTime for a search that began then.
+func savingsTime(began time.Time) time.Duration {
+	return min(answerTime, max(leastSavingsTime, answerTime-time.Since(began)))
+}
 
 // HackComposeRequest is the route/baseline the savings engine evaluates. It is
 // deliberately built from primitives + models types so the flights package does
@@ -28,6 +37,9 @@ type HackComposeRequest struct {
 	CarryOnOnly bool
 	Passengers  int
 	Search      SearchOptions // the user's own search, repeated by the detectors
+	// NearbyDays waits for the fares of the days around Date (NearbyDayFares),
+	// asked while the search itself ran. nil when they were not asked.
+	NearbyDays func(ctx context.Context) []models.FlightResult
 }
 
 // composeHackSaving is the savings-engine seam. It is nil until the hacks package
@@ -94,11 +106,15 @@ func attachFlightHackSaving(ctx context.Context, result *models.FlightSearchResu
 		Passengers:  opts.Adults,
 		Search:      opts,
 	}
+	began := time.Now()
+	if early, ok := ctx.Value(nearbyDaysKey{}).(earlySavings); ok {
+		began, req.NearbyDays = early.began, early.nearbyDays
+	}
 
 	// Bound the engine and start a savings pass on the bounded context: the
 	// detectors' own flight and ground searches see the shared marker, start no
 	// pass of their own, and share one memo whose calls run within the budget.
-	tctx, cancel := context.WithTimeout(ctx, hackComposeTimeout)
+	tctx, cancel := context.WithTimeout(ctx, savingsTime(began))
 	defer cancel()
 	hctx := searchctx.StartSavingsPass(tctx)
 

@@ -4,7 +4,7 @@
 # required); with file= it covers only that one licence file.
 # A new version needs a new review. text=GOROOT/LICENSE means the Go toolchain's licence.
 
-github.com/bogdanfinn/fhttp v0.7.3 BSD-3-Clause text=GOROOT/LICENSE A fork of Go's net/http with no LICENSE file; 81 of its 82 non-test source files carry the Go Authors BSD licence header, the 82nd (socks_bundle.go) is generated from golang.org/x/net; Go's licence is reproduced below as the text those headers name.
+github.com/bogdanfinn/fhttp v0.7.4 BSD-3-Clause text=GOROOT/LICENSE A fork of Go's net/http with no LICENSE file; 81 of its 83 non-test source files carry the Go Authors BSD licence header. The other two carry none: socks_bundle.go is generated from golang.org/x/net, and response_header.go is new in v0.7.4, by the fhttp authors, whose other new files name the same BSD licence. Go's licence is reproduced below as the text those headers name.
 github.com/grafana/sobek v0.0.0-20261005111419-f56574604191 HPND-Lucent file=ftoa/LICENSE_LUCENE The licence of ftoa/ is David Gay's permissive number-conversion notice (Lucent Technologies), reproduced below as shipped.
 
 # Own module (MikkoParkkola/telemetry): the shared heartbeat receiver repo, AGPL-3.0 like nowifi.
