@@ -35,7 +35,10 @@ Examples:
 }
 
 func runDestination(cmd *cobra.Command, args []string) error {
-	location := args[0]
+	location, err := placeArg(args[0])
+	if err != nil {
+		return err
+	}
 	datesStr, _ := cmd.Flags().GetString("dates")
 	format, _ := cmd.Flags().GetString("format")
 

@@ -112,7 +112,10 @@ func runHotels(cmd *cobra.Command, args []string) error {
 
 	initProviderRuntime()
 
-	location := args[0]
+	location, err := cityArg(args[0])
+	if err != nil {
+		return err
+	}
 
 	checkin, _ := cmd.Flags().GetString("checkin")
 	checkout, _ := cmd.Flags().GetString("checkout")

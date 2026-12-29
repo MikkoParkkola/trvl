@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -55,14 +56,12 @@ func resolveCLIOrigin(ctx context.Context, explicit, format string, noGeo bool) 
 // home airport, into the one airport a command can search. what names the
 // argument in the error.
 func airportArg(what, typed string) (string, error) {
-	if strings.EqualFold(strings.TrimSpace(typed), "home") {
-		p, err := preferences.Load()
+	if saysHome(typed) {
+		p, err := savedHome()
 		if err != nil {
-			return "", fmt.Errorf("read the saved home airport: %w", err)
+			return "", fmt.Errorf("invalid %s: %w", what, err)
 		}
-		if typed = p.HomeAirport(); typed == "" {
-			return "", fmt.Errorf("invalid %s: no home airport is saved; save it with `trvl prefs set home <city or airport>`", what)
-		}
+		typed = p.HomeAirport()
 	}
 	code, err := models.AirportFor(typed)
 	if err != nil {
@@ -78,4 +77,53 @@ func routeArgs(from, to string) (origin, destination string, err error) {
 	}
 	destination, err = airportArg("destination", to)
 	return origin, destination, err
+}
+
+func saysHome(typed string) bool { return strings.EqualFold(strings.TrimSpace(typed), "home") }
+
+// savedHome reads the preferences and fails when they name no home airport.
+func savedHome() (*preferences.Preferences, error) {
+	p, err := preferences.Load()
+	if err != nil {
+		return nil, fmt.Errorf("read the saved home airport: %w", err)
+	}
+	if p.HomeAirport() == "" {
+		return nil, errors.New("no home airport is saved; save it with `trvl prefs set home <city or airport>`")
+	}
+	return p, nil
+}
+
+// cityArg returns a typed city as it is, and for "home" the saved home city or
+// else the city of the saved home airport.
+func cityArg(typed string) (string, error) {
+	city, _, err := homeCity(typed)
+	return city, err
+}
+
+// placeArg is cityArg for a lookup on the map: it adds the airport's country,
+// because many cities share a name.
+func placeArg(typed string) (string, error) {
+	city, country, err := homeCity(typed)
+	if country != "" {
+		city += ", " + country
+	}
+	return city, err
+}
+
+func homeCity(typed string) (city, country string, err error) {
+	if !saysHome(typed) {
+		return typed, "", nil
+	}
+	p, err := savedHome()
+	if err != nil {
+		return "", "", err
+	}
+	if len(p.HomeCities) > 0 && strings.TrimSpace(p.HomeCities[0]) != "" {
+		return p.HomeCities[0], "", nil
+	}
+	airport, ok := models.LookupAirport(p.HomeAirport())
+	if !ok || airport.City == "" {
+		return "", "", fmt.Errorf("trvl does not know the city of your home airport %s; name the city", p.HomeAirport())
+	}
+	return models.ResolveAirportCity(p.HomeAirport()), airport.Country, nil
 }

@@ -39,7 +39,10 @@ Examples:
   trvl hacks-accom "New York" --checkin 2026-07-10 --checkout 2026-07-17 --max-splits 2`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			city := args[0]
+			city, err := cityArg(args[0])
+			if err != nil {
+				return err
+			}
 
 			if checkIn == "" || checkOut == "" {
 				return fmt.Errorf("--checkin and --checkout are required")

@@ -80,7 +80,10 @@ Examples:
 }
 
 func runSerpapi(cmd *cobra.Command, args []string) error {
-	location := args[0]
+	location, err := cityArg(args[0])
+	if err != nil {
+		return err
+	}
 	checkIn, _ := cmd.Flags().GetString("checkin")
 	checkOut, _ := cmd.Flags().GetString("checkout")
 	currency, _ := cmd.Flags().GetString("currency")
