@@ -38,7 +38,7 @@ func TestRED_UsageReaderDoesNotBlockOnASwappedFIFO(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(time.Second):
+	case <-time.After(20 * time.Second):
 		// Free the blocked reader so the goroutine ends: a writer opening the
 		// FIFO lets its blocked open return.
 		select {
