@@ -123,7 +123,7 @@ func TestPrefsCmd_NonNil(t *testing.T) {
 	if len(cmd.Commands()) == 0 {
 		t.Error("prefsCmd should have subcommands")
 	}
-	if show, _, err := cmd.Find([]string{"show"}); err != nil || show.Name() != "show" {
+	if show, _, err := cmd.Find([]string{"show"}); err != nil || show.Name() != "show" || show.RunE == nil {
 		t.Errorf("prefs show: %v, want the command that prints the preferences", err)
 	}
 }

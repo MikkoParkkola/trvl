@@ -238,7 +238,8 @@ func TestSearch_WithoutKeyLinksToAComparison(t *testing.T) {
 	for _, c := range []struct{ pickup, dropoff, want string }{
 		{"Prague", "", "for PRG airport: https://www.kayak.com/cars/PRG/2027-05-01/2027-05-03"},
 		{"prg", "", "for PRG airport: https://www.kayak.com/cars/PRG/2027-05-01/2027-05-03"},
-		{"London", "", "for LHR airport: https://www.kayak.com/cars/LHR/2027-05-01/2027-05-03"},
+		{"Milan", "", "for BGY airport (Milan also has LIN, MXP): https://www.kayak.com/cars/BGY/2027-05-01/2027-05-03"},
+		{"Oslo", "", "https://www.kayak.com/cars/OSL/2027-05-01/2027-05-03"},
 		{"Nowhereville", "", "https://www.kayak.com/cars"},
 		{"Prague", "Vienna", "enter the drop-off Vienna: https://www.kayak.com/cars/PRG/2027-05-01/2027-05-03"},
 	} {
