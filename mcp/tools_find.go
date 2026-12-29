@@ -327,7 +327,7 @@ func filterImpactText(log tripsearch.FilterLog) string {
 		parts = append(parts, fmt.Sprintf("long-layover −%d", log.LongLayover.Dropped))
 	}
 	if log.LoungeAccess.Ran {
-		parts = append(parts, fmt.Sprintf("lounge −%d", log.LoungeAccess.Dropped))
+		parts = append(parts, "lounge "+log.LoungeAccess.Summary())
 	}
 	if log.NoEarlyConnection.Ran {
 		parts = append(parts, fmt.Sprintf("no-early-connection −%d", log.NoEarlyConnection.Dropped))
@@ -351,7 +351,7 @@ func findInputSchema() InputSchema {
 			"min_layover_minutes": {Type: "integer", Description: "Only keep flights with a layover of at least N minutes (0 = no duration constraint)"},
 			"layover_at":          {Type: "array", Items: &Property{Type: "string"}, Description: "Restrict qualifying layovers to these IATA codes (empty = any airport)"},
 			"no_early_connection": {Type: "boolean", Description: "Drop flights whose post-overnight leg departs before preferences.early_connection_floor (default 10:00)"},
-			"lounge_required":     {Type: "boolean", Description: "Drop flights where a layover airport lacks lounge coverage from user's cards"},
+			"lounge_required":     {Type: "boolean", Description: "Only flights with a Priority Pass lounge at every stopover. Set it when the user has a Priority Pass and wants lounges"},
 			"hidden_city":         {Type: "boolean", Description: "Also consider hidden-city candidates"},
 			"top_n":               {Type: "integer", Description: "Cap returned bundle count (0 = no cap)"},
 		},
@@ -406,9 +406,10 @@ func filterStepSchema() interface{} {
 	return map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
-			"ran":     schemaBool(),
-			"dropped": schemaInt(),
-			"kept":    schemaInt(),
+			"ran":       schemaBool(),
+			"dropped":   schemaInt(),
+			"kept":      schemaInt(),
+			"unchecked": schemaStringArrayDesc("Airports without an answer; their flights were kept"),
 		},
 	}
 }

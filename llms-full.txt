@@ -282,7 +282,7 @@ Flags:
 - --format string (default table): Output format: table, json
 - --hidden-city bool: Also detect hidden-city candidates
 - --layover-at stringSlice: Restrict layovers to these airports
-- --lounge-required bool (default true): Require lounge at transit airports (default on)
+- --lounge-required bool: Only flights with a Priority Pass lounge at every stopover. On by itself when your saved lounge cards include Priority Pass
 - --min-layover string: Minimum layover duration (e.g. 12h)
 - --no-calendar bool: Skip Google Calendar / icalBuddy busy-interval lookup when auto-inferring the departure date.
 - --no-early-connection bool (default true): After overnight layover, require next departure at or after preferences.early_connection_floor (default 10:00) — the 'unhurried wake + breakfast' rule

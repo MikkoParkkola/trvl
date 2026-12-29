@@ -3,413 +3,233 @@ package lounges
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
-// TestSearchLounges_StaticFallback verifies that known hub airports return results
-// without any external API call.
-func TestSearchLounges_StaticFallback(t *testing.T) {
-	// Point Priority Pass API at an address that always fails so the static fallback runs.
-	orig := priorityPassBaseURL
-	priorityPassBaseURL = "http://127.0.0.1:0" // unreachable
-	defer func() { priorityPassBaseURL = orig }()
+const finland = "/en-GB/lounges/finland"
 
-	result, err := SearchLounges(context.Background(), "HEL")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+// scripted puts data into a page the way the site does, cut into two calls.
+func scripted(data string) string {
+	half := len(data) / 2
+	var b strings.Builder
+	b.WriteString("<html><body><p>Lounges</p>")
+	for _, part := range []string{data[:half], data[half:]} {
+		text, _ := json.Marshal(part)
+		fmt.Fprintf(&b, "<script>self.__next_f.push([1,%s])</script>", text)
 	}
-	if !result.Success {
-		t.Fatalf("expected success, got error: %s", result.Error)
-	}
-	if result.Source != "static" {
-		t.Errorf("source: got %q, want static", result.Source)
-	}
-	if result.Airport != "HEL" {
-		t.Errorf("airport: got %q, want HEL", result.Airport)
-	}
-	if result.Count == 0 {
-		t.Error("expected at least 1 lounge for HEL")
-	}
-	if len(result.Lounges) != result.Count {
-		t.Errorf("count mismatch: Count=%d len(Lounges)=%d", result.Count, len(result.Lounges))
-	}
-	// Verify all HEL lounges have required fields.
-	for _, l := range result.Lounges {
-		if l.Name == "" {
-			t.Error("lounge has empty name")
-		}
-		if l.Airport != "HEL" {
-			t.Errorf("lounge airport: got %q, want HEL", l.Airport)
-		}
-		if len(l.Cards) == 0 {
-			t.Errorf("lounge %q has no access cards", l.Name)
-		}
-	}
+	return b.String() + "</body></html>"
 }
 
-// TestSearchLounges_UnknownAirport verifies that an unknown airport returns a
-// successful empty result (graceful degradation, not an error).
-func TestSearchLounges_UnknownAirport(t *testing.T) {
-	orig := priorityPassBaseURL
-	priorityPassBaseURL = "http://127.0.0.1:0"
-	defer func() { priorityPassBaseURL = orig }()
+func countryBody(entries string) string { return scripted(`24:["$",{"airports":[` + entries + `]}]`) }
 
-	result, err := SearchLounges(context.Background(), "XYZ")
-	if err != nil {
-		t.Fatalf("unexpected error for unknown airport: %v", err)
-	}
-	if !result.Success {
-		t.Error("expected success even for unknown airport")
-	}
-	if result.Count != 0 {
-		t.Errorf("expected 0 lounges for XYZ, got %d", result.Count)
-	}
-}
+const (
+	hel = `{"name":"Made Up","iata":"HEL","airportSlug":"made-up","type":"AIRPORT"}`
+	day = `[{"startTime":"05:00","endTime":"09:00"},{"startTime":"13:00","endTime":"18:00"}]`
+)
 
-// TestSearchLounges_InvalidIATA verifies that invalid codes are rejected.
-func TestSearchLounges_InvalidIATA(t *testing.T) {
-	for _, code := range []string{"", "HE", "HELL", "12", "123"} {
-		_, err := SearchLounges(context.Background(), code)
-		if err == nil {
-			t.Errorf("expected error for code %q, got nil", code)
-		}
-	}
-}
+var helPage = scripted(`{"airportData":{"code":"HEL","categories":[
+ {"key":"LOUNGE","items":[
+  {"name":"North \"Quiet\" Lounge","terminalName":"Terminal 9","openHours":"05:00 - 09:00","accessTimes":{"accessHours":{
+   "monday":` + day + `,"tuesday":` + day + `,"wednesday":` + day + `,"thursday":` + day + `,"friday":` + day + `,"saturday":` + day + `,"sunday":[{"startTime":"10:00","endTime":"12:00"}]}}},
+  {"name":"South Lounge","terminalName":"Terminal 8","openHours":"06:00 - 23:59","accessTimes":{}}]},
+ {"key":"SPA","items":[{"name":"A Spa"}]}]}}`)
 
-// TestSearchLounges_PriorityPassAPI tests the live-API path against a mock server.
-func TestSearchLounges_PriorityPassAPI(t *testing.T) {
-	// Mock the Priority Pass search API response for airport "HEL".
-	mockResults := []ppSearchResult{
-		{
-			Heading:    "Helsinki Airport",
-			Subheading: "HEL, Helsinki, Finland",
-			LocationID: "HEL-Helsinki Airport",
-			URL:        "/lounges/finland/helsinki-vantaa",
-		},
-	}
-	body, _ := json.Marshal(mockResults)
-
+// site answers with the given pages and counts what was asked.
+func site(t *testing.T, pages map[string]string) (*directory, *[]string) {
+	t.Helper()
+	var asked []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("term") == "" {
-			http.Error(w, "missing term", http.StatusBadRequest)
-			return
+		asked = append(asked, r.URL.Path)
+		body, ok := pages[r.URL.Path]
+		switch {
+		case !ok:
+			w.WriteHeader(http.StatusForbidden)
+		case strings.HasPrefix(body, "->"):
+			http.Redirect(w, r, body[2:], http.StatusFound)
+		default:
+			_, _ = w.Write([]byte(body))
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(body)
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
+	return newDirectory(srv.URL), &asked
+}
 
-	orig := priorityPassBaseURL
-	priorityPassBaseURL = srv.URL
-	defer func() { priorityPassBaseURL = orig }()
-
-	result, err := SearchLounges(context.Background(), "HEL")
+func TestSearchReadsTheAirportsPage(t *testing.T) {
+	d, asked := site(t, map[string]string{finland: countryBody(hel), finland + "/made-up": helPage})
+	got, err := d.search(context.Background(), "HEL")
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatal(err)
 	}
-	if !result.Success {
-		t.Fatalf("expected success, got: %s", result.Error)
+	if got.Count != 2 || got.OtherPlaces != 1 || got.ReadAt.IsZero() || !strings.HasSuffix(got.Source, finland+"/made-up") {
+		t.Errorf("result %+v", got)
 	}
-	if result.Source != "prioritypass" {
-		t.Errorf("source: got %q, want prioritypass", result.Source)
+	north, south := got.Lounges[0], got.Lounges[1]
+	if north.Name != `North "Quiet" Lounge` || north.Terminal != "Terminal 9" || north.Airport != "HEL" || !slices.Equal(north.Cards, []string{PriorityPass}) {
+		t.Errorf("lounge %+v", north)
 	}
-	if result.Count == 0 {
-		t.Fatal("expected at least 1 lounge for HEL")
+	if want := "Mon-Sat 05:00-09:00 and 13:00-18:00, Sun 10:00-12:00"; north.OpenHours != want {
+		t.Errorf("hours %q, want %q", north.OpenHours, want)
 	}
-	if result.Airport != "HEL" {
-		t.Errorf("airport: got %q, want HEL", result.Airport)
+	if south.OpenHours != "06:00 - 23:59" {
+		t.Errorf("hours without a table: %q", south.OpenHours)
+	}
+
+	// The next answer comes from memory, and what a caller did to the first
+	// one does not show in it. After a day the pages are read again.
+	AnnotateAccess(got, []string{"PP"})
+	again, err := d.search(context.Background(), "HEL")
+	if err != nil || again.Lounges[0].AccessibleWith != nil || len(*asked) != 2 {
+		t.Errorf("second search: %+v, %v, asked %v", again, err, *asked)
+	}
+	d.now = func() time.Time { return time.Now().Add(25 * time.Hour) }
+	if _, err := d.search(context.Background(), "HEL"); err != nil || len(*asked) != 4 {
+		t.Errorf("a day later: %v, asked %v", err, *asked)
 	}
 }
 
-// TestAnnotateAccess verifies that user cards are matched case-insensitively.
-func TestAnnotateAccess(t *testing.T) {
-	result := &SearchResult{
-		Lounges: []Lounge{
-			{Name: "Lounge A", Cards: []string{"Priority Pass", "LoungeKey"}},
-			{Name: "Lounge B", Cards: []string{"Amex Platinum", "Diners Club"}},
-			{Name: "Lounge C", Cards: []string{"Dragon Pass"}},
-		},
-	}
-
-	// User has Priority Pass and Diners Club (different casing).
-	AnnotateAccess(result, []string{"priority pass", "Diners Club"})
-
-	// Lounge A: user has Priority Pass.
-	if len(result.Lounges[0].AccessibleWith) != 1 || result.Lounges[0].AccessibleWith[0] != "priority pass" {
-		t.Errorf("Lounge A AccessibleWith: got %v, want [priority pass]", result.Lounges[0].AccessibleWith)
-	}
-	// Lounge B: user has Diners Club.
-	if len(result.Lounges[1].AccessibleWith) != 1 || result.Lounges[1].AccessibleWith[0] != "Diners Club" {
-		t.Errorf("Lounge B AccessibleWith: got %v, want [Diners Club]", result.Lounges[1].AccessibleWith)
-	}
-	// Lounge C: user has no matching card.
-	if len(result.Lounges[2].AccessibleWith) != 0 {
-		t.Errorf("Lounge C AccessibleWith: got %v, want []", result.Lounges[2].AccessibleWith)
-	}
-}
-
-// TestAnnotateAccess_Nil verifies nil safety.
-func TestAnnotateAccess_Nil(t *testing.T) {
-	// Should not panic.
-	AnnotateAccess(nil, []string{"Priority Pass"})
-	AnnotateAccess(&SearchResult{}, nil)
-	AnnotateAccess(&SearchResult{Lounges: []Lounge{{Name: "X"}}}, nil)
-}
-
-// TestStaticFallback_AllAirports verifies that all airports in the static dataset
-// return valid data (no empty names, all have access cards).
-func TestStaticFallback_AllAirports(t *testing.T) {
-	for airport, entries := range staticData {
-		t.Run(airport, func(t *testing.T) {
-			result := staticFallback(airport)
-			if !result.Success {
-				t.Fatal("expected success")
+// No lounge is a fact only when a page said so.
+func TestSearchKeepsNoneApartFromUnknown(t *testing.T) {
+	other := `{"iata":"RVN","airportSlug":"rvn"}`
+	empty := scripted(`"airportData":{"code":"HEL","categories":[{"key":"SPA","items":[{"name":"A Spa"}]}]}`)
+	for name, tc := range map[string]struct {
+		country, airport string
+		known            bool
+	}{
+		"not listed in the country": {countryBody(other), "", true},
+		"only a spa":                {countryBody(hel), empty, true},
+		"no airport at all":         {countryBody(""), "", false},
+		"an entry without a code":   {countryBody(other + `,{"airportSlug":"x"}`), "", false},
+		"a page name with a path":   {countryBody(`{"iata":"HEL","airportSlug":"../../api"}`), "", false},
+		"no list":                   {"<html>Maintenance</html>", "", false},
+		"another airport's page":    {countryBody(hel), strings.Replace(helPage, "HEL", "OUL", 1), false},
+		"no categories":             {countryBody(hel), scripted(`"airportData":{"code":"HEL"}`), false},
+		"a category without items":  {countryBody(hel), scripted(`"airportData":{"code":"HEL","categories":[{"key":"LOUNGE"}]}`), false},
+		"an item without a name":    {countryBody(hel), scripted(`"airportData":{"code":"HEL","categories":[{"key":"LOUNGE","items":[{}]}]}`), false},
+		"too large":                 {countryBody(hel), helPage + strings.Repeat(" ", maxPageBytes), false},
+		"refused":                   {countryBody(hel), "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pages := map[string]string{finland: tc.country}
+			if tc.airport != "" {
+				pages[finland+"/made-up"] = tc.airport
 			}
-			if result.Count != len(entries) {
-				t.Errorf("count: got %d, want %d", result.Count, len(entries))
-			}
-			for _, l := range result.Lounges {
-				if strings.TrimSpace(l.Name) == "" {
-					t.Error("lounge has empty name")
+			d, asked := site(t, pages)
+			got, err := d.search(context.Background(), "HEL")
+			if tc.known {
+				if err != nil || got.Count != 0 || !got.Success {
+					t.Fatalf("%+v, %v; want a read page with no lounge", got, err)
 				}
-				if len(l.Cards) == 0 {
-					t.Errorf("lounge %q has no access cards", l.Name)
-				}
-			}
-		})
-	}
-}
-
-// TestStaticFallback_Coverage verifies all 30 target airports are present in
-// the static dataset.
-func TestStaticFallback_Coverage(t *testing.T) {
-	required := []string{
-		"HEL", "LHR", "CDG", "FRA", "AMS",
-		"JFK", "LAX", "SFO",
-		"NRT", "HND", "SIN", "DXB", "DOH",
-		"IST", "BKK", "ICN", "HKG", "PEK", "PVG",
-		"SYD", "MEL", "FCO", "MXP", "MAD", "BCN",
-		"MUC", "ZRH", "VIE", "CPH", "OSL",
-	}
-	for _, code := range required {
-		t.Run(code, func(t *testing.T) {
-			entries, ok := staticData[code]
-			if !ok {
-				t.Errorf("airport %q missing from static dataset", code)
 				return
 			}
-			if len(entries) == 0 {
-				t.Errorf("airport %q has no lounges", code)
+			if err == nil || !strings.Contains(err.Error(), d.site+finland) {
+				t.Fatalf("%+v, %v; want an error with the page's address", got, err)
+			}
+			before := len(*asked)
+			if _, err := d.search(context.Background(), "HEL"); err == nil || len(*asked) != before {
+				t.Errorf("asked again right after a failure: %v, %v", *asked, err)
 			}
 		})
 	}
 }
 
-// TestStaticFallback_MinLounges verifies that major hubs have at least 2 lounges.
-func TestStaticFallback_MinLounges(t *testing.T) {
-	majorHubs := []string{
-		"LHR", "CDG", "FRA", "AMS", "DXB", "DOH",
-		"SIN", "NRT", "ICN", "HKG", "BKK", "JFK", "LAX",
+func TestSearchNeverLeavesTheLoungePages(t *testing.T) {
+	for _, target := range []string{"/api/lounges", "/en-GB/blog", "http://127.0.0.1:1/en-GB/lounges/finland"} {
+		d, asked := site(t, map[string]string{finland: "->" + target})
+		if _, err := d.search(context.Background(), "HEL"); err == nil || !slices.Equal(*asked, []string{finland}) {
+			t.Errorf("redirect to %s: %v, asked %v", target, err, *asked)
+		}
 	}
-	for _, code := range majorHubs {
-		t.Run(code, func(t *testing.T) {
-			if len(staticData[code]) < 2 {
-				t.Errorf("major hub %q should have >= 2 lounges, got %d", code, len(staticData[code]))
-			}
-		})
+	d, _ := site(t, map[string]string{finland: "->/en-GB/lounges/suomi", "/en-GB/lounges/suomi": countryBody(`{"iata":"OUL","airportSlug":"oulu"}`)})
+	if _, err := d.search(context.Background(), "HEL"); err != nil {
+		t.Errorf("a redirect inside the lounge pages: %v", err)
 	}
 }
 
-// TestStaticFallback_PriorityPassCoverage verifies that each airport has at
-// least one lounge accepting Priority Pass (the most widely held card).
-func TestStaticFallback_PriorityPassCoverage(t *testing.T) {
-	for airport, entries := range staticData {
-		t.Run(airport, func(t *testing.T) {
-			found := false
-			for _, e := range entries {
-				for _, c := range e.Cards {
-					if c == "Priority Pass" {
-						found = true
-						break
-					}
-				}
-				if found {
-					break
-				}
-			}
-			if !found {
-				t.Errorf("airport %q has no Priority Pass lounge", airport)
-			}
-		})
+// One refusal is enough: other airports are not asked for either, until later.
+func TestRefusalPausesTheSite(t *testing.T) {
+	d, asked := site(t, nil)
+	_, first := d.search(context.Background(), "HEL")
+	_, second := d.search(context.Background(), "CDG")
+	if first == nil || second == nil || len(*asked) != 1 {
+		t.Fatalf("%v, %v, asked %v", first, second, *asked)
+	}
+	d.now = func() time.Time { return time.Now().Add(11 * time.Minute) }
+	_, _ = d.search(context.Background(), "CDG")
+	if len(*asked) != 2 {
+		t.Errorf("not asked again after the pause: %v", *asked)
 	}
 }
 
-// TestStaticFallback_FieldIntegrity verifies every lounge has a terminal and
-// opening hours set.
-func TestStaticFallback_FieldIntegrity(t *testing.T) {
-	for airport, entries := range staticData {
-		for i, e := range entries {
-			if strings.TrimSpace(e.Terminal) == "" {
-				t.Errorf("%s[%d] %q: empty terminal", airport, i, e.Name)
-			}
-			if strings.TrimSpace(e.OpenHours) == "" {
-				t.Errorf("%s[%d] %q: empty open_hours", airport, i, e.Name)
-			}
-			if len(e.Amenities) == 0 {
-				t.Errorf("%s[%d] %q: no amenities listed", airport, i, e.Name)
-			}
+func TestCallerGivingUpIsNotARefusal(t *testing.T) {
+	d, asked := site(t, map[string]string{finland: countryBody(hel), finland + "/made-up": helPage})
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := d.search(gone, "HEL"); err == nil {
+		t.Fatal("want an error")
+	}
+	if _, err := d.search(context.Background(), "HEL"); err != nil || len(*asked) != 2 {
+		t.Errorf("after a cancelled search: %v, asked %v", err, *asked)
+	}
+}
+
+func TestUnknownCountryIsNotANo(t *testing.T) {
+	d, asked := site(t, nil)
+	for _, code := range []string{"KEF", "TOS"} {
+		if _, ok := countryPages["IS"]; !ok {
+			t.Fatal("Iceland has a page")
+		}
+		_, _ = d.search(context.Background(), code)
+	}
+	if _, err := d.search(context.Background(), "QQX"); err == nil || !strings.Contains(err.Error(), "no Priority Pass page") {
+		t.Errorf("unknown airport: %v", err)
+	}
+	if len(*asked) != 1 {
+		t.Errorf("asked %v", *asked)
+	}
+}
+
+func TestSearchLoungesRefusesWhatIsNoCode(t *testing.T) {
+	for _, code := range []string{"", "HE", "HELS", "H3L"} {
+		if _, err := SearchLounges(context.Background(), code); err == nil {
+			t.Errorf("%q was accepted", code)
 		}
 	}
 }
 
-// TestSearchLounges_CaseNormalization verifies that lowercase IATA codes work.
-func TestSearchLounges_CaseNormalization(t *testing.T) {
-	orig := priorityPassBaseURL
-	priorityPassBaseURL = "http://127.0.0.1:0"
-	defer func() { priorityPassBaseURL = orig }()
-
-	result, err := SearchLounges(context.Background(), "lhr")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Airport != "LHR" {
-		t.Errorf("airport: got %q, want LHR", result.Airport)
-	}
-	if result.Count == 0 {
-		t.Error("expected lounges for lhr (normalised to LHR)")
-	}
-}
-
-// TestSharedCardSlices verifies that ppDragon and ppLK shared slices contain
-// the expected programs and are not accidentally mutated between calls.
-func TestSharedCardSlices(t *testing.T) {
-	if len(ppDragon) != 4 {
-		t.Errorf("ppDragon len: got %d, want 4", len(ppDragon))
-	}
-	if len(ppLK) != 2 {
-		t.Errorf("ppLK len: got %d, want 2", len(ppLK))
-	}
-
-	wantDragon := map[string]bool{
-		"Priority Pass": true,
-		"Diners Club":   true,
-		"LoungeKey":     true,
-		"Dragon Pass":   true,
-	}
-	for _, c := range ppDragon {
-		if !wantDragon[c] {
-			t.Errorf("unexpected card in ppDragon: %q", c)
+func TestIsPriorityPass(t *testing.T) {
+	for card, want := range map[string]bool{
+		"PP": true, "Priority Pass": true, " priority  pass ": true, "PriorityPass": true,
+		"": false, "LoungeKey": false, "Oneworld Emerald": false, "Priority Pass Select Dining": false,
+	} {
+		if IsPriorityPass(card) != want {
+			t.Errorf("IsPriorityPass(%q) = %v", card, !want)
 		}
 	}
 }
 
-// TestAnnotateAccessFull_FFCards verifies that frequent-flyer-derived synthetic
-// cards are matched against lounge access requirements.
-func TestAnnotateAccessFull_FFCards(t *testing.T) {
-	result := &SearchResult{
-		Lounges: []Lounge{
-			{
-				Name:  "Finnair Premium Lounge",
-				Cards: []string{"Finnair Plus Gold", "Oneworld Sapphire", "Oneworld Emerald"},
-			},
-			{
-				Name:  "BA Galleries Club",
-				Cards: []string{"BA Business Class", "Oneworld Sapphire", "Oneworld Emerald"},
-			},
-			{
-				Name:  "Aspire Lounge",
-				Cards: []string{"Priority Pass", "LoungeKey"},
-			},
-		},
+// LNG.1: ten airports as the site lists them today. The names go to the log,
+// for a comparison by eye with the page.
+func TestLiveTenAirports(t *testing.T) {
+	if os.Getenv("TRVL_TEST_LIVE_INTEGRATIONS") != "1" {
+		t.Skip("set TRVL_TEST_LIVE_INTEGRATIONS=1")
 	}
-
-	userCards := []string{"Priority Pass"}
-	ffCards := []string{"Oneworld Sapphire", "Finnair Plus Gold"}
-
-	AnnotateAccessFull(result, userCards, ffCards)
-
-	// Finnair lounge: user matches via Oneworld Sapphire AND Finnair Plus Gold.
-	if len(result.Lounges[0].AccessibleWith) != 2 {
-		t.Errorf("Finnair lounge: got %v, want 2 matches", result.Lounges[0].AccessibleWith)
-	}
-	// BA Galleries: user matches via Oneworld Sapphire.
-	if len(result.Lounges[1].AccessibleWith) != 1 || result.Lounges[1].AccessibleWith[0] != "Oneworld Sapphire" {
-		t.Errorf("BA Galleries: got %v, want [Oneworld Sapphire]", result.Lounges[1].AccessibleWith)
-	}
-	// Aspire: user matches via Priority Pass (explicit card).
-	if len(result.Lounges[2].AccessibleWith) != 1 || result.Lounges[2].AccessibleWith[0] != "Priority Pass" {
-		t.Errorf("Aspire: got %v, want [Priority Pass]", result.Lounges[2].AccessibleWith)
-	}
-}
-
-// TestAnnotateAccessFull_CaseInsensitive verifies case-insensitive matching
-// for FF-derived cards.
-func TestAnnotateAccessFull_CaseInsensitive(t *testing.T) {
-	result := &SearchResult{
-		Lounges: []Lounge{
-			{Name: "Test", Cards: []string{"oneworld sapphire"}},
-		},
-	}
-	AnnotateAccessFull(result, nil, []string{"Oneworld Sapphire"})
-	if len(result.Lounges[0].AccessibleWith) != 1 {
-		t.Errorf("case-insensitive FF match failed: got %v", result.Lounges[0].AccessibleWith)
-	}
-}
-
-// TestAnnotateAccessFull_NoDuplicates verifies that when both userCards and
-// ffCards match the same lounge card, only one entry appears in AccessibleWith.
-func TestAnnotateAccessFull_NoDuplicates(t *testing.T) {
-	result := &SearchResult{
-		Lounges: []Lounge{
-			{Name: "Test", Cards: []string{"Oneworld Sapphire"}},
-		},
-	}
-	// Same card in both lists (different case).
-	AnnotateAccessFull(result, []string{"oneworld sapphire"}, []string{"Oneworld Sapphire"})
-	if len(result.Lounges[0].AccessibleWith) != 1 {
-		t.Errorf("expected 1 match (no duplicate), got %v", result.Lounges[0].AccessibleWith)
-	}
-}
-
-// TestAnnotateAccessFull_OnlyFFCards verifies that AnnotateAccessFull works
-// with nil userCards and only FF-derived cards.
-func TestAnnotateAccessFull_OnlyFFCards(t *testing.T) {
-	result := &SearchResult{
-		Lounges: []Lounge{
-			{Name: "Star Lounge", Cards: []string{"Star Alliance Gold", "Priority Pass"}},
-		},
-	}
-	AnnotateAccessFull(result, nil, []string{"Star Alliance Gold"})
-	if len(result.Lounges[0].AccessibleWith) != 1 || result.Lounges[0].AccessibleWith[0] != "Star Alliance Gold" {
-		t.Errorf("got %v, want [Star Alliance Gold]", result.Lounges[0].AccessibleWith)
-	}
-}
-
-// TestAnnotateAccessFull_NilSafety verifies nil/empty inputs don't panic.
-func TestAnnotateAccessFull_NilSafety(t *testing.T) {
-	AnnotateAccessFull(nil, []string{"x"}, []string{"y"})
-	AnnotateAccessFull(&SearchResult{}, nil, nil)
-	AnnotateAccessFull(&SearchResult{}, []string{}, []string{})
-	AnnotateAccessFull(&SearchResult{Lounges: []Lounge{{Name: "X"}}}, nil, nil)
-}
-
-// TestAnnotateAccessFull_BackwardCompatible verifies that the old
-// AnnotateAccess function still works identically via the new implementation.
-func TestAnnotateAccessFull_BackwardCompatible(t *testing.T) {
-	result := &SearchResult{
-		Lounges: []Lounge{
-			{Name: "A", Cards: []string{"Priority Pass", "LoungeKey"}},
-			{Name: "B", Cards: []string{"Amex Platinum"}},
-		},
-	}
-	AnnotateAccess(result, []string{"priority pass"})
-	if len(result.Lounges[0].AccessibleWith) != 1 || result.Lounges[0].AccessibleWith[0] != "priority pass" {
-		t.Errorf("backward compat: got %v, want [priority pass]", result.Lounges[0].AccessibleWith)
-	}
-	if len(result.Lounges[1].AccessibleWith) != 0 {
-		t.Errorf("backward compat: got %v, want []", result.Lounges[1].AccessibleWith)
+	for _, code := range []string{"HEL", "CDG", "AMS", "LHR", "JFK", "SIN", "DXB", "GRU", "NRT", "JNB"} {
+		got, err := SearchLounges(context.Background(), code)
+		if err != nil || got.Count == 0 {
+			t.Errorf("%s: %+v, %v", code, got, err)
+			continue
+		}
+		t.Logf("%s %s, %d other places", code, got.Source, got.OtherPlaces)
+		for _, l := range got.Lounges {
+			t.Logf("  %s | %s | %s", l.Name, l.Terminal, l.OpenHours)
+		}
+		time.Sleep(2 * time.Second)
 	}
 }

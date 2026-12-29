@@ -23,12 +23,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/calendarbusy"
 	"github.com/MikkoParkkola/trvl/internal/flights"
+	"github.com/MikkoParkkola/trvl/internal/lounges"
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"github.com/MikkoParkkola/trvl/internal/tripsearch"
@@ -109,6 +111,9 @@ Example:
 				HiddenCity:        hiddenCity,
 				TopN:              topN,
 			}
+			if !cmd.Flags().Changed("lounge-required") {
+				req.LoungeRequired = holdsPriorityPass()
+			}
 			applyRelax(&req, relax)
 			if withinDays > 0 {
 				// The sweep moves a --return-nights return with each date;
@@ -131,7 +136,7 @@ Example:
 	cmd.Flags().BoolVar(&noEarlyConn, "no-early-connection", true, "After overnight layover, require next departure at or after preferences.early_connection_floor (default 10:00) — the 'unhurried wake + breakfast' rule")
 	cmd.Flags().BoolVar(&noEarlyConn, "no-aamuyo", true, "Deprecated alias for --no-early-connection")
 	_ = cmd.Flags().MarkHidden("no-aamuyo")
-	cmd.Flags().BoolVar(&loungeRequired, "lounge-required", true, "Require lounge at transit airports (default on)")
+	cmd.Flags().BoolVar(&loungeRequired, "lounge-required", false, "Only flights with a Priority Pass lounge at every stopover. On by itself when your saved lounge cards include Priority Pass")
 	cmd.Flags().BoolVar(&hiddenCity, "hidden-city", false, "Also detect hidden-city candidates")
 	cmd.Flags().IntVar(&topN, "top", 3, "Number of top bundles to present")
 	cmd.Flags().BoolVar(&calendarInsert, "calendar", false, "Insert chosen bundle (top 1) into Google Calendar via gws CLI")
@@ -232,7 +237,7 @@ func filterSummary(log tripsearch.FilterLog) string {
 		parts = append(parts, fmt.Sprintf("long-layover=-%d", log.LongLayover.Dropped))
 	}
 	if log.LoungeAccess.Ran {
-		parts = append(parts, fmt.Sprintf("lounge=-%d", log.LoungeAccess.Dropped))
+		parts = append(parts, "lounge="+log.LoungeAccess.Summary())
 	}
 	if log.NoEarlyConnection.Ran {
 		parts = append(parts, fmt.Sprintf("no-early-connection=-%d", log.NoEarlyConnection.Dropped))
@@ -331,6 +336,12 @@ func baselineDirectPrice(fls []models.FlightResult, currency string) float64 {
 		}
 	}
 	return best
+}
+
+// holdsPriorityPass reports whether the saved lounge cards include one.
+func holdsPriorityPass() bool {
+	prefs, _ := preferences.Load()
+	return prefs != nil && slices.ContainsFunc(prefs.LoungeCards, lounges.IsPriorityPass)
 }
 
 // applyRelax pre-disables filters listed in the --relax flag. Filter names

@@ -71,114 +71,36 @@ func hasQualifyingLayover(f models.FlightResult, minMinutes int, airports map[st
 	return false
 }
 
-// loungeCardExpansion maps the shorthand lounge card names used in
-// --lounge-required logic to the verbose card strings present in the
-// internal/lounges static dataset. This keeps the filter decoupled from the
-// lounges package while still matching correctly.
-//
-// Card families per mental model:
-//   - PP  -> Priority Pass family (PP, LoungeKey, Dragon Pass, Diners Club)
-//   - FB  -> Flying Blue Gold/Platinum (SkyTeam-eligible)
-//   - OW  -> Oneworld Sapphire/Emerald
-var loungeCardExpansion = map[string][]string{
-	"PP": {"Priority Pass", "LoungeKey", "Dragon Pass", "Diners Club"},
-	"FB": {"Flying Blue Gold", "Flying Blue Platinum", "SkyTeam Elite Plus"},
-	"OW": {"Oneworld Sapphire", "Oneworld Emerald"},
-}
-
-// defaultLoungeCards are the cards assumed for Mikko when no explicit lounge
-// cards are configured in preferences.
-var defaultLoungeCards = []string{"PP", "FB", "OW"}
-
-// loungeQueryFn is the query function used by FilterByLoungeAccess.
-// Signature: airport IATA code -> set of card names covered at that airport.
-// Injected so tests can provide a stub without network access.
-type loungeQueryFn func(airport string) map[string]bool
-
-// realLoungeQuery is the production implementation backed by the static
-// coverage map seeded by seedLoungeAirportCoverage (coverage.go).
-var realLoungeQuery loungeQueryFn = func(airport string) map[string]bool {
-	return loungeAirportCoverage[strings.ToUpper(airport)]
-}
-
-// FilterByLoungeAccess drops flights where any layover airport lacks lounge
-// coverage from at least one of the user's lounge cards.
-//
-// userCards contains shorthand card codes (PP, FB, OW) or verbose names.
-// When userCards is empty, defaultLoungeCards (PP+FB+OW) are used.
-//
-// queryFn is a function returning the set of card names with coverage at an
-// airport. Pass nil to use the production static-dataset query.
-func FilterByLoungeAccess(flts []models.FlightResult, userCards []string, queryFn loungeQueryFn) []models.FlightResult {
-	if queryFn == nil {
-		queryFn = realLoungeQuery
-	}
-	if len(userCards) == 0 {
-		userCards = defaultLoungeCards
-	}
-
-	// Expand shorthand codes to verbose card names used in static data.
-	expanded := expandLoungeCards(userCards)
-
-	out := make([]models.FlightResult, 0, len(flts))
+// FilterByLoungeAccess drops flights with a stopover airport where hasLounge
+// says there is no lounge. An airport it cannot answer for (an error) drops
+// nothing: it comes back in unchecked, so the caller can say so. Each airport
+// is asked for once, and flights without a stopover ask for none.
+func FilterByLoungeAccess(flts []models.FlightResult, hasLounge func(airport string) (bool, error)) (kept []models.FlightResult, unchecked []string) {
+	missing := map[string]bool{}
+	asked := map[string]bool{}
+	kept = make([]models.FlightResult, 0, len(flts))
 	for _, f := range flts {
-		if loungeOKForFlight(f, expanded, queryFn) {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
-// loungeOKForFlight returns true when every layover airport in the flight has
-// lounge coverage from at least one of the user's expanded cards.
-// Flights with no layovers always pass (nothing to check).
-func loungeOKForFlight(f models.FlightResult, userCards map[string]bool, queryFn loungeQueryFn) bool {
-	for i, leg := range f.Legs {
-		if i == 0 {
-			continue // first leg -- no layover before this
-		}
-		if leg.LayoverMinutes == 0 {
-			continue // short/zero-minute connection, not a real overnight, skip
-		}
-		airport := strings.ToUpper(strings.TrimSpace(leg.DepartureAirport.Code))
-		if airport == "" {
-			continue
-		}
-		coverage := queryFn(airport)
-		if !anyCardCovered(userCards, coverage) {
-			return false // this layover airport lacks lounge access -- drop flight
-		}
-	}
-	return true
-}
-
-// anyCardCovered returns true when at least one of the user's cards appears in
-// the airport's coverage set.
-func anyCardCovered(userCards map[string]bool, coverage map[string]bool) bool {
-	for card := range userCards {
-		if coverage[card] {
-			return true
-		}
-	}
-	return false
-}
-
-// expandLoungeCards converts shorthand codes (PP, FB, OW) and verbose card
-// names into a deduplicated set of the verbose names present in static data.
-func expandLoungeCards(cards []string) map[string]bool {
-	out := make(map[string]bool)
-	for _, c := range cards {
-		upper := strings.ToUpper(strings.TrimSpace(c))
-		if expanded, ok := loungeCardExpansion[upper]; ok {
-			for _, v := range expanded {
-				out[v] = true
+		drop := false
+		for i, leg := range f.Legs {
+			airport := strings.ToUpper(strings.TrimSpace(leg.DepartureAirport.Code))
+			if i == 0 || leg.LayoverMinutes == 0 || airport == "" {
+				continue
 			}
-		} else {
-			// Verbose name passed directly -- include as-is.
-			out[c] = true
+			if !asked[airport] {
+				asked[airport] = true
+				found, err := hasLounge(airport)
+				missing[airport] = err == nil && !found
+				if err != nil {
+					unchecked = append(unchecked, airport)
+				}
+			}
+			drop = drop || missing[airport]
+		}
+		if !drop {
+			kept = append(kept, f)
 		}
 	}
-	return out
+	return kept, unchecked
 }
 
 // aamuyoFloorDefault is used when no preference is set.

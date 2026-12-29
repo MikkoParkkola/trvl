@@ -103,8 +103,8 @@ func TestFilterImpactText_OmitsFiltersThatDidntRun(t *testing.T) {
 		LoungeAccess: tripsearch.FilterStep{Ran: true, Dropped: 3},
 	}
 	got := filterImpactText(log)
-	if !strings.Contains(got, "lounge −3") {
-		t.Errorf("expected 'lounge −3' in %q", got)
+	if !strings.Contains(got, "lounge -3") {
+		t.Errorf("expected 'lounge -3' in %q", got)
 	}
 	if strings.Contains(got, "long-layover") || strings.Contains(got, "no-early-connection") {
 		t.Errorf("should omit non-running filters in %q", got)
