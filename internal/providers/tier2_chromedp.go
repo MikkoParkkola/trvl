@@ -187,7 +187,7 @@ func detectInstalledBrowser() (string, bool) {
 // cdpRunner is the function that actually drives the browser; it is overridable
 // in tests so the cookie-harvest orchestration can be verified without spawning
 // a real browser. It navigates targetURL using execPath, waits for the
-// pass cookie, at most challengeWait, and returns the page's cookies.
+// clearance cookie, at most challengeWait, and returns the page's cookies.
 var cdpRunner = runCDPCollect
 
 // RefreshCookiesViaCDP launches the user's installed browser headlessly, lets
@@ -243,7 +243,7 @@ func RefreshCookiesViaCDP(ctx context.Context, targetURL string, opts ...Tier2Op
 }
 
 // runCDPCollect drives an installed browser headlessly via chromedp and returns
-// the cookies present once the pass cookie is there, or after the challenge
+// the cookies present once the clearance cookie is there, or after the challenge
 // wait. No window is shown and focus is
 // never stolen (Headless + DefaultExecAllocatorOptions).
 func runCDPCollect(ctx context.Context, execPath, targetURL string, challengeWait time.Duration) ([]*network.Cookie, error) {
@@ -281,7 +281,7 @@ func runCDPCollect(ctx context.Context, execPath, targetURL string, challengeWai
 
 // runChromedp is the production cdpBrowserRun: a headless, profile-less
 // browser whose every request goes through the policy proxy at proxyAddr. It
-// navigates, waits challengeWait (for captureCookies only until the pass
+// navigates, waits challengeWait (for captureCookies only until the clearance
 // cookie is there), and returns the cookies, plus the outer
 // HTML for captureCookiesAndHTML (best effort: a failed capture is tolerated).
 func runChromedp(ctx context.Context, execPath, targetURL, proxyAddr string, challengeWait time.Duration, capture pageCapture) ([]*network.Cookie, string, error) {
@@ -318,7 +318,7 @@ func runChromedp(ctx context.Context, execPath, targetURL, proxyAddr string, cha
 		challengeWait = 0
 	}
 	actions = append(actions, chromedp.Func(func(ctx context.Context, t *chromedp.Target) (err error) {
-		cookies, err = awaitPassCookie(ctx, challengeWait, func() ([]*network.Cookie, error) {
+		cookies, err = awaitClearance(ctx, challengeWait, func() ([]*network.Cookie, error) {
 			res, err := cdp.Call(ctx, t, network.GetCookies, network.GetCookiesParams{})
 			if err != nil {
 				return nil, err
@@ -337,17 +337,17 @@ func runChromedp(ctx context.Context, execPath, targetURL, proxyAddr string, cha
 	return cookies, html, err
 }
 
-// passCookie is the cookie a site sets once its check is passed (AWS WAF, which
+// clearanceCookie is the cookie a site sets once its check is passed (AWS WAF, which
 // Booking.com uses). The browser is not needed after it.
-const passCookie = "aws-waf-token"
+const clearanceCookie = "aws-waf-token"
 
-// awaitPassCookie reads the cookies until the pass cookie is among them, or
+// awaitClearance reads the cookies until the clearance cookie is among them, or
 // until wait is over, and returns what it read last.
-func awaitPassCookie(ctx context.Context, wait time.Duration, read func() ([]*network.Cookie, error)) ([]*network.Cookie, error) {
+func awaitClearance(ctx context.Context, wait time.Duration, read func() ([]*network.Cookie, error)) ([]*network.Cookie, error) {
 	for end := time.Now().Add(wait); ; {
 		cookies, err := read()
 		if err != nil || !time.Now().Before(end) || slices.ContainsFunc(cookies, func(c *network.Cookie) bool {
-			return c != nil && c.Name == passCookie && c.Value != ""
+			return c != nil && c.Name == clearanceCookie && c.Value != ""
 		}) {
 			return cookies, err
 		}
