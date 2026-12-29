@@ -79,7 +79,10 @@ jobs:
         with:
           go-version: "1.27.5"
       - name: Check THIRD-PARTY-LICENSES matches the compiled-in modules
-        run: go run ./scripts/licenses -check
+        run: |
+          go run ./scripts/licenses -o /tmp/gen
+          diff /tmp/gen THIRD-PARTY-LICENSES || true
+          go run ./scripts/licenses -check
 
   test:
     # Name without the Go version so a toolchain bump does not rename the
