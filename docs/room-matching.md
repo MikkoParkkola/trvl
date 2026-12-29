@@ -12,20 +12,31 @@ Compare what each offer **promises** the guest.
 
 Silence promises nothing. "Deluxe King" against "Deluxe King, city view" is therefore *not sure*: the first seller may hand out a courtyard room. When both offers are silent on a fact, that fact does not count.
 
-*Same* also needs something to stand on: both offers must promise the same bed, view or grade. "Room" against "Room" is *not sure*.
+**One name, one room.** A hotel names its kinds of room, so trvl takes an equal name for one room. That is a rule of ours, not proof from the hotel. When both offers carry the same name, a view, a bed or a bathroom that only one seller's text mentions is ignored: "Maharaja Suite" is "Maharaja Suite", even if one seller also mentions a sofa bed. A contradiction still separates them. Four limits:
+
+- The name holds a grade, a view or a word of the hotel's own. "Studio Suite" and "1 King Bed" do not name one room.
+- Neither seller lists another room with all the words of that name in its name. Where "Superior" and "Superior City View" are both sold, the hotel tells them apart, and silence counts again.
+- Accessibility, down to one accessible feature such as a roll-in shower, and smoking always count.
+- Only silence is ignored. A bed that one seller names and the other calls not guaranteed stays *not sure*.
+
+The same name means the same words in any order. Capitals, punctuation, plurals, "room", "guest", "with" and terms such as "breakfast included" are left out. The bed stays in: "Superior King" and "Superior" are two names.
+
+A promise counts wherever the offer makes it: in the name, the bed line or the description. What the seller says is not guaranteed is not promised. When one offer contradicts itself on a fact, that fact is *not sure*.
+
+*Same* also needs something to stand on: one name, or the same bed, view or grade promised by both. "Room" against "Room" is *not sure*.
 
 ## Facts that decide
 
 Mark each fact *same*, *different* or *not sure* by the rule above.
 
-1. **Bed.** King, queen, double and twin (two singles) all differ. "Double or twin" may be either, so against "twin", or against "double or queen", it is *not sure*. A sofa bed or extra bed that is promised counts as a bed; one that can be asked for is a term.
+1. **Bed.** King, queen, double and twin (two singles) all differ. "Double or twin" may be either, so against "twin", or against "double or queen", it is *not sure*. The number counts too: one double and two doubles differ. "Twin room" means two singles, "1 twin bed" one. "King" or "queen" without a number means one; "double", or a plural such as "king beds", without a number does not say how many, so against "two double beds" it is *not sure*. A sofa bed or extra bed that only one side promises makes the bed *not sure*; one that can be asked for is a term.
 2. **View.** Sea, partial sea, city, garden, courtyard and the like. "No window" against any view is *different*. Two other views follow the two-word rule below.
 3. **Kind of unit.** Room, studio, suite, apartment, villa, bed in a shared room; the number of bedrooms; private or shared bathroom.
 4. **Grade.** Standard, superior, deluxe, club and the like, by the two-word rule below.
 5. **Accessibility.** Made for disabled guests, or stated not to be.
 6. **Smoking.** Smoking or non-smoking.
 
-**The two-word rule**, for views and grades: two different words are *different* when either seller sells both, with this bed and kind of unit, at this hotel. Otherwise they are *not sure*, because a corner room can have two views and sellers rename grades. A seller that lists both sells them as two rooms, and that counts for more than a corner room that might fit both.
+**The two-word rule**, for views and grades: two different words are *different* when either seller sells both, with this bed and kind of unit, at this hotel. Otherwise they are *not sure*, because a corner room can have two views and sellers rename grades. "Club Deluxe" against "Deluxe" are two different words too. A seller that lists both sells them as two rooms, and that counts for more than a corner room that might fit both.
 
 ## Facts that can only separate
 
@@ -36,7 +47,7 @@ These are often left out or written loosely, so silence on one side is ignored. 
 
 ## The answer
 
-*Different* if any fact is different. Otherwise *not sure* if any deciding fact is not sure, or if no bed, view or grade is promised by both. Otherwise *same*.
+*Different* if any fact is different. One name turns a silent bed, view or bathroom into *same*, within its limits. Otherwise *not sure* if any deciding fact is not sure, or if there is nothing to stand on. Otherwise *same*.
 
 The answer is for two offers and does not carry over: 20 m² fits 22 m², and 22 m² fits 24 m², but 20 m² does not fit 24 m².
 
@@ -47,6 +58,10 @@ Board, cancellation, payment, tax and extras are terms, not the room. They are k
 | Deluxe King Room | King Room, Deluxe | same | the same promise in another order |
 | Deluxe Room, 1 king bed | Deluxe Room, 2 single beds | different | bed |
 | Deluxe King | Deluxe King, city view | not sure | only B promises the view |
+| Ganga View Room | Ganga View Room; the text says "king or twin beds" | same | one name, and nothing contradicts |
+| Superior Room | Superior Room; the text says "city view"; B also sells "Superior City View" | not sure | the hotel tells the two apart |
+| Garden Suite, no smoking | Garden Suite | not sure | smoking always counts |
+| Garden Suite; the text says "king bed" | Garden Suite; the text says "twin beds" | different | the beds contradict |
 | Double Room | Double Room, private bathroom | not sure | A may have a shared one |
 | Deluxe Double or Twin | Deluxe Twin | not sure | only B promises two beds |
 | Standard Double | Deluxe Double; B also sells Standard Double | different | B sells both grades |
