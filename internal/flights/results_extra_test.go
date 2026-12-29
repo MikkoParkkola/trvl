@@ -304,35 +304,6 @@ func TestKiwiEligibleOptions_LessEmissions(t *testing.T) {
 	}
 }
 
-// --- flightSearchCurrency ---
-
-func TestFlightSearchCurrency_NilResult(t *testing.T) {
-	got := flightSearchCurrency(nil)
-	if got != "EUR" {
-		t.Errorf("expected EUR for nil result, got %q", got)
-	}
-}
-
-func TestFlightSearchCurrency_FromFlight(t *testing.T) {
-	result := &models.FlightSearchResult{
-		Flights: []models.FlightResult{
-			{Currency: "USD"},
-		},
-	}
-	got := flightSearchCurrency(result)
-	if got != "USD" {
-		t.Errorf("expected USD, got %q", got)
-	}
-}
-
-func TestFlightSearchCurrency_EmptyFlights(t *testing.T) {
-	result := &models.FlightSearchResult{}
-	got := flightSearchCurrency(result)
-	if got != "EUR" {
-		t.Errorf("expected EUR for empty flights, got %q", got)
-	}
-}
-
 // --- sortFlightResults (arrival sort) ---
 
 func TestSortFlightResults_ByArrival(t *testing.T) {

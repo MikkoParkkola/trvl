@@ -3,6 +3,7 @@ package flights
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/searchctx"
@@ -137,5 +138,13 @@ func TestAttachFlightHackSaving_NoNaivePrice(t *testing.T) {
 	attachFlightHackSaving(savingsAsked(), res, "HEL", "AMS", "2026-09-01", SearchOptions{})
 	if called || res.HackSaving != nil {
 		t.Error("composer ran / saving surfaced without a priced naive baseline")
+	}
+}
+
+func TestSavingsTime_IsWhatTheSearchLeft(t *testing.T) {
+	for spent, want := range map[time.Duration]time.Duration{0: answerTime, 3 * time.Second: answerTime - 3*time.Second, time.Minute: leastSavingsTime} {
+		if got := savingsTime(time.Now().Add(-spent)); got > want || got < want-time.Second {
+			t.Errorf("after %v: %v, want %v", spent, got, want)
+		}
 	}
 }

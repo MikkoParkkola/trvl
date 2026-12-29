@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
@@ -80,9 +81,12 @@ func firstPrice(rows []models.FlightResult) float64 {
 func TestMIK11533_LegsAreSearchedWithoutTheRoundTripLimit(t *testing.T) {
 	savedLeg, savedNative := searchLeg, searchSkiplaggedNativeRT
 	t.Cleanup(func() { searchLeg, searchSkiplaggedNativeRT = savedLeg, savedNative })
+	var mu sync.Mutex // the legs are searched at the same time
 	var limits []int
 	searchLeg = func(_ context.Context, _ *batchexec.Client, from, to, day string, o SearchOptions) (*models.FlightSearchResult, error) {
+		mu.Lock()
 		limits = append(limits, o.MaxPrice)
+		mu.Unlock()
 		return &models.FlightSearchResult{Success: true, Count: 1, Flights: []models.FlightResult{legFare(from, to, day)}}, nil
 	}
 	searchSkiplaggedNativeRT = func(context.Context, *batchexec.Client, string, string, string, string, SearchOptions, string) ([]models.FlightResult, []models.ProviderStatus) {

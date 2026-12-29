@@ -233,17 +233,6 @@ func flightSortKey(f models.FlightResult) string {
 	return strings.Join(parts, "->")
 }
 
-func flightSearchCurrency(result *models.FlightSearchResult) string {
-	if result != nil {
-		for _, f := range result.Flights {
-			if f.Currency != "" {
-				return f.Currency
-			}
-		}
-	}
-	return "EUR"
-}
-
 func tripTypeForSearch(opts SearchOptions) string {
 	if opts.ReturnDate != "" {
 		return "round_trip"

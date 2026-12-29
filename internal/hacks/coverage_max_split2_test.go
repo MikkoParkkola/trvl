@@ -403,12 +403,9 @@ func TestLowCostCarriers_allHaveNames(t *testing.T) {
 	}
 }
 
-// --- dateFlexWindow and dateFlexMinSaving constants ---
+// --- dateFlexMinSaving constant ---
 
 func TestDateFlexConstants(t *testing.T) {
-	if dateFlexWindow <= 0 {
-		t.Error("dateFlexWindow must be positive")
-	}
 	if dateFlexMinSaving <= 0 {
 		t.Error("dateFlexMinSaving must be positive")
 	}
