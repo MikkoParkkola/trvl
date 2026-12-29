@@ -13,13 +13,13 @@ import (
 // "results" wrapper and no "status"; an event that does not happen is null),
 // holding only the fields trvl reads. They are not recorded answers. The
 // values follow issue #1080: Tromsø on 2026-12-21 (polar night: civil twilight
-// 08:31 to 12:53 UTC) and 2026-06-21 (midnight sun: 24 hours of light). The
+// 08:31 to 12:53 UTC, an hour later in local time) and 2026-06-21 (midnight sun: 24 hours of light). The
 // normal day is TestParseSunTimes.
 const (
-	sunV2PolarNight = `{"sunrise":null,"sunset":null,"solar_noon":"2026-12-21T10:42:00+00:00","day_length":0,` +
-		`"sun_status":"polar_night","civil_twilight_begin":"2026-12-21T08:31:00+00:00",` +
-		`"civil_twilight_end":"2026-12-21T12:53:00+00:00"}`
-	sunV2MidnightSun = `{"sunrise":null,"sunset":null,"solar_noon":"2026-06-21T10:46:00+00:00","day_length":86400,` +
+	sunV2PolarNight = `{"date":"2026-12-21","tzid":"Europe/Oslo","sunrise":null,"sunset":null,"solar_noon":"2026-12-21T11:42:00+01:00","day_length":0,` +
+		`"sun_status":"polar_night","civil_twilight_begin":"2026-12-21T09:31:00+01:00",` +
+		`"civil_twilight_end":"2026-12-21T13:53:00+01:00"}`
+	sunV2MidnightSun = `{"date":"2026-06-21","tzid":"Europe/Oslo","sunrise":null,"sunset":null,"solar_noon":"2026-06-21T12:46:00+02:00","day_length":86400,` +
 		`"sun_status":"midnight_sun","civil_twilight_begin":null,"civil_twilight_end":null}`
 	sunV2BadDate = `{"error":"invalid_date","message":"That is not a date the service can read."}`
 )
@@ -30,10 +30,10 @@ const (
 // is refused (in TestSunAnswerWithoutStatusOrNoonFails).
 func TestSunNormalDayWithOneEventMissing(t *testing.T) {
 	for _, tc := range []struct{ body, sunrise, sunset string }{
-		{`{"sunrise":"2026-05-18T23:58:00+00:00","sunset":null,"solar_noon":"2026-05-18T10:50:00+00:00","day_length":86100,"sun_status":"normal"}`,
-			"2026-05-18T23:58:00+00:00", ""},
-		{`{"sunrise":null,"sunset":"2026-07-27T00:05:00+00:00","solar_noon":"2026-07-27T10:52:00+00:00","day_length":86200,"sun_status":"normal"}`,
-			"", "2026-07-27T00:05:00+00:00"},
+		{`{"date":"2026-05-18","tzid":"Europe/Oslo","sunrise":"2026-05-18T01:58:00+02:00","sunset":null,"solar_noon":"2026-05-18T12:50:00+02:00","day_length":86100,"sun_status":"normal"}`,
+			"2026-05-18T01:58:00+02:00", ""},
+		{`{"date":"2026-07-27","tzid":"Europe/Oslo","sunrise":null,"sunset":"2026-07-27T00:05:00+02:00","solar_noon":"2026-07-27T12:52:00+02:00","day_length":86200,"sun_status":"normal"}`,
+			"", "2026-07-27T00:05:00+02:00"},
 	} {
 		res, err := sunResult("Tromsø", http.StatusOK, []byte(tc.body))
 		if err != nil {
@@ -51,9 +51,9 @@ func TestSunV2PolarDaysAreRead(t *testing.T) {
 		body string
 		want SunTimes
 	}{
-		{"polar night", sunV2PolarNight, SunTimes{City: "Tromsø", SolarNoon: "2026-12-21T10:42:00+00:00",
-			SunStatus: "polar_night", CivilTwilightBegin: "2026-12-21T08:31:00+00:00", CivilTwilightEnd: "2026-12-21T12:53:00+00:00"}},
-		{"midnight sun", sunV2MidnightSun, SunTimes{City: "Tromsø", SolarNoon: "2026-06-21T10:46:00+00:00",
+		{"polar night", sunV2PolarNight, SunTimes{City: "Tromsø", Date: "2026-12-21", TimeZone: "Europe/Oslo", SolarNoon: "2026-12-21T11:42:00+01:00",
+			SunStatus: "polar_night", CivilTwilightBegin: "2026-12-21T09:31:00+01:00", CivilTwilightEnd: "2026-12-21T13:53:00+01:00"}},
+		{"midnight sun", sunV2MidnightSun, SunTimes{City: "Tromsø", Date: "2026-06-21", TimeZone: "Europe/Oslo", SolarNoon: "2026-06-21T12:46:00+02:00",
 			DayLength: 86400, SunStatus: "midnight_sun"}},
 	}
 	for _, tc := range cases {
@@ -98,11 +98,14 @@ func TestSunTimesJSONKeys(t *testing.T) {
 // sun-times answer: it fails, never a success with empty times.
 func TestSunAnswerWithoutStatusOrNoonFails(t *testing.T) {
 	for _, body := range []string{
-		`{"solar_noon":"2026-12-21T10:42:00+00:00","day_length":0}`,
-		`{"solar_noon":"2026-12-21T10:42:00+00:00","sun_status":"eclipse"}`,
-		`{"sunrise":null,"day_length":0,"sun_status":"polar_night"}`,
+		`{"date":"2026-12-21","tzid":"Europe/Oslo","solar_noon":"2026-12-21T11:42:00+01:00","day_length":0}`,
+		`{"date":"2026-12-21","tzid":"Europe/Oslo","solar_noon":"2026-12-21T11:42:00+01:00","sun_status":"eclipse"}`,
+		`{"date":"2026-12-21","tzid":"Europe/Oslo","sunrise":null,"day_length":0,"sun_status":"polar_night"}`,
 		// A normal day has a sunrise or a sunset.
-		`{"sunrise":null,"sunset":null,"solar_noon":"2026-03-20T12:00:00+00:00","day_length":0,"sun_status":"normal"}`,
+		`{"date":"2026-12-21","tzid":"Europe/Oslo","sunrise":null,"sunset":null,"solar_noon":"2026-03-20T12:00:00+00:00","day_length":0,"sun_status":"normal"}`,
+		// No date, or no time zone: the times could not be called local.
+		`{"tzid":"Europe/Oslo","solar_noon":"2026-12-21T11:42:00+01:00","day_length":0,"sun_status":"polar_night"}`,
+		`{"date":"2026-12-21","solar_noon":"2026-12-21T11:42:00+01:00","day_length":0,"sun_status":"polar_night"}`,
 	} {
 		res, err := sunResult("Tromsø", http.StatusOK, []byte(body))
 		if err != nil {
@@ -144,7 +147,8 @@ func TestSunBadRequestNamesTheMessage(t *testing.T) {
 	}
 }
 
-// The request asks v2 for UTC times, with the date only when one is given.
+// The request names no time zone, so the times come in the place's own time,
+// and names the date only when one is given.
 func TestSunTimesURL(t *testing.T) {
 	u, err := url.Parse(sunTimesURL(69.6496, 18.956, "2026-12-21"))
 	if err != nil {
@@ -152,7 +156,7 @@ func TestSunTimesURL(t *testing.T) {
 	}
 	q := u.Query()
 	if u.Scheme != "https" || u.Host != "api.sunrise-sunset.org" || u.Path != "/v2" ||
-		q.Get("lat") != "69.649600" || q.Get("lng") != "18.956000" || q.Get("tz") != "UTC" ||
+		q.Get("lat") != "69.649600" || q.Get("lng") != "18.956000" || q.Has("tz") ||
 		q.Get("date") != "2026-12-21" || q.Has("formatted") {
 		t.Errorf("url = %s", u)
 	}

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -11,6 +13,23 @@ import (
 // `trvl sun` prints "none" for an event that does not happen, one plain line
 // for the polar night and the midnight sun, and a 24-hour day in the midnight
 // sun (#1080). Built from values, not from an answer body.
+func TestSunTextShowsTheCitysOwnTime(t *testing.T) {
+	var out bytes.Buffer
+	printSunTimes(&out, &weather.SunTimesResult{Success: true, City: "Helsinki", SunTimes: weather.SunTimes{
+		Date: "2026-06-21", TimeZone: "Europe/Helsinki", SunStatus: "normal", DayLength: 68160,
+		Sunrise: "2026-06-21T03:54:02+03:00", Sunset: "2026-06-21T22:50:12+03:00",
+		SolarNoon: "2026-06-21T13:22:07+03:00", CivilTwilightEnd: "2026-06-22T00:38:00+03:00",
+	}})
+	for _, want := range []string{
+		"2026-06-21, local time (Europe/Helsinki)", "  Sunrise      : 03:54\n", "  Sunset       : 22:50\n",
+		"  Dusk (civil) : 00:38 on 2026-06-22\n",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
 func TestSunTextForEachStatus(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -52,5 +71,28 @@ func TestSunTextForEachStatus(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestFailedLookupIsAnError(t *testing.T) {
+	res := &weather.SunTimesResult{City: "Nowhere", Error: "city not found"}
+
+	var text bytes.Buffer
+	if err := endLookup(&text, "", res, "sun times", res.Error); err == nil || text.Len() != 0 {
+		t.Errorf("text: err = %v, output = %q", err, text.String())
+	}
+
+	var out bytes.Buffer
+	err := endLookup(&out, "json", res, "sun times", res.Error)
+	var own ownJSONError
+	if !errors.As(err, &own) {
+		t.Errorf("json: err = %v, want a failure that prints no second object", err)
+	}
+	if !json.Valid(out.Bytes()) {
+		t.Errorf("json: not one object: %s", out.String())
+	}
+
+	if err := endLookup(&out, "json", &weather.SunTimesResult{Success: true}, "sun times", ""); err != nil {
+		t.Errorf("a lookup that worked: %v", err)
 	}
 }
