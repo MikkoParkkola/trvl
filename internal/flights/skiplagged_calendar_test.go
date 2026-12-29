@@ -256,6 +256,7 @@ func TestReturnPrices_ARefusedCalendarStopsSkiplagged(t *testing.T) {
 		return ctx, asked.Load() - before
 	}
 	_, one := search(3)
+	skiplaggedPause = &providerPause{} // or the next search would send nothing at all
 	ctx, three := search(3, 4, 5)
 	if one == 0 || three != one {
 		t.Errorf("%d calendar requests for three lengths, want the %d of one", three, one)

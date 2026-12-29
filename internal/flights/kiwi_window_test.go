@@ -96,10 +96,12 @@ func allDays(out ...int) func(context.Context, time.Time, int, int) (string, int
 func serveKiwiWeeks(t *testing.T, answer func(context.Context, time.Time, int, int) (string, int)) *kiwiWeeks {
 	t.Helper()
 	k := &kiwiWeeks{answer: answer}
-	client, limiter, wait, brk := kiwiClient, kiwiLimiter, kiwiRetryPause, flightBreaker
-	t.Cleanup(func() { kiwiClient, kiwiLimiter, kiwiRetryPause, flightBreaker = client, limiter, wait, brk })
+	client, limiter, wait, brk, refused := kiwiClient, kiwiLimiter, kiwiRetryPause, flightBreaker, kiwiRefused
+	t.Cleanup(func() {
+		kiwiClient, kiwiLimiter, kiwiRetryPause, flightBreaker, kiwiRefused = client, limiter, wait, brk, refused
+	})
 	kiwiClient, kiwiLimiter, kiwiRetryPause = &http.Client{Transport: k}, rate.NewLimiter(rate.Inf, 1), time.Millisecond
-	flightBreaker = breaker.New()
+	flightBreaker, kiwiRefused = breaker.New(), &providerPause{}
 	for _, other := range []string{"skiplagged", "ryanair", "wizzair", "transavia", "easyjet", "vueling", "norwegian"} {
 		for range breaker.DefaultThreshold {
 			flightBreaker.RecordFailure(other)
