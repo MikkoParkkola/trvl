@@ -727,3 +727,49 @@ func TestUpdatePreferences_HomeAirportByCity(t *testing.T) {
 		t.Errorf("after a refused change the home airport is %q, want HEL", p.HomeAirport())
 	}
 }
+
+func TestUpdatePreferences_FirstHomeSetsTheCurrency(t *testing.T) {
+	for _, c := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"home_airports": []any{"JFK"}}, "USD"},
+		{map[string]any{"home_airports": []any{"JFK"}, "display_currency": "EUR"}, "EUR"},
+	} {
+		_, saved, err := handleUpdatePreferencesWithPath(c.args, filepath.Join(t.TempDir(), "p.json"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := saved.(*preferences.Preferences).DisplayCurrency; got != c.want {
+			t.Errorf("%v: currency %s, want %s", c.args, got, c.want)
+		}
+	}
+}
+
+func TestUpdatePreferences_AChosenEuroStays(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.json")
+	var saved any
+	for _, args := range []map[string]any{{"display_currency": "EUR"}, {"home_airports": []any{"JFK"}}} {
+		var err error
+		if _, saved, err = handleUpdatePreferencesWithPath(args, path, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := saved.(*preferences.Preferences).DisplayCurrency; got != "EUR" {
+		t.Errorf("the first home changed a chosen EUR to %s", got)
+	}
+}
+
+func TestUpdatePreferences_CurrencyIsACode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "p.json")
+	if _, _, err := handleUpdatePreferencesWithPath(map[string]any{"display_currency": "dollars"}, path, nil); err == nil {
+		t.Error("a word was saved as the currency")
+	}
+	_, saved, err := handleUpdatePreferencesWithPath(map[string]any{"display_currency": "usd"}, path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := saved.(*preferences.Preferences).DisplayCurrency; got != "USD" {
+		t.Errorf("currency %q, want USD", got)
+	}
+}

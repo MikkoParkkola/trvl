@@ -115,7 +115,9 @@ func runSetup(cfg setupConfig) error {
 	}
 	if home != "" {
 		if len(p.HomeAirports) == 0 {
-			p.HomeAirports = []string{home}
+			if err := p.SetHomeAirports([]string{home}); err != nil {
+				return err
+			}
 		} else {
 			p.HomeAirports[0] = home
 		}
@@ -127,6 +129,7 @@ func runSetup(cfg setupConfig) error {
 		currency = setupPromptString(scanner, w, "Preferred currency", currency)
 	}
 	if len(currency) == 3 {
+		p.CurrencyChosen = p.CurrencyChosen || cfg.currencyFlag != "" || !cfg.nonInteractive
 		p.DisplayCurrency = strings.ToUpper(currency)
 	}
 

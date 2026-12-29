@@ -11,8 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `trvl ground` names the quickest trip below the table when the list does not start with it, and marks an arrival on the next day with +1 (MIK-12039).
 
+### Changed
+
+- The first home you save also sets the currency: New York gives dollars, London pounds. A command with `--currency` uses the saved currency when you type none; `trvl ground`, `trvl cars` and others gave euros. A currency you have chosen stays, and `trvl prices` compares `--current-price` in the currency of the held booking (MIK-12050).
+
 ### Fixed
 
+- A train with a price is no longer listed a second time without one, such as the 07:36 from Berlin to Munich (MIK-12051).
 - Without a Skyscanner partner key, which travellers cannot get, `trvl cars` ends with a link to compare the prices for that airport and those dates. It used to stop at "SKYSCANNER_API_KEY is not configured". `trvl prefs show` works, too (MIK-12048).
 - `home` works wherever a command asks for a city, such as `trvl weather home` or `trvl ground home Prague 2027-05-01`: it stands for your saved home. trvl used to look up a place called "home" and showed its weather without a warning (MIK-12046).
 - When the first command of a day is a quick one, such as `trvl --help`, or has no connection, the next command sends the anonymous daily count. trvl used to skip that day (MIK-12044).
