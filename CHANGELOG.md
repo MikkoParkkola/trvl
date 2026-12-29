@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When the first command of a day is a quick one, such as `trvl --help`, or has no connection, the next command sends the anonymous daily count. trvl used to skip that day (MIK-12044).
 - `trvl prefs set home Helsinki` works, by city or airport code, and `home` works as the origin of every command that takes one airport. A city used to be saved as typed, and later searches then asked for an airport called "HELSINKI"; a name that is no airport is now refused, also from AI assistants (MIK-12043).
 - `trvl setup` no longer saves Helsinki as the home airport of everyone who presses Enter (MIK-12043).
 - Trains and buses found through Transitous show who runs them, such as Renfe or iryo, so you know where to buy the ticket. trvl read the name from the wrong field and showed "transitous" (MIK-12039).
