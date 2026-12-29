@@ -149,9 +149,9 @@ func TestResolveBagBenefit_AllTiersHaveFreeCarryOn(t *testing.T) {
 
 func TestAllInCost_LCCNoBenefit(t *testing.T) {
 	// Ryanair (FR) with no FF status: should add checked bag fee.
-	cost, note := AllInCost(100, "FR", true, false, nil)
-	if cost != 135 { // 100 + 35 (FR checked fee)
-		t.Errorf("AllInCost(FR, checked, no FF) = %v, want 135", cost)
+	cost, note := AllInCost(100, "FR", FareBags{}, true, false, nil)
+	if cost != 140 { // 100 + 40, the typical fee
+		t.Errorf("AllInCost(FR, checked, no FF) = %v, want 140", cost)
 	}
 	if !strings.Contains(note, "checked bag") {
 		t.Errorf("note = %q, expected mention of checked bag", note)
@@ -160,7 +160,7 @@ func TestAllInCost_LCCNoBenefit(t *testing.T) {
 
 func TestAllInCost_LCCCarryOnFee(t *testing.T) {
 	// Ryanair (FR) with carry-on needed and OverheadOnly=true.
-	cost, note := AllInCost(100, "FR", false, true, nil)
+	cost, note := AllInCost(100, "FR", FareBags{}, false, true, nil)
 	if cost != 115 { // 100 + 15 carry-on
 		t.Errorf("AllInCost(FR, carry-on, no FF) = %v, want 115", cost)
 	}
@@ -171,9 +171,9 @@ func TestAllInCost_LCCCarryOnFee(t *testing.T) {
 
 func TestAllInCost_LCCBothFees(t *testing.T) {
 	// Ryanair (FR) needing both carry-on and checked.
-	cost, note := AllInCost(100, "FR", true, true, nil)
-	if cost != 150 { // 100 + 15 carry-on + 35 checked
-		t.Errorf("AllInCost(FR, both, no FF) = %v, want 150", cost)
+	cost, note := AllInCost(100, "FR", FareBags{}, true, true, nil)
+	if cost != 155 { // 100 + 15 carry-on + 40 checked, the typical fee
+		t.Errorf("AllInCost(FR, both, no FF) = %v, want 155", cost)
 	}
 	if !strings.Contains(note, "carry-on") || !strings.Contains(note, "checked") {
 		t.Errorf("note = %q, expected both fees mentioned", note)
@@ -183,17 +183,17 @@ func TestAllInCost_LCCBothFees(t *testing.T) {
 func TestAllInCost_LCCWrongAlliance(t *testing.T) {
 	// Ryanair with Oneworld Sapphire: wrong alliance, fees should still apply.
 	statuses := []FFStatus{{Alliance: "oneworld", Tier: "sapphire"}}
-	cost, _ := AllInCost(100, "FR", true, true, statuses)
-	if cost != 150 { // FR is not in any alliance, so no FF benefit
-		t.Errorf("AllInCost(FR, both, oneworld sapphire) = %v, want 150", cost)
+	cost, _ := AllInCost(100, "FR", FareBags{}, true, true, statuses)
+	if cost != 155 { // FR is not in any alliance, so no FF benefit
+		t.Errorf("AllInCost(FR, both, oneworld sapphire) = %v, want 155", cost)
 	}
 }
 
 func TestAllInCost_FullServiceWithFFStatus(t *testing.T) {
-	// KLM (KL) with SkyTeam Gold: bags included + FF extra bag.
+	// KLM (KL) with SkyTeam Gold: the status brings the checked bag.
 	statuses := []FFStatus{{Alliance: "skyteam", Tier: "gold"}}
-	cost, note := AllInCost(300, "KL", true, false, statuses)
-	if cost != 300 { // No additional fees: CheckedIncluded=1 + ExtraCheckedBags=1
+	cost, note := AllInCost(300, "KL", FareBags{}, true, false, statuses)
+	if cost != 300 { // ExtraCheckedBags=1
 		t.Errorf("AllInCost(KL, checked, skyteam gold) = %v, want 300", cost)
 	}
 	if !strings.Contains(note, "FF") {
@@ -201,20 +201,52 @@ func TestAllInCost_FullServiceWithFFStatus(t *testing.T) {
 	}
 }
 
+// KLM's cheapest fare has no checked bag and trvl does not know the fee, so the
+// total carries a typical one and says so.
 func TestAllInCost_FullServiceNoStatus(t *testing.T) {
-	// KLM (KL) with no FF status: bags included in ticket.
-	cost, note := AllInCost(300, "KL", true, false, nil)
-	if cost != 300 { // CheckedIncluded=1, so no extra fee
-		t.Errorf("AllInCost(KL, checked, no FF) = %v, want 300", cost)
+	cost, note := AllInCost(300, "KL", FareBags{}, true, false, nil)
+	if cost != 300+typicalCheckedFee || note != "+€40 checked bag (estimate)" {
+		t.Errorf("AllInCost(KL, checked, no FF) = %v, %q", cost, note)
 	}
-	if note != "bags included" {
-		t.Errorf("note = %q, want 'bags included'", note)
+}
+
+func TestAllInCost_CheckedBagIncluded(t *testing.T) {
+	for code, want := range map[string]string{"QR": "bags included", "TK": "bags included (not confirmed)"} {
+		if cost, note := AllInCost(300, code, FareBags{}, true, false, nil); cost != 300 || note != want {
+			t.Errorf("AllInCost(%s, checked) = %v, %q, want 300, %q", code, cost, note, want)
+		}
+	}
+}
+
+// What the fare says beats the airline's rules, which describe its cheapest
+// fare only, and it stands in for rules trvl does not have.
+func TestAllInCost_FareStatesItsBags(t *testing.T) {
+	yes, no, none, one := true, false, 0, 1
+	for _, tc := range []struct {
+		name, code string
+		fare       FareBags
+		want       float64
+		note       string
+	}{
+		{"dearer KLM fare", "KL", FareBags{&yes, &one}, 300, "bags included"},
+		{"KLM fare with a cabin bag", "KL", FareBags{&yes, &none}, 340, "+€40 checked bag (estimate)"},
+		{"BA fare without a cabin bag", "BA", FareBags{&no, &none}, 355, "+€15 carry-on, +€40 checked bag (estimate)"},
+		{"confirmed by the fare", "TK", FareBags{&yes, &one}, 300, "bags included"},
+		{"airline without rules", "SN", FareBags{&no, &one}, 315, "+€15 carry-on"},
+		{"airline that states its fee", "BT", FareBags{&yes, &none}, 325, "+€25 checked bag"},
+		{"checked bag only, cabin bag not known", "SN", FareBags{Checked: &one}, 300, ""},
+		{"nothing known", "SN", FareBags{}, 300, ""},
+	} {
+		cost, note := AllInCost(300, tc.code, tc.fare, true, true, nil)
+		if cost != tc.want || note != tc.note {
+			t.Errorf("%s: %v, %q, want %v, %q", tc.name, cost, note, tc.want, tc.note)
+		}
 	}
 }
 
 func TestAllInCost_UnknownAirline(t *testing.T) {
 	// Unknown airline: passthrough, no extra fees.
-	cost, note := AllInCost(200, "XX", true, true, nil)
+	cost, note := AllInCost(200, "XX", FareBags{}, true, true, nil)
 	if cost != 200 {
 		t.Errorf("AllInCost(XX) = %v, want 200 (passthrough)", cost)
 	}
@@ -224,7 +256,7 @@ func TestAllInCost_UnknownAirline(t *testing.T) {
 }
 
 func TestAllInCost_ZeroBaseFare(t *testing.T) {
-	cost, note := AllInCost(0, "KL", true, true, nil)
+	cost, note := AllInCost(0, "KL", FareBags{}, true, true, nil)
 	if cost != 0 {
 		t.Errorf("AllInCost(0 fare) = %v, want 0", cost)
 	}
@@ -234,7 +266,7 @@ func TestAllInCost_ZeroBaseFare(t *testing.T) {
 }
 
 func TestAllInCost_NegativeBaseFare(t *testing.T) {
-	cost, note := AllInCost(-50, "KL", true, true, nil)
+	cost, note := AllInCost(-50, "KL", FareBags{}, true, true, nil)
 	if cost != 0 {
 		t.Errorf("AllInCost(-50 fare) = %v, want 0", cost)
 	}
@@ -251,7 +283,7 @@ func TestAllInCost_MultipleFFStatuses(t *testing.T) {
 	}
 
 	// KLM (SkyTeam): should use SkyTeam Gold benefit.
-	cost, note := AllInCost(300, "KL", true, false, statuses)
+	cost, note := AllInCost(300, "KL", FareBags{}, true, false, statuses)
 	if cost != 300 {
 		t.Errorf("AllInCost(KL, multi-FF) = %v, want 300", cost)
 	}
@@ -260,7 +292,7 @@ func TestAllInCost_MultipleFFStatuses(t *testing.T) {
 	}
 
 	// BA (Oneworld): should use Oneworld Sapphire benefit.
-	cost2, note2 := AllInCost(400, "BA", true, false, statuses)
+	cost2, note2 := AllInCost(400, "BA", FareBags{}, true, false, statuses)
 	if cost2 != 400 {
 		t.Errorf("AllInCost(BA, multi-FF) = %v, want 400", cost2)
 	}
@@ -271,7 +303,7 @@ func TestAllInCost_MultipleFFStatuses(t *testing.T) {
 
 func TestAllInCost_NoBagsNeeded(t *testing.T) {
 	// No bags needed: should just return base fare.
-	cost, note := AllInCost(100, "FR", false, false, nil)
+	cost, note := AllInCost(100, "FR", FareBags{}, false, false, nil)
 	if cost != 100 {
 		t.Errorf("AllInCost(FR, no bags) = %v, want 100", cost)
 	}
@@ -284,7 +316,7 @@ func TestAllInCost_FFStatusNoBagsNeeded(t *testing.T) {
 	// Full-service airline with FF status but no bags needed: should report
 	// "bags included + FF extra bag" since benefit exists even if unused.
 	statuses := []FFStatus{{Alliance: "skyteam", Tier: "gold"}}
-	cost, note := AllInCost(300, "KL", false, false, statuses)
+	cost, note := AllInCost(300, "KL", FareBags{}, false, false, statuses)
 	if cost != 300 {
 		t.Errorf("AllInCost(KL, no bags, FF gold) = %v, want 300", cost)
 	}

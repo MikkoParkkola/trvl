@@ -274,10 +274,10 @@ func TestBuildBaggageSummaryOne(t *testing.T) {
 	if !strings.Contains(got, "Ryanair") {
 		t.Error("should contain airline name")
 	}
-	if !strings.Contains(got, "10 kg") {
+	if !strings.Contains(got, "10kg") {
 		t.Error("should contain carry-on weight")
 	}
-	if !strings.Contains(got, "WARNING") {
+	if !strings.Contains(got, "Cabin bag:  costs extra") {
 		t.Error("should show overhead-only warning")
 	}
 	if !strings.Contains(got, "EUR 25") {
@@ -293,12 +293,13 @@ func TestBuildBaggageSummaryOne_FullService(t *testing.T) {
 		CarryOnMaxKg:    12,
 		PersonalItem:    true,
 		CheckedIncluded: 1,
+		CheckedKg:       23,
 	}
 	got := buildBaggageSummaryOne(ab)
-	if !strings.Contains(got, "1 included") {
+	if !strings.Contains(got, "Checked:    free (23kg)") {
 		t.Error("should show checked bags included")
 	}
-	if !strings.Contains(got, "Personal item: yes") {
+	if !strings.Contains(got, "one small bag under the seat") {
 		t.Error("should show personal item")
 	}
 }

@@ -46,9 +46,13 @@ Examples:
 			if err != nil {
 				return err
 			}
+			destination, err := cityArg(args[1])
+			if err != nil {
+				return err
+			}
 			input := trip.AirportTransferInput{
 				AirportCode: airport,
-				Destination: args[1],
+				Destination: destination,
 				Date:        args[2],
 				ArrivalTime: arrivalAfter,
 				Currency:    currency,
@@ -116,6 +120,10 @@ func printAirportTransferTable(ctx context.Context, targetCurrency string, resul
 	if result.CityMatches > 0 {
 		fmt.Println()
 		_, _ = fmt.Fprintln(os.Stdout, "Note: exact airport-to-destination matches are listed first; broader airport-city options follow.")
+	}
+	if result.Note != "" {
+		fmt.Println()
+		_, _ = fmt.Fprintln(os.Stdout, result.Note)
 	}
 	if hasAirportTransferProvider(result.Routes, "taxi") {
 		fmt.Println()

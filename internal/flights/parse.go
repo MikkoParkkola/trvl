@@ -114,10 +114,7 @@ func parseOneFlight(entry []any) (models.FlightResult, error) {
 		fr.PriceProvenance = models.PriceUnavailable
 	}
 
-	// Parse bag allowances from entry[4][6] (carry-on + checked bags).
-	// Format: [carry_on_flag, checked_bag_flag]
-	//   carry_on_flag:  0 = included in price
-	//   checked_bag_flag: 0 = not included, 1 = one bag included, 2 = two bags
+	// Parse bag allowances from entry[4][6].
 	if len(entry) > 4 {
 		parseBagAllowance(entry[4], &fr)
 	}
@@ -342,10 +339,9 @@ func isKnownCurrency(code string) bool {
 	return false
 }
 
-// parseBagAllowance extracts carry-on and checked bag info from the offer array.
-// The bag data is at offer[6] = [carry_on_flag, checked_bag_flag].
-// carry_on_flag: 0 = included in price (any other value = fee required)
-// checked_bag_flag: 0 = not included, 1 = one bag included, 2 = two bags included
+// parseBagAllowance reads how many bags the fare includes, from
+// offer[6] = [checked bags, cabin bags]. Google leaves a zero out as null: a
+// Ryanair fare reads [null, 0] and a British Airways one [null, 1].
 func parseBagAllowance(offer any, fr *models.FlightResult) {
 	offerArr, ok := offer.([]any)
 	if !ok || len(offerArr) <= 6 {
@@ -357,14 +353,12 @@ func parseBagAllowance(offer any, fr *models.FlightResult) {
 		return
 	}
 
-	// carry_on_flag: 0 means included
-	if carryOn, ok := jsonutil.ToFloat(bagArr[0]); ok {
-		included := carryOn == 0
+	cabin, cabinOK := jsonutil.ToFloat(bagArr[1])
+	if cabinOK {
+		included := cabin >= 1
 		fr.CarryOnIncluded = &included
 	}
-
-	// checked_bag_flag: 0=none, 1=one bag, 2=two bags
-	if checked, ok := jsonutil.ToFloat(bagArr[1]); ok {
+	if checked, ok := jsonutil.ToFloat(bagArr[0]); ok || (bagArr[0] == nil && cabinOK) {
 		n := int(checked)
 		fr.CheckedBagsIncluded = &n
 	}

@@ -52,6 +52,7 @@ func init() {
 		now := time.Now()
 		setCLIClock(now) // one clock for resolving today/tomorrow and for every date check
 		resolveCLIDates(cmd, args, now)
+		useSavedCurrency(cmd)
 		if noCache {
 			// Also skips the Google fares kept from the last 3 hours.
 			flights.DefaultClient().SetNoCache(true)

@@ -19,12 +19,14 @@ var (
 	allInCostIn     = flights.AllInCostIn
 )
 
-// These end the strategy of a flight whose bag fee has no rate, or whose
-// airline's bag rules are not known.
+// These end the strategy of a flight whose bag fee has no rate, whose airline's
+// bag rules are not known, or whose bag fee is a typical one.
 const (
 	bagFeeNote    = " (bag fee not included: "
 	bagFeeLeftOut = bagFeeNote + "no exchange rate)"
 	bagFeeUnknown = bagFeeNote + "airline's bag rules not known)"
+
+	bagFeeEstimated = " (bag fee estimated)"
 )
 
 // dearestBagAirline is the airline with the highest known fee for these bags,
@@ -32,7 +34,7 @@ const (
 func dearestBagAirline(needChecked, needCarryOn bool) string {
 	code, most := "", 1.0
 	for _, a := range baggage.All() {
-		if cost, _ := baggage.AllInCost(1, a.Code, needChecked, needCarryOn, nil); cost > most {
+		if cost, _ := baggage.AllInCost(1, a.Code, baggage.FareBags{}, needChecked, needCarryOn, nil); cost > most {
 			code, most = a.Code, cost
 		}
 	}
@@ -74,10 +76,28 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 		return
 	}
 
-	bestFlight := c.flights[0]
-	for _, f := range c.flights[1:] {
-		if f.Price > 0 && (bestFlight.Price <= 0 || f.Price < bestFlight.Price) {
-			bestFlight = f
+	ffStatuses := convertFFStatuses(input.FFStatuses)
+	needCarryOn := !input.CarryOnOnly
+	allInWith := func(f models.FlightResult, airlineCode string, bags baggage.FareBags, statuses []baggage.FFStatus) (float64, string, bool) {
+		return allInCostIn(ctx, f.Price, f.Currency, airlineCode, bags, input.NeedCheckedBag, needCarryOn, statuses, int(guests))
+	}
+
+	// The cheapest flight with the bags the traveller needs: a dearer fare that
+	// includes them can cost less in all. A fare whose bag fee has no rate counts
+	// only when every fare lacks one.
+	var bestFlight models.FlightResult
+	var bestCost float64
+	var bestRated bool
+	for _, f := range c.flights {
+		if f.Price <= 0 {
+			continue
+		}
+		cost, _, rated := allInWith(f, firstAirline(f), flights.BagsOf(f), ffStatuses)
+		if !rated {
+			cost = f.Price
+		}
+		if bestFlight.Price <= 0 || (rated && !bestRated) || (rated == bestRated && cost < bestCost) {
+			bestFlight, bestCost, bestRated = f, cost, rated
 		}
 	}
 	if bestFlight.Price <= 0 {
@@ -103,35 +123,19 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	}
 
 	// Compute baggage costs via AllInCostIn.
-	ffStatuses := convertFFStatuses(input.FFStatuses)
-	airlineCode := ""
-	if len(bestFlight.Legs) > 0 {
-		airlineCode = bestFlight.Legs[0].AirlineCode
-	}
-
-	needCarryOn := !input.CarryOnOnly
-	allInWith := func(airlineCode string, statuses []baggage.FFStatus) (float64, bool) {
-		allIn, _, ok := allInCostIn(
-			ctx,
-			bestFlight.Price,
-			bestFlight.Currency,
-			airlineCode,
-			input.NeedCheckedBag,
-			needCarryOn,
-			statuses,
-			int(guests),
-		)
-		return allIn, ok
-	}
-	allIn, rated := allInWith(airlineCode, ffStatuses)
-	if !rated {
+	airlineCode, fareBags := firstAirline(bestFlight), flights.BagsOf(bestFlight)
+	allIn, breakdown, rated := allInWith(bestFlight, airlineCode, fareBags, ffStatuses)
+	switch {
+	case !rated:
 		allIn = bestFlight.Price
 		c.strategy += bagFeeLeftOut
+	case strings.Contains(breakdown, baggage.Estimate):
+		c.strategy += bagFeeEstimated
 	}
-	if _, known := baggage.Get(airlineCode); !known {
+	if _, known := baggage.Get(airlineCode); !known && !fareBags.Stated() {
 		if dearest := dearestBagAirline(input.NeedCheckedBag, needCarryOn); dearest != "" {
 			c.strategy += bagFeeUnknown
-			if most, ok := allInWith(dearest, nil); ok {
+			if most, _, ok := allInWith(bestFlight, dearest, baggage.FareBags{}, nil); ok {
 				c.unknownBagFee = most - bestFlight.Price
 			}
 		}
@@ -143,12 +147,20 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	}
 
 	// FF savings: difference between cost without FF and cost with FF.
-	if without, ok := allInWith(airlineCode, nil); ok && rated && without > allIn {
+	if without, _, ok := allInWith(bestFlight, airlineCode, fareBags, nil); ok && rated && without > allIn {
 		c.ffSavings = without - allIn
 	}
 
 	// All-in = base + bags + transfer cost. The FF benefit is already in allIn.
 	c.allInCost = allIn + c.transferCost
+}
+
+// firstAirline is the airline of the first flight, or "" when it is not known.
+func firstAirline(f models.FlightResult) string {
+	if len(f.Legs) == 0 {
+		return ""
+	}
+	return f.Legs[0].AirlineCode
 }
 
 // rankCandidates sorts by all-in cost and returns the top N options.

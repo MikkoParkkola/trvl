@@ -9,18 +9,23 @@ import (
 
 // AirlineBaggage holds carry-on and checked baggage rules for an airline.
 type AirlineBaggage struct {
-	Code              string  `json:"code"`                // IATA airline code, e.g. "KL"
-	Name              string  `json:"name"`                // Full name, e.g. "KLM"
-	CarryOnMaxKg      float64 `json:"carry_on_max_kg"`     // Max carry-on weight in kg (0 = no weight limit)
-	CarryOnDimensions string  `json:"carry_on_dimensions"` // e.g. "55x35x25 cm"
-	PersonalItem      bool    `json:"personal_item"`       // True if extra personal/handbag item allowed
-	CheckedIncluded   int     `json:"checked_included"`    // Number of checked bags included (0 = none)
-	CheckedFee        float64 `json:"checked_fee_eur"`     // EUR for first checked bag (0 = included or unknown)
-	OverheadOnly      bool    `json:"overhead_only"`       // True if only small under-seat bag is free in base fare
+	Code              string  `json:"code"`                        // IATA airline code, e.g. "KL"
+	Name              string  `json:"name"`                        // Full name, e.g. "KLM"
+	CarryOnMaxKg      float64 `json:"carry_on_max_kg"`             // Max cabin bag weight in kg (0 = none stated)
+	CarryOnDimensions string  `json:"carry_on_dimensions"`         // Cabin bag, e.g. "55x35x25 cm"
+	SmallBag          string  `json:"small_bag,omitempty"`         // Size of the free bag under the seat; empty = not known
+	PersonalItem      bool    `json:"personal_item"`               // True if the airline states a free small bag under the seat
+	CheckedIncluded   int     `json:"checked_included"`            // Number of checked bags included (0 = none)
+	CheckedKg         float64 `json:"checked_kg,omitempty"`        // Weight of the included checked bag
+	CheckedFee        float64 `json:"checked_fee_eur"`             // EUR for first checked bag (0 = included or unknown)
+	OverheadOnly      bool    `json:"overhead_only"`               // True if only small under-seat bag is free in base fare
+	CabinUnconfirmed  bool    `json:"cabin_unconfirmed,omitempty"` // True if the cabin bag of the cheapest fare could not be read
+	CheckedOn         string  `json:"checked_on,omitempty"`        // Day the rules were read on the airline's own page
 	Notes             string  `json:"notes"`
 }
 
-// database holds all known airline baggage rules, keyed by IATA code.
+// database holds the rules of each airline's cheapest economy fare, keyed by IATA
+// code. An entry with CheckedOn was read on the airline's own page that day.
 var database = map[string]AirlineBaggage{
 	// --- Full-service European carriers ---
 	"KL": {
@@ -28,196 +33,208 @@ var database = map[string]AirlineBaggage{
 		Name:              "KLM",
 		CarryOnMaxKg:      12,
 		CarryOnDimensions: "55x35x25 cm",
+		SmallBag:          "40x30x15 cm",
 		PersonalItem:      true,
-		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included; personal item (handbag/laptop bag) in addition to cabin bag.",
+		OverheadOnly:      true,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy Basic, sold on some routes, has no cabin bag. Light and up include one; the 12 kg count both bags together. Basic and Light have no checked bag.",
 	},
 	"AY": {
 		Code:              "AY",
 		Name:              "Finnair",
 		CarryOnMaxKg:      8,
 		CarryOnDimensions: "55x40x23 cm",
+		SmallBag:          "40x30x15 cm",
 		PersonalItem:      true,
-		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included on most fares; personal item allowed.",
+		OverheadOnly:      true,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy Superlight, the cheapest fare in Europe, has only the small bag. No checked bag on Superlight or Light.",
 	},
 	"AF": {
 		Code:              "AF",
 		Name:              "Air France",
 		CarryOnMaxKg:      12,
 		CarryOnDimensions: "55x35x25 cm",
+		SmallBag:          "40x30x15 cm",
 		PersonalItem:      true,
-		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included; personal item in addition to cabin bag.",
+		OverheadOnly:      true,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy Basic, sold on medium-haul flights, has no cabin bag; the 12 kg count both bags together. Basic and Light have no checked bag.",
 	},
 	"LH": {
 		Code:              "LH",
 		Name:              "Lufthansa",
 		CarryOnMaxKg:      8,
 		CarryOnDimensions: "55x40x23 cm",
+		SmallBag:          "40x30x15 cm",
 		PersonalItem:      true,
-		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included on most fares.",
+		OverheadOnly:      true,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy Basic has no cabin bag and no checked bag.",
 	},
 	"BA": {
 		Code:              "BA",
 		Name:              "British Airways",
 		CarryOnMaxKg:      0,
 		CarryOnDimensions: "56x45x25 cm",
-		PersonalItem:      false,
-		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "No weight limit on carry-on; 1x23kg checked bag included on most fare types.",
+		SmallBag:          "40x30x15 cm",
+		PersonalItem:      true,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy Basic has a cabin bag but no checked bag.",
 	},
 	"IB": {
 		Code:              "IB",
 		Name:              "Iberia",
 		CarryOnMaxKg:      10,
-		CarryOnDimensions: "56x45x25 cm",
+		CarryOnDimensions: "56x40x25 cm",
+		SmallBag:          "30x40x15 cm",
 		PersonalItem:      true,
-		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included on most fares.",
+		CheckedOn:         "2026-12-29",
+		Notes:             "All fares have a cabin bag; Basic has no checked bag.",
 	},
 	"LX": {
 		Code:              "LX",
 		Name:              "Swiss",
 		CarryOnMaxKg:      8,
 		CarryOnDimensions: "55x40x23 cm",
+		SmallBag:          "40x30x15 cm",
 		PersonalItem:      true,
-		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included on most fares.",
+		OverheadOnly:      true,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy Basic has no cabin bag and no checked bag.",
 	},
 	"OS": {
 		Code:              "OS",
 		Name:              "Austrian Airlines",
 		CarryOnMaxKg:      8,
 		CarryOnDimensions: "55x40x23 cm",
+		SmallBag:          "40x30x15 cm",
 		PersonalItem:      true,
-		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included on most fares.",
+		OverheadOnly:      true,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy Basic has no cabin bag and no checked bag.",
 	},
 	"LO": {
 		Code:              "LO",
 		Name:              "LOT Polish Airlines",
 		CarryOnMaxKg:      8,
 		CarryOnDimensions: "55x40x23 cm",
-		PersonalItem:      true,
+		PersonalItem:      false,
 		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included on most economy fares.",
+		CheckedKg:         23,
+		Notes:             "The cheapest fare may have no checked bag.",
 	},
 	"SK": {
 		Code:              "SK",
 		Name:              "SAS",
 		CarryOnMaxKg:      8,
 		CarryOnDimensions: "55x40x23 cm",
+		SmallBag:          "40x30x15 cm",
 		PersonalItem:      true,
-		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included; personal item allowed.",
+		OverheadOnly:      true,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Light has only the small bag (18 litres) within Europe; outside Europe it has a cabin bag too. No checked bag.",
 	},
 	"AZ": {
 		Code:              "AZ",
 		Name:              "ITA Airways",
 		CarryOnMaxKg:      8,
 		CarryOnDimensions: "55x35x25 cm",
-		PersonalItem:      true,
-		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included on most fares.",
+		SmallBag:          "30x40x15 cm",
+		PersonalItem:      false,
+		CheckedFee:        70,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy Light has no checked bag. The cabin bag was not confirmed for that fare.",
+		CabinUnconfirmed:  true,
 	},
 	"TP": {
 		Code:              "TP",
 		Name:              "TAP Portugal",
-		CarryOnMaxKg:      8,
-		CarryOnDimensions: "55x40x20 cm",
+		CarryOnMaxKg:      10,
+		CarryOnDimensions: "55x40x25 cm",
+		SmallBag:          "40x30x15 cm",
 		PersonalItem:      true,
-		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included on most fares.",
+		CheckedOn:         "2026-12-29",
+		Notes:             "The Discount fare has a cabin bag but no checked bag.",
 	},
 	"TK": {
 		Code:              "TK",
 		Name:              "Turkish Airlines",
 		CarryOnMaxKg:      8,
 		CarryOnDimensions: "55x40x23 cm",
-		PersonalItem:      true,
+		PersonalItem:      false,
 		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x23kg checked bag included on most fares.",
+		CheckedKg:         23,
+		Notes:             "The cheapest fare may have no checked bag.",
 	},
-
-	// --- Long-haul Gulf/Asia carriers ---
+	// --- Gulf and Asian carriers ---
 	"QR": {
 		Code:              "QR",
 		Name:              "Qatar Airways",
 		CarryOnMaxKg:      7,
 		CarryOnDimensions: "50x37x25 cm",
+		SmallBag:          "a small purse or briefcase",
 		PersonalItem:      true,
 		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x30kg checked bag included on most economy fares.",
+		CheckedKg:         20,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy Lite: 20 kg checked, or one piece of 23 kg to and from Africa and the Americas.",
 	},
 	"EK": {
 		Code:              "EK",
 		Name:              "Emirates",
 		CarryOnMaxKg:      7,
-		CarryOnDimensions: "55x38x20 cm",
-		PersonalItem:      true,
+		CarryOnDimensions: "55x38x22 cm",
+		PersonalItem:      false,
 		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x30kg checked bag included on most economy fares.",
+		CheckedKg:         20,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy Special: 20 kg checked, or one piece of 23 kg to and from the Americas and Africa.",
 	},
 	"SQ": {
 		Code:              "SQ",
 		Name:              "Singapore Airlines",
 		CarryOnMaxKg:      7,
-		CarryOnDimensions: "54x38x23 cm",
+		CarryOnDimensions: "115 cm for the three sides together",
+		SmallBag:          "40x30x10 cm",
 		PersonalItem:      true,
 		CheckedIncluded:   1,
-		CheckedFee:        0,
-		Notes:             "1x30kg checked bag included on most fares.",
+		CheckedKg:         25,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy Lite: 25 kg checked, or two pieces of 23 kg to and from the USA.",
 	},
-
-	// --- Low-cost carriers (LCC) ---
+	// --- Low-cost carriers ---
 	"FR": {
 		Code:              "FR",
 		Name:              "Ryanair",
 		CarryOnMaxKg:      10,
 		CarryOnDimensions: "55x40x20 cm",
-		PersonalItem:      false,
-		CheckedIncluded:   0,
-		CheckedFee:        35,
+		SmallBag:          "40x20x30 cm",
+		PersonalItem:      true,
 		OverheadOnly:      true,
-		Notes:             "Free small bag (40x20x25 cm) fits under seat only. 10kg overhead cabin bag requires Priority Boarding (~EUR 6-20). Checked bag from ~EUR 35.",
+		CheckedOn:         "2026-12-29",
+		Notes:             "A 10 kg cabin bag comes with Priority.",
 	},
 	"W6": {
 		Code:              "W6",
 		Name:              "Wizz Air",
 		CarryOnMaxKg:      10,
 		CarryOnDimensions: "55x40x23 cm",
-		PersonalItem:      false,
-		CheckedIncluded:   0,
-		CheckedFee:        30,
+		SmallBag:          "40x30x20 cm",
+		PersonalItem:      true,
 		OverheadOnly:      true,
-		Notes:             "Free small bag (40x30x20 cm) fits under seat only. 10kg overhead bag requires WIZZ Priority (~EUR 10-18). Checked bag from ~EUR 30.",
+		CheckedOn:         "2026-12-29",
+		Notes:             "A 10 kg cabin bag comes with WIZZ Priority.",
 	},
 	"U2": {
 		Code:              "U2",
 		Name:              "easyJet",
-		CarryOnMaxKg:      15,
 		CarryOnDimensions: "56x45x25 cm",
-		PersonalItem:      false,
-		CheckedIncluded:   0,
-		CheckedFee:        33,
-		Notes:             "15kg cabin bag included; small bag (45x36x20 cm) also allowed for free under seat. Checked bag from ~EUR 33.",
+		SmallBag:          "45x36x20 cm",
+		PersonalItem:      true,
+		OverheadOnly:      true,
+		CheckedOn:         "2026-12-29",
+		Notes:             "The free small bag may weigh 15 kg. The large cabin bag is a paid extra.",
 	},
 	"DY": {
 		Code:              "DY",
@@ -225,51 +242,52 @@ var database = map[string]AirlineBaggage{
 		CarryOnMaxKg:      10,
 		CarryOnDimensions: "55x40x23 cm",
 		PersonalItem:      false,
-		CheckedIncluded:   0,
-		CheckedFee:        30,
-		Notes:             "10kg carry-on included on LowFare+ and flex fares. LowFare base: small bag only. Checked bag from ~EUR 30.",
+		OverheadOnly:      true,
+		Notes:             "LowFare has a small bag only; LowFare+ and Flex have a cabin bag.",
 	},
 	"BT": {
 		Code:              "BT",
 		Name:              "airBaltic",
 		CarryOnMaxKg:      8,
 		CarryOnDimensions: "55x40x20 cm",
+		SmallBag:          "40x30x15 cm",
 		PersonalItem:      true,
-		CheckedIncluded:   0,
+		OverheadOnly:      true,
 		CheckedFee:        25,
-		Notes:             "8kg cabin bag + small personal item included. Checked bag fee from ~EUR 25.",
+		CheckedOn:         "2026-12-29",
+		Notes:             "Economy MINI, the cheapest fare, has only the small bag.",
 	},
 	"VY": {
 		Code:              "VY",
 		Name:              "Vueling",
 		CarryOnMaxKg:      10,
 		CarryOnDimensions: "55x40x20 cm",
-		PersonalItem:      false,
-		CheckedIncluded:   0,
-		CheckedFee:        30,
-		Notes:             "10kg cabin bag on Optima/TimeFlex fares; Basic fare includes small bag only. Checked bag from ~EUR 30.",
+		SmallBag:          "40x30x20 cm",
+		PersonalItem:      true,
+		OverheadOnly:      true,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Fly Light has only the small bag.",
 	},
-
-	// --- US low-cost carriers ---
 	"F9": {
 		Code:              "F9",
 		Name:              "Frontier Airlines",
 		CarryOnMaxKg:      16,
 		CarryOnDimensions: "24x16x10 in (61x41x25 cm)",
-		PersonalItem:      false,
-		CheckedIncluded:   0,
-		CheckedFee:        45,
-		Notes:             "35 lb (~16 kg) carry-on; personal item (18x14x8 in) free. Carry-on fee ~USD 45 unless bundled.",
+		SmallBag:          "14x18x8 in (36x46x20 cm)",
+		PersonalItem:      true,
+		OverheadOnly:      true,
+		CheckedOn:         "2026-12-29",
+		Notes:             "Carry-on (35 lb) and checked bags are paid extras.",
 	},
 	"B6": {
 		Code:              "B6",
 		Name:              "JetBlue",
 		CarryOnMaxKg:      0,
 		CarryOnDimensions: "22x14x9 in (56x36x23 cm)",
+		SmallBag:          "17x13x8 in (43x33x20 cm)",
 		PersonalItem:      true,
-		CheckedIncluded:   0,
-		CheckedFee:        35,
-		Notes:             "No weight limit on carry-on; 1 personal item free. Checked bag from USD 35 (Blue Basic: no carry-on overhead).",
+		CheckedOn:         "2026-12-29",
+		Notes:             "All fares have a carry-on. First checked bag from USD 50.",
 	},
 }
 
@@ -324,8 +342,11 @@ func BaggageNote(airlineCode string) string {
 	if ab.OverheadOnly {
 		return fmt.Sprintf("⚠️  %s base fare: only small under-seat bag free — overhead cabin bag costs extra", ab.Name)
 	}
+	if ab.cabinOpen() {
+		return fmt.Sprintf("%s: check on its site whether the cheapest fare has a cabin bag", ab.Name)
+	}
 	if ab.CarryOnMaxKg == 0 {
-		return fmt.Sprintf("✓ %s allows carry-on with no weight limit", ab.Name)
+		return fmt.Sprintf("✓ %s allows a cabin bag", ab.Name)
 	}
 	return fmt.Sprintf("✓ %s allows %s carry-on — fits hidden city restriction", ab.Name, formatKg(ab.CarryOnMaxKg))
 }
@@ -336,3 +357,74 @@ func formatKg(kg float64) string {
 	}
 	return fmt.Sprintf("%.1fkg", kg)
 }
+
+// Lines describes the rules in plain sentences, for the terminal and for
+// assistants alike.
+func (ab AirlineBaggage) Lines() []string {
+	small := "one small bag under the seat"
+	if ab.SmallBag != "" {
+		small += ", " + ab.SmallBag
+	}
+	if !ab.PersonalItem {
+		small += " (not confirmed)"
+	}
+	cabin := ab.CarryOnDimensions
+	if ab.CarryOnMaxKg > 0 {
+		cabin = formatKg(ab.CarryOnMaxKg) + ", " + cabin
+	}
+	free, extra := "Free:       "+small, ""
+	if ab.OverheadOnly {
+		extra = "Cabin bag:  costs extra (" + cabin + ")"
+	} else {
+		extra = "Cabin bag:  free (" + cabin + ")"
+	}
+	if ab.cabinOpen() {
+		extra += ", not confirmed"
+	}
+	checked := "Checked:    costs extra"
+	switch {
+	case ab.CheckedIncluded > 0:
+		checked = "Checked:    free (" + ab.checkedAllowance() + ")"
+	case ab.CheckedFee > 0:
+		checked += fmt.Sprintf(", from about EUR %.0f", ab.CheckedFee)
+	}
+	lines := []string{free, extra, checked, ab.Notes}
+	if ab.CheckedOn == "" {
+		return append(lines, "trvl could not read these rules on the airline's own site. Check there before you book.")
+	}
+	return append(lines, "Cheapest economy fare, read on the airline's own site on "+ab.CheckedOn+". Dearer fares include more.")
+}
+
+// Row is the short form of the rules for a list of airlines: whether the cabin
+// bag is free, and what a checked bag takes.
+func (ab AirlineBaggage) Row() (cabin, checked string) {
+	cabin, checked = "free", "costs extra"
+	if ab.OverheadOnly {
+		cabin = "costs extra"
+	}
+	if ab.cabinOpen() {
+		cabin += " (not confirmed)"
+	}
+	switch {
+	case ab.CheckedIncluded > 0:
+		checked = ab.checkedAllowance() + " free"
+	case ab.CheckedFee > 0:
+		checked = fmt.Sprintf("from ~EUR %.0f", ab.CheckedFee)
+	}
+	if ab.CheckedOn == "" {
+		checked += " (not confirmed)"
+	}
+	return cabin, checked
+}
+
+// checkedAllowance is the free checked weight, by the piece when there are
+// several.
+func (ab AirlineBaggage) checkedAllowance() string {
+	if ab.CheckedIncluded > 1 {
+		return fmt.Sprintf("%d x %s", ab.CheckedIncluded, formatKg(ab.CheckedKg))
+	}
+	return formatKg(ab.CheckedKg)
+}
+
+// cabinOpen reports whether the cabin bag of the cheapest fare is not confirmed.
+func (ab AirlineBaggage) cabinOpen() bool { return ab.CabinUnconfirmed || ab.CheckedOn == "" }

@@ -52,7 +52,9 @@ type Preferences struct {
 
 	// Currency & locale
 	DisplayCurrency string `json:"display_currency"` // "EUR"
-	Locale          string `json:"locale"`           // "en-FI"
+	// CurrencyChosen tells a currency the user picked from the preset one.
+	CurrencyChosen bool   `json:"currency_chosen,omitempty"`
+	Locale         string `json:"locale"` // "en-FI"
 
 	// Loyalty programmes
 	LoyaltyAirlines       []string              `json:"loyalty_airlines,omitempty"`        // IATA codes, e.g. ["KL", "AY"]
@@ -282,6 +284,8 @@ func LoadFrom(path string) (*Preferences, error) {
 	if p.MinHotelRating > 0 && p.MinHotelRating <= 5 {
 		p.MinHotelRating *= 2
 	}
+
+	p.homeAirportsAsCodes()
 
 	// Default-populate NearbyAirports when not set.
 	if len(p.NearbyAirports) == 0 {

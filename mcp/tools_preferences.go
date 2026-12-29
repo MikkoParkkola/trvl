@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/MikkoParkkola/trvl/internal/preferences"
@@ -190,7 +191,7 @@ You MUST confirm with the user before calling this tool. Never update silently.`
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
-				"home_airports":       {Type: "string", Description: "JSON array of IATA codes, e.g. [\"HEL\",\"AMS\"]. Replaces existing list."},
+				"home_airports":       {Type: "string", Description: "JSON array of airport codes or city names, the main one first, e.g. [\"HEL\",\"AMS\"]. Replaces existing list. The first home saved also sets display_currency to that country's, unless the user chose one."},
 				"home_cities":         {Type: "string", Description: "JSON array of city names, e.g. [\"Helsinki\",\"Amsterdam\"]. Replaces existing list."},
 				"carry_on_only":       {Type: "boolean", Description: "True if user only travels with carry-on luggage."},
 				"prefer_direct":       {Type: "boolean", Description: "True if user prefers direct flights over connections."},
@@ -308,15 +309,30 @@ func handleUpdatePreferencesWithPath(args map[string]any, path string, progress 
 		return nil, nil, fmt.Errorf("load preferences: %w", err)
 	}
 
+	if code := argString(args, "display_currency"); code != "" && len(code) != 3 {
+		return nil, nil, fmt.Errorf("display_currency must be a 3-letter ISO code (e.g. EUR)")
+	}
+
 	// Merge provided fields.
+	homes, currency := p.HomeAirports, p.DisplayCurrency
 	updated := mergePreferenceArgs(p, args)
+	summary := "Preferences updated."
+	if _, given := args["home_airports"]; given {
+		typed := updated.HomeAirports
+		updated.HomeAirports = homes
+		if err := updated.SetHomeAirports(typed); err != nil {
+			return nil, nil, err
+		}
+		if !updated.CurrencyChosen && updated.DisplayCurrency != currency {
+			summary += " Prices are now shown in " + updated.DisplayCurrency + "."
+		}
+	}
 
 	// Save.
 	if err := preferences.SaveTo(resolvedPath, updated); err != nil {
 		return nil, nil, fmt.Errorf("save preferences: %w", err)
 	}
 
-	summary := "Preferences updated."
 	content, err := buildAnnotatedContentBlocks(summary, updated)
 	if err != nil {
 		return nil, nil, err
@@ -410,7 +426,8 @@ func mergePreferenceArgs(p *preferences.Preferences, args map[string]any) *prefe
 	// Simple strings.
 	if v, ok := args["display_currency"]; ok {
 		if s, ok := v.(string); ok && s != "" {
-			p.DisplayCurrency = s
+			p.DisplayCurrency = strings.ToUpper(s)
+			p.CurrencyChosen = true
 		}
 	}
 	if v, ok := args["locale"]; ok {

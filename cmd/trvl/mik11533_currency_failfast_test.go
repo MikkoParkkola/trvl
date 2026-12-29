@@ -85,7 +85,7 @@ func TestMIK11533_AllInIsNotAvailableWhenTheFeeCannotBeConverted(t *testing.T) {
 	models.UseColor = false
 	saved := allInCostIn
 	t.Cleanup(func() { allInCostIn = saved })
-	allInCostIn = func(context.Context, float64, string, string, bool, bool, []baggage.FFStatus, int) (float64, string, bool) {
+	allInCostIn = func(context.Context, float64, string, string, baggage.FareBags, bool, bool, []baggage.FFStatus, int) (float64, string, bool) {
 		return 0, "", false
 	}
 	result := &models.FlightSearchResult{

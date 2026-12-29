@@ -688,7 +688,7 @@ func searchByNameCore(ctx context.Context, from, to, date string, opts SearchOpt
 
 	// Collapse the same physical connection returned by multiple providers into
 	// one route carrying every provider as a PriceSource (cheapest headline).
-	allRoutes = models.ResolveGroundSources(allRoutes)
+	allRoutes = dropUnpricedTwins(models.ResolveGroundSources(allRoutes))
 
 	// Sort by comparable price (cross-currency truthful). See sortGroundRoutes.
 	sortGroundRoutes(allRoutes)

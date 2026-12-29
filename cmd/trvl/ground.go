@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/ground"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -44,8 +45,14 @@ Examples:
   trvl ground Prague Budapest 2026-07-01 --max-price 30`,
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			from := args[0]
-			to := args[1]
+			from, err := cityArg(args[0])
+			if err != nil {
+				return err
+			}
+			to, err := cityArg(args[1])
+			if err != nil {
+				return err
+			}
 			date := args[2]
 
 			opts := ground.SearchOptions{
@@ -147,6 +154,10 @@ func printGroundTable(ctx context.Context, targetCurrency string, result *models
 	headers := []string{"Price", "Duration", "Type", "Provider", "Transfers", "Departs", "Arrives", "Seats"}
 	models.FormatTable(os.Stdout, headers, rows)
 
+	if line := quickestLine(result.Routes); line != "" {
+		fmt.Println(line)
+	}
+
 	for _, o := range result.Offers {
 		fmt.Println(o.Line())
 	}
@@ -225,7 +236,7 @@ func prepareGroundRows(ctx context.Context, targetCurrency string, routes []mode
 		}
 
 		depTime := formatGroundTime(r.Departure.Time)
-		arrTime := formatGroundTime(r.Arrival.Time)
+		arrTime := formatGroundTime(r.Arrival.Time) + daysLater(r)
 
 		seats := "-"
 		if r.SeatsLeft != nil {
@@ -239,7 +250,7 @@ func prepareGroundRows(ctx context.Context, targetCurrency string, routes []mode
 			models.Green(price),
 			dur,
 			r.Type,
-			r.Provider,
+			r.Operators(),
 			transfers,
 			depTime,
 			arrTime,
@@ -248,6 +259,48 @@ func prepareGroundRows(ctx context.Context, targetCurrency string, routes []mode
 	}
 
 	return len(providers), provList, rows
+}
+
+// daysLater marks an arrival on a later day, such as " +1".
+func daysLater(r models.GroundRoute) string {
+	from, to := r.Departure.Time, r.Arrival.Time
+	if len(from) < 16 || len(to) < 16 {
+		return ""
+	}
+	a, errA := time.Parse(time.DateOnly, from[:10])
+	b, errB := time.Parse(time.DateOnly, to[:10])
+	if errA != nil || errB != nil || !b.After(a) {
+		return ""
+	}
+	return fmt.Sprintf(" +%d", int(b.Sub(a).Hours()/24))
+}
+
+// quickestLine names the quickest route when the table, which puts the cheapest
+// first and routes without a fare last, does not open with it.
+func quickestLine(routes []models.GroundRoute) string {
+	best := -1
+	for i, r := range routes {
+		if r.Duration > 0 && (best < 0 || r.Duration < routes[best].Duration) {
+			best = i
+		}
+	}
+	if best <= 0 || routes[best].Duration == routes[0].Duration {
+		return ""
+	}
+	r := routes[best]
+	line := "Quickest"
+	if r.Direction != "" {
+		line += " " + r.Direction
+	}
+	line += fmt.Sprintf(": %s, %s", r.Type, formatDuration(r.Duration))
+	if len(r.Departure.Time) >= 16 && len(r.Arrival.Time) >= 16 {
+		line += fmt.Sprintf(", %s to %s%s", formatGroundTime(r.Departure.Time), formatGroundTime(r.Arrival.Time), daysLater(r))
+	}
+	line += " with " + r.Operators()
+	if r.Price <= 0 || r.PriceProvenance == models.PriceUnavailable {
+		line += " (trvl has no price for it)"
+	}
+	return line
 }
 
 func formatGroundTime(isoTime string) string {

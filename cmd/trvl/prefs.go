@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/preferences"
 	"github.com/spf13/cobra"
 )
@@ -23,16 +24,22 @@ to hotel searches, flight origin defaults, and currency display.
 
 Examples:
   trvl prefs                              # show all preferences
-  trvl prefs set home_airports HEL,AMS   # set home airports
+  trvl prefs set home Helsinki            # your home airport, by city or code
   trvl prefs set carry_on_only true       # boolean preference
   trvl prefs set min_hotel_rating 8.0    # numeric preference (0-10 scale)
-  trvl prefs set display_currency EUR    # set display currency
+  trvl prefs set currency EUR             # set display currency
   trvl prefs set preferred_districts Prague=Prague 1,Prague 2,Prague 5
   trvl prefs edit                        # open in $EDITOR
   trvl prefs init                        # interactive first-time setup`,
 		RunE: runPrefsShow,
 	}
 
+	cmd.AddCommand(&cobra.Command{
+		Use:   "show",
+		Short: "Show current preferences, as prefs alone does",
+		Args:  cobra.NoArgs,
+		RunE:  runPrefsShow,
+	})
 	cmd.AddCommand(prefsSetCmd())
 	cmd.AddCommand(prefsEditCmd())
 	cmd.AddCommand(prefsInitCmd())
@@ -63,7 +70,7 @@ func prefsSetCmd() *cobra.Command {
 		Long: `Set a preference by key name. Value is interpreted based on the field type.
 
 Supported keys:
-  home_airports       comma-separated IATA codes (e.g. HEL,AMS)
+  home                city or airport code, comma-separated, the main one first (e.g. Helsinki,AMS)
   home_cities         comma-separated city names (e.g. Helsinki,Amsterdam)
   carry_on_only       true/false
   prefer_direct       true/false
@@ -72,7 +79,7 @@ Supported keys:
   fast_wifi_needed    true/false
   min_hotel_stars     integer 0-5
   min_hotel_rating    decimal 0-10 (e.g. 8.0)
-  display_currency    3-letter currency code (e.g. EUR)
+  currency            3-letter currency code (e.g. EUR)
   locale              locale string (e.g. en-FI)
   loyalty_airlines    comma-separated IATA codes (e.g. KL,AY)
   loyalty_hotels      comma-separated programme names (e.g. "Marriott Bonvoy,IHG")
@@ -91,6 +98,7 @@ func runPrefsSet(_ *cobra.Command, args []string) error {
 		return fmt.Errorf("load preferences: %w", err)
 	}
 
+	currency := p.DisplayCurrency
 	if err := applyPreference(p, key, value); err != nil {
 		return err
 	}
@@ -99,15 +107,29 @@ func runPrefsSet(_ *cobra.Command, args []string) error {
 		return fmt.Errorf("save preferences: %w", err)
 	}
 
+	if key == "home" || key == "home_airports" {
+		// The names show at once when a city meant another place.
+		shown := make([]string, len(p.HomeAirports))
+		for i, code := range p.HomeAirports {
+			shown[i] = code + " (no airport trvl knows)"
+			if a, ok := models.LookupAirport(code); ok {
+				shown[i] = fmt.Sprintf("%s (%s, %s)", code, a.Name, a.Country)
+			}
+		}
+		value = strings.Join(shown, ", ")
+	}
 	fmt.Printf("Set %s = %s\n", key, value)
+	if key != "currency" && p.DisplayCurrency != currency {
+		fmt.Printf("Prices are now shown in %s. To change that: trvl prefs set currency %s\n", p.DisplayCurrency, currency)
+	}
 	return nil
 }
 
 // applyPreference applies a single key=value update to p.
 func applyPreference(p *preferences.Preferences, key, value string) error {
 	switch key {
-	case "home_airports":
-		p.HomeAirports = splitAndTrim(value)
+	case "home_airports", "home":
+		return p.SetHomeAirports(splitAndTrim(value))
 	case "home_cities":
 		p.HomeCities = splitAndTrim(value)
 	case "carry_on_only":
@@ -152,11 +174,12 @@ func applyPreference(p *preferences.Preferences, key, value string) error {
 			return fmt.Errorf("min_hotel_rating must be a number 0-10")
 		}
 		p.MinHotelRating = f
-	case "display_currency":
+	case "display_currency", "currency":
 		if len(value) != 3 {
 			return fmt.Errorf("display_currency must be a 3-letter ISO code (e.g. EUR)")
 		}
 		p.DisplayCurrency = strings.ToUpper(value)
+		p.CurrencyChosen = true
 	case "locale":
 		p.Locale = value
 	case "loyalty_airlines":
@@ -251,9 +274,12 @@ func runPrefsInit(_ *cobra.Command, _ []string) error {
 		return err
 	}
 
-	p.HomeAirports = promptStringSlice(scanner, "Home airports (IATA codes, comma-separated)", p.HomeAirports)
+	if err := p.SetHomeAirports(promptStringSlice(scanner, "Home airports (cities or airport codes, comma-separated)", p.HomeAirports)); err != nil {
+		fmt.Printf("  Not saved: %v\n", err)
+	}
 	p.HomeCities = promptStringSlice(scanner, "Home cities (comma-separated)", p.HomeCities)
 	p.DisplayCurrency = promptString(scanner, "Display currency (e.g. EUR, USD)", p.DisplayCurrency)
+	p.CurrencyChosen = true
 	p.Locale = promptString(scanner, "Locale (e.g. en-FI)", p.Locale)
 	p.CarryOnOnly = promptBool(scanner, "Carry-on only?", p.CarryOnOnly)
 	p.PreferDirect = promptBool(scanner, "Prefer direct flights?", p.PreferDirect)

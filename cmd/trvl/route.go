@@ -44,8 +44,14 @@ Examples:
   trvl route HEL BCN 2026-07-01 --avoid bus --sort duration`,
 		Args: cobra.RangeArgs(2, 3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			origin := args[0]
-			dest := args[1]
+			origin, err := cityArg(args[0])
+			if err != nil {
+				return err
+			}
+			dest, err := cityArg(args[1])
+			if err != nil {
+				return err
+			}
 			date := time.Now().AddDate(0, 0, 1).Format("2006-01-02")
 			if len(args) >= 3 {
 				date = args[2]

@@ -227,20 +227,45 @@ type FFStatus struct {
 	Tier     string // "gold", "sapphire", "silver", "elite_plus", etc.
 }
 
+// typicalCheckedFee stands in for a fee trvl does not know, in EUR. The known
+// fees in the table run from 25 to 70. Leaving it out would make the airline
+// look cheaper than those whose fee is known.
+const typicalCheckedFee = 40
+
+// Estimate marks a fee that stands in for one trvl does not know.
+const Estimate = "(estimate)"
+
+// FareBags is what a fare itself says about its bags. It overrides the airline's
+// rules, which describe the cheapest fare only. A nil field is not stated.
+type FareBags struct {
+	CabinBag *bool // a cabin bag is included
+	Checked  *int  // how many checked bags are included
+}
+
+// Stated reports whether the fare says enough to do without the airline's rules.
+func (b FareBags) Stated() bool { return b.CabinBag != nil && b.Checked != nil }
+
 // AllInCost computes the total flight cost including baggage fees, adjusted
 // for the traveller's FF status benefits across all their programmes.
 //
 // A user with SkyTeam Gold + Oneworld Sapphire gets free bags on both
 // KLM (SkyTeam) and Finnair (Oneworld). The function finds the best
 // matching status for the given airline's alliance.
-func AllInCost(baseFare float64, airlineCode string, needCheckedBag, needCarryOn bool, ffStatuses []FFStatus) (float64, string) {
+func AllInCost(baseFare float64, airlineCode string, fare FareBags, needCheckedBag, needCarryOn bool, ffStatuses []FFStatus) (float64, string) {
 	if baseFare <= 0 {
 		return 0, ""
 	}
 
 	ab, hasRules := Get(airlineCode)
-	if !hasRules {
+	if !hasRules && !fare.Stated() {
 		return baseFare, ""
+	}
+	if fare.CabinBag != nil {
+		ab.OverheadOnly = !*fare.CabinBag
+	}
+	checkedKnown := ab.CheckedOn != ""
+	if fare.Checked != nil {
+		ab.CheckedIncluded, checkedKnown = *fare.Checked, true
 	}
 
 	total := baseFare
@@ -255,9 +280,14 @@ func AllInCost(baseFare float64, airlineCode string, needCheckedBag, needCarryOn
 
 	if needCheckedBag {
 		freeChecked := ab.CheckedIncluded + benefit.ExtraCheckedBags
-		if freeChecked <= 0 && ab.CheckedFee > 0 {
+		switch {
+		case freeChecked > 0:
+		case ab.CheckedFee > 0:
 			total += ab.CheckedFee
 			extras = append(extras, fmt.Sprintf("+€%.0f checked bag", ab.CheckedFee))
+		default:
+			total += typicalCheckedFee
+			extras = append(extras, fmt.Sprintf("+€%d checked bag %s", typicalCheckedFee, Estimate))
 		}
 		if freeChecked > 1 && benefit.ExtraCheckedBags > 0 {
 			extras = append(extras, "extra bag free (FF status)")
@@ -267,6 +297,9 @@ func AllInCost(baseFare float64, airlineCode string, needCheckedBag, needCarryOn
 	if len(extras) == 0 {
 		if benefit.ExtraCheckedBags > 0 {
 			return total, "bags included + FF extra bag"
+		}
+		if needCheckedBag && !checkedKnown {
+			return total, "bags included (not confirmed)"
 		}
 		return total, "bags included"
 	}

@@ -7,13 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `trvl ground` names the quickest trip below the table when the list does not start with it, and marks an arrival on the next day with +1 (MIK-12039).
+
 ### Changed
 
+- The first home you save also sets the currency: New York gives dollars, London pounds. A command with `--currency` uses the saved currency when you type none; `trvl ground`, `trvl cars` and others gave euros. A currency you have chosen stays, and `trvl prices` compares `--current-price` in the currency of the held booking (MIK-12050).
 - A hotel search asks Google Hotels for 3 result pages instead of 9. The other 6 came from Google's two other sort orders, which returned nearly the same hotels: in tests they added 7 of 47 in Lisbon and 2 of 27 in Tampere, none cheaper. This also sends Google fewer requests, which it limits (MIK-11819).
 - A hotel search looks up room prices only for hotels where a source can answer: those with a Booking.com page, or all of the top 5 with a SerpAPI key. It stops 9 seconds after the search began. Without either it used to spend about 5 seconds and find nothing. `trvl rooms` still tries every source (MIK-11819).
 
 ### Fixed
 
+- A train with a price is no longer listed a second time without one, such as the 07:36 from Berlin to Munich (MIK-12051).
+- Without a Skyscanner partner key, which travellers cannot get, `trvl cars` ends with a link to compare the prices for that airport and those dates. It used to stop at "SKYSCANNER_API_KEY is not configured". `trvl prefs show` works, too (MIK-12048).
+- `home` works wherever a command asks for a city, such as `trvl weather home` or `trvl ground home Prague 2027-05-01`: it stands for your saved home. trvl used to look up a place called "home" and showed its weather without a warning (MIK-12046).
+- When the first command of a day is a quick one, such as `trvl --help`, or has no connection, the next command sends the anonymous daily count. trvl used to skip that day (MIK-12044).
+- `trvl prefs set home Helsinki` works, by city or airport code, and `home` works as the origin of every command that takes one airport. A city used to be saved as typed, and later searches then asked for an airport called "HELSINKI"; a name that is no airport is now refused, also from AI assistants (MIK-12043).
+- `trvl setup` no longer saves Helsinki as the home airport of everyone who presses Enter (MIK-12043).
+- Trains and buses found through Transitous show who runs them, such as Renfe or iryo, so you know where to buy the ticket. trvl read the name from the wrong field and showed "transitous" (MIK-12039).
+- Train and bus times from Transitous and from the Finnish railways (VR) are the local time at each stop. trvl showed them in UTC: an hour early in most of Europe in winter, two in Finland and in summer, and five or more off in America and Asia (MIK-12038).
+- `trvl airport-transfer` starts at the airport's own station. From Rome Fiumicino it offered only a taxi, although a train takes 32 minutes, and from Copenhagen it missed the 15-minute train. When it finds no timetable at all, it says there may still be a train or bus (MIK-12038).
+- `trvl airport-transfer --arrival-after` looks for trains and buses from that time on, also past midnight. It used to look at the morning and then drop what it found (MIK-12038).
+- A search for trains and buses starts in the morning of the place you leave from, or now if that is later today (MIK-12038).
+- Baggage rules match the airlines' own pages, read on 2026-12-29 for 21 of 24 airlines. trvl said a cabin bag or a checked bag came with the cheapest fare on airlines where both cost extra, such as Lufthansa, KLM and Finnair, and gave a cabin bag to easyJet passengers who pay for one. Fees that no airline page confirmed are gone. `trvl baggage` now shows the size of the free small bag, and says which airlines could not be checked (MIK-12040).
+- The total with a checked bag adds a typical fee, marked as an estimate, when the cheapest fare has no checked bag and trvl does not know the fee. It used to say "bags included" (MIK-12040).
+- `require_checked_bag` finds fares with a free checked bag again, and `checked_bags_included` and `carry_on_included` are right. trvl took the cabin bag Google states for a fare for a checked one. The total with bags now uses what the fare states, and the airline's rules only when it states nothing (MIK-12041).
+- `trvl optimize` picks the cheapest flight with the bags you need counted, and says when a bag fee is an estimate (MIK-12041).
 - When Google refuses a hotel search, that search no longer asks for room prices through a relay set with `GOOGLE_HOTELS_DETAIL_API_BASE` (MIK-11819).
 
 ## [1.39.0] - 2026-12-29

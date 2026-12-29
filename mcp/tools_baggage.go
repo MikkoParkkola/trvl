@@ -18,7 +18,7 @@ func getBaggageRulesTool() ToolDef {
 			Type: "object",
 			Properties: map[string]Property{
 				"airline_code":  {Type: "string", Description: "Airline code or name (e.g. KL, FR, Finnair) or \"all\" to list all airlines"},
-				"carry_on_only": {Type: "boolean", Description: "When listing all airlines, return only carriers that include a full overhead cabin bag in the base fare (excludes low-cost carriers that charge extra for the overhead bag). Ignored for single-airline lookups."},
+				"carry_on_only": {Type: "boolean", Description: "When listing all airlines, return only carriers whose cheapest fare includes an overhead cabin bag. Ignored for single-airline lookups."},
 			},
 			Required: []string{"airline_code"},
 		},
@@ -41,6 +41,10 @@ func baggageOutputSchema() interface{} {
 			"carry_on_max_kg":     schemaNum(),
 			"carry_on_dimensions": schemaString(),
 			"personal_item":       schemaBool(),
+			"small_bag":           schemaString(),
+			"cabin_unconfirmed":   schemaBool(),
+			"checked_kg":          schemaNum(),
+			"checked_on":          schemaString(),
 			"checked_included":    schemaInt(),
 			"checked_fee_eur":     schemaNum(),
 			"overhead_only":       schemaBool(),
@@ -109,59 +113,18 @@ func buildBaggageSummaryOne(ab baggage.AirlineBaggage) string {
 	var sb strings.Builder
 	_, _ = fmt.Fprintf(&sb, "Baggage rules for %s (%s):\n\n", ab.Name, ab.Code)
 
-	carryOn := "no weight limit"
-	if ab.CarryOnMaxKg > 0 {
-		carryOn = fmt.Sprintf("%.0f kg", ab.CarryOnMaxKg)
-	}
-	if ab.CarryOnDimensions != "" {
-		carryOn += ", " + ab.CarryOnDimensions
-	}
-	_, _ = fmt.Fprintf(&sb, "  Carry-on: %s\n", carryOn)
-
-	if ab.PersonalItem {
-		sb.WriteString("  Personal item: yes (handbag/laptop bag)\n")
-	} else {
-		sb.WriteString("  Personal item: no\n")
-	}
-
-	if ab.CheckedIncluded > 0 {
-		_, _ = fmt.Fprintf(&sb, "  Checked bags: %d included (23 kg)\n", ab.CheckedIncluded)
-	} else if ab.CheckedFee > 0 {
-		_, _ = fmt.Fprintf(&sb, "  Checked bags: not included, from EUR %.0f\n", ab.CheckedFee)
-	} else {
-		sb.WriteString("  Checked bags: not included\n")
-	}
-
-	if ab.OverheadOnly {
-		sb.WriteString("\n  WARNING: Base fare only includes small under-seat bag. Overhead cabin bag costs extra.\n")
-	}
-
-	if ab.Notes != "" {
-		_, _ = fmt.Fprintf(&sb, "\n  Notes: %s\n", ab.Notes)
+	for _, line := range ab.Lines() {
+		sb.WriteString("  " + line + "\n")
 	}
 	return sb.String()
 }
 
 func buildBaggageSummaryAll(airlines []baggage.AirlineBaggage) string {
 	var sb strings.Builder
-	_, _ = fmt.Fprintf(&sb, "Baggage rules for %d airlines:\n\n", len(airlines))
+	_, _ = fmt.Fprintf(&sb, "Baggage rules for %d airlines, cheapest economy fare.\n\n", len(airlines))
 	for _, ab := range airlines {
-		carryOn := "no limit"
-		if ab.CarryOnMaxKg > 0 {
-			carryOn = fmt.Sprintf("%.0fkg", ab.CarryOnMaxKg)
-		}
-		checked := "not included"
-		if ab.CheckedIncluded > 0 {
-			checked = fmt.Sprintf("%dx23kg included", ab.CheckedIncluded)
-		} else if ab.CheckedFee > 0 {
-			checked = fmt.Sprintf("~EUR%.0f", ab.CheckedFee)
-		}
-		lccMark := ""
-		if ab.OverheadOnly {
-			lccMark = " [LCC: overhead fee]"
-		}
-		_, _ = fmt.Fprintf(&sb, "  %s %-22s carry-on: %-6s  checked: %s%s\n",
-			ab.Code, ab.Name, carryOn, checked, lccMark)
+		cabin, checked := ab.Row()
+		_, _ = fmt.Fprintf(&sb, "  %s %-22s cabin bag: %s; checked bag: %s\n", ab.Code, ab.Name, cabin, checked)
 	}
 	return sb.String()
 }
