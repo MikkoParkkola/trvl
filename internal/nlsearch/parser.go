@@ -7,8 +7,10 @@
 package nlsearch
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -293,16 +295,16 @@ func Heuristic(query, today string) Params {
 		p.Intent = "deals"
 	}
 
-	// 2a. "from X to Y" with three letters each: codes, or towns like Pau.
-	if m := fromToPattern.FindStringSubmatch(query); len(m) == 3 {
-		p.Origin, p.Destination = codeOrTown(m[1]), codeOrTown(m[2])
-	}
+	// 2a. Places on both sides of a "to": "from Helsinki to Prague",
+	// "New York to London", "HEL to San Jose".
+	var shared bool
+	p.Origin, p.Destination, shared = placesAroundTo(query)
 
-	// 2b. Places on both sides of a "to". This handles "from Helsinki to
-	// Prague" and "New York to London", as the tool description promises.
-	shared := false
-	if p.Origin == "" || p.Destination == "" {
-		p.Origin, p.Destination, shared = placesAroundTo(query)
+	// 2b. "from X to Y" with three letters each, for codes that are no airport
+	// (LON) and airport codes in lower case.
+	if m := fromToPattern.FindStringSubmatch(query); len(m) == 3 && !shared {
+		p.Origin = cmp.Or(p.Origin, codeOrTown(m[1]))
+		p.Destination = cmp.Or(p.Destination, codeOrTown(m[2]))
 	}
 
 	// 2c. Bare uppercase IATA fallback.
@@ -314,6 +316,7 @@ func Heuristic(query, today string) Params {
 	if !shared && (p.Origin == "" || p.Destination == "") {
 		if codes := iataPattern.FindAllString(typed, -1); len(codes) > 0 {
 			filtered := filterFalsePositiveIATA(codes)
+			filtered = slices.DeleteFunc(filtered, func(c string) bool { return c == p.Origin || c == p.Destination })
 			if p.Origin == "" && p.Destination == "" {
 				if len(filtered) >= 2 {
 					p.Origin = filtered[0]

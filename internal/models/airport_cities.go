@@ -109,7 +109,8 @@ func indexAirportCities(byCode map[string]Airport) map[string][]Airport {
 
 func isPlaceSeparator(r rune) bool { return r == '-' || r == '–' || r == '/' }
 
-func airportKm(a Airport, lat, lon float64) float64 {
+// KmFrom returns the distance between the airport and the coordinates.
+func (a Airport) KmFrom(lat, lon float64) float64 {
 	return haversineMeters(a.Latitude, a.Longitude, lat, lon) / 1000
 }
 
@@ -136,7 +137,7 @@ func catalogCityAirports(name string) []string {
 	as := airportsNamed(name)
 	var codes []string
 	for _, a := range as {
-		near := airportKm(a, as[0].Latitude, as[0].Longitude) <= samePlaceKm
+		near := a.KmFrom(as[0].Latitude, as[0].Longitude) <= samePlaceKm
 		if !near && a.size == as[0].size {
 			return nil
 		}
@@ -150,7 +151,7 @@ func catalogCityAirports(name string) []string {
 // Serves reports whether the airport is close enough to the coordinates for a
 // traveller there to use it.
 func (a Airport) Serves(lat, lon float64) bool {
-	return airportKm(a, lat, lon) <= samePlaceKm
+	return a.KmFrom(lat, lon) <= samePlaceKm
 }
 
 // NearestAirport returns the airport a traveller at the coordinates would most
@@ -161,7 +162,7 @@ func NearestAirport(lat, lon float64) (Airport, bool) {
 	var best Airport
 	bestKm, bestSize := 0.0, -1
 	for _, a := range airportsByCode {
-		km, size := airportKm(a, lat, lon), a.size
+		km, size := a.KmFrom(lat, lon), a.size
 		if size == sizeLarge && km > largeAirportKm {
 			size = sizeMedium
 		}

@@ -214,9 +214,13 @@ func TestHeuristic_CityOutsideTheHandMadeTable(t *testing.T) {
 		"HEL to San Jose on 2027-02-10": "HEL-",
 		"Helsinki to San Jose":          "HEL-",
 		// Towns spelled like the code of an airport far away.
-		"Hue to HEL":      "HUI-HEL",
-		"from Pau to HEL": "PUF-HEL",
-		"from LON to PAR": "LON-PAR",
+		"Hue to HEL":           "HUI-HEL",
+		"from Pau to HEL":      "PUF-HEL",
+		"from LON to PAR":      "LON-PAR",
+		"from HEL to PAR":      "HEL-PAR",
+		"from HEL to SAN JOSE": "HEL-",
+		"to HEL":               "-HEL",
+		"from smf to hel":      "SMF-HEL",
 		// Accents, no "from", words around the names.
 		"flights from Helsinki to Tromsø": "HEL-TOS",
 		"New York to London tomorrow":     "JFK-LHR",
