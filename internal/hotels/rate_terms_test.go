@@ -35,6 +35,26 @@ func pricedGoogleRoom() RoomType {
 	}
 }
 
+// assertWholeOffer: the joined room sells what the donor sells, down to its
+// readiness. Only the room's name may still be the first site's.
+func assertWholeOffer(t *testing.T, label string, got, donor RoomType) {
+	t.Helper()
+	have, want := roomInventoryQuote(got), roomInventoryQuote(donor)
+	have.ProviderRoomName = want.ProviderRoomName
+	if !reflect.DeepEqual(have, want) || got.Price != donor.Price {
+		t.Errorf("%s: sells %+v, want %+v", label, have, want)
+	}
+	if roomReadiness(got) != roomReadiness(donor) {
+		t.Errorf("%s: %s, though the donor alone is %s", label, roomReadiness(got), roomReadiness(donor))
+	}
+}
+
+// dearer raises a donor above every first-site price in this file.
+func dearer(donor RoomType) RoomType {
+	donor.Price, donor.NightlyPrice = 130, 130
+	return donor
+}
+
 func assertNoRateTerms(t *testing.T, label string, r RoomType) {
 	t.Helper()
 	if r.CancellationPolicy != "" || r.Refundable != nil || r.FreeCancellation != nil || r.Board != "" || r.BreakfastIncluded != nil {
@@ -46,7 +66,9 @@ func assertNoRateTerms(t *testing.T, label string, r RoomType) {
 // TestMergeRoomTypes_KeepsOwnRateTerms is #823's fail-fast: Booking's refund
 // flag on a priced Google room made it "ready" at Google's price.
 func TestMergeRoomTypes_KeepsOwnRateTerms(t *testing.T) {
-	m := mergeRoomTypes([]RoomType{pricedGoogleRoom()}, []RoomType{rateTermsDonor("booking.com", "Booking.com")})[0]
+	first, donor := []RoomType{pricedGoogleRoom()}, rateTermsDonor("booking.com", "Booking.com")
+	assertWholeOffer(t, "cheaper", mergeRoomTypes(first, []RoomType{donor})[0], donor)
+	m := mergeRoomTypes(first, []RoomType{dearer(donor)})[0]
 	assertNoRateTerms(t, "booking", m)
 	if got := roomReadiness(m); got != ReadinessCaution {
 		t.Errorf("readiness = %q, want caution: Hotels.com stated no refund terms", got)
@@ -62,7 +84,9 @@ func TestMergeRoomTypes_NoCallerSplicesRateTerms(t *testing.T) {
 	for _, d := range []struct{ source, seller string }{
 		{"booking.com", "Booking.com"}, {"google_hotels", "Google Hotels"}, {"serpapi", "Expedia"}, {"agoda", "agoda"},
 	} {
-		m := mergeRoomTypes([]RoomType{pricedGoogleRoom()}, []RoomType{rateTermsDonor(d.source, d.seller)})[0]
+		donor := rateTermsDonor(d.source, d.seller)
+		assertWholeOffer(t, d.source, mergeRoomTypes([]RoomType{pricedGoogleRoom()}, []RoomType{donor})[0], donor)
+		m := mergeRoomTypes([]RoomType{pricedGoogleRoom()}, []RoomType{dearer(donor)})[0]
 		assertNoRateTerms(t, d.source, m)
 		if len(m.InventoryOptions) != 2 {
 			t.Errorf("%s: merge shape changed: %+v", d.source, m)
@@ -165,7 +189,7 @@ func detailRoom(refund string) string {
 func TestGetRoomAvailability_ReadinessNeedsOwnRefundTerms(t *testing.T) {
 	yes := true
 	refundableBooking := []RoomType{{
-		Name: "Deluxe Double Room", Price: 110, NightlyPrice: 110, Currency: "EUR",
+		Name: "Deluxe Double Room", Price: 130, NightlyPrice: 130, Currency: "EUR",
 		Provider: "Booking.com", Source: "booking.com", ProviderURL: "https://www.booking.com/hotel/at/x.html",
 		MatchConfidence: models.RoomInventoryMatchExact, Refundable: &yes,
 	}}
@@ -245,7 +269,7 @@ func TestGetRoomAvailability_EverySellerNamed(t *testing.T) {
 func TestMergeRoomTypes_AdoptionTakesTheWholeQuote(t *testing.T) {
 	recipient := RoomType{
 		Name: "Double Room", Currency: "USD", RateID: "g-1", RatePlanName: "Google plan",
-		Provider: "Hotels.com", Source: "google_hotels", Description: "Courtyard view",
+		Provider: "Hotels.com", Source: "google_hotels", Description: "Quiet at night",
 	}
 	donor := RoomType{
 		Name: "Double Room", Price: 95, NightlyPrice: 95, Currency: "EUR", RateID: "b-1", RatePlanName: "Flexible",
@@ -257,7 +281,7 @@ func TestMergeRoomTypes_AdoptionTakesTheWholeQuote(t *testing.T) {
 		t.Errorf("adopted quote = currency %q rate %q plan %q match %q, want Booking's EUR b-1 Flexible exact",
 			m.Currency, m.RateID, m.RatePlanName, m.MatchConfidence)
 	}
-	if m.Name != "Double Room" || m.Description != "Courtyard view" || len(m.InventoryOptions) != 2 {
+	if m.Name != "Double Room" || m.Description != "Quiet at night" || len(m.InventoryOptions) != 2 {
 		t.Errorf("room identity or enrichment lost: %+v", m)
 	}
 }
@@ -281,8 +305,8 @@ func TestMergeRoomTypes_AdoptionMatchesExpectedRoom(t *testing.T) {
 	recipient := RoomType{
 		Name: "Double Room", Currency: "USD", RateID: "g-1", RatePlanName: "Google plan",
 		Provider: "Hotels.com", Source: "google_hotels", ProviderURL: "https://www.hotels.com/ho1",
-		MatchConfidence: models.RoomInventoryMatchSimilar, Description: "Courtyard view",
-		BedType: "1 double bed", SizeM2: 20, MaxGuests: 2, Amenities: []string{"wifi"},
+		Description: "Quiet at night",
+		BedType:     "a double bed", SizeM2: 20, MaxGuests: 2, Amenities: []string{"wifi"},
 		CancellationPolicy: "Hotels.com policy", Refundable: &yes, FreeCancellation: &yes, Board: "half_board", BreakfastIncluded: &yes,
 	}
 	donor := RoomType{
@@ -290,7 +314,7 @@ func TestMergeRoomTypes_AdoptionMatchesExpectedRoom(t *testing.T) {
 		Currency: "EUR", RateID: "b-1", RatePlanName: "Flexible",
 		Provider: "Booking.com", Source: "booking.com", ProviderURL: "https://www.booking.com/hotel/at/x.html",
 		MatchConfidence: models.RoomInventoryMatchExact, Description: "Booking text",
-		BedType: "2 single beds", SizeM2: 25, MaxGuests: 3, Amenities: []string{"tv"},
+		BedType: "One double bed", SizeM2: 21, MaxGuests: 3, Amenities: []string{"tv"},
 		CancellationPolicy: "Non-refundable", Refundable: &no, FreeCancellation: &no, Board: "room_only", BreakfastIncluded: &no,
 	}
 	got := mergeRoomTypes([]RoomType{recipient}, []RoomType{donor})[0]
@@ -303,6 +327,10 @@ func TestMergeRoomTypes_AdoptionMatchesExpectedRoom(t *testing.T) {
 	want.MaxGuests = recipient.MaxGuests
 	want.Amenities = []string{"wifi", "tv"}
 	want.InventoryOptions = []models.RoomInventoryQuote{roomInventoryQuote(recipient), roomInventoryQuote(donor)}
+	want.written = append(asWritten(recipient), asWritten(donor)...)
+	if own := got.OwnFacts(); own.SizeM2 != 20 || own.RateID != "g-1" {
+		t.Errorf("own facts = %+v, want what Hotels.com wrote", own)
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("adopted room:\n got %+v\nwant %+v", got, want)
 	}

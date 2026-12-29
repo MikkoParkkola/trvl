@@ -108,6 +108,7 @@ func roomTypeFromBookingOffer(offer bookingRoomOffer, pageURL, fallbackCurrency 
 		Source:             "booking.com", // the tag the built-in Booking search writes
 		MatchConfidence:    models.RoomInventoryMatchExact,
 		MaxGuests:          offer.MaxGuests,
+		guestsStated:       statesGuestLimit(offer.Description),
 		Description:        offer.Description,
 		Amenities:          offer.Amenities,
 		BedType:            offer.BedType,

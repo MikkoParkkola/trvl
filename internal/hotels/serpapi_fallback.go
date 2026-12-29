@@ -541,6 +541,7 @@ func roomTypeFromSerpAPIOffer(offer serpapi.PriceOption, room *serpapi.RoomOptio
 		RatePlanName:    offer.Benefits,
 		MatchConfidence: matchConfidence,
 		MaxGuests:       maxGuests,
+		nameInvented:    room == nil || room.Name == "",
 	}
 	if offer.FreeCancellation {
 		result.FreeCancellation = boolPtr(true)

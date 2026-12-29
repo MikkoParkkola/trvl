@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -492,6 +493,7 @@ func roomTypeFromSearchRoom(hotel models.HotelResult, room models.Room, need mod
 		Currency:           strings.ToUpper(strings.TrimSpace(room.Currency)),
 		Provider:           provider,
 		ProviderURL:        providerURL,
+		Source:             room.Source,
 		RateID:             room.RateID,
 		RatePlanName:       room.RatePlanName,
 		MatchConfidence:    matchConfidence,
@@ -586,24 +588,13 @@ func mergeDetailAndSearchInventoryRooms(detailRooms, searchRooms []hotels.RoomTy
 	if len(searchRooms) == 0 {
 		return detailRooms
 	}
-	out := make([]hotels.RoomType, 0, len(detailRooms)+len(searchRooms))
-	seen := make(map[string]struct{}, len(detailRooms)+len(searchRooms))
-	for _, room := range append(detailRooms, searchRooms...) {
-		key := strings.ToLower(strings.Join([]string{
-			room.Provider,
-			room.Name,
-			room.RatePlanName,
-			room.Currency,
-			fmt.Sprintf("%.2f", comparableRoomPrice(room)),
-			room.MatchConfidence,
-		}, "|"))
-		if _, ok := seen[key]; ok {
-			continue
+	kept := slices.Clone(detailRooms)
+	for _, found := range searchRooms {
+		if !slices.ContainsFunc(kept, func(have hotels.RoomType) bool { return holdsRate(have, found) }) {
+			kept = append(kept, found)
 		}
-		seen[key] = struct{}{}
-		out = append(out, room)
 	}
-	return out
+	return kept
 }
 
 func searchRoomProviderAndURL(hotel models.HotelResult, room models.Room) (string, string) {
