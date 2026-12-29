@@ -21,7 +21,7 @@ func accommodationOffersFromRooms(hotel models.HotelResult, rooms []hotels.RoomT
 func leadingRates(hotel models.HotelResult, rooms []hotels.RoomType, need models.AccommodationNeed, checkedAt time.Time) []judgedRate {
 	groups := groupRoomsByInventoryIdentity(rooms, need, checkedAt)
 	currency := comparisonCurrency(need.Currency, hotel.Currency, groups)
-	nights := nightsOf(need, groups)
+	nights := float64(knownStayNights(need.CheckIn, need.CheckOut))
 	leading := make([]judgedRate, 0, len(groups))
 	sameID := make(map[string]int, len(groups))
 	for _, group := range groups {

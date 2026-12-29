@@ -73,7 +73,9 @@ func TestAccommodationOffersFromRooms_ForeignQuoteKeepsItsOwnLink(t *testing.T) 
 			MatchConfidence: models.RoomInventoryMatchExact, PriceBasis: models.PriceBasisRoomNightly, PriceConfidence: models.PriceConfidenceRoomLevel},
 	}
 	hotel := models.HotelResult{Name: "Hotel X", HotelID: "/g/11x", BookingURL: "https://www.google.com/travel/hotels/entity/x"}
-	offers := accommodationOffersFromRooms(hotel, []hotels.RoomType{room}, rateTermsNeed, time.Now())
+	need := rateTermsNeed
+	need.CheckIn, need.CheckOut = "2027-03-10", "2027-03-11"
+	offers := accommodationOffersFromRooms(hotel, []hotels.RoomType{room}, need, time.Now())
 	if len(offers) != 1 {
 		t.Fatalf("offers = %d, want 1", len(offers))
 	}

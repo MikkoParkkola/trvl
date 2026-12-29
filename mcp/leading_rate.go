@@ -105,29 +105,6 @@ func comparisonCurrency(asked, hotel string, groups []roomInventoryGroup) string
 	return first
 }
 
-// nightsOf is the length of the stay: from the asked dates, else from rates that
-// state both a night and a total and all say the same; 0 when neither tells.
-func nightsOf(need models.AccommodationNeed, groups []roomInventoryGroup) float64 {
-	if n := knownStayNights(need.CheckIn, need.CheckOut); n > 0 {
-		return float64(n)
-	}
-	nights := 0.0
-	for _, group := range groups {
-		for _, quote := range group.quotes {
-			if quote.NightlyPrice <= 0 || quote.TotalPrice <= 0 {
-				continue
-			}
-			ratio := quote.TotalPrice / quote.NightlyPrice
-			n := math.Round(ratio)
-			if n < 1 || math.Abs(ratio-n) > 0.05 || (nights > 0 && n != nights) {
-				return 0
-			}
-			nights = n
-		}
-	}
-	return nights
-}
-
 func offersOf(rates []judgedRate) []models.AccommodationOffer {
 	if len(rates) == 0 {
 		return nil
