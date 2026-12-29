@@ -31,7 +31,7 @@ type Hold struct {
 	CheckOut              string    `json:"check_out"`
 	Guests                int       `json:"guests,omitempty"`
 	Provider              string    `json:"provider,omitempty"`
-	OriginalPrice         float64   `json:"original_price"`
+	OriginalPrice         float64   `json:"original_price"` // whole stay
 	Currency              string    `json:"currency"`
 	Refundable            bool      `json:"refundable"`
 	FreeCancellationUntil time.Time `json:"free_cancellation_until,omitempty"`
@@ -44,7 +44,7 @@ type Hold struct {
 
 // PriceQuote is the current price found for an existing hold.
 type PriceQuote struct {
-	Price      float64   `json:"price"`
+	Price      float64   `json:"price"` // whole stay
 	Currency   string    `json:"currency"`
 	Provider   string    `json:"provider,omitempty"`
 	BookingURL string    `json:"booking_url,omitempty"`
@@ -56,7 +56,7 @@ type RebookAction string
 
 const (
 	ActionHoldCurrent       RebookAction = "hold_current"
-	ActionRebookLowerPrice  RebookAction = "rebook_lower_price"
+	ActionCheckLowerPrice   RebookAction = "check_lower_price"
 	defaultLastMinuteDropPC              = 25.0
 	defaultLastMinuteHours               = 48.0
 )
@@ -84,8 +84,9 @@ type RebookDecision struct {
 	Reason                string                `json:"reason"`
 }
 
-// EvaluateRebook compares an active hold with a fresh quote and returns the
-// lower-price re-book decision. It never authorizes automatic cancellation:
+// EvaluateRebook compares an active hold with a fresh quote; both prices are
+// for the whole stay. Neither side names a room or its terms, so a lower price
+// is something to check, never a like-for-like saving. It never authorizes automatic cancellation:
 // lower-price decisions always require manual confirmation.
 func EvaluateRebook(hold Hold, quote PriceQuote, opts RebookOptions) RebookDecision {
 	decision := RebookDecision{
@@ -128,9 +129,9 @@ func EvaluateRebook(hold Hold, quote PriceQuote, opts RebookOptions) RebookDecis
 		return decision
 	}
 
-	decision.Action = ActionRebookLowerPrice
+	decision.Action = ActionCheckLowerPrice
 	decision.ManualConfirmRequired = true
-	decision.Reason = fmt.Sprintf("re-book manually to save %.2f %s before cancelling the existing hold", decision.Savings, decision.Currency)
+	decision.Reason = fmt.Sprintf("%.2f %s cheaper, but not known to be the same room: compare room, meals, taxes and cancellation terms, and book the new stay before you cancel the old one", decision.Savings, decision.Currency)
 	return decision
 }
 
