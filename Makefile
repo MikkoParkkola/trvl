@@ -4,7 +4,7 @@ GO_RUN = GOTOOLCHAIN=$(GOTOOLCHAIN) $(GO)
 GO_TOOLS_BIN ?= $(shell $(GO_RUN) env GOPATH)/bin
 TEST_TIMEOUT ?= 10m
 GOLANGCI_LINT_VERSION ?= v2.15.0
-GOSEC_VERSION ?= v2.28.0
+GOSEC_VERSION ?= v2.30.0
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION) -X github.com/MikkoParkkola/trvl/mcp.serverVersion=$(VERSION)"
