@@ -101,16 +101,18 @@ func TestReplyBudgetHotelRoomsComparesLikeWithLike(t *testing.T) {
 }
 
 // The verified rate's room is the cheapest by comparable price but the
-// priciest by raw Price; after any cut verified_rate must name a room still
-// listed.
+// priciest by raw nightly rate. A budget cut by price alone would drop it
+// first and move verified_rate onto a worse room; the trim must instead keep
+// it, so verified_rate names the same room before and after the cut
+// (MIK-12057).
 func TestReplyBudgetDetailsVerifiedRateIsShown(t *testing.T) {
 	stubHotelSearch(t, budgetHotelFixture(5, 300))
 	stubRoomsAndAmenities(t, 80, 300)
 	orig := getRoomAvailabilityWithOptsFunc
 	getRoomAvailabilityWithOptsFunc = func(ctx context.Context, opts hotels.RoomSearchOptions) (*hotels.RoomAvailability, error) {
 		a, err := orig(ctx, opts)
-		// verified_rate picks Room 00 by its total (1); the cut ranks it by
-		// its nightly rate (500), the dearest, so it goes first.
+		// verified_rate picks Room 00 by its total (1); ranked by its nightly
+		// rate (500) it is the dearest, so a price-only cut would drop it.
 		a.Rooms[0].TotalPrice, a.Rooms[0].NightlyPrice = 1, 500
 		return a, err
 	}
@@ -119,16 +121,19 @@ func TestReplyBudgetDetailsVerifiedRateIsShown(t *testing.T) {
 		t.Fatalf("isError: %s", got.errText)
 	}
 	rows, _ := got.structured["hotels"].([]any)
+	if len(rows) == 0 {
+		t.Fatal("no hotels shown")
+	}
 	for i, r := range rows {
 		h, _ := r.(map[string]any)
 		vr, _ := h["verified_rate"].(map[string]any)
 		name, _ := vr["room_name"].(string)
 		rooms := rowNames(h, "room_types", "name")
-		if slices.Contains(rooms, "Room 00") {
-			t.Fatalf("hotel %d kept Room 00; the fixture must force it out", i)
+		if !slices.Contains(rooms, "Room 00") {
+			t.Errorf("hotel %d dropped Room 00, the verified rate's room; kept %d rooms", i, len(rooms))
 		}
-		if name == "" || !slices.Contains(rooms, name) {
-			t.Errorf("hotel %d verified_rate names %q; want a non-empty rate for a room still listed", i, name)
+		if name != "Room 00" {
+			t.Errorf("hotel %d verified_rate names %q; want it to stay on Room 00", i, name)
 		}
 	}
 }
