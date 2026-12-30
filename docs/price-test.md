@@ -35,7 +35,7 @@ A person fills in `checks.csv`, one row for each answer. Run `ask` again only wh
     - `unchecked`: neither could be seen.
 11. **`seller_eur`**: the total on the last page before payment details, at the seller the answer names, or at the airline when it names none. Take the cheapest economy fare for those flights, with every charge that cannot be avoided and no extras. Leave it empty when the page is blocked or not in euros.
 12. **`link`**: `works` when it opens that trip, or a search with the same airports, dates and one adult already filled in. `broken` when it opens anything else, or when there is no link. `unchecked` when the site blocks the visit.
-13. **`lowest_eur`**: the lowest total on [momondo](https://www.momondo.com) for the question's airports and dates, one adult, economy, no filters, sorted by cheapest. trvl does not use that site. When it shows nothing, take the lower total of the two sellers. Write the same amount in every row with a quoted total.
+13. **`lowest_eur`**: the lowest total on [momondo](https://www.momondo.com) for the question's airports and dates, one adult, economy, no filters, sorted by cheapest. trvl does not use that site. When it shows nothing, leave it empty. Write the same amount in every row with a quoted total.
 14. **`checked_at`**: the time the seller's total, or "sold out", was seen, in UTC, such as `2027-01-05T10:42:00Z`. Save a picture of every page that decided something in `pictures/`.
 
 ## Scores
@@ -47,7 +47,7 @@ Each score has a 95% range (Wilson).
 | Right price | the quoted total is at most 5% above or below the seller's | answers whose price was checked |
 | Right price, all questions | the same | all questions asked |
 | Answer rate | one total was given | all questions asked |
-| Real trip | `real` or `sold_out` | answers whose trip was checked |
+| Real trip | the flights exist: `real` or `sold_out`, whenever seen | answers whose trip was checked |
 | Good price | the seller's total is at most 10% above the lowest one seen for that question | answers whose price was checked |
 | Working link | `works` | answers whose link was checked |
 
@@ -60,7 +60,7 @@ Each score has a 95% range (Wilson).
 
 ## A second person
 
-The second person gets the answers, the pictures and an empty `checks.csv`, without the first person's file or `arms.csv`. The day holds when both files give the same scores. Every cell that differs is listed with the report.
+The second person gets the answers, the pictures and an empty `checks.csv`, without the first person's file or `arms.csv`. A finished day holds when both files give the same scores. Every cell that differs is listed with the report.
 
 ## What this does not show
 

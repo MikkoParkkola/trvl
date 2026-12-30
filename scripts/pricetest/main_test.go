@@ -135,23 +135,22 @@ func TestReadChecksRefuses(t *testing.T) {
 		t.Fatalf("a good file: %v, %v", rows, err)
 	}
 	for name, body := range map[string]string{
-		"twice the same row":       good + good + b,
-		"half a question":          good,
-		"unknown trip":             strings.Replace(good, "real", "maybe", 1) + b,
-		"unknown link":             strings.Replace(good, "works", "ok", 1) + b,
-		"unknown letter":           strings.Replace(good, "1,a", "1,c", 1) + b,
-		"not looked at":            good + "1,b,,,,,,,\n",
-		"half filled in":           "1,a,,100,,,,,\n" + b,
-		"no quote but a trip":      "1,a,,no,real,,works,,\n" + b,
-		"amount below zero":        strings.Replace(good, "100.5", "-5", 1) + b,
-		"amount zero":              strings.Replace(good, "100.5", "0", 1) + b,
-		"three decimals":           strings.Replace(good, "100.5", "100.505", 1) + b,
-		"not a number":             strings.Replace(good, "100.5", "NaN", 1) + b,
-		"a price without a time":   "1,a,,100,real,100,works,99,\n" + b,
-		"sold out without a time":  "1,a,,100,sold_out,,works,99,\n" + b,
-		"a price without a lowest": "1,a,,100,real,100,works,,2027-01-05T10:10:00Z\n" + b,
-		"a price for no trip":      strings.Replace(good, "real", "none", 1) + b,
-		"two lowest totals":        good + "1,b,,100,real,100,works,98,2027-01-05T10:10:00Z\n",
+		"twice the same row":      good + good + b,
+		"half a question":         good,
+		"unknown trip":            strings.Replace(good, "real", "maybe", 1) + b,
+		"unknown link":            strings.Replace(good, "works", "ok", 1) + b,
+		"unknown letter":          strings.Replace(good, "1,a", "1,c", 1) + b,
+		"not looked at":           good + "1,b,,,,,,,\n",
+		"half filled in":          "1,a,,100,,,,,\n" + b,
+		"no quote but a trip":     "1,a,,no,real,,works,,\n" + b,
+		"amount below zero":       strings.Replace(good, "100.5", "-5", 1) + b,
+		"amount zero":             strings.Replace(good, "100.5", "0", 1) + b,
+		"three decimals":          strings.Replace(good, "100.5", "100.505", 1) + b,
+		"not a number":            strings.Replace(good, "100.5", "NaN", 1) + b,
+		"a price without a time":  "1,a,,100,real,100,works,99,\n" + b,
+		"sold out without a time": "1,a,,100,sold_out,,works,99,\n" + b,
+		"a price for no trip":     strings.Replace(good, "real", "none", 1) + b,
+		"two lowest totals":       good + "1,b,,100,real,100,works,98,2027-01-05T10:10:00Z\n",
 	} {
 		if _, err := readChecks(strings.NewReader(head + body)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -341,6 +340,42 @@ func TestAnInterruptedQuestionIsNotAskedAgain(t *testing.T) {
 	}
 }
 
+func TestAStoppedRunCountsAsFailed(t *testing.T) {
+	dir := day(t, 1, noQuote, fine)
+	func() {
+		defer func() { _ = recover() }()
+		_ = askNext(dir, at(ten), used, func(string, string) (reply, error) { panic("stopped") })
+	}()
+	if err := askNext(dir, at(ten), used, nil); err != nil { // nil: asking again would crash
+		t.Fatal(err)
+	}
+	if r := scored(t, dir); !strings.Contains(r, "1 failed") {
+		t.Errorf("the stopped question is not counted as failed:\n%s", r)
+	}
+}
+
+func TestAskChecksAllRowsTogether(t *testing.T) {
+	dir := day(t, 1, allGood, fine)
+	bad := strings.Join(checkColumns, ",") + "\n1,a,," + allGood + "\n1,b,," + strings.Replace(allGood, "works,100", "works,98", 1) + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "checks.csv"), []byte(bad), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := askNext(dir, at(ten), used, fine); err == nil {
+		t.Error("went on with two different lowest totals")
+	}
+}
+
+func TestALatePriceIsNotTheLowest(t *testing.T) {
+	rows := []check{
+		row(func(c *check) { c.Seller, c.Quoted, c.Lowest = 12000, 12000, 0 }),
+		row(func(c *check) { c.Letter, c.Lowest, c.CheckedAt = "b", 0, c.AnsweredAt.Add(2*time.Hour) }),
+	}
+	shareLowest(rows)
+	if s := tally(rows[:1], 1); s.Good.String() != "1/1" {
+		t.Errorf("a price seen too late set the lowest total: %v", s.Good)
+	}
+}
+
 func TestLostCheckRowsComeBack(t *testing.T) {
 	dir := day(t, 1, noQuote, fine)
 	if err := askNext(dir, at(ten), used, fine); err != nil {
@@ -391,12 +426,12 @@ func TestReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{warning, "does not hold", `1a, trip: "real" and "unchecked"`} {
+	for _, want := range []string{warning, "give other scores", `1a, trip: "real" and "unchecked"`} {
 		if !strings.Contains(both, want) {
 			t.Errorf("comparison lacks %q:\n%s", want, both)
 		}
 	}
-	if same, err := compare(dir, path); err != nil || !strings.Contains(same, "the day holds") {
+	if same, err := compare(dir, path); err != nil || !strings.Contains(same, "give the same scores") {
 		t.Errorf("the same checks: %v\n%s", err, same)
 	}
 	fill(t, dir, 2, strings.Replace(allGood, "T10:10", "T09:10", 1))

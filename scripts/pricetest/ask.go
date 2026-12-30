@@ -133,15 +133,20 @@ var (
 	checkColumns = []string{"question", "letter", "check_before", "quoted_eur", "trip", "seller_eur", "link", "lowest_eur", "checked_at"}
 )
 
+func readDraw(dir string) ([]map[string]string, error) {
+	drawn, err := readTable(filepath.Join(dir, "questions.csv"))
+	if err == nil && len(drawn) != 2*perDistance {
+		err = fmt.Errorf("questions.csv has %d questions, not %d: draw the day again in a new folder", len(drawn), 2*perDistance)
+	}
+	return drawn, err
+}
+
 // askNext asks the first question that has not been asked, both ways. The rows
 // in arms.csv are the record: a question without them was not finished.
 func askNext(dir string, clock func() time.Time, used string, ask runner) error {
-	drawn, err := readTable(filepath.Join(dir, "questions.csv"))
+	drawn, err := readDraw(dir)
 	if err != nil {
 		return err
-	}
-	if len(drawn) != 2*perDistance {
-		return fmt.Errorf("questions.csv has %d questions, not %d: draw the day again in a new folder", len(drawn), 2*perDistance)
 	}
 	armsPath := filepath.Join(dir, "arms.csv")
 	arms, err := readTable(armsPath)
@@ -180,18 +185,29 @@ func askNext(dir string, clock func() time.Time, used string, ask runner) error 
 	for i, side := range sides {
 		letter := string(rune('a' + i))
 		name := fmt.Sprintf("%02d-%s", number, letter)
+		answer := filepath.Join(dir, "answers", name+".md")
 		var r reply
-		switch _, statErr := os.Stat(filepath.Join(dir, "answers", name+".md")); {
-		case failed != nil: // left out for both, so the second need not be asked
-		case statErr == nil:
-			failed = errors.New("an earlier run was interrupted")
-		default:
+		if failed == nil { // else it is left out for both, and the second need not be asked
+			// The empty file marks the attempt, so it is never asked twice.
+			mark, err := os.OpenFile(answer, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- a fixed name in the folder given on the command line.
+			switch {
+			case errors.Is(err, os.ErrExist):
+				failed = errors.New("an earlier run was interrupted")
+			case err != nil:
+				return err
+			default:
+				if err := mark.Close(); err != nil {
+					return err
+				}
+			}
+		}
+		if failed == nil {
 			r, failed = ask(side, q["words"])
 			if failed == nil && clock().Format(time.DateOnly) != q["day"] {
 				failed = errors.New("the day ended before the answer came")
 			}
 			if err := errors.Join(
-				os.WriteFile(filepath.Join(dir, "answers", name+".md"), []byte(r.Text), 0o600),
+				os.WriteFile(answer, []byte(r.Text), 0o600),
 				os.WriteFile(filepath.Join(dir, "raw", name+".json"), r.Raw, 0o600),
 			); err != nil {
 				return err
@@ -222,16 +238,11 @@ func readyForNext(dir string, arms []map[string]string) error {
 	if err := addCheckRows(dir, arms); err != nil {
 		return err
 	}
-	rows, err := readTable(filepath.Join(dir, "checks.csv"))
-	if err != nil {
-		return err
+	file, err := os.ReadFile(filepath.Join(filepath.Clean(dir), "checks.csv"))
+	if err == nil {
+		_, err = readChecks(bytes.NewReader(file))
 	}
-	for _, row := range rows {
-		if _, err := parseCheck(row); err != nil {
-			return fmt.Errorf("finish checks.csv first, question %s%s: %w", row["question"], row["letter"], err)
-		}
-	}
-	return nil
+	return err
 }
 
 // addCheckRows gives checks.csv a row for every answer that has none yet.
@@ -328,12 +339,24 @@ func parseReply(raw []byte) (reply, error) {
 	return r, nil
 }
 
+// appendRows adds rows by replacing the whole file, so that a crash leaves the
+// old file or the new one and nothing in between.
 func appendRows(path string, rows ...[]string) error {
-	f, err := os.OpenFile(filepath.Clean(path), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
+	old, err := os.ReadFile(filepath.Clean(path))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return errors.Join(csv.NewWriter(f).WriteAll(rows), f.Close())
+	out := bytes.NewBuffer(old)
+	if len(old) > 0 && old[len(old)-1] != '\n' {
+		out.WriteByte('\n')
+	}
+	if err := csv.NewWriter(out).WriteAll(rows); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path+".new", out.Bytes(), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".new", path)
 }
 
 func readTable(path string) ([]map[string]string, error) {

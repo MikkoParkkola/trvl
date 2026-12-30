@@ -99,8 +99,8 @@ func parseCheck(row map[string]string) (check, error) {
 		return c, fmt.Errorf("link is %q, not works, broken or unchecked", c.Link)
 	case c.Seller != 0 && c.Trip != "real":
 		return c, errors.New("only a real trip can have seller_eur")
-	case c.Seller != 0 && (c.CheckedAt.IsZero() || c.Lowest == 0):
-		return c, errors.New("seller_eur needs checked_at and lowest_eur")
+	case c.Seller != 0 && c.CheckedAt.IsZero():
+		return c, errors.New("seller_eur needs checked_at")
 	case c.Trip == "sold_out" && c.CheckedAt.IsZero():
 		return c, errors.New("sold_out needs checked_at")
 	}
@@ -230,7 +230,7 @@ func scoreDir(dir, checksPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	drawn, err := readTable(filepath.Join(dir, "questions.csv"))
+	drawn, err := readDraw(dir)
 	if err != nil {
 		return "", err
 	}
@@ -332,9 +332,9 @@ func compare(dir, second string) (string, error) {
 	}
 	out := one
 	if one == two {
-		out += "\nThe second person's checks give the same scores: the day holds.\n"
+		out += "\nThe second person's checks give the same scores.\n"
 	} else {
-		out += "\nThe second person's checks give other scores: the day does not hold.\n\n" + two
+		out += "\nThe second person's checks give other scores:\n\n" + two
 	}
 	for _, row := range a {
 		key := row["question"] + row["letter"]
