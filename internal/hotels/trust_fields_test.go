@@ -43,7 +43,7 @@ func TestTaxAddedAtCheckoutFlag(t *testing.T) {
 			{Source: "NoPreTax", TotalRate: serpapi.Rate{Extracted: 1000}},
 		},
 	}
-	providers := providerPricesFromSerpAPIHotel(hotel, "EUR")
+	providers := providerPricesFromSerpAPIHotel(hotel, "EUR", 1)
 	flagBySource := map[string]bool{}
 	for _, p := range providers {
 		flagBySource[p.Provider] = p.TaxAddedAtCheckout
@@ -70,7 +70,7 @@ func TestProviderPricesCarryOfficialSignalWithoutReranking(t *testing.T) {
 		},
 	}
 
-	providers := providerPricesFromSerpAPIHotel(hotel, "EUR")
+	providers := providerPricesFromSerpAPIHotel(hotel, "EUR", 1)
 	if len(providers) != 2 {
 		t.Fatalf("providers = %d, want 2", len(providers))
 	}

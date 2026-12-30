@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two hotels of one chain in the same building, such as a Courtyard and a Residence Inn, are no longer shown as one (MIK-11658).
 - A room with a cheap rate that breaks a wish, such as free cancellation or breakfast, and a dearer one that meets it is offered at the dearer rate instead of being reported as not matching. Prices are compared in one currency and for the whole stay (MIK-12054).
 - When Google refuses a hotel search, that search no longer asks for room prices through a relay set with `GOOGLE_HOTELS_DETAIL_API_BASE` (MIK-11819).
+- Prices found through SerpAPI: a hotel or room with only a price per night is now priced for the whole stay, so it no longer looks like the cheapest one, and the tax amount belongs to the total that is shown (MIK-12061).
 
 ## [1.40.0] - 2026-12-29
 

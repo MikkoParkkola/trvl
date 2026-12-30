@@ -49,7 +49,7 @@ func trySerpAPIPriceFallback(ctx context.Context, opts HotelPriceOpts) *models.H
 		return nil
 	}
 	hotel = selectedSerpAPIPropertyDetails(ctx, hotel, searchOpts)
-	providers := providerPricesFromSerpAPIHotel(hotel, opts.Currency)
+	providers := providerPricesFromSerpAPIHotel(hotel, opts.Currency, agodaNights(opts.CheckIn, opts.CheckOut))
 	if len(providers) == 0 {
 		return nil
 	}
@@ -121,7 +121,7 @@ func trySerpAPIRoomFallback(ctx context.Context, opts RoomSearchOptions) ([]Room
 	}
 	searchOpts.NextPageToken = "" // detail fetch is by property token; drop stale page cursor
 	hotel = selectedSerpAPIPropertyDetails(ctx, hotel, searchOpts)
-	rooms := roomTypesFromSerpAPIHotel(hotel, opts.Currency)
+	rooms := roomTypesFromSerpAPIHotel(hotel, opts.Currency, agodaNights(opts.CheckIn, opts.CheckOut))
 	if len(rooms) == 0 {
 		return nil, "", ""
 	}
@@ -325,7 +325,7 @@ func findSerpAPIHotel(result *serpapi.Response, place *serpapi.MapsPlace, nameHi
 	return nil
 }
 
-func providerPricesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []models.ProviderPrice {
+func providerPricesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string, nights int) []models.ProviderPrice {
 	if hotel == nil {
 		return nil
 	}
@@ -333,15 +333,15 @@ func providerPricesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []mod
 	var providers []models.ProviderPrice
 	for _, option := range hotel.ProviderOptions() {
 		price := option.TotalRate.Extracted
+		basis, confidence := models.PriceBasisTaxInclusiveTotal, models.PriceConfidenceVerified
 		if price <= 0 {
-			price = option.RatePerNight.Extracted
+			// Every price in this list is for the stay, so a seller that states
+			// only a night is not ranked as the cheapest one.
+			price = option.RatePerNight.Extracted * float64(nights)
+			basis, confidence = models.PriceBasisRoomTotal, models.PriceConfidenceRoomLevel
 		}
 		if price <= 0 {
 			continue
-		}
-		basis := models.PriceBasisTaxInclusiveTotal
-		if option.TotalRate.Extracted <= 0 {
-			basis = models.PriceBasisRoomNightly
 		}
 		// #171: when the shown total equals the pre-tax figure, taxes/fees are
 		// added at checkout and this price will grow. Only flag when both
@@ -374,11 +374,11 @@ func providerPricesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []mod
 			Provider:              serpapiProviderName(option.Source),
 			Price:                 price,
 			NightlyPrice:          option.RatePerNight.Extracted,
-			TotalPrice:            option.TotalRate.Extracted,
+			TotalPrice:            price,
 			Currency:              currency,
 			ProviderURL:           option.Link,
 			PriceBasis:            basis,
-			PriceConfidence:       models.PriceConfidenceVerified,
+			PriceConfidence:       confidence,
 			Official:              option.Official,
 			TaxAddedAtCheckout:    taxAtCheckout,
 			FreeCancellation:      freeCancel,
@@ -388,7 +388,7 @@ func providerPricesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []mod
 	return dedupeAndSortProviderPrices(providers)
 }
 
-func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType {
+func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string, nights int) []RoomType {
 	if hotel == nil {
 		return nil
 	}
@@ -396,7 +396,7 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 	var rooms []RoomType
 	for _, offer := range hotel.ProviderOptions() {
 		if len(offer.Rooms) == 0 {
-			if room, ok := roomTypeFromSerpAPIOffer(offer, nil, currency); ok {
+			if room, ok := roomTypeFromSerpAPIOffer(offer, nil, currency, nights); ok {
 				rooms = append(rooms, room)
 			}
 			continue
@@ -404,7 +404,7 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 		for i := range offer.Rooms {
 			roomOption := offer.Rooms[i]
 			if len(roomOption.Rates) == 0 {
-				if room, ok := roomTypeFromSerpAPIOffer(offer, &roomOption, currency); ok {
+				if room, ok := roomTypeFromSerpAPIOffer(offer, &roomOption, currency, nights); ok {
 					rooms = append(rooms, room)
 				}
 				continue
@@ -440,7 +440,7 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 				if rate.RatePerNight.Extracted > 0 {
 					ctx.RatePerNight = serpapi.Rate{}
 				}
-				if room, ok := roomTypeFromSerpAPIOffer(rate, &ctx, currency); ok {
+				if room, ok := roomTypeFromSerpAPIOffer(rate, &ctx, currency, nights); ok {
 					rooms = append(rooms, room)
 				}
 			}
@@ -467,7 +467,7 @@ func dedupeAndSortProviderPrices(providers []models.ProviderPrice) []models.Prov
 	seen := make(map[string]bool, len(providers))
 	deduped := make([]models.ProviderPrice, 0, len(providers))
 	for _, provider := range providers {
-		key := provider.Provider + "|" + provider.Currency + "|" + formatPriceKey(provider.Price)
+		key := provider.Provider + "|" + provider.Currency + "|" + formatPriceKey(provider.Price) + "|" + provider.PriceBasis
 		if seen[key] {
 			continue
 		}
@@ -553,8 +553,8 @@ func roomTypeDedupKey(room RoomType) roomDedupKey {
 	}
 }
 
-func roomTypeFromSerpAPIOffer(offer serpapi.PriceOption, room *serpapi.RoomOption, currency string) (RoomType, bool) {
-	total := offer.TotalRate.Extracted
+func roomTypeFromSerpAPIOffer(offer serpapi.PriceOption, room *serpapi.RoomOption, currency string, nights int) (RoomType, bool) {
+	stay := offer.TotalRate
 	nightly := offer.RatePerNight.Extracted
 	name := "Standard Room"
 	maxGuests := 0
@@ -568,7 +568,7 @@ func roomTypeFromSerpAPIOffer(offer serpapi.PriceOption, room *serpapi.RoomOptio
 			providerURL = room.Link
 		}
 		if room.TotalRate.Extracted > 0 {
-			total = room.TotalRate.Extracted
+			stay = room.TotalRate
 		}
 		if room.RatePerNight.Extracted > 0 {
 			nightly = room.RatePerNight.Extracted
@@ -576,17 +576,17 @@ func roomTypeFromSerpAPIOffer(offer serpapi.PriceOption, room *serpapi.RoomOptio
 		maxGuests = room.NumGuests
 		matchConfidence = models.RoomInventoryMatchExact
 	}
-	price := total
-	if price <= 0 {
-		price = nightly
+	total := stay.Extracted
+	if total <= 0 {
+		total = nightly * float64(nights)
 	}
-	if price <= 0 {
+	if total <= 0 {
 		return RoomType{}, false
 	}
 
 	result := RoomType{
 		Name:            name,
-		Price:           price,
+		Price:           total,
 		NightlyPrice:    nightly,
 		TotalPrice:      total,
 		Currency:        currency,
@@ -610,21 +610,14 @@ func roomTypeFromSerpAPIOffer(offer serpapi.PriceOption, room *serpapi.RoomOptio
 	// A before-fees figure beside the total tells whether the shown total already
 	// includes taxes and fees. Equal figures mean fees are added at checkout (not
 	// yet included); a higher total means they are baked in, and the gap is the
-	// fee amount. Read both from the rate's own figures so the pair stays
-	// consistent, falling back to the room only when the rate states no total.
-	rateTotal, rateBefore := offer.TotalRate.Extracted, offer.TotalRate.BeforeFeesExtracted
-	if rateTotal <= 0 && room != nil {
-		rateTotal, rateBefore = room.TotalRate.Extracted, room.TotalRate.BeforeFeesExtracted
-	}
-	if rateTotal > 0 && rateBefore > 0 {
+	// fee amount. Both come from the record the shown total came from.
+	if stay.Extracted > 0 && stay.BeforeFeesExtracted > 0 {
 		switch {
-		case pricesEqual(rateTotal, rateBefore):
+		case pricesEqual(stay.Extracted, stay.BeforeFeesExtracted):
 			result.TaxesFeesIncluded = boolPtr(false)
-		case rateTotal > rateBefore:
+		case stay.Extracted > stay.BeforeFeesExtracted:
 			result.TaxesFeesIncluded = boolPtr(true)
-			if result.TaxesAndFees == 0 {
-				result.TaxesAndFees = rateTotal - rateBefore
-			}
+			result.TaxesAndFees = stay.Extracted - stay.BeforeFeesExtracted
 		}
 	}
 	return result, true
