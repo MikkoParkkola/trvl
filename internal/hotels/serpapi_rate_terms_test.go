@@ -107,3 +107,29 @@ func TestSerpAPIBenefitsCasingFolds(t *testing.T) {
 		t.Errorf("one plan written two ways kept as %d rooms; want 1", len(rooms))
 	}
 }
+
+// Two rates under one room sit at different prices; the room carries only a
+// single representative total. Each rate card must keep its own price, not be
+// overwritten by the room's total.
+func TestSerpAPINestedRateKeepsOwnPrice(t *testing.T) {
+	cheap := serpRate("Room only")
+	cheap.TotalRate = serpapi.Rate{Extracted: 400}
+	cheap.RatePerNight = serpapi.Rate{Extracted: 80}
+	dear := serpRate("Breakfast included")
+	dear.TotalRate = serpapi.Rate{Extracted: 600}
+	dear.RatePerNight = serpapi.Rate{Extracted: 120}
+	rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(cheap, dear), "EUR")
+	if len(rooms) != 2 {
+		t.Fatalf("got %d room(s); want 2", len(rooms))
+	}
+	prices := map[float64]bool{}
+	for _, r := range rooms {
+		prices[r.Price] = true
+		if r.TotalPrice != r.Price {
+			t.Errorf("Price %.0f and TotalPrice %.0f disagree", r.Price, r.TotalPrice)
+		}
+	}
+	if !prices[400] || !prices[600] {
+		t.Errorf("rate cards lost their own prices; got %v, want 400 and 600", prices)
+	}
+}

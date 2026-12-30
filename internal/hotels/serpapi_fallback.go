@@ -425,7 +425,14 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 				if rate.Benefits == "" {
 					rate.Benefits = offer.Benefits
 				}
-				if room, ok := roomTypeFromSerpAPIOffer(rate, &roomOption, currency); ok {
+				// The rate carries its own price; the room's single total is
+				// only a representative across all its rates. Blank the room
+				// price for this call so the rate keeps its own, while still
+				// taking the room's name, link and occupancy.
+				ctx := roomOption
+				ctx.TotalRate = serpapi.Rate{}
+				ctx.RatePerNight = serpapi.Rate{}
+				if room, ok := roomTypeFromSerpAPIOffer(rate, &ctx, currency); ok {
 					rooms = append(rooms, room)
 				}
 			}
