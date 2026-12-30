@@ -1,48 +1,145 @@
 // Package inboxparser turns raw RFC-822 confirmation emails into structured
-// trip artifacts. It detects bookings from a small set of known providers
-// (KLM, Booking.com, Airbnb) using sender, subject, and body heuristics, and
-// returns an imported record plus one or more trip legs.
+// trip artifacts. It reads the schema.org reservation markup that airlines,
+// hotels and rail companies put in their mails, and falls back to the text of
+// mails from a few known providers (KLM, Booking.com, Airbnb).
 //
 // Parsing is a pure function over the raw message bytes: no network access, no
-// live mailbox fetch. A thin live-fetch adapter can sit on top of
-// ParseConfirmation, but it is not required to use this package.
+// live mailbox fetch.
 package inboxparser
 
 import (
-	"net/mail"
 	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/trips"
+	"golang.org/x/net/html"
 )
 
-// ParseConfirmation parses a raw RFC-822 confirmation email and, when the
-// provider is recognised, returns an imported record and at least one trip
-// leg. Unrecognised mail returns ok=false with zero values and never panics.
-//
-// On success rec.Provider, rec.Reference, and at least one leg with From, To,
-// and StartTime are populated.
-func ParseConfirmation(raw []byte) (rec trips.ImportedRecord, legs []trips.TripLeg, ok bool) {
-	msg, err := mail.ReadMessage(strings.NewReader(string(raw)))
+// Reservation is one booking with its legs.
+type Reservation struct {
+	Record trips.ImportedRecord
+	Legs   []trips.TripLeg
+}
+
+// priceSingleLeg copies the booking's price to its leg when there is only one.
+// With several, each leg would count the total again.
+func (r *Reservation) priceSingleLeg() {
+	if len(r.Legs) == 1 {
+		r.Legs[0].Price, r.Legs[0].Currency = r.Record.Price, r.Record.Currency
+	}
+}
+
+// NotImported is a booking that was recognised but is not a confirmed trip.
+type NotImported struct {
+	Type      string `json:"type"`
+	Provider  string `json:"provider,omitempty"`
+	Reference string `json:"reference,omitempty"`
+	Start     string `json:"start,omitempty"`
+	Status    string `json:"status"` // "cancelled", "hold", "incomplete", ...
+	// StillInTrip is set when the trip being imported into holds this leg. It
+	// is reported, not removed.
+	StillInTrip bool `json:"still_in_trip,omitempty"`
+}
+
+// Result is what one mail holds.
+type Result struct {
+	Date         time.Time // when the mail was sent; zero if not stated
+	Reservations []Reservation
+	NotImported  []NotImported
+}
+
+func (r Result) empty() bool { return len(r.Reservations) == 0 && len(r.NotImported) == 0 }
+
+// Parse reads one raw mail. A mail without a booking, or one that cannot be
+// read, gives an empty Result.
+func Parse(raw []byte) Result { return parse(raw, 0) }
+
+func parse(raw []byte, depth int) Result {
+	msg, err := decodeMessage(raw, depth)
 	if err != nil {
-		return trips.ImportedRecord{}, nil, false
+		return Result{}
 	}
-
-	from := strings.ToLower(msg.Header.Get("From"))
-	subject := msg.Header.Get("Subject")
-	body := readBody(msg)
-	fields := messageFields{from: from, subject: subject, body: body}
-
-	for _, p := range providers {
-		if !p.matches(fields) {
-			continue
-		}
-		rec, legs, ok = p.parse(fields)
-		if ok {
-			return rec, legs, true
+	res := fromMarkup(msg.html)
+	if res.empty() {
+		res = fromText(msg)
+	}
+	if res.empty() && depth < maxNesting {
+		for _, raw := range msg.forwarded {
+			if inner := parse(raw, depth+1); !inner.empty() {
+				res.Reservations = append(res.Reservations, inner.Reservations...)
+				res.NotImported = append(res.NotImported, inner.NotImported...)
+			}
 		}
 	}
-	return trips.ImportedRecord{}, nil, false
+	res.Date = msg.date
+	return res
+}
+
+// fromText tries the known providers on the plain part, then on the HTML's text.
+func fromText(msg message) Result {
+	bodies := append([]string(nil), msg.plain...)
+	for _, page := range msg.html {
+		bodies = append(bodies, htmlText(page))
+	}
+	for _, body := range bodies {
+		fields := messageFields{from: strings.ToLower(msg.from), subject: msg.subject, body: body}
+		for _, p := range providers {
+			if !p.matches(fields) {
+				continue
+			}
+			if rec, legs, ok := p.parse(fields); ok {
+				r := Reservation{Record: rec, Legs: legs}
+				r.Record.Price, r.Record.Currency = textTotal(body)
+				r.priceSingleLeg()
+				return Result{Reservations: []Reservation{r}}
+			}
+		}
+	}
+	return Result{}
+}
+
+// htmlText gives the page's text with a line per block, and a line per table
+// row, so that a label and its value in the next cell stay together.
+func htmlText(page string) string {
+	doc, err := html.Parse(strings.NewReader(page))
+	if err != nil {
+		return ""
+	}
+	var sb strings.Builder
+	var walk func(n *html.Node, inRow bool)
+	walk = func(n *html.Node, inRow bool) {
+		end := ""
+		switch {
+		case n.Type == html.TextNode:
+			sb.WriteString(strings.Join(strings.Fields(n.Data), " ") + " ")
+			return
+		case n.Type != html.ElementNode:
+		case n.Data == "script" || n.Data == "style" || n.Data == "head":
+			return
+		case n.Data == "tr":
+			cells := 0
+			for c := range n.ChildNodes() {
+				if c.Data == "td" || c.Data == "th" {
+					cells++
+				}
+			}
+			inRow, end = cells > 1, "\n"
+		case !inRow && blockElements[n.Data]:
+			end = "\n"
+		}
+		sb.WriteString(end)
+		for c := range n.ChildNodes() {
+			walk(c, inRow)
+		}
+		sb.WriteString(end)
+	}
+	walk(doc, false)
+	return sb.String()
+}
+
+var blockElements = map[string]bool{
+	"p": true, "div": true, "br": true, "li": true, "td": true, "th": true, "table": true,
+	"h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true,
 }
 
 // messageFields holds the normalised parts of a message a provider parser reads.
@@ -64,22 +161,6 @@ type provider struct {
 // providers is the ordered detection chain. The first match wins.
 var providers = []provider{klmProvider, bookingProvider, airbnbProvider}
 
-// readBody returns the message body as a string, tolerating read errors.
-func readBody(msg *mail.Message) string {
-	var sb strings.Builder
-	buf := make([]byte, 4096)
-	for {
-		n, err := msg.Body.Read(buf)
-		if n > 0 {
-			sb.Write(buf[:n])
-		}
-		if err != nil {
-			break
-		}
-	}
-	return sb.String()
-}
-
 // containsAny reports whether haystack contains any of the (case-insensitive)
 // needles.
 func containsAny(haystack string, needles ...string) bool {
@@ -100,7 +181,7 @@ func valueAfter(body, label string) string {
 	for _, line := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if idx := indexFold(trimmed, label); idx == 0 {
-			return strings.TrimSpace(trimmed[len(label):])
+			return cleanText(trimmed[len(label):])
 		}
 	}
 	return ""

@@ -51,12 +51,15 @@ func parseKLM(f messageFields) (trips.ImportedRecord, []trips.TripLeg, bool) {
 		return trips.ImportedRecord{}, nil, false
 	}
 
+	arrival, _, _ := parseFlexibleTime(firstNonEmpty(valueAfter(f.body, "Arrival:"), valueAfter(f.body, "Arrive:")))
+
 	leg := trips.TripLeg{
 		Type:      "flight",
 		From:      from,
 		To:        to,
 		Provider:  "KLM",
 		StartTime: iso,
+		EndTime:   arrival,
 		Reference: ref,
 		Confirmed: true,
 	}

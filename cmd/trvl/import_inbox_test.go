@@ -252,3 +252,26 @@ func containsBase(paths []string, base string) bool {
 
 // bindPersistentFormat is intentionally omitted: the package-level `format`
 // var defaults to the table path, which these tests assert against.
+
+func TestImportInboxNamesWhatItDidNotImport(t *testing.T) {
+	mail := func(html string) []byte {
+		return []byte("From: a@supplier.test\r\nContent-Type: text/html\r\n\r\n" + html)
+	}
+	files := map[string][]byte{
+		"news.eml": mail("<p>Flight sale</p>"),
+		"cancelled.eml": mail(`<script type="application/ld+json">{"@type":"LodgingReservation","reservationNumber":"H-77","reservationStatus":"ReservationCancelled",
+"reservationFor":{"name":"Hotel Azul"},"checkinTime":"2027-03-04"}</script>`),
+		"stay.eml": mail(`<script type="application/ld+json">{"@type":"LodgingReservation","reservationNumber":"H-78","totalPrice":300,"priceCurrency":"EUR",
+"reservationFor":{"name":"Hotel Verde"},"checkinTime":"2027-03-04"}</script>`),
+	}
+	res := collectInbox(trips.Trip{}, []string{"cancelled.eml", "news.eml", "stay.eml"}, func(p string) ([]byte, error) { return files[p], nil })
+	var out strings.Builder
+	printImportInbox(&out, res, false)
+	for _, want := range []string{
+		"not imported, cancelled: hotel Hotel Azul H-77 2027-03-04", "no booking found in news.eml", "Hotel Verde H-78 hotel 300.00 EUR",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}

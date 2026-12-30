@@ -1,6 +1,8 @@
 package inboxparser
 
 import (
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/trips"
@@ -15,6 +17,10 @@ type IngestSummary struct {
 	Parsed int `json:"parsed"`
 	// Unrecognised counts raw messages no provider matched.
 	Unrecognised int `json:"unrecognised"`
+	// UnrecognisedMails are the positions of those messages in the input.
+	UnrecognisedMails []int `json:"-"`
+	// NotImported lists bookings that are cancelled, on hold or incomplete.
+	NotImported []NotImported `json:"not_imported,omitempty"`
 }
 
 // IngestConfirmations parses each raw confirmation email and merges the results
@@ -31,15 +37,28 @@ func IngestConfirmations(t trips.Trip, raws [][]byte) (trips.Trip, IngestSummary
 		summary IngestSummary
 	)
 
-	for _, raw := range raws {
-		rec, recLegs, ok := ParseConfirmation(raw)
-		if !ok {
+	results := make([]Result, len(raws))
+	for i, raw := range raws {
+		results[i] = Parse(raw)
+		if results[i].empty() {
 			summary.Unrecognised++
+			summary.UnrecognisedMails = append(summary.UnrecognisedMails, i)
 			continue
 		}
 		summary.Parsed++
-		records = append(records, rec)
-		legs = append(legs, recLegs...)
+	}
+	dropCancelled(results)
+	for _, res := range results {
+		for _, r := range res.Reservations {
+			records = append(records, r.Record)
+			legs = append(legs, r.Legs...)
+		}
+		for _, n := range res.NotImported {
+			for _, leg := range t.Legs {
+				n.StillInTrip = n.StillInTrip || n.isLeg(leg)
+			}
+			summary.NotImported = append(summary.NotImported, n)
+		}
 	}
 
 	merged, ms := trips.MergeReservationArtifacts(t, records, legs, nil)
@@ -50,6 +69,34 @@ func IngestConfirmations(t trips.Trip, raws [][]byte) (trips.Trip, IngestSummary
 	summary.BookingsAdded = len(merged.Bookings) - before
 
 	return merged, summary
+}
+
+// isLeg reports whether n is about this leg.
+func (n NotImported) isLeg(leg trips.TripLeg) bool {
+	return n.Reference != "" && n.Start != "" && n.Type == leg.Type && n.Reference == leg.Reference && n.Start == leg.StartTime &&
+		(n.Provider == "" || leg.Provider == "" || strings.EqualFold(n.Provider, leg.Provider))
+}
+
+// dropCancelled removes legs that another mail of the same import cancels,
+// unless a later mail confirms them again.
+func dropCancelled(results []Result) {
+	for _, by := range results {
+		for _, n := range by.NotImported {
+			if n.Status != "cancelled" {
+				continue
+			}
+			for i := range results {
+				res := &results[i]
+				if !by.Date.IsZero() && res.Date.After(by.Date) {
+					continue
+				}
+				for j := range res.Reservations {
+					res.Reservations[j].Legs = slices.DeleteFunc(res.Reservations[j].Legs, n.isLeg)
+				}
+				res.Reservations = slices.DeleteFunc(res.Reservations, func(r Reservation) bool { return len(r.Legs) == 0 })
+			}
+		}
+	}
 }
 
 // mergeBookings appends a top-level Booking for each parsed record, skipping any

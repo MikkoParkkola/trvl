@@ -22,6 +22,8 @@ type importInboxResult struct {
 	Summary inboxparser.IngestSummary `json:"summary"`
 	Read    []string                  `json:"read"`    // files successfully read
 	Skipped []skippedFile             `json:"skipped"` // files that could not be read
+	// Unrecognised names the files in which no booking was found.
+	Unrecognised []string `json:"unrecognised_files,omitempty"`
 }
 
 // skippedFile records a path that was skipped along with the reason, so the run
@@ -57,9 +59,12 @@ func importInboxCmd() *cobra.Command {
 		Short: "Import travel-confirmation emails (.eml) into a trip",
 		Long: `Parse travel-confirmation emails and build a trip from them — no manual entry.
 
-Each argument is an .eml file or a directory containing .eml files. Recognised
-providers (KLM, Booking.com, Airbnb) are turned into trip legs and bookings;
-unrecognised or unreadable files are skipped without aborting the run.
+Each argument is an .eml file or a directory containing .eml files. trvl reads
+the booking details that airlines, hotels, rail, bus and ferry companies can
+attach to their mails for mail programs (schema.org reservations), and the text
+of KLM, Booking.com and Airbnb confirmations. Prices are as stated in the mail.
+Files without a booking and cancelled bookings are listed, not imported.
+Nothing leaves this computer.
 
 By default the parsed trip is summarised to stdout. To persist:
   --save NAME      create a new saved trip from the imported mail
@@ -163,6 +168,9 @@ func collectInbox(base trips.Trip, paths []string, readFile func(string) ([]byte
 	merged, summary := inboxparser.IngestConfirmations(base, raws)
 	res.Trip = merged
 	res.Summary = summary
+	for _, i := range summary.UnrecognisedMails {
+		res.Unrecognised = append(res.Unrecognised, res.Read[i])
+	}
 	return res
 }
 
@@ -219,7 +227,21 @@ func printImportInbox(w io.Writer, res importInboxResult, persisted bool) {
 		if ref == "" {
 			ref = "(no ref)"
 		}
-		_, _ = fmt.Fprintf(w, "    • %-10s %s %s\n", b.Provider, ref, b.Type)
+		price := ""
+		if b.Price > 0 {
+			price = fmt.Sprintf(" %.2f %s", b.Price, b.Currency)
+		}
+		_, _ = fmt.Fprintf(w, "    • %-10s %s %s%s\n", b.Provider, ref, b.Type, price)
+	}
+	for _, n := range s.NotImported {
+		still := ""
+		if n.StillInTrip {
+			still = " (still in the trip)"
+		}
+		_, _ = fmt.Fprintf(w, "  not imported, %s: %s %s %s %s%s\n", n.Status, n.Type, n.Provider, n.Reference, n.Start, still)
+	}
+	for _, p := range res.Unrecognised {
+		_, _ = fmt.Fprintf(w, "  no booking found in %s\n", p)
 	}
 	for _, sk := range res.Skipped {
 		_, _ = fmt.Fprintf(w, "  skipped %s: %s\n", sk.Path, sk.Reason)
