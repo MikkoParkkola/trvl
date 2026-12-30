@@ -139,6 +139,75 @@ func TestPriceCandidate_CountsTheBagsOfEachFare(t *testing.T) {
 	}
 }
 
+// The flight an option shows is the one its total was made from, also when a
+// cheaper fare lost to it because of its bags.
+func TestPriceCandidate_ShowsTheFlightItPriced(t *testing.T) {
+	flight := func(price float64, code string) models.FlightResult {
+		return models.FlightResult{Price: price, Currency: "EUR", Legs: []models.FlightLeg{{AirlineCode: code, Airline: code}}}
+	}
+	in := OptimizeInput{Guests: 1, NeedCheckedBag: true, Currency: "EUR", MaxResults: 5}
+	for _, tc := range []struct {
+		name, cheap string
+	}{
+		{"a typical fee", "LH"},
+		{"a fee that is not known", "SN"},
+	} {
+		c := &candidate{origin: "HEL", dest: "DOH", strategy: "Fly", searched: true,
+			flights: []models.FlightResult{flight(100, tc.cheap), flight(130, "QR")}}
+		priceCandidate(t.Context(), c, in)
+		o := candidateToOption(c, 1, in)
+		if len(o.Legs) != 1 || o.Legs[0].Airline != "QR" || o.Legs[0].Price != 130 || o.AllInCost != 130 || o.Strategy != "Fly" {
+			t.Errorf("%s: %+v, want the Qatar flight at 130", tc.name, o)
+		}
+	}
+}
+
+// An airline without rules counts with the highest known fee, given the cabin
+// bag its fare states, and never as free when that fee has no exchange rate.
+func TestPriceCandidate_UnknownFeeOfAFare(t *testing.T) {
+	yes, no := true, false
+	flight := func(price float64, code string, cabin *bool) models.FlightResult {
+		return models.FlightResult{Price: price, Currency: "EUR", CarryOnIncluded: cabin, Legs: []models.FlightLeg{{AirlineCode: code}}}
+	}
+	price := func(fares ...models.FlightResult) *candidate {
+		c := &candidate{origin: "HEL", dest: "DOH", strategy: "Fly", searched: true, flights: fares}
+		priceCandidate(t.Context(), c, OptimizeInput{Guests: 1, NeedCheckedBag: true, Currency: "EUR"})
+		return c
+	}
+	with, without := price(flight(100, "SN", &yes)).unknownBagFee, price(flight(100, "SN", &no)).unknownBagFee
+	if without-with != 15 {
+		t.Errorf("unknown fee %v with a cabin bag, %v without; want 15 less", with, without)
+	}
+
+	saved := allInCostIn
+	t.Cleanup(func() { allInCostIn = saved })
+	allInCostIn = func(ctx context.Context, p float64, cur, airline string, bags baggage.FareBags, checked, carryOn bool, ff []baggage.FFStatus, party int) (float64, string, bool) {
+		allIn, note, ok := saved(ctx, p, cur, airline, bags, checked, carryOn, ff, party)
+		return allIn, note, ok && allIn == p // no rate for any fee
+	}
+	if c := price(flight(100, "SN", nil), flight(130, "QR", nil)); c.baseCost != 130 {
+		t.Errorf("base %v, want the 130 fare with a full price", c.baseCost)
+	}
+}
+
+// A note about bags does not hide the direct booking from the comparison, and an
+// airline whose free bag could not be confirmed is named as such.
+func TestRankCandidates_BagNotesKeepTheBaseline(t *testing.T) {
+	in := OptimizeInput{Guests: 1, NeedCheckedBag: true, Currency: "EUR", MaxResults: 5}
+	for airline, note := range map[string]string{"LH": bagFeeEstimated, "TK": bagUnconfirmed} {
+		fare := func(strategy, code string, price float64) *candidate {
+			c := &candidate{origin: "HEL", dest: "BCN", strategy: strategy, searched: true,
+				flights: []models.FlightResult{{Price: price, Currency: "EUR", Legs: []models.FlightLeg{{AirlineCode: code}}}}}
+			priceCandidate(t.Context(), c, in)
+			return c
+		}
+		res := rankCandidates([]*candidate{fare("Fly another day", "QR", 100), fare(baselineStrategy, airline, 200)}, in)
+		if res.Baseline == nil || res.Baseline.Strategy != baselineStrategy+note {
+			t.Errorf("%s: baseline %+v, want %q", airline, res.Baseline, baselineStrategy+note)
+		}
+	}
+}
+
 // A fare whose bag fee cannot be converted has no full price, so it does not
 // beat one that has.
 func TestPriceCandidate_UnpricedBagDoesNotWin(t *testing.T) {

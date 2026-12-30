@@ -233,13 +233,37 @@ func TestAllInCost_FareStatesItsBags(t *testing.T) {
 		{"BA fare without a cabin bag", "BA", FareBags{&no, &none}, 355, "+€15 carry-on, +€40 checked bag (estimate)"},
 		{"confirmed by the fare", "TK", FareBags{&yes, &one}, 300, "bags included"},
 		{"airline without rules", "SN", FareBags{&no, &one}, 315, "+€15 carry-on"},
+		{"paid cabin bag, free checked bag not confirmed", "TK", FareBags{CabinBag: &no}, 315, "+€15 carry-on, checked bag included (not confirmed)"},
 		{"airline that states its fee", "BT", FareBags{&yes, &none}, 325, "+€25 checked bag"},
 		{"checked bag only, cabin bag not known", "SN", FareBags{Checked: &one}, 300, ""},
 		{"nothing known", "SN", FareBags{}, 300, ""},
+		{"checked bag not stated, the airline includes one", "QR", FareBags{CabinBag: &yes}, 300, "bags included"},
+		{"checked bag not stated, the airline includes none", "LH", FareBags{CabinBag: &yes}, 340, "+€40 checked bag (estimate)"},
 	} {
 		cost, note := AllInCost(300, tc.code, tc.fare, true, true, nil)
 		if cost != tc.want || note != tc.note {
 			t.Errorf("%s: %v, %q, want %v, %q", tc.name, cost, note, tc.want, tc.note)
+		}
+	}
+}
+
+// For an airline without rules the fare must state each bag the traveller needs,
+// and no more.
+func TestAllInCost_FareStatesTheBagsNeeded(t *testing.T) {
+	no := false
+	for _, tc := range []struct {
+		checked, carryOn bool
+		want             float64
+		note             string
+	}{
+		{false, true, 315, "+€15 carry-on"},
+		{true, true, 300, ""},
+		{true, false, 300, ""},
+		{false, false, 300, ""},
+	} {
+		cost, note := AllInCost(300, "SN", FareBags{CabinBag: &no}, tc.checked, tc.carryOn, nil)
+		if cost != tc.want || note != tc.note {
+			t.Errorf("checked %v, carry-on %v: %v, %q, want %v, %q", tc.checked, tc.carryOn, cost, note, tc.want, tc.note)
 		}
 	}
 }

@@ -7,12 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A hotel search asks Google Hotels for 3 result pages instead of 9. The other 6 came from Google's two other sort orders, which returned nearly the same hotels: in tests they added 7 of 47 in Lisbon and 2 of 27 in Tampere, none cheaper. This also sends Google fewer requests, which it limits (MIK-11819).
+- A hotel search looks up room prices only for hotels where a source can answer: those with a Booking.com page, or all of the top 5 with a SerpAPI key. It stops 9 seconds after the search began. Without either it used to spend about 5 seconds and find nothing. `trvl rooms` still tries every source (MIK-11819).
+
 ### Fixed
 
+- Baggage rules match the airlines' own pages, read on 2026-12-29 for 21 of 24 airlines. trvl said a cabin bag or a checked bag came with the cheapest fare on airlines where both cost extra, such as Lufthansa, KLM and Finnair, and gave a cabin bag to easyJet passengers who pay for one. Fees that no airline page confirmed are gone. `trvl baggage` now shows the size of the free small bag, and says which airlines could not be checked (MIK-12040).
+- The total with a checked bag adds a typical fee, marked as an estimate, when the cheapest fare has no checked bag and trvl does not know the fee. It used to say "bags included" (MIK-12040).
+- `checked_bags_included` is no longer filled in from Google, and `carry_on_included` is right. trvl took the cabin bag Google states for a fare for a checked one, and Google does not say reliably how many checked bags a fare has. `require_checked_bag` and the total with bags now go by the airline's own rules where the fare states nothing. The filter keeps a trip only when every airline on it is known to include a checked bag (MIK-12041).
+- `trvl optimize` picks the cheapest flight with the bags you need counted, and says when a bag fee is an estimate (MIK-12041).
 - The same hotel room found on two sites is shown once with both prices, also when the sites name it differently, such as "Deluxe King Room" and "King Deluxe". Two different rooms that share a name stay apart. `exact_room_match` changes with it: two sellers' rooms from different sites are only joined under it when bed, size and the rest agree, not on the name alone. A joined room shows the cheaper offer first, unless only the dearer one's price is confirmed, with that seller's link and terms (MIK-11659).
 - One hotel sold by several sellers is no longer listed once per seller because one writes "10 Quay St" and the other "10 Quay Street, Oldport"; you see it once, with every seller's price (MIK-11658).
 - Two hotels of one chain in the same building, such as a Courtyard and a Residence Inn, are no longer shown as one (MIK-11658).
 - A room with a cheap rate that breaks a wish, such as free cancellation or breakfast, and a dearer one that meets it is offered at the dearer rate instead of being reported as not matching. Prices are compared in one currency and for the whole stay (MIK-12054).
+- When Google refuses a hotel search, that search no longer asks for room prices through a relay set with `GOOGLE_HOTELS_DETAIL_API_BASE` (MIK-11819).
 
 ## [1.40.0] - 2026-12-29
 
@@ -23,8 +33,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The first home you save also sets the currency: New York gives dollars, London pounds. A command with `--currency` uses the saved currency when you type none; `trvl ground`, `trvl cars` and others gave euros. A currency you have chosen stays, and `trvl prices` compares `--current-price` in the currency of the held booking (MIK-12050).
-- A hotel search asks Google Hotels for 3 result pages instead of 9. The other 6 came from Google's two other sort orders, which returned nearly the same hotels: in tests they added 7 of 47 in Lisbon and 2 of 27 in Tampere, none cheaper. This also sends Google fewer requests, which it limits (MIK-11819).
-- A hotel search looks up room prices only for hotels where a source can answer: those with a Booking.com page, or all of the top 5 with a SerpAPI key. It stops 9 seconds after the search began. Without either it used to spend about 5 seconds and find nothing. `trvl rooms` still tries every source (MIK-11819).
 
 ### Fixed
 
@@ -39,11 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `trvl airport-transfer` starts at the airport's own station. From Rome Fiumicino it offered only a taxi, although a train takes 32 minutes, and from Copenhagen it missed the 15-minute train. When it finds no timetable at all, it says there may still be a train or bus (MIK-12038).
 - `trvl airport-transfer --arrival-after` looks for trains and buses from that time on, also past midnight. It used to look at the morning and then drop what it found (MIK-12038).
 - A search for trains and buses starts in the morning of the place you leave from, or now if that is later today (MIK-12038).
-- Baggage rules match the airlines' own pages, read on 2026-12-29 for 21 of 24 airlines. trvl said a cabin bag or a checked bag came with the cheapest fare on airlines where both cost extra, such as Lufthansa, KLM and Finnair, and gave a cabin bag to easyJet passengers who pay for one. Fees that no airline page confirmed are gone. `trvl baggage` now shows the size of the free small bag, and says which airlines could not be checked (MIK-12040).
-- The total with a checked bag adds a typical fee, marked as an estimate, when the cheapest fare has no checked bag and trvl does not know the fee. It used to say "bags included" (MIK-12040).
-- `require_checked_bag` finds fares with a free checked bag again, and `checked_bags_included` and `carry_on_included` are right. trvl took the cabin bag Google states for a fare for a checked one. The total with bags now uses what the fare states, and the airline's rules only when it states nothing (MIK-12041).
-- `trvl optimize` picks the cheapest flight with the bags you need counted, and says when a bag fee is an estimate (MIK-12041).
-- When Google refuses a hotel search, that search no longer asks for room prices through a relay set with `GOOGLE_HOTELS_DETAIL_API_BASE` (MIK-11819).
 
 ## [1.39.0] - 2026-12-29
 

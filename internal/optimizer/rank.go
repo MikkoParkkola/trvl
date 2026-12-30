@@ -20,13 +20,16 @@ var (
 )
 
 // These end the strategy of a flight whose bag fee has no rate, whose airline's
-// bag rules are not known, or whose bag fee is a typical one.
+// bag rules are not known, whose bag fee is a typical one, or whose free bag was
+// not confirmed. All start with bagNote.
 const (
+	bagNote       = " (bag"
 	bagFeeNote    = " (bag fee not included: "
 	bagFeeLeftOut = bagFeeNote + "no exchange rate)"
 	bagFeeUnknown = bagFeeNote + "airline's bag rules not known)"
 
 	bagFeeEstimated = " (bag fee estimated)"
+	bagUnconfirmed  = " (bags included, not confirmed)"
 )
 
 // dearestBagAirline is the airline with the highest known fee for these bags,
@@ -82,9 +85,25 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 		return allInCostIn(ctx, f.Price, f.Currency, airlineCode, bags, input.NeedCheckedBag, needCarryOn, statuses, int(guests))
 	}
 
+	// unknownFee is the most the bags could add to a flight whose fare does not
+	// state them all and whose airline has no rules: the highest known fee. It is
+	// not rated when that fee has no exchange rate.
+	dearest := dearestBagAirline(input.NeedCheckedBag, needCarryOn)
+	unknownFee := func(f models.FlightResult) (fee float64, unknown, rated bool) {
+		if _, known := baggage.Get(firstAirline(f)); known || dearest == "" || flights.BagsOf(f).States(input.NeedCheckedBag, needCarryOn) {
+			return 0, false, true
+		}
+		most, _, ok := allInWith(f, dearest, flights.BagsOf(f), nil)
+		if !ok {
+			return 0, true, false
+		}
+		return most - f.Price, true, true
+	}
+
 	// The cheapest flight with the bags the traveller needs: a dearer fare that
-	// includes them can cost less in all. A fare whose bag fee has no rate counts
-	// only when every fare lacks one.
+	// includes them can cost less in all. An unknown fee counts as the highest
+	// known one. A fare whose bag fee has no rate counts only when every fare
+	// lacks one.
 	var bestFlight models.FlightResult
 	var bestCost float64
 	var bestRated bool
@@ -96,6 +115,8 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 		if !rated {
 			cost = f.Price
 		}
+		fee, _, feeRated := unknownFee(f)
+		cost, rated = cost+fee, rated && feeRated
 		if bestFlight.Price <= 0 || (rated && !bestRated) || (rated == bestRated && cost < bestCost) {
 			bestFlight, bestCost, bestRated = f, cost, rated
 		}
@@ -104,6 +125,7 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 		return
 	}
 
+	c.flights = []models.FlightResult{bestFlight} // the option shows the flight priced here
 	c.baseCost = bestFlight.Price
 	c.currency = bestFlight.Currency
 	transfer, ok := ground(c.transferCost)
@@ -131,14 +153,12 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 		c.strategy += bagFeeLeftOut
 	case strings.Contains(breakdown, baggage.Estimate):
 		c.strategy += bagFeeEstimated
+	case strings.Contains(breakdown, baggage.NotConfirmed):
+		c.strategy += bagUnconfirmed
 	}
-	if _, known := baggage.Get(airlineCode); !known && !fareBags.Stated() {
-		if dearest := dearestBagAirline(input.NeedCheckedBag, needCarryOn); dearest != "" {
-			c.strategy += bagFeeUnknown
-			if most, _, ok := allInWith(bestFlight, dearest, baggage.FareBags{}, nil); ok {
-				c.unknownBagFee = most - bestFlight.Price
-			}
-		}
+	if fee, unknown, _ := unknownFee(bestFlight); unknown {
+		c.strategy += bagFeeUnknown
+		c.unknownBagFee = fee
 	}
 
 	c.bagCost = allIn - bestFlight.Price
@@ -185,7 +205,7 @@ func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResul
 	// no price, the first option without a label stands in.
 	var baseline *candidate
 	for _, c := range priced {
-		if name, _, _ := strings.Cut(c.strategy, bagFeeNote); name == baselineStrategy {
+		if name, _, _ := strings.Cut(c.strategy, bagNote); name == baselineStrategy {
 			baseline = c
 			break
 		}
