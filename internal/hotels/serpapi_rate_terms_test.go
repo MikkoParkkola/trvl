@@ -170,8 +170,29 @@ func TestSerpAPIPricelessRateFallsBackToRoom(t *testing.T) {
 	if rooms[0].TotalPrice != 500 {
 		t.Errorf("price-less rate did not fall back to room total: got %.0f, want 500", rooms[0].TotalPrice)
 	}
+	if rooms[0].NightlyPrice != 250 {
+		t.Errorf("price-less rate did not fall back to room nightly: got %.0f, want 250", rooms[0].NightlyPrice)
+	}
 	if rooms[0].BreakfastIncluded == nil || !*rooms[0].BreakfastIncluded {
 		t.Errorf("price-less rate lost its board terms on fallback: breakfast=%v", rooms[0].BreakfastIncluded)
+	}
+}
+
+// A nested rate that states only a per-night price keeps its own nightly but
+// still takes the room's stay total, so it is not priced at the bare nightly.
+func TestSerpAPINightlyOnlyRateKeepsRoomTotal(t *testing.T) {
+	nightlyOnly := serpRate("Room only")
+	nightlyOnly.TotalRate = serpapi.Rate{}
+	nightlyOnly.RatePerNight = serpapi.Rate{Extracted: 80}
+	rooms := roomTypesFromSerpAPIHotel(roomWithRates(500, 250, nightlyOnly), "EUR")
+	if len(rooms) != 1 {
+		t.Fatalf("got %d room(s); want 1", len(rooms))
+	}
+	if rooms[0].TotalPrice != 500 {
+		t.Errorf("nightly-only rate lost the room stay total: got %.0f, want 500", rooms[0].TotalPrice)
+	}
+	if rooms[0].NightlyPrice != 80 {
+		t.Errorf("nightly-only rate lost its own nightly: got %.0f, want 80", rooms[0].NightlyPrice)
 	}
 }
 

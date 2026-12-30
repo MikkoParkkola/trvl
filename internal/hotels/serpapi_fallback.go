@@ -425,14 +425,18 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 				if rate.Benefits == "" {
 					rate.Benefits = offer.Benefits
 				}
-				// When the rate carries its own price, the room's single total
-				// is only a representative across all its rates, so blank the
-				// room price for this call and let the rate keep its own. A
-				// rate with no price of its own still falls back to the room
-				// total. Either way, name, link and occupancy come from the room.
+				// The room's total and nightly are single representatives
+				// across all its rates. Blank each one for this call only when
+				// the rate supplies its own, so a rate keeps its own figure
+				// where it has one and still falls back to the room's where it
+				// does not. Blanking the two independently keeps a nightly-only
+				// rate's stay total (from the room) distinct from its nightly.
+				// Name, link and occupancy always come from the room.
 				ctx := roomOption
-				if rate.TotalRate.Extracted > 0 || rate.RatePerNight.Extracted > 0 {
+				if rate.TotalRate.Extracted > 0 {
 					ctx.TotalRate = serpapi.Rate{}
+				}
+				if rate.RatePerNight.Extracted > 0 {
 					ctx.RatePerNight = serpapi.Rate{}
 				}
 				if room, ok := roomTypeFromSerpAPIOffer(rate, &ctx, currency); ok {
