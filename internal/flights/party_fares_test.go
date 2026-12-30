@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/MikkoParkkola/trvl/internal/baggage"
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights/afklm"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -185,7 +186,7 @@ func TestPartyFares_MergedListRanksTotals(t *testing.T) {
 
 func TestAllInCostIn_CountsTheBagFeeForEveryTraveller(t *testing.T) {
 	for party, want := range map[int]float64{0: 215, 1: 215, 2: 230} {
-		if allIn, _, ok := AllInCostIn(t.Context(), 200, "EUR", "FR", false, true, nil, party); !ok || allIn != want {
+		if allIn, _, ok := AllInCostIn(t.Context(), 200, "EUR", "FR", baggage.FareBags{}, false, true, nil, party); !ok || allIn != want {
 			t.Errorf("party %d: all-in = %v, ok = %v, want %v", party, allIn, ok, want)
 		}
 	}
@@ -196,7 +197,7 @@ func TestAllInCostIn_BagTextMatchesTheTotal(t *testing.T) {
 	t.Cleanup(func() { flightCurrencyConverter = saved })
 	flightCurrencyConverter = func(_ context.Context, amount float64, _, to string) (float64, string) { return amount * 2, to }
 	for currency, want := range map[string]string{"EUR": "+€30 carry-on", "USD": "+USD 60 carry-on"} {
-		if _, text, _ := AllInCostIn(t.Context(), 200, currency, "FR", false, true, nil, 2); text != want {
+		if _, text, _ := AllInCostIn(t.Context(), 200, currency, "FR", baggage.FareBags{}, false, true, nil, 2); text != want {
 			t.Errorf("%s, party of 2: bag text %q, want %q", currency, text, want)
 		}
 	}

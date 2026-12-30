@@ -57,7 +57,7 @@ func baselineFees(ctx context.Context, flights []models.FlightResult, party int)
 			priced = append(priced, *f)
 			continue
 		}
-		allIn, breakdown, ok := AllInCostIn(ctx, f.Price, f.Currency, f.Legs[0].AirlineCode, false, true, nil, party)
+		allIn, breakdown, ok := AllInCostIn(ctx, f.Price, f.Currency, f.Legs[0].AirlineCode, BagsOf(*f), false, true, nil, party)
 		if !ok {
 			unranked = append(unranked, *f)
 			continue

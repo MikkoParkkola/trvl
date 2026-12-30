@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Baggage rules match the airlines' own pages, read on 2026-12-29 for 21 of 24 airlines. trvl said a cabin bag or a checked bag came with the cheapest fare on airlines where both cost extra, such as Lufthansa, KLM and Finnair, and gave a cabin bag to easyJet passengers who pay for one. Fees that no airline page confirmed are gone. `trvl baggage` now shows the size of the free small bag, and says which airlines could not be checked (MIK-12040).
+- The total with a checked bag adds a typical fee, marked as an estimate, when the cheapest fare has no checked bag and trvl does not know the fee. It used to say "bags included" (MIK-12040).
+- `checked_bags_included` is no longer filled in from Google, and `carry_on_included` is right. trvl took the cabin bag Google states for a fare for a checked one, and Google does not say reliably how many checked bags a fare has. `require_checked_bag` and the total with bags now go by the airline's own rules where the fare states nothing. The filter keeps a trip only when every airline on it is known to include a checked bag (MIK-12041).
+- `trvl optimize` picks the cheapest flight with the bags you need counted, and says when a bag fee is an estimate (MIK-12041).
 - The same hotel room found on two sites is shown once with both prices, also when the sites name it differently, such as "Deluxe King Room" and "King Deluxe". Two different rooms that share a name stay apart. `exact_room_match` changes with it: two sellers' rooms from different sites are only joined under it when bed, size and the rest agree, not on the name alone. A joined room shows the cheaper offer first, unless only the dearer one's price is confirmed, with that seller's link and terms (MIK-11659).
 - One hotel sold by several sellers is no longer listed once per seller because one writes "10 Quay St" and the other "10 Quay Street, Oldport"; you see it once, with every seller's price (MIK-11658).
 - Two hotels of one chain in the same building, such as a Courtyard and a Residence Inn, are no longer shown as one (MIK-11658).

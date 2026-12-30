@@ -81,7 +81,7 @@ func TestPriceCandidate_ConvertsTheBagFee(t *testing.T) {
 	savedAllIn, savedConvert := allInCostIn, convertCurrency
 	t.Cleanup(func() { allInCostIn, convertCurrency = savedAllIn, savedConvert })
 	convertCurrency = func(_ context.Context, amount float64, from, _ string) (float64, string) { return amount, from }
-	allInCostIn = func(_ context.Context, price float64, currency, airline string, checked, carryOn bool, _ []baggage.FFStatus, party int) (float64, string, bool) {
+	allInCostIn = func(_ context.Context, price float64, currency, airline string, _ baggage.FareBags, checked, carryOn bool, _ []baggage.FFStatus, party int) (float64, string, bool) {
 		if airline != "FR" || checked || !carryOn {
 			t.Errorf("asked for %s, checked %v, carry-on %v", airline, checked, carryOn)
 		}

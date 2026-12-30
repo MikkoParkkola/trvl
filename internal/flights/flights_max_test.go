@@ -85,7 +85,7 @@ func makeFlightResponseBodyFor(t *testing.T, from, to string, year, month, day f
 	flightInfo[12] = 450000.0 // emissions
 
 	offer := make([]any, 7)
-	offer[6] = []any{0.0, 1.0} // carry-on included, 1 checked bag
+	offer[6] = []any{1.0, 1.0} // 1 checked bag, cabin bag included
 
 	// The booking token names the currency, as the live page's does
 	// (protobuf: a 3-byte string field, EUR).
@@ -331,6 +331,34 @@ func TestFilterFlightResults_RequireCheckedBag(t *testing.T) {
 	}
 }
 
+// A fare that does not state its checked bags goes by the airline's rule, but
+// only a rule confirmed on the airline's own page.
+func TestFilterFlightResults_RequireCheckedBagByAirlineRule(t *testing.T) {
+	none := 0
+	fare := func(code string, checked *int) models.FlightResult {
+		return models.FlightResult{CheckedBagsIncluded: checked, Legs: []models.FlightLeg{{AirlineCode: code}}}
+	}
+	for _, tc := range []struct {
+		name string
+		fare models.FlightResult
+		keep bool
+	}{
+		{"Qatar includes one on every fare", fare("QR", nil), true},
+		{"Lufthansa's cheapest fare has none", fare("LH", nil), false},
+		{"Turkish could not be confirmed", fare("TK", nil), false},
+		{"no rule for the airline", fare("SN", nil), false},
+		{"the fare says none", fare("QR", &none), false},
+		{"no flight listed", models.FlightResult{}, false},
+		{"every airline includes one", models.FlightResult{Legs: []models.FlightLeg{{AirlineCode: "QR"}, {AirlineCode: "EK"}}}, true},
+		{"back with an airline that has none", models.FlightResult{Legs: []models.FlightLeg{{AirlineCode: "QR"}, {AirlineCode: "LH"}}}, false},
+	} {
+		got := filterFlightResults([]models.FlightResult{tc.fare}, SearchOptions{RequireCheckedBag: true})
+		if (len(got) == 1) != tc.keep {
+			t.Errorf("%s: kept = %v, want %v", tc.name, len(got) == 1, tc.keep)
+		}
+	}
+}
+
 func TestFilterFlightResults_EmptyInput(t *testing.T) {
 	got := filterFlightResults(nil, SearchOptions{})
 	if got != nil {
@@ -435,7 +463,7 @@ func TestSortFlightResults_TiebreakerByProvider(t *testing.T) {
 
 func TestParseBagAllowance_ValidBags(t *testing.T) {
 	offer := make([]any, 7)
-	offer[6] = []any{0.0, 2.0} // carry-on included, 2 checked bags
+	offer[6] = []any{2.0, 1.0} // cabin bag included; the first number is not read
 
 	var fr models.FlightResult
 	parseBagAllowance(offer, &fr)
@@ -443,14 +471,14 @@ func TestParseBagAllowance_ValidBags(t *testing.T) {
 	if fr.CarryOnIncluded == nil || !*fr.CarryOnIncluded {
 		t.Error("expected carry-on included")
 	}
-	if fr.CheckedBagsIncluded == nil || *fr.CheckedBagsIncluded != 2 {
-		t.Errorf("expected 2 checked bags, got %v", fr.CheckedBagsIncluded)
+	if fr.CheckedBagsIncluded != nil {
+		t.Errorf("checked bags = %d, want not known", *fr.CheckedBagsIncluded)
 	}
 }
 
 func TestParseBagAllowance_NotIncluded(t *testing.T) {
 	offer := make([]any, 7)
-	offer[6] = []any{1.0, 0.0} // carry-on NOT included, 0 checked bags
+	offer[6] = []any{nil, 0.0} // as on a Ryanair fare: neither
 
 	var fr models.FlightResult
 	parseBagAllowance(offer, &fr)
@@ -458,8 +486,8 @@ func TestParseBagAllowance_NotIncluded(t *testing.T) {
 	if fr.CarryOnIncluded == nil || *fr.CarryOnIncluded {
 		t.Error("expected carry-on NOT included")
 	}
-	if fr.CheckedBagsIncluded == nil || *fr.CheckedBagsIncluded != 0 {
-		t.Errorf("expected 0 checked bags, got %v", fr.CheckedBagsIncluded)
+	if fr.CheckedBagsIncluded != nil {
+		t.Errorf("checked bags = %d, want not known", *fr.CheckedBagsIncluded)
 	}
 }
 

@@ -42,6 +42,29 @@ func TestParseFlights_LiveOneWayRegression(t *testing.T) {
 		t.Fatal("parseFlights returned no flights from live fixture")
 	}
 
+	// The bags of the recorded fares: low-cost fares have no cabin bag, the
+	// others have one. Google does not say how many checked bags a fare has.
+	cabin := map[string]bool{"FR": false, "VY": false, "U2": false, "D8": false, "BA": true, "KL": true, "LH": true, "IB": true}
+	seen := map[string]bool{}
+	for _, f := range flights {
+		if len(f.Legs) == 0 || f.CarryOnIncluded == nil {
+			t.Fatalf("a fare without bag data: %+v", f)
+		}
+		code := f.Legs[0].AirlineCode
+		if want, ok := cabin[code]; ok && *f.CarryOnIncluded != want {
+			t.Errorf("%s: cabin bag included = %v, want %v", code, *f.CarryOnIncluded, want)
+		}
+		if f.CheckedBagsIncluded != nil {
+			t.Errorf("%s: %d checked bags, want not known", code, *f.CheckedBagsIncluded)
+		}
+		seen[code] = true
+	}
+	for code := range cabin {
+		if !seen[code] {
+			t.Errorf("no %s fare in the recorded page", code)
+		}
+	}
+
 	// At least one flight must carry a usable price, currency, and per-leg
 	// departure/arrival times — the fields the product actually displays.
 	var priced, timed int
