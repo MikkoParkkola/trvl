@@ -1,0 +1,111 @@
+# Do two separate flight tickets still save money after bags?
+
+These rules were written, reviewed and committed before the first score was computed. `scripts/joinedflights` computes it:
+
+```bash
+go run ./scripts/joinedflights fares.csv folder-with-flight-records
+```
+
+The result is added at the end once it is known.
+
+## Question
+
+A traveller wants to fly from A to B on a day. Is a pair of separate nonstop tickets A to H and H to B cheaper than the best single ticket, after real 2022 bag fees and after what really went wrong?
+
+If not clearly, trvl should not offer such trips as a way to save money.
+
+## Data
+
+- **Fares:** [Expedia fares](https://www.kaggle.com/datasets/dilwong/flightprices), searched from 16 April 2022, 16 US airports. Searches 7, 21 and 45 days ahead are scored. Searches 1 day ahead serve only as late prices.
+- **Flights:** [US on-time records](https://transtats.bts.gov) *by selling airline* (this covers regional partners), January to September 2022.
+- **Scored departures:** 1 June to 7 September 2022. Trips can then be repaired up to 9 September. Departures from 10 September on are kept unused for a later final test.
+- A case is searched A, searched B, departure day and days ahead, with at least one single ticket on offer. Fares of one search day count as bought together; they were collected on the same day, not at the same minute. This is said in the report.
+
+## Costs
+
+Fare + bags + repair, for one adult.
+
+**Travellers:** *small bag only* (no fees); *cabin bag*; *checked bag* (without a full-size cabin bag).
+
+**Bag fees** of summer 2022, per ticket, one way, in dollars:
+
+| Airline | Checked, at booking | Checked, at airport | Cabin, at booking | Cabin, at airport |
+| --- | --- | --- | --- | --- |
+| American, Delta, Alaska, Hawaiian | 30 | 30 | 0 | 0 |
+| United, JetBlue | 30 | 35 | 0; basic fare: as checked | 0; basic fare: United 60, JetBlue 65 |
+| Spirit | 37 | 70 | 43 | 71 |
+| Frontier | 55 | 79 | 62 | 79 |
+| Sun Country | 30 | 50 | 30 | 50 |
+| Southwest | 0 | 0 | 0 | 0 |
+
+Sources: the airlines' own archived pages for American, Delta, Alaska and Southwest; archived guides of [Thrifty Traveler](https://web.archive.org/web/20220806001446/https://thriftytraveler.com/guides/airlines/spirit-airlines-baggage-fees/) and [The Points Guy](https://web.archive.org/web/20220903170701/https://thepointsguy.com/guide/airline-baggage-fees/) for the others. Spirit, Frontier and Sun Country change their fees by route and date; theirs are typical examples, not a price list.
+
+A United or JetBlue basic traveller who knows the rule checks the bag. The first airline on a ticket sets the fee, the same for all its flights; basic comes from the fare's own flag. Fares of any other airline are counted and left out for both sides.
+
+Each traveller chooses tickets by fare plus bags, so the best single ticket can differ per traveller. Both sides always use the same fee column.
+
+## Joined trips
+
+Both flights nonstop, same departure day, same airport at H by the code on the ticket, planned change 60 minutes to 12 hours. Times are compared as absolute times; flights are looked up by local date at their own airport.
+
+- **Main rule, which alone decides:** the cheapest pair with a planned change of at least 3 hours, offered if its fare plus bags is lower than the best single ticket's.
+- **Second rule, for information (the trial's idea):** fare + bags + expected repair, offered if lower than the single ticket's fare + bags + expected repair. It may use only what was known on the booking day: late arrivals by airline and three-hour block from January to March 2022; cancelled share by airline from the same months; and as late price the median of the cheapest 1-day-ahead fares seen up to the booking day, or twice what the ticket costs if none. An airline or time of day with under 200 flights uses the figure for the airline, then for all. A lost flight is never counted as a gain. Missing the change and losing a flight are priced as separate events: P(first flight gone) + P(second gone) + P(both fly) x P(late).
+
+## What really happened
+
+Each flight on a ticket is looked up by selling airline, both airports, local day and planned departure within 15 minutes.
+
+| State | When | Effect |
+| --- | --- | --- |
+| Flown | match, not cancelled | real departure and arrival |
+| Moved | no match, but the airline flew that route at another time that day | traveller takes the nearest one, free |
+| Cancelled | match, cancelled | next flight of that airline on the route that day, free; else gone |
+| Gone | the airline flew that route within 7 days, not that day | refund of that ticket, repair |
+| Unknown | the airline has no record on that route within 7 days | a gap in the records: main case treats it as flown on time; hard case as gone |
+
+**Change missed** (joined trips only): the first flight's real arrival plus the changing time is later than the second's real departure. Changing time: 45 minutes, or 90 if either ticket has a checked bag (collect it, or hand it in before the desk closes). For the bag desk the *planned* departure counts, since desks do not wait. The second ticket is lost without refund.
+
+**Repair, the same for both kinds of ticket:**
+
+- Where the traveller is: at A if the first flight has not flown, else at H.
+- Buys the cheapest 1-day-ahead fare, with its bag fee, from that airport to B, leaving no earlier than the traveller can be ready (cancelled flight's planned time plus 60 minutes, or real arrival plus the changing time). If none that day: the cheapest of the next day plus $150 for the night. If no price is on record: the median of the cheapest 1-day-ahead fare of each day from that airport to B, then from where the trip began to B, then of all.
+- Money back: the full fare and bag fee of a ticket whose flight is gone, less an equal share for each flight already flown. Nothing for a ticket the traveller misses.
+- A joined trip whose first flight is gone also loses its second ticket, unless the repair still reaches it. It takes the cheaper of: a new A to H fare that reaches the second flight as planned, or a new A to B fare. A second flight that is gone too is paid back.
+- On a single ticket, a late first flight costs nothing: the airline rebooks.
+- A flight that landed elsewhere and has no arrival on record counts as six hours late.
+
+A 1-day-ahead fare is a stand-in for the price at the airport, which nobody recorded. So the **hard case** doubles all repair prices, gives no free seat after a cancellation, and counts Unknown as gone, on both sides alike.
+
+## Headline and range
+
+- Saving = 1 - (total cost of what the main rule picks) / (total cost of the best single tickets), over all cases, offered or not.
+- Costs are added up, so dear trips weigh more; the plain average of each case's saving is shown beside it, and does not decide.
+- 95% range: whole departure weeks (Monday to Sunday) drawn again 2,000 times, seed 11743, 2.5th to 97.5th percentile (about 14 weeks, so it is rough). Every week, and the result with each week left out, are listed.
+- Also: results by days ahead and by whether the best single ticket is nonstop, share of cases offered, mean saving when offered, share that ended dearer and their mean loss, extra planned hours, results by airline pair.
+- Fare plus bags without any repair is shown as a description. It stops nothing.
+
+## Verdict, fixed now
+
+"Holds" for a traveller = the lower end of the range is above 0 for the main rule in all four settings: booking or airport fees, main or hard case.
+
+| Holds for | Verdict |
+| --- | --- |
+| cabin bag and checked bag | go on |
+| any other mix that includes at least one traveller | narrow: only for the travellers where it holds |
+| none | stop: not a way to save money |
+
+If main settings hold and only hard ones fail, the report says so in its first line; the verdict stays as in the table.
+
+## Checks on the scoring code, written first
+
+1. A single ticket and a joined trip in the same broken state pay the same.
+2. Different airports at H are never joined.
+3. A made-up set with known costs gives the known saving, by hand.
+4. The single ticket scored against itself gives exactly 0.
+5. The second rule's answer does not change when later fares or flights are altered.
+6. A departure from 10 September on stops the program.
+
+## Not taken
+
+- Matching flights by the searched airport. Expedia lists Ontario under Los Angeles, Love Field under Dallas/Fort Worth and Trenton under Philadelphia; matched that way, real flights look as if they never existed.
+- A learned delay model, seats left, prices for lost hours: not needed for this decision; lost hours are shown.
