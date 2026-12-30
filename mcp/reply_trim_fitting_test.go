@@ -99,9 +99,10 @@ func TestTrimKeepsTheWishMatchingRoom(t *testing.T) {
 }
 
 // TRIM.1 multi-hotel: the hotel with the most rooms (the one that gets cut) is
-// not first, so a pin computed for the wrong hotel would show.
+// not first, so a pin computed for the wrong hotel would show. Both hotels must
+// survive the cut, so the assertions cannot pass by the big hotel being dropped.
 func TestTrimPinsTheCutHotelsOwnLeadingRoom(t *testing.T) {
-	const pad = 20000
+	const pad = 15000 // three rooms in the big hotel overflow; a room cut (not a hotel drop) fits
 	small := inn("Pier Lodge", "pier", []hotels.RoomType{padRoom("Pier Single", 95, no, pad)})
 	big := inn("Harbour Inn", "harbour", []hotels.RoomType{
 		padRoom("Fjord Suite", 420, yes, pad), // priciest AND only free-cancellation room of the big hotel
@@ -112,16 +113,99 @@ func TestTrimPinsTheCutHotelsOwnLeadingRoom(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fitHotelDetailsReply: %v", err)
 	}
-	for _, h := range resp.Hotels {
-		if h.HotelID != "harbour" {
-			continue
+	var harbour *hotelWithDetails
+	for i := range resp.Hotels {
+		if resp.Hotels[i].HotelID == "harbour" {
+			harbour = &resp.Hotels[i]
 		}
-		if !slices.Contains(roomNames(h), "Fjord Suite") {
-			t.Errorf("trim dropped the big hotel's wish-matching room; kept %v", roomNames(h))
+	}
+	if harbour == nil {
+		t.Fatal("trim dropped the big hotel instead of one of its rooms")
+	}
+	if len(harbour.RoomTypes) >= 3 {
+		t.Errorf("big hotel kept all %d rooms; a spare room was not cut", len(harbour.RoomTypes))
+	}
+	if !slices.Contains(roomNames(*harbour), "Fjord Suite") {
+		t.Errorf("trim dropped the big hotel's wish-matching room; kept %v", roomNames(*harbour))
+	}
+	if harbour.VerifiedRate == nil || harbour.VerifiedRate.RoomName != "Fjord Suite" {
+		t.Errorf("big hotel verified_rate = %+v, want it on Fjord Suite", harbour.VerifiedRate)
+	}
+}
+
+// equalRateRoom is one room whose rates are all identical and all fitting, so
+// no rate ranks above another. A trim that leans on a strict worst-above-leader
+// gap cannot drop any of them and errors; the budget still needs them trimmed.
+func equalRateRoom(n int) hotels.RoomType {
+	opts := make([]models.RoomInventoryQuote, n)
+	for i := range opts {
+		opts[i] = models.RoomInventoryQuote{
+			Provider:           "Booking.com",
+			ProviderRoomName:   "Deluxe King Room with City View and Balcony",
+			ProviderRateName:   "Flexible rate with free cancellation and breakfast included",
+			ProviderURL:        "https://www.booking.com/hotel/at/harbour-inn-vienna.html?rate=1234567890&aid=1234567",
+			RateID:             "rate_identical_00000000000000000001",
+			MatchConfidence:    models.RoomInventoryMatchExact,
+			NightlyPrice:       400,
+			TotalPrice:         2000,
+			TaxesAndFees:       85,
+			TaxesFeesIncluded:  yes,
+			Currency:           "EUR",
+			Refundable:         yes,
+			FreeCancellation:   yes,
+			CancellationPolicy: "Free cancellation before 2027-03-09 23:59; after that one night is charged",
+			Board:              "Breakfast included",
+			BreakfastIncluded:  yes,
+			OccupancyAdults:    2,
+			Rooms:              1,
+			PriceBasis:         models.PriceBasisTaxInclusiveTotal,
+			PriceConfidence:    models.PriceConfidenceVerified,
 		}
-		if h.VerifiedRate == nil || h.VerifiedRate.RoomName != "Fjord Suite" {
-			t.Errorf("big hotel verified_rate = %+v, want it on Fjord Suite", h.VerifiedRate)
-		}
+	}
+	return hotels.RoomType{
+		Name: "Harbour Double", Price: 400, TotalPrice: 2000, TaxesFeesIncluded: yes, Currency: "EUR",
+		Provider: "booking", ProviderURL: "https://www.booking.com/hotel/at/harbour-inn.html",
+		MaxGuests: 2, InventoryOptions: opts,
+	}
+}
+
+// Review round 2 (both reviewers): a room whose rates all rank equal must trim
+// one rather than error at the budget floor.
+func TestTrimTrimsARoomOfEqualRates(t *testing.T) {
+	in := inn("Harbour Inn", "harbour", []hotels.RoomType{equalRateRoom(80)})
+	resp, err := fitTrim(t, in)
+	if err != nil {
+		t.Fatalf("a room of equal rates errored instead of trimming one: %v", err)
+	}
+	kept := resp.Hotels[0]
+	if kept.VerifiedRate == nil || kept.VerifiedRate.TotalPrice != 2000 {
+		t.Errorf("verified_rate = %+v, want a 2000 rate kept", kept.VerifiedRate)
+	}
+	if n := len(kept.RoomTypes[0].InventoryOptions); n >= 80 {
+		t.Errorf("inventory_options still %d; the equal rates were not trimmed", n)
+	}
+}
+
+// Review round 2 (gpt MEDIUM @:105): three identical rooms merge into one group,
+// so pinning every row behind verified_rate leaves nothing to drop and errors.
+// A redundant room in the leading group may go as long as verified_rate stays.
+func TestTrimDropsARedundantRoomInTheLeadingGroup(t *testing.T) {
+	const pad = 18000 // three identical rooms overflow; two fit
+	rooms := []hotels.RoomType{
+		padRoom("Fjord Suite", 420, yes, pad),
+		padRoom("Fjord Suite", 420, yes, pad),
+		padRoom("Fjord Suite", 420, yes, pad),
+	}
+	resp, err := fitTrim(t, inn("Harbour Inn", "harbour", rooms))
+	if err != nil {
+		t.Fatalf("identical rooms errored instead of dropping a redundant one: %v", err)
+	}
+	kept := resp.Hotels[0]
+	if len(kept.RoomTypes) >= 3 {
+		t.Errorf("kept %d rooms; a redundant room in the leading group was not dropped", len(kept.RoomTypes))
+	}
+	if kept.VerifiedRate == nil || kept.VerifiedRate.RoomName != "Fjord Suite" {
+		t.Errorf("verified_rate = %+v, want it on Fjord Suite", kept.VerifiedRate)
 	}
 }
 
@@ -197,9 +281,17 @@ func TestTrimTrimsASingleRoomsRates(t *testing.T) {
 	if !slices.Contains(ids, fmt.Sprintf("rate_%020d", leadAt)) {
 		t.Errorf("the leading rate was dropped; kept %v", ids)
 	}
-	// Clone contract: the caller's original inventory must be untouched.
-	if len(in.RoomTypes[0].InventoryOptions) != len(orig) {
-		t.Errorf("trim mutated the caller's inventory: %d options, was %d", len(in.RoomTypes[0].InventoryOptions), len(orig))
+	// Clone contract: the caller's original inventory must be untouched in
+	// length, contents and order (a write through shared storage keeps the
+	// length yet reorders or rewrites entries).
+	got := in.RoomTypes[0].InventoryOptions
+	if len(got) != len(orig) {
+		t.Fatalf("trim mutated the caller's inventory: %d options, was %d", len(got), len(orig))
+	}
+	for i := range orig {
+		if got[i].RateID != orig[i].RateID {
+			t.Errorf("trim reordered or rewrote the caller's inventory at %d: %q, was %q", i, got[i].RateID, orig[i].RateID)
+		}
 	}
 }
 
