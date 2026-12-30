@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `trvl import-inbox` reads ordinary booking mails, not only plain-text ones from KLM, Booking.com and Airbnb. It takes flights, trains, buses, ferries and hotel stays from any supplier that attaches the booking details mail programs use (schema.org reservations), with the total price when the mail states one. Files without a booking, and bookings that are cancelled or on hold, are listed by name. Everything stays on your computer (MIK-11747).
+
 ### Fixed
 
 - Baggage rules match the airlines' own pages, read on 2026-12-29 for 21 of 24 airlines. trvl said a cabin bag or a checked bag came with the cheapest fare on airlines where both cost extra, such as Lufthansa, KLM and Finnair, and gave a cabin bag to easyJet passengers who pay for one. Fees that no airline page confirmed are gone. `trvl baggage` now shows the size of the free small bag, and says which airlines could not be checked (MIK-12040).
