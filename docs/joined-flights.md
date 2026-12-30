@@ -6,7 +6,7 @@ These rules were written, reviewed and committed before the first score was comp
 go run ./scripts/joinedflights fares.csv folder-with-flight-records
 ```
 
-The result is added at the end once it is known.
+The [result](#result) was added afterwards; the rules were not changed.
 
 ## Question
 
@@ -109,3 +109,31 @@ If main settings hold and only hard ones fail, the report says so in its first l
 
 - Matching flights by the searched airport. Expedia lists Ontario under Los Angeles, Love Field under Dallas/Fort Worth and Trenton under Philadelphia; matched that way, real flights look as if they never existed.
 - A learned delay model, seats left, prices for lost hours: not needed for this decision; lost hours are shown.
+
+## Result
+
+**Go on: the saving holds with a cabin bag and with a checked bag, but it is small.** Over all 62,497 cases (1 June to 7 September 2022, 15 weeks) the main rule saves, with the 95% range in brackets:
+
+| Traveller | Bags paid | Main case | Hard case |
+| --- | --- | --- | --- |
+| Small bag only | no fee | 4.23% (3.88 to 4.63) | 4.06% (3.42 to 4.77) |
+| Cabin bag | at booking | 1.64% (1.45 to 1.81) | 1.33% (1.06 to 1.67) |
+| Cabin bag | at the airport | 1.18% (1.04 to 1.32) | 0.88% (0.63 to 1.13) |
+| Checked bag | at booking | 1.49% (1.34 to 1.65) | 1.33% (1.09 to 1.60) |
+| Checked bag | at the airport | 0.82% (0.69 to 0.94) | 0.70% (0.52 to 0.89) |
+
+What a traveller sees when a joined trip is offered (main case, bags paid at booking):
+
+| Traveller | Cases with an offer | Mean saving | Ended dearer | Mean loss then | Extra planned hours |
+| --- | --- | --- | --- | --- | --- |
+| Small bag only | 15.6% | $47 | 3.3% | $169 | 4.5 |
+| Cabin bag | 7.2% | $44 | 3.5% | $180 | 3.7 |
+| Checked bag | 6.2% | $50 | 3.7% | $197 | 3.4 |
+
+- **Where it comes from:** mostly trips whose best single ticket already has a change: 6.44%, 2.70% and 2.51% for the three travellers. Where the best single ticket is nonstop: 1.13%, 0.25% and 0.15%.
+- **Every week is above zero,** and leaving any one week out hardly moves the figure.
+- **Days ahead (7, 21, 45):** 3.88%, 4.49%, 4.42% with a small bag; 1.29%, 1.51%, 1.74% with a checked bag.
+- **Plain average per case,** which does not decide: 2.37%, 0.83% and 0.73%.
+- **The second rule** saves slightly more (4.51%, 1.73%, 1.54% in the main case, bags paid at booking), but its trips end dearer about two to three times as often, with smaller losses.
+
+**Limits:** summer 2022, 16 US airports, same-day pairs of nonstop flights. The 1-day-ahead fare stands in for the airport price. Fees of Spirit, Frontier and Sun Country are typical examples. The extra hours are not priced. 7,353 fares of airlines without a fee in the table were left out.
