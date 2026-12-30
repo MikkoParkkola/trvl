@@ -232,6 +232,15 @@ func TestRange(t *testing.T) {
 	}
 }
 
+// The two rules are compared case by case, whatever order the cases come in.
+func TestRulesComparedCaseByCase(t *testing.T) {
+	one, two := caseKey{pair{"ATL", "BOS"}, 1, 8}, caseKey{pair{"BOS", "ATL"}, 1, 8}
+	plain := []outcome{{key: one, week: 1, single: 300, pick: 100}, {key: two, week: 1, single: 300, pick: 200}}
+	priced := []outcome{{key: two, week: 1, single: 310, pick: 170}, {key: one, week: 1, single: 300, pick: 100}}
+	near(t, "gain", summarise(against(plain, priced)).saving*100, 10)
+	near(t, "gain over itself", summarise(against(plain, plain)).saving, 0)
+}
+
 func TestVerdictTable(t *testing.T) {
 	for _, c := range []struct {
 		main, hard [3]int

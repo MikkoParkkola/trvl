@@ -404,6 +404,20 @@ func (d *data) score(s setting) []outcome {
 	return out
 }
 
+// against sets the costs of one rule beside those of the plain rule, case by
+// case, so that summarise gives the gain over the plain rule and its range.
+func against(plain, other []outcome) []outcome {
+	cost := make(map[caseKey]float64, len(plain))
+	for _, o := range plain {
+		cost[o.key] = o.pick
+	}
+	out := slices.Clone(other)
+	for i := range out {
+		out[i].single = cost[out[i].key]
+	}
+	return out
+}
+
 type summary struct {
 	saving, low, high float64
 	weeks             []float64 // saving week by week

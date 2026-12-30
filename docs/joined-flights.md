@@ -136,4 +136,20 @@ What a traveller sees when a joined trip is offered (main case, bags paid at boo
 - **Plain average per case,** which does not decide: 2.37%, 0.83% and 0.73%.
 - **The second rule** saves slightly more (4.51%, 1.73%, 1.54% in the main case, bags paid at booking), but its trips end dearer about two to three times as often, with smaller losses.
 
+### Does pricing the risk beat the plain rule?
+
+Added after the first score and before its own run: the second rule is compared with the main rule case by case, over the same weeks. The gain is clear for a traveller only if the lower end of its range is above 0 in all four settings, the same bar as above. If it is not clear with bags, the plain three-hour rule is enough.
+
+**Not clear with bags: the plain rule is enough.** How much less the second rule's trips cost than the main rule's:
+
+| Traveller | Bags paid | Main case | Hard case |
+| --- | --- | --- | --- |
+| Small bag only | no fee | 0.19% (0.05 to 0.32) | 1.06% (0.68 to 1.39) |
+| Cabin bag | at booking | -0.01% (-0.13 to 0.11) | 1.57% (1.06 to 2.06) |
+| Cabin bag | at the airport | -0.05% (-0.14 to 0.04) | 1.56% (1.11 to 1.99) |
+| Checked bag | at booking | -0.06% (-0.13 to 0.00) | 0.80% (0.50 to 1.07) |
+| Checked bag | at the airport | -0.10% (-0.16 to -0.04) | 0.35% (0.19 to 0.49) |
+
+The gain in the hard case comes mostly from choosing safer *single* tickets, which the second rule also does, not from better joined trips. With a cabin bag paid at booking that is about 1.4 of the 1.57 points.
+
 **Limits:** summer 2022, 16 US airports, same-day pairs of nonstop flights. The 1-day-ahead fare stands in for the airport price. Fees of Spirit, Frontier and Sun Country are typical examples. The extra hours are not priced. 7,353 fares of airlines without a fee in the table were left out.
