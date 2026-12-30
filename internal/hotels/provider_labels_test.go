@@ -280,10 +280,10 @@ func TestRoomConvertersTagSource(t *testing.T) {
 
 	check("booking rooms", "booking.com", []RoomType{roomTypeFromBookingOffer(bookingRoomOffer{Name: "Deluxe", Price: 120, Currency: "EUR"}, "https://www.booking.com/hotel/at/x.html", "EUR")})
 
-	check("serpapi fallback", "serpapi", roomTypesFromSerpAPIHotel(&serpapi.Hotel{Name: "Hotel X", TotalRate: serpapi.Rate{Extracted: 300}}, "EUR"))
+	check("serpapi fallback", "serpapi", roomTypesFromSerpAPIHotel(&serpapi.Hotel{Name: "Hotel X", TotalRate: serpapi.Rate{Extracted: 300}}, "EUR", 1))
 	check("serpapi offer", "serpapi", roomTypesFromSerpAPIHotel(&serpapi.Hotel{Name: "Hotel X", Prices: []serpapi.PriceOption{
 		{Source: "Expedia", RatePerNight: serpapi.Rate{Extracted: 120}, TotalRate: serpapi.Rate{Extracted: 240}},
-	}}, "EUR"))
+	}}, "EUR", 1))
 
 	agoda := parseAgodaSearch(loadAgodaSearchFixture(t), HotelSearchOptions{})
 	if len(agoda) == 0 || len(agoda[0].RoomTypes) == 0 {

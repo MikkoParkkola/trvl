@@ -23,7 +23,7 @@ func serpRate(benefits string) serpapi.PriceOption {
 // A breakfast rate and a room-only rate at the same price survive as two rooms,
 // each keeping its own board, rather than folding into one.
 func TestSerpAPIDistinctBoardRatesSurvive(t *testing.T) {
-	rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(serpRate("Breakfast included"), serpRate("Room only")), "EUR")
+	rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(serpRate("Breakfast included"), serpRate("Room only")), "EUR", 1)
 	if len(rooms) != 2 {
 		t.Fatalf("distinct board rate plans collapsed into %d room(s); want 2", len(rooms))
 	}
@@ -50,7 +50,7 @@ func TestSerpAPIRatesDifferingOnlyInTaxStayTwo(t *testing.T) {
 	checkout.TotalRate.BeforeFeesExtracted = 500 // equal to total: fees added at checkout
 	inclusive := serpRate("")
 	inclusive.TotalRate.BeforeFeesExtracted = 450 // below total: fees baked in
-	rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(checkout, inclusive), "EUR")
+	rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(checkout, inclusive), "EUR", 1)
 	if len(rooms) != 2 {
 		t.Fatalf("rates differing only in tax collapsed into %d room(s); want 2", len(rooms))
 	}
@@ -79,7 +79,7 @@ func TestSerpAPIDistinctCancellationRatesSurvive(t *testing.T) {
 	refundable := serpRate("")
 	refundable.FreeCancellation = true
 	nonref := serpRate("")
-	rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(refundable, nonref), "EUR")
+	rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(refundable, nonref), "EUR", 1)
 	if len(rooms) != 2 {
 		t.Fatalf("rates differing in cancellation collapsed into %d room(s); want 2", len(rooms))
 	}
@@ -89,14 +89,14 @@ func TestSerpAPIDistinctCancellationRatesSurvive(t *testing.T) {
 func TestSerpAPIIdenticalRatesStillFold(t *testing.T) {
 	r := serpRate("Breakfast included")
 	r.FreeCancellation = true
-	if rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(r, r), "EUR"); len(rooms) != 1 {
+	if rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(r, r), "EUR", 1); len(rooms) != 1 {
 		t.Errorf("identical repeated rate kept as %d rooms; want 1", len(rooms))
 	}
 }
 
 // The same rate written with different casing or spacing is still one card.
 func TestSerpAPIBenefitsCasingFolds(t *testing.T) {
-	if rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(serpRate("Breakfast Included"), serpRate("breakfast  included")), "EUR"); len(rooms) != 1 {
+	if rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(serpRate("Breakfast Included"), serpRate("breakfast  included")), "EUR", 1); len(rooms) != 1 {
 		t.Errorf("one plan written two ways kept as %d rooms; want 1", len(rooms))
 	}
 }
@@ -126,7 +126,7 @@ func TestSerpAPINestedRateKeepsOwnPrice(t *testing.T) {
 	dear := serpRate("Breakfast included")
 	dear.TotalRate = serpapi.Rate{Extracted: 600}
 	dear.RatePerNight = serpapi.Rate{Extracted: 120}
-	rooms := roomTypesFromSerpAPIHotel(roomWithRates(500, 250, cheap, dear), "EUR")
+	rooms := roomTypesFromSerpAPIHotel(roomWithRates(500, 250, cheap, dear), "EUR", 1)
 	if len(rooms) != 2 {
 		t.Fatalf("got %d room(s); want 2", len(rooms))
 	}
@@ -163,7 +163,7 @@ func TestSerpAPIPricelessRateFallsBackToRoom(t *testing.T) {
 	priceless := serpRate("Breakfast included")
 	priceless.TotalRate = serpapi.Rate{}
 	priceless.RatePerNight = serpapi.Rate{}
-	rooms := roomTypesFromSerpAPIHotel(roomWithRates(500, 250, priceless), "EUR")
+	rooms := roomTypesFromSerpAPIHotel(roomWithRates(500, 250, priceless), "EUR", 1)
 	if len(rooms) != 1 {
 		t.Fatalf("got %d room(s); want 1", len(rooms))
 	}
@@ -184,7 +184,7 @@ func TestSerpAPINightlyOnlyRateKeepsRoomTotal(t *testing.T) {
 	nightlyOnly := serpRate("Room only")
 	nightlyOnly.TotalRate = serpapi.Rate{}
 	nightlyOnly.RatePerNight = serpapi.Rate{Extracted: 80}
-	rooms := roomTypesFromSerpAPIHotel(roomWithRates(500, 250, nightlyOnly), "EUR")
+	rooms := roomTypesFromSerpAPIHotel(roomWithRates(500, 250, nightlyOnly), "EUR", 1)
 	if len(rooms) != 1 {
 		t.Fatalf("got %d room(s); want 1", len(rooms))
 	}
@@ -208,7 +208,7 @@ func TestSerpAPIProviderRoomPriceWins(t *testing.T) {
 			TotalRate: serpapi.Rate{Extracted: 300}, // this room, more specific
 		}},
 	}}}
-	rooms := roomTypesFromSerpAPIHotel(hotel, "EUR")
+	rooms := roomTypesFromSerpAPIHotel(hotel, "EUR", 1)
 	if len(rooms) != 1 {
 		t.Fatalf("got %d room(s); want 1", len(rooms))
 	}
