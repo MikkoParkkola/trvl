@@ -79,7 +79,7 @@ type FlightResult struct {
 	BookingURL          string         `json:"booking_url,omitempty"`
 	BookingURLKind      BookingURLKind `json:"booking_url_kind,omitempty"`      // offer|search|unknown; absent without a link
 	CarryOnIncluded     *bool          `json:"carry_on_included,omitempty"`     // true if carry-on bag is included in price
-	CheckedBagsIncluded *int           `json:"checked_bags_included,omitempty"` // 0=not included, 1=one bag, 2=two bags; absent when not known
+	CheckedBagsIncluded *int           `json:"checked_bags_included,omitempty"` // 0=not included, 1=one bag, 2=two bags
 	Emissions           int            `json:"emissions,omitempty"`             // estimated CO2 in grams; 0 if unavailable
 	// Sources lists every provider that returned this same physical itinerary
 	// (mirrors HotelResult). Populated by ResolveFlightSources. Headline Price
