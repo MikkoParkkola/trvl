@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `trvl import-inbox` names the PDFs, wallet passes, calendar files and Outlook files in a folder that it cannot read. It used to pass over them without a word, so a missing booking looked like a finished import. When no file can be read as a mail, it says so and no longer saves an empty trip (MIK-11747).
+- `trvl import-inbox` names the PDFs, wallet passes, calendar files and Outlook files in a folder that it cannot read. It used to pass over them without a word, so a missing booking looked like a finished import. With no booking to import, `--save` says so and no longer saves an empty trip (MIK-11747).
 
 ## [1.41.0] - 2026-12-30
 

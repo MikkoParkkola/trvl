@@ -112,7 +112,8 @@ Examples:
 			}
 
 			result := collectInbox(base, paths, readMail)
-			if len(result.Read) == 0 {
+			emptyTrip := save != "" && len(result.Trip.Bookings)+len(result.Trip.Legs) == 0
+			if len(result.Read) == 0 || emptyTrip {
 				if format == "json" {
 					if err := models.FormatJSON(cmd.OutOrStdout(), result); err != nil {
 						return err
@@ -120,7 +121,7 @@ Examples:
 				} else {
 					printImportInbox(cmd.OutOrStdout(), result, false)
 				}
-				return fmt.Errorf("none of the files could be read as a mail, nothing was saved")
+				return fmt.Errorf("no booking to import, nothing was saved")
 			}
 
 			switch {

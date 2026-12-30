@@ -351,3 +351,33 @@ func TestImportInboxCmd_NothingReadableSavesNothing(t *testing.T) {
 		t.Errorf("%d empty trips were saved", n)
 	}
 }
+
+func TestImportInboxCmd_MailsWithoutABookingSaveNothing(t *testing.T) {
+	setTestHome(t, t.TempDir())
+	t.Cleanup(func() { format = "" })
+	mail := filepath.Join(t.TempDir(), "empty.eml")
+	mustWrite(t, mail, "")
+
+	for _, f := range []string{"", "json"} {
+		format = f
+		cmd := importInboxCmd()
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs([]string{mail, "--save", "Krakow"})
+		if err := cmd.Execute(); err == nil {
+			t.Errorf("format %q: no error although nothing was saved", f)
+		}
+		if !strings.Contains(out.String(), "empty.eml") {
+			t.Errorf("format %q: the file is not named:\n%s", f, out.String())
+		}
+	}
+
+	store, err := loadTripStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(store.List()); n != 0 {
+		t.Errorf("%d empty trips were saved", n)
+	}
+}
