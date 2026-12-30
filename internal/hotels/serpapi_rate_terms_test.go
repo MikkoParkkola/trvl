@@ -6,17 +6,10 @@ import (
 	"github.com/MikkoParkkola/trvl/internal/serpapi"
 )
 
-// oneRoomHotel wraps a set of rates under a single room of one seller.
+// oneRoomHotel wraps a set of rates under a single room of one seller, with the
+// room's representative total at 500 and no representative nightly figure.
 func oneRoomHotel(rates ...serpapi.PriceOption) *serpapi.Hotel {
-	return &serpapi.Hotel{Prices: []serpapi.PriceOption{{
-		Source:    "Booking.com",
-		TotalRate: serpapi.Rate{Extracted: 500},
-		Rooms: []serpapi.RoomOption{{
-			Name:      "Deluxe King",
-			TotalRate: serpapi.Rate{Extracted: 500},
-			Rates:     rates,
-		}},
-	}}}
+	return roomWithRates(500, 0, rates...)
 }
 
 func serpRate(benefits string) serpapi.PriceOption {
@@ -176,6 +169,9 @@ func TestSerpAPIPricelessRateFallsBackToRoom(t *testing.T) {
 	}
 	if rooms[0].TotalPrice != 500 {
 		t.Errorf("price-less rate did not fall back to room total: got %.0f, want 500", rooms[0].TotalPrice)
+	}
+	if rooms[0].BreakfastIncluded == nil || !*rooms[0].BreakfastIncluded {
+		t.Errorf("price-less rate lost its board terms on fallback: breakfast=%v", rooms[0].BreakfastIncluded)
 	}
 }
 
