@@ -39,8 +39,8 @@ func (n node) wrap(v any) (node, bool) {
 		return node{}, false
 	}
 	if id, isRef := m["@id"].(string); isRef && len(m) == 1 {
-		if m, ok = n.ids[id]; !ok {
-			return node{}, false
+		if full := n.ids[id]; full != nil { // else the id itself says what it is
+			m = full
 		}
 	}
 	return node{m, n.ids}, true
@@ -280,14 +280,14 @@ func fromMarkup(pages []string) Result {
 		// only for what the first did not settle.
 		settled := map[string]bool{}
 		for _, r := range found.Reservations {
-			settled[r.Record.Reference] = true
+			settled[r.Record.Type+r.Record.Reference] = true
 		}
 		for _, n := range found.NotImported {
-			settled[n.Reference] = settled[n.Reference] || n.Status != incomplete
+			settled[n.Type+n.Reference] = settled[n.Type+n.Reference] || n.Status != incomplete
 		}
-		micro := mapNodes(slices.DeleteFunc(microdataReservations(doc), func(n node) bool { return settled[n.number()] }))
+		micro := mapNodes(slices.DeleteFunc(microdataReservations(doc), func(n node) bool { return settled[n.kind()+n.number()] }))
 		for _, r := range micro.Reservations {
-			found.NotImported = slices.DeleteFunc(found.NotImported, func(n NotImported) bool { return n.Reference == r.Record.Reference })
+			found.NotImported = slices.DeleteFunc(found.NotImported, func(n NotImported) bool { return n.Type == r.Record.Type && n.Reference == r.Record.Reference })
 		}
 		res.add(found)
 		res.add(micro)
@@ -306,8 +306,9 @@ func mapNodes(nodes []node) Result {
 		kind, ref, status := n.kind(), n.number(), n.status()
 		things := n.all("reservationFor")
 		if len(things) == 0 {
-			res.NotImported = append(res.NotImported, NotImported{Type: kind, Reference: ref, Status: firstNonEmpty(status, incomplete)})
+			res.NotImported = append(res.NotImported, NotImported{Type: kind, Reference: ref, Status: firstNonEmpty(status, incomplete), whole: true})
 		}
+		priced := false
 		for _, thing := range things {
 			leg, notes := legFrom(kind, n, thing)
 			leg.Reference = ref
@@ -316,10 +317,10 @@ func mapNodes(nodes []node) Result {
 				problem = incomplete
 			}
 			if problem != "" {
-				res.NotImported = append(res.NotImported, NotImported{Type: kind, Provider: leg.Provider, Reference: ref, Start: leg.StartTime, Status: problem})
+				res.NotImported = append(res.NotImported, NotImported{Type: kind, Provider: leg.Provider, Reference: ref, Start: leg.StartTime, Status: problem, whole: kind == "hotel"})
 				continue
 			}
-			key := kind + "\x00" + leg.Provider + "\x00" + ref
+			key := bookingKey(kind, leg.Provider, ref)
 			i, ok := index[key]
 			if !ok {
 				i = len(res.Reservations)
@@ -331,8 +332,10 @@ func mapNodes(nodes []node) Result {
 			r := &res.Reservations[i]
 			r.Legs = trips.MergeLegs(r.Legs, []trips.TripLeg{leg}) // one leg per passenger becomes one
 			// schema.org's total is for the reservation or for one ticket, so it
-			// is only taken when no second object repeats the number.
-			if objects[kind+"\x00"+ref] == 1 {
+			// is only taken when no second object repeats the number, and once
+			// when the legs have different carriers.
+			if objects[kind+"\x00"+ref] == 1 && !priced {
+				priced = true
 				r.Record.Price, r.Record.Currency = totalPrice(n)
 			}
 		}

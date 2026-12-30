@@ -50,6 +50,7 @@ type NotImported struct {
 	// StillInTrip is set when the trip being imported into holds this leg. It
 	// is reported, not removed.
 	StillInTrip bool `json:"still_in_trip,omitempty"`
+	whole       bool // about the whole booking, not one leg of it
 	sent        time.Time
 }
 
@@ -98,11 +99,15 @@ func parse(raw []byte, depth int) Result {
 	for i := range res.NotImported {
 		res.NotImported[i].sent = msg.date
 	}
-	if res.empty() {
+	if res.unsettled() {
+		var attached Result
 		for _, f := range msg.forwarded {
 			if f.depth <= maxNesting {
-				res.add(parse(f.raw, f.depth))
+				attached.add(parse(f.raw, f.depth))
 			}
+		}
+		if !attached.empty() {
+			res = attached
 		}
 	}
 	return res
@@ -121,8 +126,7 @@ func fromText(msg message) Result {
 				continue
 			}
 			if rec, legs, ok := p.parse(fields); ok {
-				// Only the subject: "free cancellation" stands in many bodies.
-				if containsAny(msg.subject, "cancelled", "canceled", "cancellation confirm") {
+				if saysCancelled(msg.subject) {
 					return Result{NotImported: []NotImported{{Type: rec.Type, Provider: rec.Provider, Reference: rec.Reference, Start: legs[0].StartTime, Status: cancelled}}}
 				}
 				r := Reservation{Record: rec, Legs: legs}
@@ -133,6 +137,13 @@ func fromText(msg message) Result {
 		}
 	}
 	return Result{}
+}
+
+// saysCancelled reads only the subject: "free cancellation" stands in many
+// bodies. "Replacement for your cancelled flight" is a confirmation.
+func saysCancelled(subject string) bool {
+	return containsAny(subject, "cancelled", "canceled", "cancellation confirm") &&
+		!containsAny(subject, "replacement", "rebooked", "rebooking", "new flight", "new booking", "new itinerary")
 }
 
 // htmlText gives the page's text with a line per block, and a line per table

@@ -71,8 +71,8 @@ func IngestConfirmations(t trips.Trip, raws [][]byte) (trips.Trip, IngestSummary
 }
 
 // isLeg reports whether n is about this leg. The supplier is not compared: one
-// mail can name the hotel and another the site that sold it. A cancellation
-// without any leg is for the whole booking.
+// mail can name the hotel and another the site that sold it. A cancellation that
+// names one flight without its time matches none: which leg it means is unknown.
 func (n NotImported) isLeg(leg trips.TripLeg) bool {
 	if n.Reference == "" || n.Type != leg.Type || n.Reference != leg.Reference {
 		return false
@@ -80,7 +80,7 @@ func (n NotImported) isLeg(leg trips.TripLeg) bool {
 	if len(n.Start) == len(leg.StartTime) {
 		return n.Start == leg.StartTime
 	}
-	return (n.Start == "" && n.Status == cancelled) || (n.Start != "" && day(n.Start) == day(leg.StartTime))
+	return (n.Start == "" && n.whole && n.Status == cancelled) || (n.Start != "" && day(n.Start) == day(leg.StartTime))
 }
 
 // dropCancelled removes legs that another mail of the same import cancels,
@@ -99,7 +99,7 @@ func dropCancelled(results []Result) {
 		res := &results[i]
 		for j := range res.Reservations {
 			r := &res.Reservations[j]
-			before := len(r.Legs)
+			before, first := len(r.Legs), r.Legs[0].StartTime
 			r.Legs = slices.DeleteFunc(r.Legs, func(leg trips.TripLeg) bool {
 				return slices.ContainsFunc(cancels[r.Record.Reference], func(n NotImported) bool {
 					return n.isLeg(leg) && !r.sent.After(n.sent) && r.sent.IsZero() == n.sent.IsZero()
@@ -107,6 +107,9 @@ func dropCancelled(results []Result) {
 			})
 			if len(r.Legs) > 0 && len(r.Legs) < before {
 				r.routeFromLegs()
+				if r.Legs[0].StartTime != first {
+					r.Record.Notes = "" // the number of the cancelled flight
+				}
 			}
 		}
 		res.Reservations = slices.DeleteFunc(res.Reservations, func(r Reservation) bool { return len(r.Legs) == 0 })
@@ -128,7 +131,12 @@ func mergeBookings(existing []trips.Booking, records []trips.ImportedRecord) []t
 		}
 		i, ok := index[bookingKey(r.Type, r.Provider, r.Reference)]
 		if !ok { // a booking saved by hand may have no type
-			i, ok = index[bookingKey("", r.Provider, r.Reference)]
+			untyped := bookingKey("", r.Provider, r.Reference)
+			if i, ok = index[untyped]; ok {
+				out[i].Type = r.Type
+				delete(index, untyped)
+				index[bookingKey(r.Type, r.Provider, r.Reference)] = i
+			}
 		}
 		if ok {
 			if out[i].Price == 0 {

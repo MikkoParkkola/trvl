@@ -40,11 +40,22 @@ func TestUnusualMails(t *testing.T) {
 		mails, legs []string
 	}{
 		"bold text inside a reference": {[]string{swap(table, "<b>1234567890</b>", "<b>12345</b>67890")}, legLines(importMails(table))},
-		"a city that grows in lower case": {[]string{text(strings.ReplaceAll(klmText, "Amsterdam", longerInLower))},
+		"a city that grows in lower case": {[]string{text(swap(strings.ReplaceAll(klmText, "Amsterdam", longerInLower), "From: "+longerInLower+"\nTo: Krakow\n", ""))},
 			[]string{swap(klmLeg, "Amsterdam", longerInLower)}},
 		"cancelled in the subject of a text mail": {[]string{swap(text(klmText), "Your trip", "Your booking is cancelled")}, nil},
 		"cancellation without a flight":           {[]string{confirmed, on(htmlMail(ld(bareCancel)), second)}, nil},
-		"undated cancellation":                    {[]string{confirmed, swap(cancelled, "Date:", "X-Other:")}, []string{outLeg}},
+		"one flight cancelled without its time": {[]string{confirmed, on(htmlMail(ld(swap(bareCancel, `"reservationNumber"`,
+			`"reservationFor":{"flightNumber":"110"},"reservationNumber"`))), second)}, []string{outLeg}},
+		"status given as an id": {[]string{htmlMail(ld(swap(outbound, `"http://schema.org/ReservationConfirmed"`, `{"@id":"http://schema.org/ReservationCanceled"}`)))}, nil},
+		"hotel in JSON-LD beside a flight in microdata": {[]string{htmlMail(ld(oneNumber) + flightMicrodata)},
+			[]string{swap(hotelLeg, "H-77", "RXJ34P") + " 1234.50 EUR", outLeg}},
+		"replacement for a cancelled flight": {[]string{swap(text(klmText), "Your trip", "Replacement confirmed for your cancelled flight")}, []string{klmLeg}},
+		"booking attached to an incomplete one": {[]string{mailWith(`Content-Type: multipart/mixed; boundary="m"`,
+			"--m\r\nContent-Type: text/html\r\n\r\n"+ld(incomplete)+"\r\n--m\r\nContent-Type: message/rfc822\r\n\r\n"+confirmed+"\r\n--m--\r\n")}, []string{outLeg}},
+		"total as an amount with a value": {[]string{htmlMail(ld(outFor("Eva Green", `,"totalPrice":{"@type":"MonetaryAmount","value":120,"currency":"EUR"}`)))},
+			[]string{outLeg + " 120.00 EUR"}},
+		"inner and outer currency differ": {[]string{htmlMail(ld(outFor("Eva Green", `,"totalPrice":{"price":120,"priceCurrency":"USD"},"priceCurrency":"EUR"`)))}, []string{outLeg}},
+		"undated cancellation":            {[]string{confirmed, swap(cancelled, "Date:", "X-Other:")}, []string{outLeg}},
 		"old cancellation forwarded after a new confirmation": {
 			[]string{on(confirmed, second), on(mailWith("Content-Type: message/rfc822", ""), third) + cancelled}, []string{outLeg}},
 		"incomplete JSON-LD beside full microdata": {[]string{htmlMail(ld(incomplete) + flightMicrodata)}, []string{outLeg}},
@@ -73,8 +84,24 @@ func TestCancellingTheFirstLegMovesTheRecord(t *testing.T) {
 	if got.Workspace == nil || len(got.Workspace.ImportedRecords) != 1 {
 		t.Fatalf("workspace = %+v, want one record", got.Workspace)
 	}
-	if rec := got.Workspace.ImportedRecords[0]; rec.From != "Lisbon" || rec.TravelDate != "2027-03-09" {
+	if rec := got.Workspace.ImportedRecords[0]; rec.From != "Lisbon" || rec.Notes != "" || rec.TravelDate != "2027-03-09" {
 		t.Errorf("record = %+v, want the leg that is left", rec)
+	}
+}
+
+func TestOneTicketWithTwoCarriersIsPricedOnce(t *testing.T) {
+	got := importMails(htmlMail(ld(swap(trainLD, "Railco", "Coastline"))))
+	if len(got.Bookings) != 2 || bookingPrices(got) != "T9 135.50 EUR" {
+		t.Errorf("bookings = %+v, want two with the total on one", got.Bookings)
+	}
+}
+
+func TestUntypedBookingIsTakenOnce(t *testing.T) {
+	saved := trips.Trip{Bookings: []trips.Booking{{Provider: "Nordair", Reference: "RXJ34P"}}}
+	stay := swap(swap(hotelLD, "H-77", "RXJ34P"), "Hotel Azul", "Nordair")
+	got, _ := IngestConfirmations(saved, [][]byte{[]byte(htmlMail(ld("[" + outbound + "," + stay + "]")))})
+	if len(got.Bookings) != 2 || got.Bookings[0].Type != "flight" || got.Bookings[1].Price != 1234.5 {
+		t.Errorf("bookings = %+v, want the saved one as the flight, and the hotel", got.Bookings)
 	}
 }
 

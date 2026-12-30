@@ -14,7 +14,14 @@ func totalPrice(r node) (float64, string) {
 	code := r.text("priceCurrency", "totalPriceCurrency")
 	key := "totalPrice"
 	if spec := r.child(key); spec.props != nil {
-		code, r, key = firstNonEmpty(spec.text("priceCurrency", "currency"), code), spec, "price"
+		own := spec.text("priceCurrency", "currency")
+		if own != "" && code != "" && !strings.EqualFold(own, code) {
+			return 0, ""
+		}
+		code, r, key = firstNonEmpty(own, code), spec, "price"
+		if spec.props[key] == nil {
+			key = "value"
+		}
 	}
 	if n, ok := r.props[key].(json.Number); ok { // no thousands signs to weigh
 		if amount, err := n.Float64(); err == nil && amount > 0 && isCurrency(code) {

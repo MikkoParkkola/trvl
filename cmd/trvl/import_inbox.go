@@ -70,8 +70,8 @@ By default the parsed trip is summarised to stdout. To persist:
   --save NAME      create a new saved trip from the imported mail
   --trip-id ID     merge the imported mail into an existing saved trip
 
-Re-importing the same confirmation is idempotent (deduplicated on provider +
-booking reference).
+Re-importing the same confirmation is idempotent (deduplicated on type,
+provider and booking reference).
 
 Examples:
   trvl import-inbox confirmation.eml
