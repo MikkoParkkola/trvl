@@ -3,8 +3,10 @@
 //
 //	unzip -p fares.zip | fare-truth slice DAYS   one file of tickets for each search day
 //	fare-truth ask DAYS SEED COUNT               questions as JSON, drawn from those days
+//	fare-truth cheapest DAYS > TABLE             the cheapest fare of each route and day
+//	fare-truth replay SEED < TABLE               searches a cache and a price model save, as JSON
 //
-// The replay in internal/optimizer answers and scores them.
+// The replay in internal/optimizer answers and scores the questions.
 package main
 
 import (
@@ -57,6 +59,18 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			return err
 		}
 		return json.NewEncoder(out).Encode(questions)
+	case len(args) == 2 && args[0] == "cheapest":
+		return faretruth.WriteCheapest(out, args[1])
+	case len(args) == 2 && args[0] == "replay":
+		seed, err := strconv.ParseUint(args[1], 10, 64)
+		if err != nil {
+			return err
+		}
+		table, err := faretruth.ReadCheapest(in)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(faretruth.Replay(table, seed, []int{50, 200, 1000}))
 	}
-	return errors.New("usage: fare-truth slice DAYS < fares.csv | fare-truth ask DAYS SEED COUNT")
+	return errors.New("usage: fare-truth slice DAYS < fares.csv | ask DAYS SEED COUNT | cheapest DAYS > TABLE | replay SEED < TABLE")
 }

@@ -238,6 +238,7 @@ func parseGoogleRoomDetail(raw []byte, fallbackCurrency string) ([]RoomType, str
 			MatchConfidence: match,
 			Board:           strings.TrimSpace(r.Board),
 			MaxGuests:       r.MaxOccupancy,
+			guestsStated:    true,
 		}
 		if r.TaxIncluded {
 			v := true

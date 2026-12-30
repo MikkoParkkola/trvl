@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MikkoParkkola/trvl/internal/hotels"
+	"github.com/MikkoParkkola/trvl/internal/models"
 	"github.com/MikkoParkkola/trvl/internal/watch"
 )
 
@@ -86,5 +88,22 @@ func TestFormatLastCheck_Days(t *testing.T) {
 	got := formatLastCheck(time.Now().Add(-48 * time.Hour))
 	if got != "2d ago" {
 		t.Errorf("48h ago: got %q, want %q", got, "2d ago")
+	}
+}
+
+func TestRoomMatches_MatchesAnotherSellersName(t *testing.T) {
+	w := watch.Watch{RoomKeywords: []string{"king"}}
+	rooms := []hotels.RoomType{
+		{
+			Name: "Standard Double", Price: 120, Currency: "EUR", Provider: "Agoda",
+			InventoryOptions: []models.RoomInventoryQuote{{ProviderRoomName: "King Deluxe"}},
+		},
+		{Name: "Twin Room", Price: 90, Currency: "EUR", Provider: "Google Hotels"},
+	}
+	got := roomMatches(w, rooms)
+	// The keyword hits only through the other seller's name for the first room;
+	// drop room.InventoryOptions from the call and this room is missed.
+	if len(got) != 1 || got[0].Name != "Standard Double" {
+		t.Fatalf("got %+v, want only the room a second seller calls King Deluxe", got)
 	}
 }

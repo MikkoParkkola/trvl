@@ -5,9 +5,12 @@ package watch
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // maxRouteObservations caps the TOTAL number of ad-hoc route-keyed points across
@@ -214,17 +217,16 @@ func (w Watch) IsOpportunityWatch() bool {
 
 // MatchRoomKeywords checks whether all keywords appear (case-insensitive) in the
 // combined room name and description. Returns true if every keyword is found.
-func MatchRoomKeywords(keywords []string, roomName, roomDescription string) bool {
+// Sellers name one room differently, so the name in any one quote will do too.
+func MatchRoomKeywords(keywords []string, roomName, roomDescription string, quotes ...models.RoomInventoryQuote) bool {
 	if len(keywords) == 0 {
 		return false
 	}
-	text := strings.ToLower(roomName + " " + roomDescription)
-	for _, kw := range keywords {
-		if !strings.Contains(text, strings.ToLower(kw)) {
-			return false
-		}
+	found := func(name string) bool {
+		text := strings.ToLower(name + " " + roomDescription)
+		return !slices.ContainsFunc(keywords, func(kw string) bool { return !strings.Contains(text, strings.ToLower(kw)) })
 	}
-	return true
+	return found(roomName) || slices.ContainsFunc(quotes, func(q models.RoomInventoryQuote) bool { return found(q.ProviderRoomName) })
 }
 
 const watchDateLayout = "2006-01-02"

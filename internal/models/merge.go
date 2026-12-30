@@ -3,6 +3,7 @@ package models
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,166 +23,93 @@ func HasExternalProviderSource(h HotelResult) bool {
 	return false
 }
 
-// MergeHotelResults deduplicates hotels from multiple sources. When the same
-// hotel appears from different providers, sources are merged into a single
-// HotelResult with the lowest price as the primary and all provider prices
-// preserved in Sources.
-//
-// Matching uses case-insensitive name normalization. When names match but
-// could be ambiguous (e.g. "Hilton" in different cities), normalized address
-// equality or geo-proximity within maxDistanceMeters is used as a tiebreaker.
+// MergeHotelResults joins the offers for one hotel from several sellers: the
+// lowest price becomes the hotel's own and every seller's price stays in
+// Sources. groupOffers decides which offers are the same hotel.
 func MergeHotelResults(sources ...[]HotelResult) []HotelResult {
-	// Why 100m: a 100 m radius is large enough to catch the same physical
-	// hotel listed at slightly different GPS coordinates by different providers
-	// (e.g. Google Hotels pins the main entrance; Booking pins the reception
-	// desk — typically 10-40 m apart). Beyond 100 m, different buildings in
-	// the same block start to appear in range, risking false merges.
-	const maxDistanceMeters = 100.0
-
-	type key struct {
-		name string
-	}
-
-	merged := make(map[key]*HotelResult)
-	var order []key // preserve insertion order
-
-	// geoIndex maps each merged entry's key to its coordinates for
-	// secondary geo-proximity dedup. When two providers use different name
-	// variants for the same physical property (e.g. "Holiday Inn Express
-	// Amsterdam Arena Towers by IHG" vs "Holiday Inn Express Amsterdam -
-	// Arena Towers"), the primary name-key lookup misses. The geo-index
-	// catches these by finding the nearest existing entry within 50m AND
-	// requiring name similarity to avoid merging unrelated nearby hotels.
-	//
-	// Why 50m: stricter than maxDistanceMeters (100m) because the secondary
-	// path matches on name similarity, not exact address equality. 50m ensures
-	// only the same physical building matches; at 100m+ distinct hotels in
-	// dense city-center blocks would collapse into one.
-	const geoMergeMeters = 50.0
-	type geoEntry struct {
-		k        key
-		name     string // normalized name for similarity check
-		lat, lon float64
-	}
-	var geoIndex []geoEntry
-
-	for _, batch := range sources {
-		for _, h := range batch {
-			k := key{name: normalizeName(h.Name)}
-
-			// Secondary geo-proximity lookup: if name-key doesn't match any
-			// existing entry, check if a nearby hotel (within 50m) exists
-			// with a similar name. Both proximity AND name similarity are
-			// required to prevent merging different hotels in dense areas.
-			if _, ok := merged[k]; !ok && h.Lat != 0 {
-				incomingName := normalizeName(h.Name)
-				for _, ge := range geoIndex {
-					if haversineMeters(h.Lat, h.Lon, ge.lat, ge.lon) <= geoMergeMeters &&
-						NameSimilar(incomingName, ge.name) {
-						k = ge.k // remap to the existing entry's key
-						break
-					}
-				}
-			}
-
-			if existing, ok := merged[k]; ok {
-				if !sameHotelCandidate(*existing, h, maxDistanceMeters) {
-					// Same normalized name but different property — use a
-					// disambiguated key so source prices don't collapse.
-					dk := key{name: hotelDisambiguationKey(h)}
-					if _, exists := merged[dk]; !exists {
-						clone := h
-						clone.RoomTypes = mergeHotelRoomTypes(nil, h.RoomTypes)
-						clone.Sources = buildSources(clone)
-						merged[dk] = &clone
-						order = append(order, dk)
-						if clone.Lat != 0 {
-							geoIndex = append(geoIndex, geoEntry{k: dk, name: normalizeName(clone.Name), lat: clone.Lat, lon: clone.Lon})
-						}
-					}
-					continue
-				}
-
-				// Merge: add this provider's price as a source, deduplicating
-				// entries with the same (provider, price, currency) tuple.
-				existing.Sources = deduplicateSources(append(existing.Sources, buildSources(h)...))
-
-				// Update primary price to the lowest, but only within the same currency.
-				// This is safe because normalization (when performed) has already made
-				// comparable batches share a target currency; cross-currency raw numbers
-				// must never be compared here. Also propagate ComparablePrice for the
-				// comparable set.
-				if h.Price > 0 && strings.EqualFold(h.Currency, existing.Currency) &&
-					(existing.Price == 0 || h.Price < existing.Price) {
-					existing.Price = h.Price
-					existing.Currency = h.Currency
-					existing.BookingURL = h.BookingURL
-					if h.ComparablePrice > 0 {
-						existing.ComparablePrice = h.ComparablePrice
-					}
-					// Note: when normalization ran before merge, target-currency
-					// entries already carry ComparablePrice set. We do not fabricate
-					// it here for un-normalized/incomparable entries.
-				}
-
-				// Merge fields that the primary might be missing.
-				if existing.Rating == 0 && h.Rating > 0 {
-					existing.Rating = h.Rating
-				}
-				if existing.ReviewCount == 0 && h.ReviewCount > 0 {
-					existing.ReviewCount = h.ReviewCount
-				}
-				if existing.Stars == 0 && h.Stars > 0 {
-					existing.Stars = h.Stars
-				}
-				// A Google ID replaces another provider's: only it resolves rooms.
-				if h.HotelID != "" && (existing.HotelID == "" ||
-					(!IsGoogleHotelID(existing.HotelID) && IsGoogleHotelID(h.HotelID))) {
-					existing.HotelID = h.HotelID
-				}
-				// A street address replaces a city-only one; a city-only one only
-				// fills a blank.
-				if h.Address != "" && (existing.Address == "" ||
-					(streetAddress(existing.Address) == "" && streetAddress(h.Address) != "")) {
-					existing.Address = h.Address
-				}
-				if existing.Lat == 0 && h.Lat != 0 {
-					existing.Lat = h.Lat
-					existing.Lon = h.Lon
-				}
-				if existing.BookingURL == "" && h.BookingURL != "" {
-					existing.BookingURL = h.BookingURL
-				}
-				if existing.Description == "" && h.Description != "" {
-					existing.Description = h.Description
-				}
-				if existing.ImageURL == "" && h.ImageURL != "" {
-					existing.ImageURL = h.ImageURL
-				}
-				if existing.Neighborhood == "" && h.Neighborhood != "" {
-					existing.Neighborhood = h.Neighborhood
-				}
-				existing.RoomTypes = mergeHotelRoomTypes(existing.RoomTypes, h.RoomTypes)
-			} else {
-				clone := h
-				clone.RoomTypes = mergeHotelRoomTypes(nil, h.RoomTypes)
-				clone.Sources = buildSources(clone)
-				merged[k] = &clone
-				order = append(order, k)
-				if clone.Lat != 0 {
-					geoIndex = append(geoIndex, geoEntry{k: k, name: normalizeName(clone.Name), lat: clone.Lat, lon: clone.Lon})
-				}
-			}
+	offers := slices.Concat(sources...)
+	hotelOf := groupOffers(offers)
+	var result []HotelResult
+	for i, h := range offers {
+		// Hotels are numbered in order of first appearance.
+		if hotelOf[i] == len(result) {
+			h.RoomTypes = mergeHotelRoomTypes(nil, h.RoomTypes)
+			h.Sources = buildSources(h)
+			result = append(result, h)
+			continue
 		}
+		mergeOffer(&result[hotelOf[i]], h)
 	}
-
-	result := make([]HotelResult, 0, len(order))
-	for _, k := range order {
-		result = append(result, *merged[k])
+	if result == nil {
+		result = []HotelResult{}
 	}
 	FinalizeHotelPriceTrust(result, "", time.Now(), nil)
 	ComputeSavings(result)
 	return result
+}
+
+// mergeOffer adds one more seller's offer to a hotel.
+func mergeOffer(existing *HotelResult, h HotelResult) {
+	// Merge: add this provider's price as a source, deduplicating
+	// entries with the same (provider, price, currency) tuple.
+	existing.Sources = deduplicateSources(append(existing.Sources, buildSources(h)...))
+
+	// Update primary price to the lowest, but only within the same currency.
+	// This is safe because normalization (when performed) has already made
+	// comparable batches share a target currency; cross-currency raw numbers
+	// must never be compared here. Also propagate ComparablePrice for the
+	// comparable set.
+	if h.Price > 0 && strings.EqualFold(h.Currency, existing.Currency) &&
+		(existing.Price == 0 || h.Price < existing.Price) {
+		existing.Price = h.Price
+		existing.Currency = h.Currency
+		existing.BookingURL = h.BookingURL
+		if h.ComparablePrice > 0 {
+			existing.ComparablePrice = h.ComparablePrice
+		}
+		// Note: when normalization ran before merge, target-currency
+		// entries already carry ComparablePrice set. We do not fabricate
+		// it here for un-normalized/incomparable entries.
+	}
+
+	// Merge fields that the primary might be missing.
+	if existing.Rating == 0 && h.Rating > 0 {
+		existing.Rating = h.Rating
+	}
+	if existing.ReviewCount == 0 && h.ReviewCount > 0 {
+		existing.ReviewCount = h.ReviewCount
+	}
+	if existing.Stars == 0 && h.Stars > 0 {
+		existing.Stars = h.Stars
+	}
+	// A Google ID replaces another provider's: only it resolves rooms.
+	if h.HotelID != "" && (existing.HotelID == "" ||
+		(!IsGoogleHotelID(existing.HotelID) && IsGoogleHotelID(h.HotelID))) {
+		existing.HotelID = h.HotelID
+	}
+	// A street address replaces a city-only one; a city-only one only
+	// fills a blank.
+	if h.Address != "" && (existing.Address == "" ||
+		(streetAddress(existing.Address) == "" && streetAddress(h.Address) != "")) {
+		existing.Address = h.Address
+	}
+	if existing.Lat == 0 && h.Lat != 0 {
+		existing.Lat = h.Lat
+		existing.Lon = h.Lon
+	}
+	if existing.BookingURL == "" && h.BookingURL != "" {
+		existing.BookingURL = h.BookingURL
+	}
+	if existing.Description == "" && h.Description != "" {
+		existing.Description = h.Description
+	}
+	if existing.ImageURL == "" && h.ImageURL != "" {
+		existing.ImageURL = h.ImageURL
+	}
+	if existing.Neighborhood == "" && h.Neighborhood != "" {
+		existing.Neighborhood = h.Neighborhood
+	}
+	existing.RoomTypes = mergeHotelRoomTypes(existing.RoomTypes, h.RoomTypes)
 }
 
 func mergeHotelRoomTypes(existing, incoming []Room) []Room {
@@ -296,37 +224,6 @@ func ComputeSavings(hotels []HotelResult) {
 			h.CheapestSource = cheapest
 		}
 	}
-}
-
-func sameHotelCandidate(existing, incoming HotelResult, maxDistanceMeters float64) bool {
-	existingAddress := normalizeAddress(streetAddress(existing.Address))
-	incomingAddress := normalizeAddress(streetAddress(incoming.Address))
-	if existingAddress != "" && incomingAddress != "" {
-		if existingAddress == incomingAddress {
-			return true
-		}
-		// Different addresses — these are different hotels even if nearby.
-		return false
-	}
-	if existing.Lat != 0 && incoming.Lat != 0 {
-		return haversineMeters(existing.Lat, existing.Lon, incoming.Lat, incoming.Lon) <= maxDistanceMeters
-	}
-	// No address or coordinates to disambiguate. Only merge if the
-	// normalized name is long enough to be specific (e.g. "Hilton" alone
-	// is too short, "Hilton Paris Opera" is specific enough).
-	existingName := normalizeName(existing.Name)
-	return len(existingName) >= 15
-}
-
-func hotelDisambiguationKey(h HotelResult) string {
-	base := normalizeName(h.Name)
-	if address := normalizeAddress(h.Address); address != "" {
-		return base + "|" + address
-	}
-	if h.Lat != 0 || h.Lon != 0 {
-		return fmt.Sprintf("%s|%.5f,%.5f", base, h.Lat, h.Lon)
-	}
-	return base + "|unknown"
 }
 
 // deduplicateSources removes duplicate entries from a Sources slice.

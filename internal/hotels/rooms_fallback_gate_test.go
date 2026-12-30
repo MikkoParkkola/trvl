@@ -126,7 +126,7 @@ func TestMergeRoomTypesKeepsEveryBookingRateOfOneRoom(t *testing.T) {
 	}
 
 	t.Run("priced google room keeps its quote once and every booking rate", func(t *testing.T) {
-		google := []RoomType{{Name: " Double Room ", Price: 140, Currency: "EUR", Source: "google_hotels", Provider: "Google Hotels"}}
+		google := []RoomType{{Name: " Double Room ", Price: 110, Currency: "EUR", Source: "google_hotels", Provider: "Google Hotels"}}
 		merged := mergeRoomTypes(google, []RoomType{flexible, nonRef})
 		if len(merged) != 1 {
 			t.Fatalf("merged %d rooms, want 1", len(merged))
@@ -141,7 +141,7 @@ func TestMergeRoomTypesKeepsEveryBookingRateOfOneRoom(t *testing.T) {
 		if len(merged[0].InventoryOptions) != 3 {
 			t.Fatalf("options = %v, want exactly 3", got)
 		}
-		if merged[0].Price != 140 || merged[0].Provider != "Google Hotels" {
+		if merged[0].Price != 110 || merged[0].Provider != "Google Hotels" {
 			t.Fatalf("priced Google room changed its own quote: %+v", merged[0])
 		}
 		if !hasVerifiedRoom(merged) {

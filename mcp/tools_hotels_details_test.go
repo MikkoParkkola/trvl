@@ -348,6 +348,7 @@ func TestAccommodationOffersFromRoomsGroupsOTAInventoryByCanonicalRoom(t *testin
 			TaxesFeesIncluded: &taxesIncluded,
 			Currency:          "EUR",
 			Provider:          "Booking.com",
+			Source:            "serpapi", // one fetch that names two sellers
 			ProviderURL:       "https://booking.example/deluxe",
 			MaxGuests:         2,
 			Refundable:        &refundable,
@@ -361,6 +362,7 @@ func TestAccommodationOffersFromRoomsGroupsOTAInventoryByCanonicalRoom(t *testin
 			TaxesFeesIncluded: &taxesIncluded,
 			Currency:          "EUR",
 			Provider:          "Hotels.com",
+			Source:            "serpapi",
 			ProviderURL:       "https://hotels.example/deluxe",
 			MaxGuests:         2,
 			Refundable:        &refundable,
