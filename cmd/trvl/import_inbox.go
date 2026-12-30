@@ -148,6 +148,7 @@ Examples:
 
 // readMail reads one file, refusing a too large one before it is in memory.
 func readMail(path string) ([]byte, error) {
+	// #nosec G304 -- the path is a mail file the user names on the command line.
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
