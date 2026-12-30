@@ -108,9 +108,24 @@ func TestSerpAPIBenefitsCasingFolds(t *testing.T) {
 	}
 }
 
+// roomWithRates wraps a set of rates under a single room of one seller, with
+// the room carrying its own representative total and nightly figures.
+func roomWithRates(roomTotal, roomNightly float64, rates ...serpapi.PriceOption) *serpapi.Hotel {
+	return &serpapi.Hotel{Prices: []serpapi.PriceOption{{
+		Source:    "Booking.com",
+		TotalRate: serpapi.Rate{Extracted: roomTotal},
+		Rooms: []serpapi.RoomOption{{
+			Name:         "Deluxe King",
+			TotalRate:    serpapi.Rate{Extracted: roomTotal},
+			RatePerNight: serpapi.Rate{Extracted: roomNightly},
+			Rates:        rates,
+		}},
+	}}}
+}
+
 // Two rates under one room sit at different prices; the room carries only a
-// single representative total. Each rate card must keep its own price, not be
-// overwritten by the room's total.
+// single representative total and nightly figure. Each rate card must keep its
+// own total and nightly, not be overwritten by the room's representatives.
 func TestSerpAPINestedRateKeepsOwnPrice(t *testing.T) {
 	cheap := serpRate("Room only")
 	cheap.TotalRate = serpapi.Rate{Extracted: 400}
@@ -118,18 +133,69 @@ func TestSerpAPINestedRateKeepsOwnPrice(t *testing.T) {
 	dear := serpRate("Breakfast included")
 	dear.TotalRate = serpapi.Rate{Extracted: 600}
 	dear.RatePerNight = serpapi.Rate{Extracted: 120}
-	rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(cheap, dear), "EUR")
+	rooms := roomTypesFromSerpAPIHotel(roomWithRates(500, 250, cheap, dear), "EUR")
 	if len(rooms) != 2 {
 		t.Fatalf("got %d room(s); want 2", len(rooms))
 	}
-	prices := map[float64]bool{}
+	byTotal := map[float64]RoomType{}
 	for _, r := range rooms {
-		prices[r.Price] = true
+		byTotal[r.TotalPrice] = r
 		if r.TotalPrice != r.Price {
 			t.Errorf("Price %.0f and TotalPrice %.0f disagree", r.Price, r.TotalPrice)
 		}
 	}
-	if !prices[400] || !prices[600] {
-		t.Errorf("rate cards lost their own prices; got %v, want 400 and 600", prices)
+	for total, wantNightly := range map[float64]float64{400: 80, 600: 120} {
+		r, ok := byTotal[total]
+		if !ok {
+			t.Errorf("rate card with total %.0f missing; got totals %v", total, keys(byTotal))
+			continue
+		}
+		if r.NightlyPrice != wantNightly {
+			t.Errorf("total %.0f: nightly %.0f, want %.0f (room representative 250 leaked)", total, r.NightlyPrice, wantNightly)
+		}
+	}
+}
+
+func keys(m map[float64]RoomType) []float64 {
+	out := make([]float64, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}
+
+// A nested rate with no price of its own still falls back to the room's
+// representative total, rather than vanishing.
+func TestSerpAPIPricelessRateFallsBackToRoom(t *testing.T) {
+	priceless := serpRate("Breakfast included")
+	priceless.TotalRate = serpapi.Rate{}
+	priceless.RatePerNight = serpapi.Rate{}
+	rooms := roomTypesFromSerpAPIHotel(roomWithRates(500, 250, priceless), "EUR")
+	if len(rooms) != 1 {
+		t.Fatalf("got %d room(s); want 1", len(rooms))
+	}
+	if rooms[0].TotalPrice != 500 {
+		t.Errorf("price-less rate did not fall back to room total: got %.0f, want 500", rooms[0].TotalPrice)
+	}
+}
+
+// A provider offer with a plain room and no nested rates keeps taking the
+// room's more specific total, not the provider's representative figure.
+func TestSerpAPIProviderRoomPriceWins(t *testing.T) {
+	hotel := &serpapi.Hotel{Prices: []serpapi.PriceOption{{
+		Source:    "Booking.com",
+		Link:      "https://booking.com/x",
+		TotalRate: serpapi.Rate{Extracted: 500}, // provider representative
+		Rooms: []serpapi.RoomOption{{
+			Name:      "Deluxe King",
+			TotalRate: serpapi.Rate{Extracted: 300}, // this room, more specific
+		}},
+	}}}
+	rooms := roomTypesFromSerpAPIHotel(hotel, "EUR")
+	if len(rooms) != 1 {
+		t.Fatalf("got %d room(s); want 1", len(rooms))
+	}
+	if rooms[0].TotalPrice != 300 {
+		t.Errorf("provider total overrode the room's own: got %.0f, want 300", rooms[0].TotalPrice)
 	}
 }
