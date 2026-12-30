@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"math"
-	"slices"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/hotels"
@@ -57,18 +56,6 @@ func priciestRoomAt(rooms []hotels.RoomType, currency string, nights int, skip f
 		}
 	}
 	return worst
-}
-
-// roomCutter returns the budget drop step for a room list: it removes the
-// priciest room per night (priciestRoomAt), down to one room.
-func roomCutter(currency string, nights int) func([]hotels.RoomType) ([]hotels.RoomType, bool) {
-	return func(rooms []hotels.RoomType) ([]hotels.RoomType, bool) {
-		if len(rooms) <= 1 {
-			return rooms, false
-		}
-		i := priciestRoomAt(rooms, currency, nights, nil)
-		return slices.Delete(rooms, i, i+1), true
-	}
 }
 
 // roomNightlyIn puts a room's price on one basis for comparison: the nightly
