@@ -698,6 +698,17 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 
 	providerStatuses = coalesceProviderStatuses(providerStatuses)
 
+	// Tier each hotel's rooms against the traveller's per-night cap. Runs over
+	// every hotel whenever a cap is set (not just the enriched path), so rooms
+	// are ordered within-budget first and the budget warnings are honest.
+	if opts.MaxPrice > 0 {
+		ptrs := make([]*models.HotelResult, len(hotels))
+		for i := range hotels {
+			ptrs[i] = &hotels[i]
+		}
+		ApplyRoomBudgetToHotels(ctx, ptrs, opts.MaxPrice, opts.Currency, agodaNights(opts.CheckIn, opts.CheckOut))
+	}
+
 	annotateHotelConfidence(hotels, time.Now())
 
 	result := &models.HotelSearchResult{
