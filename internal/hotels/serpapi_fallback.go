@@ -431,7 +431,8 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string) []RoomType
 				// where it has one and still falls back to the room's where it
 				// does not. Blanking the two independently keeps a nightly-only
 				// rate's stay total (from the room) distinct from its nightly.
-				// Name, link and occupancy always come from the room.
+				// Name and occupancy still come from the room; the link is the
+				// room's when it has one, otherwise the rate's own.
 				ctx := roomOption
 				if rate.TotalRate.Extracted > 0 {
 					ctx.TotalRate = serpapi.Rate{}
