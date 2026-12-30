@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One hotel sold by several sellers is no longer listed once per seller because one writes "10 Quay St" and the other "10 Quay Street, Oldport"; you see it once, with every seller's price (MIK-11658).
 - Two hotels of one chain in the same building, such as a Courtyard and a Residence Inn, are no longer shown as one (MIK-11658).
 - A room with a cheap rate that breaks a wish, such as free cancellation or breakfast, and a dearer one that meets it is offered at the dearer rate instead of being reported as not matching. Prices are compared in one currency and for the whole stay (MIK-12054).
+- Prices found through SerpAPI: a hotel or room with only a price per night is now priced for the whole stay, so it no longer looks like the cheapest one, and the tax amount belongs to the total that is shown (MIK-12061).
 
 ## [1.40.0] - 2026-12-29
 
