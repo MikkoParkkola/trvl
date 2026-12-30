@@ -439,6 +439,14 @@ func formatHotelsTable(ctx context.Context, targetCurrency, location string, res
 		fmt.Println(warn)
 	}
 
+	// Per-night-cap notices: name any hotel whose rooms could not meet, or could
+	// not be checked against, the traveller's limit (set by the budget tiering).
+	for _, h := range result.Hotels {
+		if h.BudgetNotice != "" {
+			fmt.Printf("  %s: %s\n", h.Name, h.BudgetNotice)
+		}
+	}
+
 	// Summary
 	if len(result.Hotels) > 0 {
 		var cheapest models.HotelResult

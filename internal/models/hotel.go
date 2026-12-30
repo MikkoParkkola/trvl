@@ -77,12 +77,17 @@ type Room struct {
 	BookingURLKind BookingURLKind `json:"booking_url_kind,omitempty"`
 	// Source is the trvl provider that fetched this room ("google_hotels",
 	// "agoda", ...); Provider is the seller it reported. Internal only.
-	Source             string   `json:"-"`
-	RateID             string   `json:"rate_id,omitempty"`
-	RatePlanName       string   `json:"rate_plan_name,omitempty"`
-	MatchConfidence    string   `json:"match_confidence,omitempty"`
-	PriceBasis         string   `json:"price_basis,omitempty"`
-	PriceConfidence    string   `json:"price_confidence,omitempty"`
+	Source          string `json:"-"`
+	RateID          string `json:"rate_id,omitempty"`
+	RatePlanName    string `json:"rate_plan_name,omitempty"`
+	MatchConfidence string `json:"match_confidence,omitempty"`
+	PriceBasis      string `json:"price_basis,omitempty"`
+	PriceConfidence string `json:"price_confidence,omitempty"`
+	// BudgetStatus is how this room's displayed, bookable price sits against a
+	// traveller's per-night cap: "within", "over", or "not_compared" when the
+	// payable price could not be confirmed in the cap's currency. Empty when no
+	// cap was given. Set by internal/hotels budget tiering (MIK-12056).
+	BudgetStatus       string   `json:"budget_status,omitempty"`
 	SizeM2             float64  `json:"size_m2,omitempty"`           // room size in square meters
 	MaxGuests          int      `json:"max_guests,omitempty"`        // maximum occupancy
 	BedType            string   `json:"bed_type,omitempty"`          // e.g. "1 double bed", "2 single beds"
@@ -147,6 +152,11 @@ type HotelResult struct {
 	RetrievedAt     time.Time `json:"retrieved_at,omitempty"`     // checked time for primary Price
 	Freshness       string    `json:"freshness,omitempty"`        // freshness for primary Price
 	PriceWarnings   []string  `json:"price_warnings,omitempty"`   // machine-readable caveats, e.g. mixed_source_currencies
+	// BudgetNotice is a human-readable sentence set when this hotel's rooms were
+	// tiered against a per-night cap and either none came within it, or the cap
+	// could not be checked for the rooms. Empty when the cap was not set or at
+	// least one room came within it.
+	BudgetNotice string `json:"budget_notice,omitempty"`
 	// HeadlineProvider names the source whose quote is the headline Price,
 	// picked by the trust rule (confidence, then basis); CheapestSource can
 	// name a different, cheaper but less trusted quote.

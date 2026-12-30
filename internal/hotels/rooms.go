@@ -45,6 +45,9 @@ type RoomType struct {
 	Board              string                      `json:"board,omitempty"`
 	BreakfastIncluded  *bool                       `json:"breakfast_included,omitempty"`
 	InventoryOptions   []models.RoomInventoryQuote `json:"inventory_options,omitempty"`
+	// BudgetStatus is within, over, or not_compared against a per-night cap, set
+	// by ApplyRoomTypeBudgetToHotel; empty when no cap was given.
+	BudgetStatus string `json:"budget_status,omitempty"`
 
 	nameInvented bool          // trvl made the name up, though the rate is a room's
 	guestsStated bool          // MaxGuests is the seller's limit, not perhaps the search's number

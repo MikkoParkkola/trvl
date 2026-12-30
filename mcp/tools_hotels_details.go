@@ -134,6 +134,7 @@ func hotelDetailsSearchOutputSchema() interface{} {
 					"retrieved_at":         schemaStringDesc("Time trvl retrieved the primary search price."),
 					"freshness":            schemaStringDesc("Freshness class for primary search price: live, recent, or stale."),
 					"price_warnings":       schemaStringArray(),
+					"budget_notice":        schemaStringDesc("Human-readable per-night-cap notice: set when a per-night cap applies (max_price, or a saved per-night budget) and either no room came within it, or the cap could not be checked for the rooms. Absent when a room came within the cap."),
 					"savings":              schemaNumDesc("Price savings vs most expensive source"),
 					"cheapest_source":      schemaStringDesc("Provider with lowest price"),
 					"headline_provider":    schemaStringDesc("Provider whose quote is the headline price (the most trusted one; cheapest_source can name a cheaper lead-in)."),
@@ -216,6 +217,7 @@ func hotelRoomTypeSchema() map[string]interface{} {
 			"board":               schemaStringDesc("Normalized meal plan such as room_only, breakfast_included, half_board, full_board, or all_inclusive."),
 			"breakfast_included":  schemaBoolDesc("Whether breakfast is included when known."),
 			"inventory_options":   schemaArray(roomInventoryQuoteSchema()),
+			"budget_status":       map[string]interface{}{"type": "string", "enum": []string{"within", "over", "not_compared"}, "description": "Against the effective per-night cap (max_price, or a saved per-night budget): within, over, or not_compared (the payable all-in price could not be confirmed in the cap currency). Absent when no cap applies. within-budget rooms are listed first."},
 		},
 		"required": []string{"name", "price", "currency"},
 	}
@@ -409,6 +411,15 @@ func handleSearchHotelsWithDetails(ctx context.Context, args map[string]any, eli
 			}
 		}
 		hotelsWithDetails = append(hotelsWithDetails, detailed)
+	}
+
+	// Tier the displayed RoomType list against the per-night cap, overwriting every hotel's notice/warnings so Search's models.Room-list values cannot leak through.
+	if req.Options.MaxPrice > 0 {
+		for i := range hotelsWithDetails {
+			h := &hotelsWithDetails[i]
+			h.RoomTypes, h.PriceWarnings, h.BudgetNotice = hotels.ApplyRoomTypeBudgetToHotel(
+				ctx, h.RoomTypes, h.PriceWarnings, req.Options.MaxPrice, req.Options.Currency, h.Currency, nights)
+		}
 	}
 
 	content, structured, err := fitHotelDetailsReply(req, result, need, hotelsWithDetails)
@@ -731,9 +742,13 @@ func hotelDetailsSummaryText(result hotelDetailsSearchResponse, location string)
 	freeCancelCount := 0
 	breakfastCount := 0
 	verifiedRateCount := 0
+	var budgetNotes strings.Builder // per-hotel cap notices, named by hotel
 	for _, hotel := range result.Hotels {
 		roomCount += len(hotel.RoomTypes)
 		errorCount += len(hotel.DetailErrors)
+		if hotel.BudgetNotice != "" {
+			fmt.Fprintf(&budgetNotes, " %s: %s", hotel.Name, hotel.BudgetNotice)
+		}
 		if hotel.VerifiedRate != nil &&
 			hotel.VerifiedRate.PriceBasis != models.PriceBasisLeadIn &&
 			hotel.VerifiedRate.PriceConfidence != models.PriceConfidenceUnverified {
@@ -770,7 +785,7 @@ func hotelDetailsSummaryText(result hotelDetailsSearchResponse, location string)
 	if note := result.Completeness.IncompleteNote(); note != "" {
 		summary = note + " " + summary
 	}
-	return summary
+	return summary + budgetNotes.String()
 }
 
 // roomHasFreeCancellation reports whether a room's parsed metadata indicates
