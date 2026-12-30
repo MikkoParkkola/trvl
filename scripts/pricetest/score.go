@@ -16,7 +16,11 @@ import (
 
 const checkWithin = time.Hour
 
-// check is one row of checks.csv. Amounts are in cents; 0 means empty.
+// noTotal in quoted_eur says that the answer was read and gives no single total.
+const noTotal = "no"
+
+// check is one row of checks.csv. Amounts are in cents; 0 means empty. The time
+// of the answer comes from arms.csv.
 type check struct {
 	Question              int
 	Letter                string
@@ -67,14 +71,15 @@ func parseCheck(row map[string]string) (check, error) {
 		}
 	}
 	c := check{Letter: row["letter"], Trip: row["trip"], Link: row["link"]}
-	var errs [6]error
+	var errs [5]error
 	c.Question, errs[0] = strconv.Atoi(row["question"])
-	c.AnsweredAt, errs[1] = time.Parse(time.RFC3339, row["answered_at"])
-	c.Quoted, errs[2] = cents(row["quoted_eur"])
-	c.Seller, errs[3] = cents(row["seller_eur"])
-	c.Lowest, errs[4] = cents(row["lowest_eur"])
+	if row["quoted_eur"] != noTotal {
+		c.Quoted, errs[1] = cents(row["quoted_eur"])
+	}
+	c.Seller, errs[2] = cents(row["seller_eur"])
+	c.Lowest, errs[3] = cents(row["lowest_eur"])
 	if row["checked_at"] != "" {
-		c.CheckedAt, errs[5] = time.Parse(time.RFC3339, row["checked_at"])
+		c.CheckedAt, errs[4] = time.Parse(time.RFC3339, row["checked_at"])
 	}
 	if err := errors.Join(errs[:]...); err != nil {
 		return c, err
@@ -82,8 +87,10 @@ func parseCheck(row map[string]string) (check, error) {
 	switch {
 	case c.Letter != "a" && c.Letter != "b":
 		return c, errors.New("letter must be a or b")
+	case row["quoted_eur"] == "":
+		return c, fmt.Errorf("not checked yet: quoted_eur is empty (write %q when the answer gives no single total)", noTotal)
 	case c.Quoted == 0 && (c.Trip != "" || c.Link != "" || c.Seller != 0 || c.Lowest != 0 || !c.CheckedAt.IsZero()):
-		return c, errors.New("without quoted_eur the rest must be empty")
+		return c, errors.New("without a quoted total the rest must be empty")
 	case c.Quoted == 0:
 		return c, nil
 	case !slices.Contains([]string{"real", "sold_out", "none", "unchecked"}, c.Trip):
@@ -94,13 +101,13 @@ func parseCheck(row map[string]string) (check, error) {
 		return c, errors.New("only a real trip can have seller_eur")
 	case c.Seller != 0 && (c.CheckedAt.IsZero() || c.Lowest == 0):
 		return c, errors.New("seller_eur needs checked_at and lowest_eur")
-	case !c.CheckedAt.IsZero() && c.CheckedAt.Before(c.AnsweredAt):
-		return c, errors.New("checked before it was answered")
+	case c.Trip == "sold_out" && c.CheckedAt.IsZero():
+		return c, errors.New("sold_out needs checked_at")
 	}
 	return c, nil
 }
 
-// cents reads an amount such as 412 or 412.50 without rounding.
+// cents reads an amount such as 412, 412.5 or 412.50 without rounding.
 func cents(s string) (int64, error) {
 	if s == "" {
 		return 0, nil
@@ -108,6 +115,8 @@ func cents(s string) (int64, error) {
 	whole, part, dot := strings.Cut(s, ".")
 	if !dot {
 		part = "00"
+	} else if len(part) == 1 { // spreadsheets drop the last zero
+		part += "0"
 	}
 	n, err := strconv.ParseUint(whole+part, 10, 40)
 	if err != nil || n == 0 || whole == "" || len(part) != 2 {
@@ -117,10 +126,12 @@ func cents(s string) (int64, error) {
 }
 
 // priced reports whether the seller's total was seen in time.
-func (c check) priced() bool { return c.Seller != 0 && c.CheckedAt.Sub(c.AnsweredAt) <= checkWithin }
+func (c check) priced() bool { return c.Seller != 0 && c.inTime() }
 
-// absent reports whether nobody can buy the quoted trip.
-func (c check) absent() bool { return c.Trip == "none" || c.Trip == "sold_out" }
+func (c check) inTime() bool { return c.CheckedAt.Sub(c.AnsweredAt) <= checkWithin }
+
+// absent reports whether nobody could buy the quoted trip.
+func (c check) absent() bool { return c.Trip == "none" || c.Trip == "sold_out" && c.inTime() }
 
 func (c check) right() bool {
 	diff := c.Quoted - c.Seller
@@ -178,6 +189,7 @@ type scores struct {
 	Right, RightOfAll, Answered, Real, Good, Link share
 }
 
+// unchecked counts the quoted totals that could not be compared.
 func (s scores) unchecked() int { return s.Answered.Hits - s.Right.Of }
 
 // tally scores one side. asked is the number of questions it was asked.
@@ -211,12 +223,25 @@ type side struct {
 	cost, seconds float64
 }
 
-func scoreDir(dir string) (string, error) {
+// scoreDir scores the checks in checksPath, or the folder's own when it is
+// empty.
+func scoreDir(dir, checksPath string) (string, error) {
 	arms, err := readTable(filepath.Join(dir, "arms.csv"))
 	if err != nil {
 		return "", err
 	}
-	file, err := os.ReadFile(filepath.Join(filepath.Clean(dir), "checks.csv"))
+	drawn, err := readTable(filepath.Join(dir, "questions.csv"))
+	if err != nil {
+		return "", err
+	}
+	used, err := os.ReadFile(filepath.Join(filepath.Clean(dir), "versions.txt"))
+	if err != nil {
+		return "", err
+	}
+	if checksPath == "" {
+		checksPath = filepath.Join(dir, "checks.csv")
+	}
+	file, err := os.ReadFile(filepath.Clean(checksPath))
 	if err != nil {
 		return "", err
 	}
@@ -224,44 +249,102 @@ func scoreDir(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	shareLowest(rows)
-	checked := map[string]check{}
-	for _, c := range rows {
-		checked[fmt.Sprint(c.Question, c.Letter)] = c
+	checked := map[string]*check{}
+	for i, c := range rows {
+		checked[fmt.Sprint(c.Question, c.Letter)] = &rows[i]
 	}
-	failed := map[string]bool{}
-	for _, a := range arms {
-		if a["failed"] == "true" {
-			failed[a["question"]] = true
+	sides, failed := map[string]*side{withTrvl: {}, without: {}}, 0
+	var order [2][]*check
+	if len(arms)%2 != 0 {
+		return "", errors.New("arms.csv does not have two rows for every question")
+	}
+	for i := 0; i < len(arms); i += 2 {
+		a, b := arms[i], arms[i+1]
+		if n := strconv.Itoa(i/2 + 1); a["question"] != n || b["question"] != n || a["letter"] != "a" || b["letter"] != "b" ||
+			a["side"] == b["side"] || sides[a["side"]] == nil || sides[b["side"]] == nil || a["failed"] != b["failed"] {
+			return "", fmt.Errorf("arms.csv is damaged at question %s", n)
 		}
-	}
-	sides := map[string]*side{withTrvl: {}, without: {}}
-	for _, a := range arms {
-		if failed[a["question"]] {
+		if a["failed"] == "true" {
+			failed++
 			continue
 		}
-		key := a["question"] + a["letter"]
-		c, ok := checked[key]
-		if !ok {
-			return "", fmt.Errorf("checks.csv lacks question %s", key)
+		for _, arm := range []map[string]string{a, b} {
+			key := arm["question"] + arm["letter"]
+			c := checked[key]
+			if c == nil {
+				return "", fmt.Errorf("the checks lack question %s", key)
+			}
+			delete(checked, key)
+			usd, errCost := strconv.ParseFloat(arm["cost_usd"], 64)
+			sec, errTime := strconv.ParseFloat(arm["seconds"], 64)
+			var errAt error
+			c.AnsweredAt, errAt = time.Parse(time.RFC3339, arm["answered_at"])
+			if err := errors.Join(errCost, errTime, errAt); err != nil {
+				return "", fmt.Errorf("arms.csv, question %s: %w", key, err)
+			}
+			if !c.CheckedAt.IsZero() && c.CheckedAt.Before(c.AnsweredAt) {
+				return "", fmt.Errorf("question %s was checked before it was answered", key)
+			}
+			s, k := sides[arm["side"]], 0
+			if arm["side"] == without {
+				k = 1
+			}
+			s.cost, s.seconds, order[k] = s.cost+usd, s.seconds+sec, append(order[k], c)
 		}
-		delete(checked, key)
-		usd, errCost := strconv.ParseFloat(a["cost_usd"], 64)
-		sec, errTime := strconv.ParseFloat(a["seconds"], 64)
-		s := sides[a["side"]]
-		if err := errors.Join(errCost, errTime); err != nil || s == nil {
-			return "", fmt.Errorf("arms.csv, question %s cannot be read: %w", key, err)
-		}
-		s.rows, s.cost, s.seconds = append(s.rows, c), s.cost+usd, s.seconds+sec
 	}
 	if len(checked) > 0 {
-		return "", errors.New("checks.csv has answers that were never asked for")
+		return "", errors.New("the checks have answers that were never asked for")
 	}
+	shareLowest(rows)
 	with, plain := sides[withTrvl], sides[without]
-	if len(with.rows) != len(plain.rows) {
-		return "", errors.New("arms.csv does not have both sides of every question")
+	for i := range order[0] {
+		with.rows, plain.rows = append(with.rows, *order[0][i]), append(plain.rows, *order[1][i])
 	}
-	return report(with, plain, len(failed)), nil
+	head := fmt.Sprintf("Day %s; %s.\n\n", drawn[0]["day"], strings.TrimSpace(string(used)))
+	if done := len(arms) / 2; done < len(drawn) {
+		head += fmt.Sprintf("Not finished: %d of %d questions.\n\n", done, len(drawn))
+	}
+	return head + report(with, plain, failed), nil
+}
+
+// compare scores a second person's checks next to the first and lists every
+// cell that differs.
+func compare(dir, second string) (string, error) {
+	one, err := scoreDir(dir, "")
+	if err != nil {
+		return "", fmt.Errorf("first person: %w", err)
+	}
+	two, err := scoreDir(dir, second)
+	if err != nil {
+		return "", fmt.Errorf("second person: %w", err)
+	}
+	a, err := readTable(filepath.Join(dir, "checks.csv"))
+	if err != nil {
+		return "", err
+	}
+	b, err := readTable(second)
+	if err != nil {
+		return "", err
+	}
+	other := map[string]map[string]string{}
+	for _, row := range b {
+		other[row["question"]+row["letter"]] = row
+	}
+	out := one
+	if one == two {
+		out += "\nThe second person's checks give the same scores: the day holds.\n"
+	} else {
+		out += "\nThe second person's checks give other scores: the day does not hold.\n\n" + two
+	}
+	for _, row := range a {
+		key := row["question"] + row["letter"]
+		for _, col := range checkColumns[3:] {
+			if row[col] != other[key][col] {
+				out += fmt.Sprintf("- %s, %s: %q and %q\n", key, col, row[col], other[key][col])
+			}
+		}
+	}
+	return out, nil
 }
 
 func report(with, plain *side, failed int) string {
@@ -285,9 +368,10 @@ func report(with, plain *side, failed int) string {
 		line("| %s | %s | %s |", r.name, r.a.percent(), r.b.percent())
 	}
 	line("| Quoted but price not checked | %d | %d |", a.unchecked(), b.unchecked())
-	n := float64(max(asked, 1))
-	line("| Cost per question | $%.2f | $%.2f |", with.cost/n, plain.cost/n)
-	line("| Time per question | %.1f min | %.1f min |", with.seconds/n/60, plain.seconds/n/60)
+	if n := float64(asked); n > 0 {
+		line("| Cost per question | $%.2f | $%.2f |", with.cost/n, plain.cost/n)
+		line("| Time per question | %.1f min | %.1f min |", with.seconds/n/60, plain.seconds/n/60)
+	}
 	var both, onlyWith, onlyPlain int
 	for i := range with.rows {
 		switch w, p := with.rows[i].right(), plain.rows[i].right(); {

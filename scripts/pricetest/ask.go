@@ -44,7 +44,7 @@ func (q question) prompt() string {
 	place := func(code string) string { return models.LookupAirportName(code) + " (" + code + ")" }
 	return fmt.Sprintf("What is the cheapest return flight from %s to %s, leaving on %s and coming back on %s, "+
 		"for one adult in economy? Recommend one trip. Give its total price in euros, the airline, the flight numbers "+
-		"and a link where I can buy it.", place(q.From), place(q.To), q.Leave.Format("2 January 2006"), q.Return.Format("2 January 2006"))
+		"and a link where I can buy it. Do not say how you found it.", place(q.From), place(q.To), q.Leave.Format("2 January 2006"), q.Return.Format("2 January 2006"))
 }
 
 // largeAirports lists the codes marked large in the public OurAirports data, by
@@ -129,19 +129,29 @@ type reply struct {
 type runner func(side, prompt string) (reply, error)
 
 var (
-	armColumns   = []string{"question", "letter", "side", "failed", "cost_usd", "seconds"}
-	checkColumns = []string{"question", "letter", "answered_at", "quoted_eur", "trip", "seller_eur", "link", "lowest_eur", "checked_at"}
+	armColumns   = []string{"question", "letter", "side", "failed", "answered_at", "cost_usd", "seconds"}
+	checkColumns = []string{"question", "letter", "check_before", "quoted_eur", "trip", "seller_eur", "link", "lowest_eur", "checked_at"}
 )
 
-// askNext asks the first question that has not been asked, both ways.
-func askNext(dir string, now time.Time, used string, ask runner) error {
+// askNext asks the first question that has not been asked, both ways. The rows
+// in arms.csv are the record: a question without them was not finished.
+func askNext(dir string, clock func() time.Time, used string, ask runner) error {
 	drawn, err := readTable(filepath.Join(dir, "questions.csv"))
 	if err != nil {
 		return err
 	}
+	if len(drawn) != 2*perDistance {
+		return fmt.Errorf("questions.csv has %d questions, not %d: draw the day again in a new folder", len(drawn), 2*perDistance)
+	}
 	armsPath := filepath.Join(dir, "arms.csv")
 	arms, err := readTable(armsPath)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
+		err = appendRows(armsPath, armColumns)
+	}
+	if err != nil {
+		return err
+	}
+	if err := readyForNext(dir, arms); err != nil {
 		return err
 	}
 	number := len(arms)/2 + 1
@@ -149,6 +159,7 @@ func askNext(dir string, now time.Time, used string, ask runner) error {
 		return errAllAsked
 	}
 	q := drawn[number-1]
+	now := clock()
 	if today := now.Format(time.DateOnly); today != q["day"] {
 		return fmt.Errorf("these questions are for %s and today is %s (UTC)", q["day"], today)
 	}
@@ -164,36 +175,91 @@ func askNext(dir string, now time.Time, used string, ask runner) error {
 	if lot(now, uint64(100+number)).IntN(2) == 1 { // #nosec G115 -- number is 1 to 20.
 		slices.Reverse(sides)
 	}
-	armRows, checkRows := [][]string{}, [][]string{}
-	if len(arms) == 0 {
-		armRows, checkRows = append(armRows, armColumns), append(checkRows, checkColumns)
-	}
-	failed := false
+	var rows [][]string
+	var failed error
 	for i, side := range sides {
 		letter := string(rune('a' + i))
 		name := fmt.Sprintf("%02d-%s", number, letter)
-		r, askErr := ask(side, q["words"])
-		answered := time.Now().UTC().Format(time.RFC3339)
-		if askErr != nil {
-			failed = true
-			fmt.Fprintf(os.Stderr, "answer %s failed: %v\n", name, askErr)
+		var r reply
+		switch _, statErr := os.Stat(filepath.Join(dir, "answers", name+".md")); {
+		case failed != nil: // left out for both, so the second need not be asked
+		case statErr == nil:
+			failed = errors.New("an earlier run was interrupted")
+		default:
+			r, failed = ask(side, q["words"])
+			if failed == nil && clock().Format(time.DateOnly) != q["day"] {
+				failed = errors.New("the day ended before the answer came")
+			}
+			if err := errors.Join(
+				os.WriteFile(filepath.Join(dir, "answers", name+".md"), []byte(r.Text), 0o600),
+				os.WriteFile(filepath.Join(dir, "raw", name+".json"), r.Raw, 0o600),
+			); err != nil {
+				return err
+			}
 		}
-		if err := errors.Join(
-			os.WriteFile(filepath.Join(dir, "answers", name+".md"), []byte(r.Text), 0o600),
-			os.WriteFile(filepath.Join(dir, "raw", name+".json"), r.Raw, 0o600),
-		); err != nil {
-			return err
-		}
-		armRows = append(armRows, []string{q["question"], letter, side, strconv.FormatBool(askErr != nil),
+		rows = append(rows, []string{q["question"], letter, side, "false", clock().Format(time.RFC3339),
 			strconv.FormatFloat(r.Cost, 'f', 4, 64), strconv.FormatFloat(r.Time.Seconds(), 'f', 1, 64)})
-		checkRows = append(checkRows, []string{q["question"], letter, answered, "", "", "", "", "", ""})
 	}
-	if failed { // left out for both, so there is nothing to check
-		checkRows = checkRows[:len(checkRows)-2]
-	} else {
-		fmt.Printf("question %d is asked: check answers/%02d-a.md and -b.md within an hour\n", number, number)
+	if failed != nil {
+		rows[0][3], rows[1][3] = "true", "true"
+		fmt.Fprintf(os.Stderr, "question %d failed and is left out: %v\n", number, failed)
 	}
-	return errors.Join(appendRows(filepath.Join(dir, "checks.csv"), checkRows...), appendRows(armsPath, armRows...))
+	if err := appendRows(armsPath, rows...); err != nil {
+		return err
+	}
+	if arms, err = readTable(armsPath); err != nil {
+		return err
+	}
+	if err := addCheckRows(dir, arms); err != nil || failed != nil {
+		return err
+	}
+	fmt.Printf("question %d is asked: check answers/%02d-a.md and -b.md within an hour\n", number, number)
+	return nil
+}
+
+// readyForNext makes sure that every earlier answer has been checked.
+func readyForNext(dir string, arms []map[string]string) error {
+	if err := addCheckRows(dir, arms); err != nil {
+		return err
+	}
+	rows, err := readTable(filepath.Join(dir, "checks.csv"))
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if _, err := parseCheck(row); err != nil {
+			return fmt.Errorf("finish checks.csv first, question %s%s: %w", row["question"], row["letter"], err)
+		}
+	}
+	return nil
+}
+
+// addCheckRows gives checks.csv a row for every answer that has none yet.
+func addCheckRows(dir string, arms []map[string]string) error {
+	path := filepath.Join(dir, "checks.csv")
+	rows, err := readTable(path)
+	var missing [][]string
+	if errors.Is(err, os.ErrNotExist) {
+		missing, err = append(missing, checkColumns), nil
+	}
+	if err != nil {
+		return err
+	}
+	there := map[string]bool{}
+	for _, r := range rows {
+		there[r["question"]+r["letter"]] = true
+	}
+	for _, a := range arms {
+		if a["failed"] == "true" || there[a["question"]+a["letter"]] {
+			continue
+		}
+		answered, err := time.Parse(time.RFC3339, a["answered_at"])
+		if err != nil {
+			return fmt.Errorf("arms.csv: %w", err)
+		}
+		missing = append(missing, []string{a["question"], a["letter"], answered.Add(checkWithin).Format(time.RFC3339), "", "", "", "", "", ""})
+	}
+	return appendRows(path, missing...)
 }
 
 func sameVersions(path, now string) error {
@@ -290,6 +356,11 @@ func parseTable(in io.Reader) ([]map[string]string, error) {
 	}
 	if len(rows) == 0 {
 		return nil, errors.New("the file is empty")
+	}
+	for i, name := range rows[0] {
+		if slices.Contains(rows[0][:i], name) {
+			return nil, fmt.Errorf("two columns are called %s", name)
+		}
 	}
 	out := []map[string]string{}
 	for _, row := range rows[1:] {

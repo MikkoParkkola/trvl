@@ -4,7 +4,7 @@
 //
 //	go run ./scripts/pricetest draw 2027-01-05 DIR
 //	go run ./scripts/pricetest ask DIR
-//	go run ./scripts/pricetest score DIR
+//	go run ./scripts/pricetest score DIR [SECOND.csv]
 package main
 
 import (
@@ -38,13 +38,18 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		return askNext(args[1], time.Now().UTC(), used, askClaude)
+		return askNext(args[1], func() time.Time { return time.Now().UTC() }, used, askClaude)
 	case len(args) == 2 && args[0] == "score":
-		report, err := scoreDir(args[1])
-		if err == nil {
-			fmt.Print(report)
-		}
-		return err
+		return show(scoreDir(args[1], ""))
+	case len(args) == 3 && args[0] == "score":
+		return show(compare(args[1], args[2]))
 	}
-	return errors.New("usage: pricetest draw YYYY-MM-DD DIR | ask DIR | score DIR")
+	return errors.New("usage: pricetest draw YYYY-MM-DD DIR | ask DIR | score DIR [SECOND.csv]")
+}
+
+func show(report string, err error) error {
+	if err == nil {
+		fmt.Print(report)
+	}
+	return err
 }

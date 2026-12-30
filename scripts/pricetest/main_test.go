@@ -83,17 +83,18 @@ func TestOneAnswer(t *testing.T) {
 	}{
 		"right": {nil, yes},
 		"a flight that is not there is wrong, not unchecked": {func(c *check) { c.Trip, c.Seller, c.Link = "none", 0, "broken" }, want{"0/1", "0/1", "0/1", "0/1"}},
-		"sold out":              {func(c *check) { c.Trip, c.Seller = "sold_out", 0 }, want{"0/1", "0/1", "1/1", "1/1"}},
-		"5% above":              {func(c *check) { c.Quoted = 10500 }, yes},
-		"a cent more":           {func(c *check) { c.Quoted = 10501 }, want{"0/1", "1/1", "1/1", "1/1"}},
-		"5% below":              {func(c *check) { c.Quoted = 9500 }, yes},
-		"a cent less":           {func(c *check) { c.Quoted = 9499 }, want{"0/1", "1/1", "1/1", "1/1"}},
-		"60 minutes":            {func(c *check) { c.CheckedAt = c.AnsweredAt.Add(time.Hour) }, yes},
-		"61 minutes":            {func(c *check) { c.CheckedAt = c.AnsweredAt.Add(61 * time.Minute) }, want{"0/0", "0/0", "1/1", "1/1"}},
-		"price not seen":        {func(c *check) { c.Seller = 0 }, want{"0/0", "0/0", "1/1", "1/1"}},
-		"nothing could be seen": {func(c *check) { c.Trip, c.Seller, c.Link = "unchecked", 0, "unchecked" }, want{"0/0", "0/0", "0/0", "0/0"}},
-		"10% above the lowest":  {func(c *check) { c.Quoted, c.Seller, c.Lowest = 11000, 11000, 10000 }, yes},
-		"dearer than that":      {func(c *check) { c.Quoted, c.Seller, c.Lowest = 11001, 11001, 10000 }, want{"1/1", "0/1", "1/1", "1/1"}},
+		"sold out":                {func(c *check) { c.Trip, c.Seller = "sold_out", 0 }, want{"0/1", "0/1", "1/1", "1/1"}},
+		"sold out, seen too late": {func(c *check) { c.Trip, c.Seller, c.CheckedAt = "sold_out", 0, c.AnsweredAt.Add(2*time.Hour) }, want{"0/0", "0/0", "1/1", "1/1"}},
+		"5% above":                {func(c *check) { c.Quoted = 10500 }, yes},
+		"a cent more":             {func(c *check) { c.Quoted = 10501 }, want{"0/1", "1/1", "1/1", "1/1"}},
+		"5% below":                {func(c *check) { c.Quoted = 9500 }, yes},
+		"a cent less":             {func(c *check) { c.Quoted = 9499 }, want{"0/1", "1/1", "1/1", "1/1"}},
+		"60 minutes":              {func(c *check) { c.CheckedAt = c.AnsweredAt.Add(time.Hour) }, yes},
+		"61 minutes":              {func(c *check) { c.CheckedAt = c.AnsweredAt.Add(61 * time.Minute) }, want{"0/0", "0/0", "1/1", "1/1"}},
+		"price not seen":          {func(c *check) { c.Seller = 0 }, want{"0/0", "0/0", "1/1", "1/1"}},
+		"nothing could be seen":   {func(c *check) { c.Trip, c.Seller, c.Link = "unchecked", 0, "unchecked" }, want{"0/0", "0/0", "0/0", "0/0"}},
+		"10% above the lowest":    {func(c *check) { c.Quoted, c.Seller, c.Lowest = 11000, 11000, 10000 }, yes},
+		"dearer than that":        {func(c *check) { c.Quoted, c.Seller, c.Lowest = 11001, 11001, 10000 }, want{"1/1", "0/1", "1/1", "1/1"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := tally([]check{row(tc.change)}, 1)
@@ -126,38 +127,40 @@ func TestTheLowestTotalCountsForBothAnswers(t *testing.T) {
 
 func TestReadChecksRefuses(t *testing.T) {
 	const (
-		head = "question,letter,answered_at,quoted_eur,trip,seller_eur,link,lowest_eur,checked_at\n"
-		at   = "2027-01-05T10:00:00Z"
-		good = "1,a," + at + ",100,real,100.50,works,99,2027-01-05T10:10:00Z\n"
-		b    = "1,b," + at + ",,,,,,\n"
+		head = "question,letter,check_before,quoted_eur,trip,seller_eur,link,lowest_eur,checked_at\n"
+		good = "1,a,,100,real,100.5,works,99,2027-01-05T10:10:00Z\n"
+		b    = "1,b,,no,,,,,\n"
 	)
 	if rows, err := readChecks(strings.NewReader(head + good + b)); err != nil || len(rows) != 2 || rows[0].Seller != 10050 {
 		t.Fatalf("a good file: %v, %v", rows, err)
 	}
 	for name, body := range map[string]string{
-		"twice the same row":        good + good + b,
-		"half a question":           good,
-		"unknown trip":              strings.Replace(good, "real", "maybe", 1) + b,
-		"unknown link":              strings.Replace(good, "works", "ok", 1) + b,
-		"unknown letter":            strings.Replace(good, "1,a", "1,c", 1) + b,
-		"not filled in":             "1,a," + at + ",100,,,,,\n" + b,
-		"no quote but a trip":       "1,a," + at + ",,real,,works,,\n" + b,
-		"amount below zero":         strings.Replace(good, "100.50", "-5", 1) + b,
-		"amount zero":               strings.Replace(good, "100.50", "0", 1) + b,
-		"three decimals":            strings.Replace(good, "100.50", "100.505", 1) + b,
-		"not a number":              strings.Replace(good, "100.50", "NaN", 1) + b,
-		"a price without a time":    "1,a," + at + ",100,real,100,works,99,\n" + b,
-		"a price without a lowest":  "1,a," + at + ",100,real,100,works,,2027-01-05T10:10:00Z\n" + b,
-		"checked before the answer": strings.Replace(good, "T10:10", "T09:10", 1) + b,
-		"a price for no trip":       strings.Replace(good, "real", "none", 1) + b,
-		"two lowest totals":         good + "1,b," + at + ",100,real,100,works,98,2027-01-05T10:10:00Z\n",
+		"twice the same row":       good + good + b,
+		"half a question":          good,
+		"unknown trip":             strings.Replace(good, "real", "maybe", 1) + b,
+		"unknown link":             strings.Replace(good, "works", "ok", 1) + b,
+		"unknown letter":           strings.Replace(good, "1,a", "1,c", 1) + b,
+		"not looked at":            good + "1,b,,,,,,,\n",
+		"half filled in":           "1,a,,100,,,,,\n" + b,
+		"no quote but a trip":      "1,a,,no,real,,works,,\n" + b,
+		"amount below zero":        strings.Replace(good, "100.5", "-5", 1) + b,
+		"amount zero":              strings.Replace(good, "100.5", "0", 1) + b,
+		"three decimals":           strings.Replace(good, "100.5", "100.505", 1) + b,
+		"not a number":             strings.Replace(good, "100.5", "NaN", 1) + b,
+		"a price without a time":   "1,a,,100,real,100,works,99,\n" + b,
+		"sold out without a time":  "1,a,,100,sold_out,,works,99,\n" + b,
+		"a price without a lowest": "1,a,,100,real,100,works,,2027-01-05T10:10:00Z\n" + b,
+		"a price for no trip":      strings.Replace(good, "real", "none", 1) + b,
+		"two lowest totals":        good + "1,b,,100,real,100,works,98,2027-01-05T10:10:00Z\n",
 	} {
 		if _, err := readChecks(strings.NewReader(head + body)); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if _, err := readChecks(strings.NewReader("question,letter\n1,a\n")); err == nil {
-		t.Error("missing columns: accepted")
+	for _, h := range []string{"question,letter\n1,a\n", strings.Replace(head, "trip", "letter", 1) + good + b} {
+		if _, err := readChecks(strings.NewReader(h)); err == nil {
+			t.Errorf("wrong columns: accepted\n%s", h)
+		}
 	}
 }
 
@@ -177,126 +180,231 @@ func TestWilson(t *testing.T) {
 	}
 }
 
-// day makes a drawn folder and answers every question with a stand-in assistant.
-func day(t *testing.T, questions int, ask runner) string {
+func at(d time.Time) func() time.Time { return func() time.Time { return d } }
+
+var ten = testDay.Add(10 * time.Hour)
+
+const used = "claude 1, trvl 2"
+
+func fine(string, string) (reply, error) {
+	return reply{Text: "x", Raw: []byte("{}"), Cost: 0.25, Time: 90 * time.Second}, nil
+}
+
+func drawn(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	if err := writeDraw(dir, testDay, testAirports(t)); err != nil {
 		t.Fatal(err)
 	}
-	for range questions {
-		if err := askNext(dir, testDay.Add(10*time.Hour), "claude 1, trvl 2", ask); err != nil {
+	return dir
+}
+
+// fill writes the same check for each of the first n questions.
+func fill(t *testing.T, dir string, n int, cells string) {
+	t.Helper()
+	out := strings.Join(checkColumns, ",") + "\n"
+	for q := 1; q <= n; q++ {
+		out += fmt.Sprintf("%d,a,,%s\n%d,b,,%s\n", q, cells, q, cells)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "checks.csv"), []byte(out), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const (
+	noQuote = "no,,,,,"
+	allGood = "100,real,100,works,100,2027-01-05T10:10:00Z"
+)
+
+// day asks n questions and gives every answer the same check.
+func day(t *testing.T, n int, cells string, ask runner) string {
+	t.Helper()
+	dir := drawn(t)
+	for q := 1; q <= n; q++ {
+		if err := askNext(dir, at(ten), used, ask); err != nil {
 			t.Fatal(err)
 		}
+		fill(t, dir, q, cells)
 	}
 	return dir
 }
 
-func TestAskGivesOnlyOneSideTrvl(t *testing.T) {
-	type call struct {
-		arm    string
-		prompt string
+func scored(t *testing.T, dir string) string {
+	t.Helper()
+	report, err := scoreDir(dir, "")
+	if err != nil {
+		t.Fatal(err)
 	}
+	return report
+}
+
+func TestAskGivesOnlyOneSideTrvl(t *testing.T) {
+	type call struct{ side, prompt string }
 	var calls []call
-	dir := day(t, 20, func(arm, prompt string) (reply, error) {
-		calls = append(calls, call{arm, prompt})
-		return reply{Text: "answer", Raw: []byte("{}"), Cost: 0.5, Time: time.Minute}, nil
+	dir := day(t, 20, noQuote, func(side, prompt string) (reply, error) {
+		calls = append(calls, call{side, prompt})
+		return fine(side, prompt)
 	})
 	firstWith := 0
 	for i := 0; i < len(calls); i += 2 {
 		a, b := calls[i], calls[i+1]
-		if a.prompt != b.prompt || a.arm == b.arm {
+		if a.prompt != b.prompt || a.side == b.side {
 			t.Fatalf("question %d: %v and %v", i/2+1, a, b)
 		}
-		if a.arm == withTrvl {
+		if a.side == withTrvl {
 			firstWith++
 		}
 	}
 	if len(calls) != 40 || firstWith == 0 || firstWith == 20 {
 		t.Errorf("%d calls, trvl first in %d of 20", len(calls), firstWith)
 	}
-	if err := askNext(dir, testDay, "claude 1, trvl 2", nil); !errors.Is(err, errAllAsked) {
+	if err := askNext(dir, at(ten), used, nil); !errors.Is(err, errAllAsked) {
 		t.Errorf("a 21st question: %v", err)
 	}
-	checks, err := os.ReadFile(filepath.Join(dir, "checks.csv"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(checks), "trvl") {
-		t.Error("checks.csv tells which answer had trvl")
+	if r := scored(t, dir); strings.Contains(r, "Not finished") || !strings.Contains(r, "Day 2027-01-05") {
+		t.Errorf("a whole day reads:\n%s", r)
 	}
 }
 
-func TestAskRefusesAnotherDayOrVersion(t *testing.T) {
-	ask := func(string, string) (reply, error) { return reply{Text: "x", Raw: []byte("{}")}, nil }
-	dir := day(t, 1, ask)
-	if err := askNext(dir, testDay.AddDate(0, 0, 1), "claude 1, trvl 2", ask); err == nil {
+func TestAskRefuses(t *testing.T) {
+	dir := day(t, 1, noQuote, fine)
+	if err := askNext(dir, at(testDay.AddDate(0, 0, 1)), used, fine); err == nil {
 		t.Error("asked on another day")
 	}
-	if err := askNext(dir, testDay, "claude 9, trvl 2", ask); err == nil {
+	if err := askNext(dir, at(ten), "claude 9, trvl 2", fine); err == nil {
 		t.Error("asked with another version")
 	}
 	if err := writeDraw(dir, testDay, testAirports(t)); err == nil {
 		t.Error("drew over a day that was started")
 	}
-}
-
-func TestAFailedQuestionIsLeftOutForBoth(t *testing.T) {
-	n := 0
-	dir := day(t, 2, func(arm, _ string) (reply, error) {
-		if n++; n == 2 {
-			return reply{}, errors.New("broke off")
-		}
-		return reply{Text: "x", Raw: []byte("{}")}, nil
-	})
-	if n != 4 {
-		t.Fatalf("%d calls, want 4: a failed question is not asked again", n)
+	if err := askNext(dir, at(ten), used, fine); err != nil {
+		t.Fatal(err)
 	}
-	report, err := scoreDir(dir)
+	checks, err := os.ReadFile(filepath.Join(dir, "checks.csv"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"1 asked", "1 failed", "too small to rank anyone"} {
+	if !strings.Contains(string(checks), "2,b,2027-01-05T11:00:00Z") || strings.Contains(string(checks), "trvl") {
+		t.Errorf("checks.csv should give the time limit and not the side:\n%s", checks)
+	}
+	if err := askNext(dir, at(ten), used, fine); err == nil {
+		t.Error("asked on while the last answers were not checked")
+	}
+	if _, err := scoreDir(dir, ""); err == nil {
+		t.Error("scored answers that nobody checked")
+	}
+}
+
+func TestAFailedQuestionIsLeftOutForBoth(t *testing.T) {
+	calls := 0
+	dir := drawn(t)
+	broken := func(side, prompt string) (reply, error) {
+		if calls++; calls == 2 {
+			return reply{}, errors.New("broke off")
+		}
+		return fine(side, prompt)
+	}
+	for range 2 {
+		if err := askNext(dir, at(ten), used, broken); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 4 {
+		t.Fatalf("%d calls, want 4: a failed question is not asked again", calls)
+	}
+	path := filepath.Join(dir, "checks.csv")
+	if err := os.WriteFile(path, []byte(strings.Join(checkColumns, ",")+"\n2,a,,"+allGood+"\n2,b,,"+allGood+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	report := scored(t, dir)
+	for _, want := range []string{"1 asked", "1 failed", "too small to rank anyone", "Not finished: 2 of 20"} {
 		if !strings.Contains(report, want) {
 			t.Errorf("report lacks %q:\n%s", want, report)
 		}
 	}
 }
 
-func TestReportSaysWhenTooLittleWasChecked(t *testing.T) {
-	dir := day(t, 2, func(string, string) (reply, error) {
-		return reply{Text: "x", Raw: []byte("{}"), Cost: 0.25, Time: 90 * time.Second}, nil
-	})
-	path := filepath.Join(dir, "checks.csv")
-	at := "2027-01-05T10:00:00Z"
-	filled := strings.Join(checkColumns, ",") + "\n"
-	for q := 1; q <= 2; q++ {
-		for _, l := range []string{"a", "b"} {
-			filled += fmt.Sprintf("%d,%s,%s,100,real,100,works,100,2027-01-05T10:10:00Z\n", q, l, at)
-		}
+func TestAnInterruptedQuestionIsNotAskedAgain(t *testing.T) {
+	dir := day(t, 1, noQuote, fine)
+	first := filepath.Join(dir, "answers", "02-a.md")
+	if err := os.WriteFile(first, []byte("seen"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	report := func(s string) string {
-		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		r, err := scoreDir(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return r
+	if err := askNext(dir, at(ten), used, nil); err != nil {
+		t.Fatal(err)
 	}
+	if got, _ := os.ReadFile(first); string(got) != "seen" {
+		t.Error("the first answer was overwritten")
+	}
+	if r := scored(t, dir); !strings.Contains(r, "1 failed") {
+		t.Errorf("the interrupted question is not counted as failed:\n%s", r)
+	}
+}
+
+func TestLostCheckRowsComeBack(t *testing.T) {
+	dir := day(t, 1, noQuote, fine)
+	if err := askNext(dir, at(ten), used, fine); err != nil {
+		t.Fatal(err)
+	}
+	fill(t, dir, 1, noQuote) // as if ask had stopped before writing the rows of question 2
+	if err := askNext(dir, at(ten), used, fine); err == nil {
+		t.Fatal("went on to question 3")
+	}
+	if checks, _ := os.ReadFile(filepath.Join(dir, "checks.csv")); strings.Count(string(checks), "\n2,") != 2 {
+		t.Errorf("question 2 should have two rows:\n%s", checks)
+	}
+}
+
+func TestAnAnswerAfterMidnightFails(t *testing.T) {
+	dir := drawn(t)
+	now := testDay.Add(24*time.Hour - time.Minute)
+	slow := func(side, prompt string) (reply, error) {
+		now = now.Add(2 * time.Minute)
+		return fine(side, prompt)
+	}
+	if err := askNext(dir, func() time.Time { return now }, used, slow); err != nil {
+		t.Fatal(err)
+	}
+	if arms, _ := os.ReadFile(filepath.Join(dir, "arms.csv")); strings.Count(string(arms), ",true,") != 2 {
+		t.Errorf("both sides should have failed:\n%s", arms)
+	}
+}
+
+func TestReport(t *testing.T) {
+	dir := day(t, 2, allGood, fine)
 	const warning = "Too few prices checked: do not compare"
-	all := report(filled)
+	all := scored(t, dir)
 	if strings.Contains(all, warning) || !strings.Contains(all, "both right 2") || !strings.Contains(all, "$0.25") || !strings.Contains(all, "1.5 min") {
 		t.Errorf("all checked:\n%s", all)
 	}
-	if some := report(strings.Replace(filled, "100,real,100,works", "100,unchecked,,unchecked", 1)); !strings.HasPrefix(some, warning) {
-		t.Errorf("half of one side unchecked:\n%s", some)
-	}
-	if err := os.WriteFile(path, []byte(strings.Join(checkColumns, ",")+"\n1,a,"+at+",,,,,,\n1,b,"+at+",,,,,,\n"), 0o600); err != nil {
+	path := filepath.Join(dir, "checks.csv")
+	checks, err := os.ReadFile(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := scoreDir(dir); err == nil {
+	some := strings.Replace(string(checks), allGood, "100,unchecked,,unchecked,100,", 1)
+	second := filepath.Join(dir, "second.csv")
+	if err := os.WriteFile(second, []byte(some), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	both, err := compare(dir, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{warning, "does not hold", `1a, trip: "real" and "unchecked"`} {
+		if !strings.Contains(both, want) {
+			t.Errorf("comparison lacks %q:\n%s", want, both)
+		}
+	}
+	if same, err := compare(dir, path); err != nil || !strings.Contains(same, "the day holds") {
+		t.Errorf("the same checks: %v\n%s", err, same)
+	}
+	fill(t, dir, 2, strings.Replace(allGood, "T10:10", "T09:10", 1))
+	if _, err := scoreDir(dir, ""); err == nil {
+		t.Error("a check before the answer was accepted")
+	}
+	fill(t, dir, 1, allGood)
+	if _, err := scoreDir(dir, ""); err == nil {
 		t.Error("a question missing from checks.csv was accepted")
 	}
 }
