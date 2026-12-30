@@ -33,3 +33,14 @@
 #
 # Keep this list EMPTY unless a vuln genuinely has no fix. The right fix for a
 # fixable vuln is to bump the dependency, not to ignore it.
+
+[[IgnoredVulns]]
+id = "GHSA-fjhj-hvgg-j937"
+ignoreUntil = 2027-02-28
+# OpenTelemetry-Go OTLP retry-budget bypass (Medium), published 2026-12-29. The
+# advisory patches the reachable exporters otlptracehttp/otlptracegrpc at v1.48.0,
+# and trvl already runs otlptracehttp v1.48.0 (the patched line). osv-scanner also
+# flags the transitive base package otlptrace v1.48.0, but the advisory's range for
+# that base package stops at < 1.3.0 (patched: none) — so the 1.48.0 base-package
+# hit is an OSV data range artifact, not a reachable exposure. No base-package fix
+# tag exists to bump to. Reviewed 2026-12-30; re-triage by ignoreUntil.

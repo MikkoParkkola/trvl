@@ -73,7 +73,9 @@ func TestAccommodationOffersFromRooms_ForeignQuoteKeepsItsOwnLink(t *testing.T) 
 			MatchConfidence: models.RoomInventoryMatchExact, PriceBasis: models.PriceBasisRoomNightly, PriceConfidence: models.PriceConfidenceRoomLevel},
 	}
 	hotel := models.HotelResult{Name: "Hotel X", HotelID: "/g/11x", BookingURL: "https://www.google.com/travel/hotels/entity/x"}
-	offers := accommodationOffersFromRooms(hotel, []hotels.RoomType{room}, rateTermsNeed, time.Now())
+	need := rateTermsNeed
+	need.CheckIn, need.CheckOut = "2027-03-10", "2027-03-11"
+	offers := accommodationOffersFromRooms(hotel, []hotels.RoomType{room}, need, time.Now())
 	if len(offers) != 1 {
 		t.Fatalf("offers = %d, want 1", len(offers))
 	}
@@ -100,7 +102,7 @@ func TestOfferAndVerifiedRate_NoHotelLinkFallback(t *testing.T) {
 	if len(offers) != 1 || offers[0].ProviderURL != "" {
 		t.Errorf("offer link = %+v, want none: the hotel link is another seller's", offers)
 	}
-	if v := verifiedRateFromRooms(hotel, []hotels.RoomType{room}, now); v == nil || v.BookingURL != "" {
+	if v := verifiedRateOf(leadingRates(hotel, []hotels.RoomType{room}, rateTermsNeed, now)); v == nil || v.BookingURL != "" {
 		t.Errorf("verified rate = %+v, want no booking link", v)
 	}
 }
@@ -136,7 +138,7 @@ func TestOfferAndVerifiedRate_UseOwnRoomLink(t *testing.T) {
 	if len(offers) != 1 || offers[0].ProviderURL != "https://www.hotels.com/ho1" {
 		t.Errorf("offer link = %+v, want the room's own Hotels.com link", offers)
 	}
-	if v := verifiedRateFromRooms(hotel, []hotels.RoomType{room}, now); v == nil || v.BookingURL != "https://www.hotels.com/ho1" {
+	if v := verifiedRateOf(leadingRates(hotel, []hotels.RoomType{room}, rateTermsNeed, now)); v == nil || v.BookingURL != "https://www.hotels.com/ho1" {
 		t.Errorf("verified rate = %+v, want the room's own link", v)
 	}
 }

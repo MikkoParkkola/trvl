@@ -468,7 +468,7 @@ func TestMergeStringSlices_CaseInsensitiveDedup(t *testing.T) {
 func TestMergeRoomTypes_EnrichExisting(t *testing.T) {
 	google := []RoomType{{Name: "Deluxe Room", Price: 200, Currency: "EUR"}}
 	booking := []RoomType{{
-		Name: "Deluxe Room", Price: 190, Currency: "EUR", Provider: "Booking.com",
+		Name: "Deluxe Room", Price: 210, Currency: "EUR", Provider: "Booking.com",
 		Description: "A spacious room", BedType: "1 king bed", SizeM2: 35,
 		MaxGuests: 2, Amenities: []string{"WiFi", "Minibar"},
 	}}

@@ -34,6 +34,15 @@ const (
 	// PriceWarningFirstMonthRent marks a quote that is the first month's rent
 	// (Spotahome), not necessarily the recurring monthly rent.
 	PriceWarningFirstMonthRent = "first_month_rent"
+	// PriceWarningNoRoomWithinBudget marks a hotel with at least one room whose
+	// payable price was confirmed in the cap currency, none of them within the
+	// per-night cap. It may co-occur with rooms_not_price_checked when other
+	// rooms of the same hotel could not be compared.
+	PriceWarningNoRoomWithinBudget = "no_room_within_budget"
+	// PriceWarningRoomsNotPriceChecked marks a hotel with at least one room whose
+	// payable price could not be confirmed in the cap currency, so it was not
+	// tiered against the budget.
+	PriceWarningRoomsNotPriceChecked = "rooms_not_price_checked"
 )
 
 // FinalizeHotelPriceTrust fills source-level trust metadata, chooses the

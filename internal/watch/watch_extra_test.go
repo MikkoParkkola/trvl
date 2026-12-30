@@ -2,8 +2,11 @@ package watch
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
 // --- Save ---
@@ -216,6 +219,17 @@ func TestMatchRoomKeywords_AllMatch(t *testing.T) {
 	got := MatchRoomKeywords([]string{"double", "sea view"}, "Double Room Sea View", "Great balcony")
 	if !got {
 		t.Error("expected true when all keywords match")
+	}
+}
+
+// A room sold by two sites is found by either site's name for it, but not by
+// half of each.
+func TestMatchRoomKeywords_JoinedSellersName(t *testing.T) {
+	quotes := []models.RoomInventoryQuote{{ProviderRoomName: "Birch Loft"}, {ProviderRoomName: "Attic Studio"}}
+	for words, want := range map[string]bool{"attic": true, "birch loft": true, "attic,sauna": true, "attic,birch": false, "cellar": false} {
+		if got := MatchRoomKeywords(strings.Split(words, ","), "Birch Loft", "Shared sauna", quotes...); got != want {
+			t.Errorf("%q: match = %v, want %v", words, got, want)
+		}
 	}
 }
 

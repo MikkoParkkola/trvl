@@ -37,6 +37,7 @@ func hotelSearchOutputSchema() interface{} {
 					"retrieved_at":       schemaStringDesc("Time trvl retrieved the primary price."),
 					"freshness":          schemaStringDesc("Freshness class for primary price: live, recent, or stale."),
 					"price_warnings":     schemaStringArray(),
+					"budget_notice":      schemaStringDesc("Human-readable per-night-cap notice: set when a per-night cap applies (max_price, or a saved per-night budget) and either no room came within it, or the cap could not be checked for the rooms. Absent when a room came within the cap."),
 					"savings":            schemaNumDesc("Price savings vs most expensive source"),
 					"cheapest_source":    schemaStringDesc("Provider with lowest price"),
 					"sources": schemaArray(map[string]interface{}{
