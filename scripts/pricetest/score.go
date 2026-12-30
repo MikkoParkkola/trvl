@@ -234,14 +234,14 @@ func scoreDir(dir, checksPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	used, err := os.ReadFile(filepath.Join(filepath.Clean(dir), "versions.txt"))
+	used, err := os.ReadFile(filepath.Join(filepath.Clean(dir), "versions.txt")) // #nosec G703 -- the person running this tool names the folder.
 	if err != nil {
 		return "", err
 	}
 	if checksPath == "" {
 		checksPath = filepath.Join(dir, "checks.csv")
 	}
-	file, err := os.ReadFile(filepath.Clean(checksPath))
+	file, err := os.ReadFile(filepath.Clean(checksPath)) // #nosec G703 -- the person running this tool names the folder.
 	if err != nil {
 		return "", err
 	}

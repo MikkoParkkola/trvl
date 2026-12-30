@@ -104,10 +104,10 @@ func draw(day time.Time, airports map[string][]string) []question {
 
 func writeDraw(dir string, day time.Time, airports map[string][]string) error {
 	path := filepath.Join(dir, "questions.csv")
-	if _, err := os.Stat(path); err == nil {
+	if _, err := os.Stat(path); err == nil { // #nosec G703 -- the person running this tool names the folder.
 		return fmt.Errorf("%s exists: a day is drawn once", path)
 	}
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil { // #nosec G703 -- the person running this tool names the folder.
 		return err
 	}
 	rows := [][]string{{"day", "question", "from", "to", "leave", "return", "words"}}
@@ -172,7 +172,7 @@ func askNext(dir string, clock func() time.Time, used string, ask runner) error 
 		return err
 	}
 	for _, sub := range []string{"answers", "raw", "pictures"} {
-		if err := os.MkdirAll(filepath.Join(dir, sub), 0o750); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o750); err != nil { // #nosec G703 -- the person running this tool names the folder.
 			return err
 		}
 	}
@@ -189,7 +189,7 @@ func askNext(dir string, clock func() time.Time, used string, ask runner) error 
 		var r reply
 		if failed == nil { // else it is left out for both, and the second need not be asked
 			// The empty file marks the attempt, so it is never asked twice.
-			mark, err := os.OpenFile(answer, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- a fixed name in the folder given on the command line.
+			mark, err := os.OpenFile(answer, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 G703 -- a fixed name in the folder given on the command line.
 			switch {
 			case errors.Is(err, os.ErrExist):
 				failed = errors.New("an earlier run was interrupted")
@@ -207,8 +207,8 @@ func askNext(dir string, clock func() time.Time, used string, ask runner) error 
 				failed = errors.New("the day ended before the answer came")
 			}
 			if err := errors.Join(
-				os.WriteFile(answer, []byte(r.Text), 0o600),
-				os.WriteFile(filepath.Join(dir, "raw", name+".json"), r.Raw, 0o600),
+				os.WriteFile(answer, []byte(r.Text), 0o600),                         // #nosec G703 -- the person running this tool names the folder.
+				os.WriteFile(filepath.Join(dir, "raw", name+".json"), r.Raw, 0o600), // #nosec G703 -- the person running this tool names the folder.
 			); err != nil {
 				return err
 			}
@@ -238,7 +238,7 @@ func readyForNext(dir string, arms []map[string]string) error {
 	if err := addCheckRows(dir, arms); err != nil {
 		return err
 	}
-	file, err := os.ReadFile(filepath.Join(filepath.Clean(dir), "checks.csv"))
+	file, err := os.ReadFile(filepath.Join(filepath.Clean(dir), "checks.csv")) // #nosec G703 -- the person running this tool names the folder.
 	if err == nil {
 		_, err = readChecks(bytes.NewReader(file))
 	}
@@ -274,9 +274,9 @@ func addCheckRows(dir string, arms []map[string]string) error {
 }
 
 func sameVersions(path, now string) error {
-	before, err := os.ReadFile(filepath.Clean(path))
+	before, err := os.ReadFile(filepath.Clean(path)) // #nosec G703 -- the person running this tool names the folder.
 	if errors.Is(err, os.ErrNotExist) {
-		return os.WriteFile(path, []byte(now+"\n"), 0o600)
+		return os.WriteFile(path, []byte(now+"\n"), 0o600) // #nosec G703 -- the person running this tool names the folder.
 	}
 	if old := strings.TrimSpace(string(before)); err == nil && old != now {
 		return fmt.Errorf("the day began with %q and now it is %q", old, now)
@@ -342,7 +342,7 @@ func parseReply(raw []byte) (reply, error) {
 // appendRows adds rows by replacing the whole file, so that a crash leaves the
 // old file or the new one and nothing in between.
 func appendRows(path string, rows ...[]string) error {
-	old, err := os.ReadFile(filepath.Clean(path))
+	old, err := os.ReadFile(filepath.Clean(path)) // #nosec G703 -- the person running this tool names the folder.
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -353,14 +353,14 @@ func appendRows(path string, rows ...[]string) error {
 	if err := csv.NewWriter(out).WriteAll(rows); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path+".new", out.Bytes(), 0o600); err != nil {
+	if err := os.WriteFile(path+".new", out.Bytes(), 0o600); err != nil { // #nosec G703 -- the person running this tool names the folder.
 		return err
 	}
-	return os.Rename(path+".new", path)
+	return os.Rename(path+".new", path) // #nosec G703 -- the person running this tool names the folder.
 }
 
 func readTable(path string) ([]map[string]string, error) {
-	file, err := os.ReadFile(filepath.Clean(path))
+	file, err := os.ReadFile(filepath.Clean(path)) // #nosec G703 -- the person running this tool names the folder.
 	if err != nil {
 		return nil, err
 	}
