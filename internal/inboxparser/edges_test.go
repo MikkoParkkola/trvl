@@ -99,6 +99,17 @@ func TestHostileMailsGiveNothing(t *testing.T) {
 	}
 }
 
+func TestSaysCancelled(t *testing.T) {
+	for subject, want := range map[string]bool{
+		"Your booking is cancelled": true, "Flight cancellation KL1166": true, "Booking canceled": true, "Cancelation confirmed": true,
+		"Booking confirmed, free cancellation": false, "Your trip": false, "New flight for your cancelled flight": false,
+	} {
+		if saysCancelled(subject) != want {
+			t.Errorf("saysCancelled(%q) = %v", subject, !want)
+		}
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	for _, s := range []string{
 		klmMail("Content-Type: text/plain", klmText), alternative("text", ld(outbound)),

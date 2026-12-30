@@ -142,8 +142,8 @@ func fromText(msg message) Result {
 // saysCancelled reads only the subject: "free cancellation" stands in many
 // bodies. "Replacement for your cancelled flight" is a confirmation.
 func saysCancelled(subject string) bool {
-	return containsAny(subject, "cancelled", "canceled", "cancellation confirm") &&
-		!containsAny(subject, "replacement", "rebooked", "rebooking", "new flight", "new booking", "new itinerary")
+	return containsAny(subject, "cancelled", "canceled", "cancellation", "cancelation") &&
+		!containsAny(subject, "free cancel", "cancellation policy", "replacement", "rebooked", "rebooking", "new flight", "new booking", "new itinerary")
 }
 
 // htmlText gives the page's text with a line per block, and a line per table
