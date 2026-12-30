@@ -47,8 +47,9 @@ func leadingRates(hotel models.HotelResult, rooms []hotels.RoomType, need models
 // offer field by field (not as one literal) so a single builder serves both
 // the ranking inside leadingRates and the rate trim, which rank by the same
 // judge. own marks the quote the room leads with: only that one borrows the
-// room's link and price trust (#823). sharedID folds two same-named rooms onto
-// one id so room order cannot change it.
+// room's link and price trust (#823). sharedID says two groups share a
+// canonical room id (same name); each then takes its own group key for its
+// offer id so the two stay distinct whatever order the rooms arrive in.
 func offerForQuote(hotel models.HotelResult, group roomInventoryGroup, q models.RoomInventoryQuote, need models.AccommodationNeed, checkedAt time.Time, sharedID bool) models.AccommodationOffer {
 	room := group.selectedRoom
 	own := quoteIsRoomsRate(q, room)
