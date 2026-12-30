@@ -14,6 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When Google refuses a hotel search, that search no longer asks for room prices through a relay set with `GOOGLE_HOTELS_DETAIL_API_BASE` (MIK-11819).
+
+## [1.41.0] - 2026-12-30
+
+### Added
+
+- `trvl import-inbox` reads ordinary booking mails, not only plain-text ones from KLM, Booking.com and Airbnb. It takes flights, trains, buses, ferries and hotel stays from any supplier that attaches the booking details mail programs use (schema.org reservations), with the total price when the mail states one. Files without a booking, and bookings that are cancelled or on hold, are listed by name. Everything stays on your computer (MIK-11747).
+- With a price limit per night, each hotel's rooms that fit it come first and are marked `within`. Dearer rooms stay in the list, marked `over`, and a room whose full price is not known is marked `not_compared`. When no room is sure to fit, the answer says so.
+
+### Fixed
+
 - Baggage rules match the airlines' own pages, read on 2026-12-29 for 21 of 24 airlines. trvl said a cabin bag or a checked bag came with the cheapest fare on airlines where both cost extra, such as Lufthansa, KLM and Finnair, and gave a cabin bag to easyJet passengers who pay for one. Fees that no airline page confirmed are gone. `trvl baggage` now shows the size of the free small bag, and says which airlines could not be checked (MIK-12040).
 - The total with a checked bag adds a typical fee, marked as an estimate, when the cheapest fare has no checked bag and trvl does not know the fee. It used to say "bags included" (MIK-12040).
 - `checked_bags_included` is no longer filled in from Google, and `carry_on_included` is right. trvl took the cabin bag Google states for a fare for a checked one, and Google does not say reliably how many checked bags a fare has. `require_checked_bag` and the total with bags now go by the airline's own rules where the fare states nothing. The filter keeps a trip only when every airline on it is known to include a checked bag (MIK-12041).
@@ -22,8 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One hotel sold by several sellers is no longer listed once per seller because one writes "10 Quay St" and the other "10 Quay Street, Oldport"; you see it once, with every seller's price (MIK-11658).
 - Two hotels of one chain in the same building, such as a Courtyard and a Residence Inn, are no longer shown as one (MIK-11658).
 - A room with a cheap rate that breaks a wish, such as free cancellation or breakfast, and a dearer one that meets it is offered at the dearer rate instead of being reported as not matching. Prices are compared in one currency and for the whole stay (MIK-12054).
-- When Google refuses a hotel search, that search no longer asks for room prices through a relay set with `GOOGLE_HOTELS_DETAIL_API_BASE` (MIK-11819).
 - Prices found through SerpAPI: a hotel or room with only a price per night is now priced for the whole stay, so it no longer looks like the cheapest one, and the tax amount belongs to the total that is shown (MIK-12061).
+- Two rates for one room found through SerpAPI, such as with and without breakfast, stay apart, each with its own price and terms.
+- When a detailed hotel answer is too long and must be cut, the room and rate that fit your wishes best are kept.
 
 ## [1.40.0] - 2026-12-29
 

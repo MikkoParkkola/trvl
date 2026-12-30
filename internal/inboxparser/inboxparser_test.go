@@ -22,7 +22,7 @@ func TestParseConfirmation_KLM(t *testing.T) {
 	raw := loadFixture(t, "klm.eml")
 
 	// WHEN parsing.
-	rec, legs, ok := ParseConfirmation(raw)
+	rec, legs, ok := parseOne(raw)
 
 	// THEN it is recognised with provider, reference, and a flight leg.
 	if !ok {
@@ -59,7 +59,7 @@ func TestParseConfirmation_KLMFromFlightLineFallback(t *testing.T) {
 		"Departure: 2026-07-01T06:00\r\n")
 
 	// WHEN parsing.
-	rec, legs, ok := ParseConfirmation(raw)
+	rec, legs, ok := parseOne(raw)
 
 	// THEN cities are recovered from the flight line.
 	if !ok {
@@ -78,7 +78,7 @@ func TestParseConfirmation_Booking(t *testing.T) {
 	raw := loadFixture(t, "booking.eml")
 
 	// WHEN parsing.
-	rec, legs, ok := ParseConfirmation(raw)
+	rec, legs, ok := parseOne(raw)
 
 	// THEN it is recognised as a Booking.com hotel stay.
 	if !ok {
@@ -106,7 +106,7 @@ func TestParseConfirmation_Airbnb(t *testing.T) {
 	raw := loadFixture(t, "airbnb.eml")
 
 	// WHEN parsing.
-	rec, legs, ok := ParseConfirmation(raw)
+	rec, legs, ok := parseOne(raw)
 
 	// THEN it is recognised as an Airbnb hotel-type stay.
 	if !ok {
@@ -128,7 +128,7 @@ func TestParseConfirmation_NegativeNotRecognised(t *testing.T) {
 	raw := loadFixture(t, "negative.eml")
 
 	// WHEN parsing.
-	rec, legs, ok := ParseConfirmation(raw)
+	rec, legs, ok := parseOne(raw)
 
 	// THEN it is not recognised and returns zero values without panicking.
 	if ok {
@@ -144,7 +144,7 @@ func TestParseConfirmation_MalformedDoesNotPanic(t *testing.T) {
 	raw := []byte("this is not an email at all, no headers, no blank line")
 
 	// WHEN parsing.
-	_, _, ok := ParseConfirmation(raw)
+	_, _, ok := parseOne(raw)
 
 	// THEN it returns ok=false without panicking.
 	if ok {
@@ -157,7 +157,7 @@ func TestParseConfirmation_MatchedButMissingFields(t *testing.T) {
 	raw := []byte("From: noreply@klm.com\r\nSubject: KLM news\r\n\r\nJust a newsletter.\r\n")
 
 	// WHEN parsing.
-	_, _, ok := ParseConfirmation(raw)
+	_, _, ok := parseOne(raw)
 
 	// THEN the provider matched but parsing fails cleanly (ok=false).
 	if ok {
@@ -217,4 +217,13 @@ func TestIngestConfirmations_Idempotent(t *testing.T) {
 	if summary.BookingsAdded != 0 {
 		t.Fatalf("summary.BookingsAdded = %d on re-ingest, want 0", summary.BookingsAdded)
 	}
+}
+
+// parseOne returns the first booking of a mail.
+func parseOne(raw []byte) (trips.ImportedRecord, []trips.TripLeg, bool) {
+	res := Parse(raw)
+	if len(res.Reservations) == 0 {
+		return trips.ImportedRecord{}, nil, false
+	}
+	return res.Reservations[0].Record, res.Reservations[0].Legs, true
 }

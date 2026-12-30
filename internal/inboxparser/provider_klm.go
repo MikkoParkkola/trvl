@@ -1,6 +1,7 @@
 package inboxparser
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/trips"
@@ -51,12 +52,15 @@ func parseKLM(f messageFields) (trips.ImportedRecord, []trips.TripLeg, bool) {
 		return trips.ImportedRecord{}, nil, false
 	}
 
+	arrival, _, _ := parseFlexibleTime(firstNonEmpty(valueAfter(f.body, "Arrival:"), valueAfter(f.body, "Arrive:")))
+
 	leg := trips.TripLeg{
 		Type:      "flight",
 		From:      from,
 		To:        to,
 		Provider:  "KLM",
 		StartTime: iso,
+		EndTime:   arrival,
 		Reference: ref,
 		Confirmed: true,
 	}
@@ -72,16 +76,17 @@ func parseKLM(f messageFields) (trips.ImportedRecord, []trips.TripLeg, bool) {
 	return rec, []trips.TripLeg{leg}, true
 }
 
+var toWord = regexp.MustCompile(`(?i) to `)
+
 // citiesFromFlightLine extracts the origin/destination from a line such as
 // "KL1166 Amsterdam to Krakow".
 func citiesFromFlightLine(line string) (from, to string, ok bool) {
-	low := strings.ToLower(line)
-	idx := strings.Index(low, " to ")
-	if idx < 0 {
+	at := toWord.FindStringIndex(line)
+	if at == nil {
 		return "", "", false
 	}
-	left := strings.TrimSpace(line[:idx])
-	right := strings.TrimSpace(line[idx+len(" to "):])
+	left := strings.TrimSpace(line[:at[0]])
+	right := strings.TrimSpace(line[at[1]:])
 	left = stripFlightCode(left)
 	from = cleanCity(left)
 	to = cleanCity(right)
