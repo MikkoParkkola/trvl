@@ -289,3 +289,65 @@ func TestReadMailRefusesATooLargeFile(t *testing.T) {
 		t.Error("a file over the limit was read")
 	}
 }
+
+func TestImportInboxCmd_NamesBookingFilesItCannotRead(t *testing.T) {
+	setTestHome(t, t.TempDir())
+	dir := t.TempDir()
+	mail, err := os.ReadFile(fixturePath("klm.eml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(dir, "klm.eml"), string(mail))
+	for _, name := range []string{"hotel.PDF", "boarding.pkpass", "train.ics", "outlook.msg", "notes.txt"} {
+		mustWrite(t, filepath.Join(dir, name), "x")
+	}
+
+	cmd := importInboxCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{dir, "--save", "Krakow"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+
+	for _, name := range []string{"hotel.PDF", "boarding.pkpass", "train.ics", "outlook.msg"} {
+		if !strings.Contains(out.String(), "skipped "+filepath.Join(dir, name)+": "+notAMail) {
+			t.Errorf("%s is not named as unread:\n%s", name, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "notes.txt") {
+		t.Errorf("a file that is no booking document is named:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "1 parsed, 0 unrecognised, 4 skipped") {
+		t.Errorf("counts are wrong:\n%s", out.String())
+	}
+}
+
+func TestImportInboxCmd_NothingReadableSavesNothing(t *testing.T) {
+	setTestHome(t, t.TempDir())
+	pdf := filepath.Join(t.TempDir(), "hotel.pdf")
+	mustWrite(t, pdf, "x")
+
+	// The folder and the file itself give the same answer.
+	for _, arg := range []string{filepath.Dir(pdf), pdf} {
+		cmd := importInboxCmd()
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs([]string{arg, "--save", "Krakow"})
+		if err := cmd.Execute(); err == nil {
+			t.Errorf("%s: no error although no mail was read", arg)
+		}
+		if !strings.Contains(out.String(), "skipped "+pdf+": "+notAMail) {
+			t.Errorf("%s: the file is not named as unread:\n%s", arg, out.String())
+		}
+	}
+
+	store, err := loadTripStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(store.List()); n != 0 {
+		t.Errorf("%d empty trips were saved", n)
+	}
+}

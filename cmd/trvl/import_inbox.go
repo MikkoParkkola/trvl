@@ -33,6 +33,9 @@ type skippedFile struct {
 	Reason string `json:"reason"`
 }
 
+// notAMail is the reason given for a booking document that is no .eml mail.
+const notAMail = "not a mail (.eml); an AI assistant connected to trvl can read it and add the booking"
+
 // importInboxCmd implements `trvl import-inbox` — the no-manual-entry path that
 // turns travel-confirmation emails into a trip with bookings and legs.
 //
@@ -64,6 +67,8 @@ the booking details that airlines, hotels, rail, bus and ferry companies can
 attach to their mails for mail programs (schema.org reservations), and the text
 of KLM, Booking.com and Airbnb confirmations. Prices are as stated in the mail.
 Files without a booking and cancelled bookings are listed, not imported.
+PDFs, wallet passes (.pkpass), calendar files (.ics) and Outlook files (.msg)
+are listed as not read; an AI assistant connected to trvl can add those.
 Nothing leaves this computer.
 
 By default the parsed trip is summarised to stdout. To persist:
@@ -107,6 +112,16 @@ Examples:
 			}
 
 			result := collectInbox(base, paths, readMail)
+			if len(result.Read) == 0 {
+				if format == "json" {
+					if err := models.FormatJSON(cmd.OutOrStdout(), result); err != nil {
+						return err
+					}
+				} else {
+					printImportInbox(cmd.OutOrStdout(), result, false)
+				}
+				return fmt.Errorf("none of the files could be read as a mail, nothing was saved")
+			}
 
 			switch {
 			case tripID != "":
@@ -171,6 +186,10 @@ func collectInbox(base trips.Trip, paths []string, readFile func(string) ([]byte
 
 	raws := make([][]byte, 0, len(paths))
 	for _, p := range paths {
+		if isOtherBookingFile(p) {
+			res.Skipped = append(res.Skipped, skippedFile{Path: p, Reason: notAMail})
+			continue
+		}
 		raw, err := readFile(p)
 		if err != nil {
 			res.Skipped = append(res.Skipped, skippedFile{Path: p, Reason: err.Error()})
@@ -190,9 +209,10 @@ func collectInbox(base trips.Trip, paths []string, readFile func(string) ([]byte
 }
 
 // expandEmlPaths turns the CLI arguments (files and/or directories) into a
-// sorted, de-duplicated list of .eml file paths. A file argument is taken as-is
+// sorted, de-duplicated list of file paths. A file argument is taken as-is
 // regardless of extension (the user pointed at it explicitly); a directory is
-// scanned one level deep for *.eml entries.
+// scanned one level deep for *.eml entries, and for booking documents in other
+// formats, so that collectInbox can name them as not read.
 func expandEmlPaths(args []string) ([]string, error) {
 	seen := make(map[string]bool)
 	var out []string
@@ -218,7 +238,7 @@ func expandEmlPaths(args []string) ([]string, error) {
 			return nil, fmt.Errorf("read dir %s: %w", arg, err)
 		}
 		for _, e := range entries {
-			if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".eml") {
+			if e.IsDir() || (!strings.EqualFold(filepath.Ext(e.Name()), ".eml") && !isOtherBookingFile(e.Name())) {
 				continue
 			}
 			add(filepath.Join(arg, e.Name()))
@@ -227,6 +247,16 @@ func expandEmlPaths(args []string) ([]string, error) {
 
 	sort.Strings(out)
 	return out, nil
+}
+
+// isOtherBookingFile reports whether the name is that of a document bookings
+// often come in, but which trvl cannot read.
+func isOtherBookingFile(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".pdf", ".pkpass", ".ics", ".msg":
+		return true
+	}
+	return false
 }
 
 // printImportInbox renders a concise human-readable summary of an import run.
