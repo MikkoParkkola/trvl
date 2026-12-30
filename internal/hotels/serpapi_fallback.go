@@ -472,10 +472,10 @@ func dedupeAndSortRoomTypes(rooms []RoomType) []RoomType {
 	if len(rooms) == 0 {
 		return rooms
 	}
-	seen := make(map[string]bool, len(rooms))
+	seen := make(map[roomDedupKey]bool, len(rooms))
 	deduped := make([]RoomType, 0, len(rooms))
 	for _, room := range rooms {
-		key := room.Provider + "|" + room.Name + "|" + room.Currency + "|" + formatPriceKey(room.Price) + "|" + room.CancellationPolicy
+		key := roomTypeDedupKey(room)
 		if seen[key] {
 			continue
 		}
@@ -496,6 +496,46 @@ func dedupeAndSortRoomTypes(rooms []RoomType) []RoomType {
 
 func formatPriceKey(price float64) string {
 	return strings.TrimRight(strings.TrimRight(strconv.FormatFloat(price, 'f', 2, 64), "0"), ".")
+}
+
+// roomDedupKey names one bookable plan. When two keys are equal the same plan
+// was listed twice. A comparable struct, not a joined string, keeps every field
+// on its own axis so a supplier's free text can never bleed between fields.
+type roomDedupKey struct {
+	provider, name, currency          string
+	price, nightly, taxes             float64
+	cancellation, board, rateID, rate string
+	maxGuests                         int
+	refundable, freeCancel            string
+	breakfast, taxIncluded            string
+}
+
+// roomTypeDedupKey fills that struct. Price alone does not separate plans; board,
+// rate id, plan name, tax amount, guest count and the refund/breakfast/tax flags
+// all do, so a breakfast plan and a room-only one at one price remain two cards
+// with their own terms. Free text is lower-cased and whitespace-normalised; the
+// opaque rate id is matched byte-for-byte. An absent flag records "the seller did
+// not say" and never collapses onto a stated yes or no.
+func roomTypeDedupKey(room RoomType) roomDedupKey {
+	fold := func(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+	flag := func(p *bool) string {
+		if p == nil {
+			return "unset"
+		}
+		if *p {
+			return "yes"
+		}
+		return "no"
+	}
+	return roomDedupKey{
+		provider: fold(room.Provider), name: fold(room.Name), currency: fold(room.Currency),
+		price: room.Price, nightly: room.NightlyPrice, taxes: room.TaxesAndFees,
+		cancellation: fold(room.CancellationPolicy), board: fold(room.Board),
+		rateID: strings.TrimSpace(room.RateID), rate: fold(room.RatePlanName),
+		maxGuests:  room.MaxGuests,
+		refundable: flag(room.Refundable), freeCancel: flag(room.FreeCancellation),
+		breakfast: flag(room.BreakfastIncluded), taxIncluded: flag(room.TaxesFeesIncluded),
+	}
 }
 
 func roomTypeFromSerpAPIOffer(offer serpapi.PriceOption, room *serpapi.RoomOption, currency string) (RoomType, bool) {
@@ -551,6 +591,26 @@ func roomTypeFromSerpAPIOffer(offer serpapi.PriceOption, room *serpapi.RoomOptio
 	if strings.Contains(strings.ToLower(offer.Benefits), "breakfast") {
 		result.BreakfastIncluded = boolPtr(true)
 		result.Board = "breakfast included"
+	}
+	// A before-fees figure beside the total tells whether the shown total already
+	// includes taxes and fees. Equal figures mean fees are added at checkout (not
+	// yet included); a higher total means they are baked in, and the gap is the
+	// fee amount. Read both from the rate's own figures so the pair stays
+	// consistent, falling back to the room only when the rate states no total.
+	rateTotal, rateBefore := offer.TotalRate.Extracted, offer.TotalRate.BeforeFeesExtracted
+	if rateTotal <= 0 && room != nil {
+		rateTotal, rateBefore = room.TotalRate.Extracted, room.TotalRate.BeforeFeesExtracted
+	}
+	if rateTotal > 0 && rateBefore > 0 {
+		switch {
+		case pricesEqual(rateTotal, rateBefore):
+			result.TaxesFeesIncluded = boolPtr(false)
+		case rateTotal > rateBefore:
+			result.TaxesFeesIncluded = boolPtr(true)
+			if result.TaxesAndFees == 0 {
+				result.TaxesAndFees = rateTotal - rateBefore
+			}
+		}
 	}
 	return result, true
 }
