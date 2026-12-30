@@ -17,9 +17,6 @@ type judgedRate struct {
 	quote models.RoomInventoryQuote // as the seller states it, not converted
 	rank  [5]float64                // lower leads
 	tie   string
-	// sourceIdx are the positions in the hotel's RoomTypes that feed this
-	// rate's group, so a budget cut can protect the rooms behind verified_rate.
-	sourceIdx []int
 }
 
 // judgeRate ranks a rate by room match, fit, confirmed price and price of the

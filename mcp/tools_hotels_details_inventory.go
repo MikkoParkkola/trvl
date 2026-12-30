@@ -37,9 +37,7 @@ func leadingRates(hotel models.HotelResult, rooms []hotels.RoomType, need models
 			rates[i] = judge(group, quote)
 		}
 		if len(rates) > 0 {
-			lead := slices.MinFunc(rates, compareJudged)
-			lead.sourceIdx = group.sourceIdx
-			leading = append(leading, lead)
+			leading = append(leading, slices.MinFunc(rates, compareJudged))
 		}
 	}
 	return leading
@@ -106,17 +104,6 @@ func judgeGroupQuote(hotel models.HotelResult, group roomInventoryGroup, q model
 	return judgeRate(models.EvaluateAccommodationOffer(need, offer, checkedAt), q, group.key, currency, nights)
 }
 
-// leadingRoomIndices are the positions in the leads' rooms slice that feed the
-// group whose rate is best overall (compareJudged) -- the rooms behind
-// verified_rate, which a budget cut must not drop. Empty when no lead has a
-// comparable quote, so the cut then falls back to price alone.
-func leadingRoomIndices(leads []judgedRate) []int {
-	if len(leads) == 0 {
-		return nil
-	}
-	return slices.MinFunc(leads, compareJudged).sourceIdx
-}
-
 // judgeRoomQuotes ranks every rate of one room that lists its own, in
 // InventoryOptions order (1:1), so a rate trim can keep the leader and drop the
 // worst by the same judge leadingRates uses.
@@ -175,9 +162,6 @@ type roomInventoryGroup struct {
 	key          string
 	selectedRoom hotels.RoomType
 	quotes       []models.RoomInventoryQuote
-	// sourceIdx are the positions in the caller's rooms slice that feed this
-	// group, so a budget cut can protect the rooms behind the leading rate.
-	sourceIdx []int
 }
 
 // roomGroupKey keeps the rates of one fetched source together. Rooms of two
@@ -221,7 +205,7 @@ func groupRoomsByInventoryIdentity(rooms []hotels.RoomType, need models.Accommod
 	groups := make([]roomInventoryGroup, 0, len(rooms))
 	byKey := make(map[string]int, len(rooms))
 	sizes := roomSizes(rooms)
-	for pos, room := range rooms {
+	for _, room := range rooms {
 		if comparableRoomPrice(room) <= 0 || room.Currency == "" {
 			continue
 		}
@@ -236,7 +220,6 @@ func groupRoomsByInventoryIdentity(rooms []hotels.RoomType, need models.Accommod
 		if idx, ok := byKey[key]; ok {
 			group := &groups[idx]
 			group.quotes = appendRoomInventoryQuotes(group.quotes, quotes...)
-			group.sourceIdx = append(group.sourceIdx, pos)
 			if roomInventoryRoomRank(room) > roomInventoryRoomRank(group.selectedRoom) ||
 				(roomInventoryRoomRank(room) == roomInventoryRoomRank(group.selectedRoom) && comparableRoomPrice(room) < comparableRoomPrice(group.selectedRoom)) {
 				group.selectedRoom = room
@@ -248,7 +231,6 @@ func groupRoomsByInventoryIdentity(rooms []hotels.RoomType, need models.Accommod
 			key:          key,
 			selectedRoom: room,
 			quotes:       appendRoomInventoryQuotes(nil, quotes...),
-			sourceIdx:    []int{pos},
 		})
 	}
 	return groups
