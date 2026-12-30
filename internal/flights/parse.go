@@ -339,9 +339,10 @@ func isKnownCurrency(code string) bool {
 	return false
 }
 
-// parseBagAllowance reads how many bags the fare includes, from
-// offer[6] = [checked bags, cabin bags]. Google leaves a zero out as null: a
-// Ryanair fare reads [null, 0] and a British Airways one [null, 1].
+// parseBagAllowance reads whether the fare includes a cabin bag, the second
+// number of offer[6]: a Ryanair fare reads [null, 0] and a British Airways one
+// [null, 1]. The first number does not tell the checked bags: Qatar and Emirates
+// fares, which include one, read the same as fares without.
 func parseBagAllowance(offer any, fr *models.FlightResult) {
 	offerArr, ok := offer.([]any)
 	if !ok || len(offerArr) <= 6 {
@@ -353,14 +354,9 @@ func parseBagAllowance(offer any, fr *models.FlightResult) {
 		return
 	}
 
-	cabin, cabinOK := jsonutil.ToFloat(bagArr[1])
-	if cabinOK {
+	if cabin, ok := jsonutil.ToFloat(bagArr[1]); ok {
 		included := cabin >= 1
 		fr.CarryOnIncluded = &included
-	}
-	if checked, ok := jsonutil.ToFloat(bagArr[0]); ok || (bagArr[0] == nil && cabinOK) {
-		n := int(checked)
-		fr.CheckedBagsIncluded = &n
 	}
 }
 

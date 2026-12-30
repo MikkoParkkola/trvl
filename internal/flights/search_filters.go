@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/MikkoParkkola/trvl/internal/baggage"
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
@@ -247,14 +248,29 @@ func bagsFilter(carryOn, checked int) any {
 }
 
 // filterFlightsWithCheckedBag returns only flights that include at least one
-// free checked bag. This is a client-side post-filter on parsed response data
-// (offer[4][6]). The server-side bags filter at outer[1][10] is a price
-// recalculation hint, not a result filter — it changes displayed prices but
-// doesn't remove flights.
+// free checked bag. A fare that does not state its checked bags, such as every
+// Google one, goes by the airlines' rules for their cheapest fares, confirmed on
+// the airlines' pages, and every leg's airline must include one. The server-side bags filter at
+// outer[1][10] is a price recalculation hint, not a result filter — it changes
+// displayed prices but doesn't remove flights.
 func filterFlightsWithCheckedBag(flights []models.FlightResult) []models.FlightResult {
 	filtered := flights[:0]
 	for _, f := range flights {
-		if f.CheckedBagsIncluded != nil && *f.CheckedBagsIncluded >= 1 {
+		var bags int
+		if f.CheckedBagsIncluded != nil {
+			bags = *f.CheckedBagsIncluded
+		} else {
+			for i, leg := range f.Legs {
+				rules, _ := baggage.Get(leg.AirlineCode)
+				if rules.CheckedOn == "" {
+					rules.CheckedIncluded = 0
+				}
+				if i == 0 || rules.CheckedIncluded < bags {
+					bags = rules.CheckedIncluded
+				}
+			}
+		}
+		if bags >= 1 {
 			filtered = append(filtered, f)
 		}
 	}

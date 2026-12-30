@@ -235,6 +235,9 @@ const typicalCheckedFee = 40
 // Estimate marks a fee that stands in for one trvl does not know.
 const Estimate = "(estimate)"
 
+// NotConfirmed marks an allowance that no airline page confirmed.
+const NotConfirmed = "(not confirmed)"
+
 // FareBags is what a fare itself says about its bags. It overrides the airline's
 // rules, which describe the cheapest fare only. A nil field is not stated.
 type FareBags struct {
@@ -242,8 +245,12 @@ type FareBags struct {
 	Checked  *int  // how many checked bags are included
 }
 
-// Stated reports whether the fare says enough to do without the airline's rules.
-func (b FareBags) Stated() bool { return b.CabinBag != nil && b.Checked != nil }
+// States reports whether the fare says enough about the bags the traveller needs
+// to do without the airline's rules.
+func (b FareBags) States(needChecked, needCarryOn bool) bool {
+	return (needChecked || needCarryOn) &&
+		(!needChecked || b.Checked != nil) && (!needCarryOn || b.CabinBag != nil)
+}
 
 // AllInCost computes the total flight cost including baggage fees, adjusted
 // for the traveller's FF status benefits across all their programmes.
@@ -257,7 +264,7 @@ func AllInCost(baseFare float64, airlineCode string, fare FareBags, needCheckedB
 	}
 
 	ab, hasRules := Get(airlineCode)
-	if !hasRules && !fare.Stated() {
+	if !hasRules && !fare.States(needCheckedBag, needCarryOn) {
 		return baseFare, ""
 	}
 	if fare.CabinBag != nil {
@@ -281,6 +288,8 @@ func AllInCost(baseFare float64, airlineCode string, fare FareBags, needCheckedB
 	if needCheckedBag {
 		freeChecked := ab.CheckedIncluded + benefit.ExtraCheckedBags
 		switch {
+		case benefit.ExtraCheckedBags == 0 && freeChecked > 0 && !checkedKnown && len(extras) > 0:
+			extras = append(extras, "checked bag included "+NotConfirmed)
 		case freeChecked > 0:
 		case ab.CheckedFee > 0:
 			total += ab.CheckedFee
@@ -299,7 +308,7 @@ func AllInCost(baseFare float64, airlineCode string, fare FareBags, needCheckedB
 			return total, "bags included + FF extra bag"
 		}
 		if needCheckedBag && !checkedKnown {
-			return total, "bags included (not confirmed)"
+			return total, "bags included " + NotConfirmed
 		}
 		return total, "bags included"
 	}
