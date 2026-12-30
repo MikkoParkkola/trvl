@@ -12,7 +12,7 @@ func TestParseAmount(t *testing.T) {
 		"1234.50": 1234.5, "1,234.50": 1234.5, "1.234,50": 1234.5, "1 234,50": 1234.5, "1'234.50": 1234.5,
 		"1\u00a0234,50": 1234.5, "1.234.567": 1234567, "200": 200, "12,5": 12.5,
 		// Two readings, or not an amount: refused.
-		"1.234": 0, "1,234": 0, "1,23,456.00": 0, "1.234.56": 0, "-5": 0, "0.00": 0, "": 0, "12.": 0, ",50": 0, "1e5": 0, "NaN": 0, "1,234.567": 0,
+		"1.234": 0, "1,234": 0, "1,23,456.00": 0, "1.234.56": 0, "-5": 0, "0.00": 0, "": 0, "12.": 0, ",50": 0, "1e5": 0, "NaN": 0, "1,234.567": 0, "12 34": 0, "1'23": 0,
 	} {
 		got, ok := parseAmount(in)
 		if ok != (want > 0) || (ok && got != want) {
@@ -90,8 +90,8 @@ func TestHostileMailsGiveNothing(t *testing.T) {
 	}
 	for name, raw := range map[string]string{
 		"empty": "", "binary": "\x00\xff\xfe\x01", "nested too deep": forwarded,
-		"unknown charset": klmMail("Content-Type: text/plain; charset=no-such-set", klmText),
-		"over the limit":  htmlMail(ld(outbound)) + strings.Repeat(" ", maxMailBytes),
+		"unknown charset": klmMail("Content-Type: text/plain; charset=no-such-set", strings.ReplaceAll(klmText, "Krakow", "M\xe1laga")),
+		"over the limit":  htmlMail(ld(outbound)) + strings.Repeat(" ", MaxMailBytes),
 	} {
 		if res := Parse([]byte(raw)); !res.empty() {
 			t.Errorf("%s: got %+v, want nothing", name, res)

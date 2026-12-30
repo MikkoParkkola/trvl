@@ -1,6 +1,7 @@
 package inboxparser
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -8,18 +9,28 @@ import (
 )
 
 // totalPrice reads a reservation's stated total. Without a readable amount and
-// a currency it is unknown: zero and "".
+// one clear currency it is unknown: zero and "".
 func totalPrice(r node) (float64, string) {
-	raw, code := r.text("totalPrice"), r.text("priceCurrency", "totalPriceCurrency")
-	if spec := r.child("totalPrice"); raw == "" {
-		raw = spec.text("price", "value")
-		code = firstNonEmpty(spec.text("priceCurrency", "currency"), code)
+	code := r.text("priceCurrency", "totalPriceCurrency")
+	key := "totalPrice"
+	if spec := r.child(key); spec.props != nil {
+		code, r, key = firstNonEmpty(spec.text("priceCurrency", "currency"), code), spec, "price"
 	}
+	if n, ok := r.props[key].(json.Number); ok { // no thousands signs to weigh
+		if amount, err := n.Float64(); err == nil && amount > 0 && isCurrency(code) {
+			return amount, strings.ToUpper(code)
+		}
+		return 0, ""
+	}
+	raw := r.text(key)
 	if amount, ok := parseAmount(raw); ok && isCurrency(code) {
 		return amount, strings.ToUpper(code)
 	}
-	amount, code, _ := parseMoney(raw)
-	return amount, code
+	amount, own, ok := parseMoney(raw)
+	if !ok || (code != "" && !strings.EqualFold(code, own)) {
+		return 0, ""
+	}
+	return amount, own
 }
 
 // textTotal reads "Total: EUR 123.45" lines. Lines that disagree give nothing.
@@ -66,29 +77,29 @@ func isCurrency(s string) bool {
 // parseAmount reads "1,234.50", "1.234,50" and "1 234,50". An amount that can
 // be read two ways, such as "1.234", is refused rather than guessed.
 func parseAmount(s string) (float64, bool) {
-	s = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "", "'", "", "\u2019", "").Replace(s)
+	s = strings.NewReplacer("\u00a0", " ", "\u202f", " ", "\u2019", "'").Replace(strings.TrimSpace(s))
 	whole, cents := s, ""
-	if i := strings.LastIndexAny(s, ".,"); i >= 0 {
-		group := map[byte]string{'.': ",", ',': "."}[s[i]]
-		switch decimals := len(s) - i - 1; {
-		case decimals == 1 || decimals == 2:
-			whole, cents = s[:i], "."+s[i+1:]
-		case decimals == 3 && strings.Count(s, s[i:i+1]) > 1:
-			group = s[i : i+1]
-		default:
+	if i := strings.LastIndexAny(s, ".,"); i >= 0 && len(s)-i-1 <= 2 {
+		whole, cents = s[:i], s[i+1:]
+		if cents == "" || strings.Contains(whole, s[i:i+1]) {
 			return 0, false
 		}
-		groups := strings.Split(whole, group)
+	}
+	if i := strings.IndexAny(whole, " '.,"); i >= 0 {
+		groups := strings.Split(whole, whole[i:i+1])
 		for n, g := range groups {
-			if (n > 0 && len(g) != 3) || (len(groups) > 1 && n == 0 && (g == "" || len(g) > 3)) {
+			if len(g) > 3 || g == "" || (n > 0 && len(g) != 3) {
 				return 0, false
 			}
 		}
+		if cents == "" && len(groups) == 2 && (whole[i] == '.' || whole[i] == ',') {
+			return 0, false
+		}
 		whole = strings.Join(groups, "")
 	}
-	if whole == "" || strings.Trim(whole+strings.TrimPrefix(cents, "."), "0123456789") != "" {
+	if whole == "" || strings.Trim(whole+cents, "0123456789") != "" {
 		return 0, false
 	}
-	amount, err := strconv.ParseFloat(whole+cents, 64)
+	amount, err := strconv.ParseFloat(whole+"."+cents, 64)
 	return amount, err == nil && amount > 0
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/inboxparser"
 	"github.com/MikkoParkkola/trvl/internal/trips"
 )
 
@@ -258,20 +259,33 @@ func TestImportInboxNamesWhatItDidNotImport(t *testing.T) {
 		return []byte("From: a@supplier.test\r\nContent-Type: text/html\r\n\r\n" + html)
 	}
 	files := map[string][]byte{
-		"news.eml": mail("<p>Flight sale</p>"),
+		"new\x1bs.eml": mail("<p>Flight sale</p>"),
 		"cancelled.eml": mail(`<script type="application/ld+json">{"@type":"LodgingReservation","reservationNumber":"H-77","reservationStatus":"ReservationCancelled",
 "reservationFor":{"name":"Hotel Azul"},"checkinTime":"2027-03-04"}</script>`),
 		"stay.eml": mail(`<script type="application/ld+json">{"@type":"LodgingReservation","reservationNumber":"H-78","totalPrice":300,"priceCurrency":"EUR",
 "reservationFor":{"name":"Hotel Verde"},"checkinTime":"2027-03-04"}</script>`),
 	}
-	res := collectInbox(trips.Trip{}, []string{"cancelled.eml", "news.eml", "stay.eml"}, func(p string) ([]byte, error) { return files[p], nil })
+	res := collectInbox(trips.Trip{}, []string{"cancelled.eml", "new\x1bs.eml", "stay.eml"}, func(p string) ([]byte, error) { return files[p], nil })
 	var out strings.Builder
 	printImportInbox(&out, res, false)
+	if strings.Contains(out.String(), "\x1b") {
+		t.Errorf("a file name reached the terminal uncleaned: %q", out.String())
+	}
 	for _, want := range []string{
-		"not imported, cancelled: hotel Hotel Azul H-77 2027-03-04", "no booking found in news.eml", "Hotel Verde H-78 hotel 300.00 EUR",
+		"not imported, cancelled: hotel Hotel Azul H-77 2027-03-04", "no booking found in new", "Hotel Verde H-78 hotel 300.00 EUR",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
+	}
+}
+
+func TestReadMailRefusesATooLargeFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "big.eml")
+	if err := os.WriteFile(path, make([]byte, inboxparser.MaxMailBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readMail(path); err == nil {
+		t.Error("a file over the limit was read")
 	}
 }

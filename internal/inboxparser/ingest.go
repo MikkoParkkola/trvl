@@ -2,7 +2,6 @@ package inboxparser
 
 import (
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/trips"
@@ -71,49 +70,73 @@ func IngestConfirmations(t trips.Trip, raws [][]byte) (trips.Trip, IngestSummary
 	return merged, summary
 }
 
-// isLeg reports whether n is about this leg.
+// isLeg reports whether n is about this leg. The supplier is not compared: one
+// mail can name the hotel and another the site that sold it. A cancellation
+// without any leg is for the whole booking.
 func (n NotImported) isLeg(leg trips.TripLeg) bool {
-	return n.Reference != "" && n.Start != "" && n.Type == leg.Type && n.Reference == leg.Reference && n.Start == leg.StartTime &&
-		(n.Provider == "" || leg.Provider == "" || strings.EqualFold(n.Provider, leg.Provider))
+	if n.Reference == "" || n.Type != leg.Type || n.Reference != leg.Reference {
+		return false
+	}
+	if len(n.Start) == len(leg.StartTime) {
+		return n.Start == leg.StartTime
+	}
+	return (n.Start == "" && n.Status == cancelled) || (n.Start != "" && day(n.Start) == day(leg.StartTime))
 }
 
 // dropCancelled removes legs that another mail of the same import cancels,
-// unless a later mail confirms them again.
+// unless a later mail confirms them again. When only one of the two mails is
+// dated the order is unknown: the leg stays and the cancellation is listed.
 func dropCancelled(results []Result) {
-	for _, by := range results {
-		for _, n := range by.NotImported {
-			if n.Status != "cancelled" {
-				continue
-			}
-			for i := range results {
-				res := &results[i]
-				if !by.Date.IsZero() && res.Date.After(by.Date) {
-					continue
-				}
-				for j := range res.Reservations {
-					res.Reservations[j].Legs = slices.DeleteFunc(res.Reservations[j].Legs, n.isLeg)
-				}
-				res.Reservations = slices.DeleteFunc(res.Reservations, func(r Reservation) bool { return len(r.Legs) == 0 })
+	cancels := map[string][]NotImported{}
+	for _, res := range results {
+		for _, n := range res.NotImported {
+			if n.Status == cancelled {
+				cancels[n.Reference] = append(cancels[n.Reference], n)
 			}
 		}
+	}
+	for i := range results {
+		res := &results[i]
+		for j := range res.Reservations {
+			r := &res.Reservations[j]
+			before := len(r.Legs)
+			r.Legs = slices.DeleteFunc(r.Legs, func(leg trips.TripLeg) bool {
+				return slices.ContainsFunc(cancels[r.Record.Reference], func(n NotImported) bool {
+					return n.isLeg(leg) && !r.sent.After(n.sent) && r.sent.IsZero() == n.sent.IsZero()
+				})
+			})
+			if len(r.Legs) > 0 && len(r.Legs) < before {
+				r.routeFromLegs()
+			}
+		}
+		res.Reservations = slices.DeleteFunc(res.Reservations, func(r Reservation) bool { return len(r.Legs) == 0 })
 	}
 }
 
-// mergeBookings appends a top-level Booking for each parsed record, skipping any
-// whose provider+reference pair is already present so re-ingesting the same mail
-// is idempotent.
+// mergeBookings appends a top-level Booking for each parsed record. A booking
+// that is already present is not added again, so re-ingesting the same mail is
+// idempotent; it only gains a price it did not have.
 func mergeBookings(existing []trips.Booking, records []trips.ImportedRecord) []trips.Booking {
-	seen := make(map[string]bool, len(existing))
-	for _, b := range existing {
-		seen[bookingKey(b.Provider, b.Reference)] = true
-	}
 	out := append([]trips.Booking(nil), existing...)
+	index := make(map[string]int, len(existing))
+	for i, b := range existing {
+		index[bookingKey(b.Type, b.Provider, b.Reference)] = i
+	}
 	for _, r := range records {
-		key := bookingKey(r.Provider, r.Reference)
-		if r.Reference == "" || seen[key] {
+		if r.Reference == "" {
 			continue
 		}
-		seen[key] = true
+		i, ok := index[bookingKey(r.Type, r.Provider, r.Reference)]
+		if !ok { // a booking saved by hand may have no type
+			i, ok = index[bookingKey("", r.Provider, r.Reference)]
+		}
+		if ok {
+			if out[i].Price == 0 {
+				out[i].Price, out[i].Currency = r.Price, r.Currency
+			}
+			continue
+		}
+		index[bookingKey(r.Type, r.Provider, r.Reference)] = len(out)
 		out = append(out, trips.Booking{
 			Type:        r.Type,
 			Provider:    r.Provider,
@@ -127,6 +150,6 @@ func mergeBookings(existing []trips.Booking, records []trips.ImportedRecord) []t
 	return out
 }
 
-func bookingKey(provider, reference string) string {
-	return provider + "\x00" + reference
+func bookingKey(kind, provider, reference string) string {
+	return kind + "\x00" + provider + "\x00" + reference
 }

@@ -8,6 +8,7 @@
 package inboxparser
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -19,7 +20,17 @@ import (
 type Reservation struct {
 	Record trips.ImportedRecord
 	Legs   []trips.TripLeg
+	sent   time.Time // of the mail it came in; zero if not stated
 }
+
+// routeFromLegs sets the record's date and places from the first leg.
+func (r *Reservation) routeFromLegs() {
+	first := r.Legs[0]
+	r.Record.From, r.Record.To, r.Record.TravelDate = first.From, first.To, day(first.StartTime)
+}
+
+// day returns the date of a leg time.
+func day(s string) string { return s[:min(len(s), len(time.DateOnly))] }
 
 // priceSingleLeg copies the booking's price to its leg when there is only one.
 // With several, each leg would count the total again.
@@ -39,13 +50,29 @@ type NotImported struct {
 	// StillInTrip is set when the trip being imported into holds this leg. It
 	// is reported, not removed.
 	StillInTrip bool `json:"still_in_trip,omitempty"`
+	sent        time.Time
 }
+
+const (
+	cancelled  = "cancelled"
+	incomplete = "incomplete"
+)
 
 // Result is what one mail holds.
 type Result struct {
-	Date         time.Time // when the mail was sent; zero if not stated
 	Reservations []Reservation
 	NotImported  []NotImported
+}
+
+func (r *Result) add(o Result) {
+	r.Reservations = append(r.Reservations, o.Reservations...)
+	r.NotImported = append(r.NotImported, o.NotImported...)
+}
+
+// unsettled reports whether r leaves the mail's text worth reading. A booking
+// that is cancelled or on hold must not be read again as a confirmed one.
+func (r Result) unsettled() bool {
+	return len(r.Reservations) == 0 && !slices.ContainsFunc(r.NotImported, func(n NotImported) bool { return n.Status != incomplete })
 }
 
 func (r Result) empty() bool { return len(r.Reservations) == 0 && len(r.NotImported) == 0 }
@@ -60,18 +87,24 @@ func parse(raw []byte, depth int) Result {
 		return Result{}
 	}
 	res := fromMarkup(msg.html)
-	if res.empty() {
-		res = fromText(msg)
+	if res.unsettled() {
+		if text := fromText(msg); !text.empty() {
+			res = text
+		}
 	}
-	if res.empty() && depth < maxNesting {
-		for _, raw := range msg.forwarded {
-			if inner := parse(raw, depth+1); !inner.empty() {
-				res.Reservations = append(res.Reservations, inner.Reservations...)
-				res.NotImported = append(res.NotImported, inner.NotImported...)
+	for i := range res.Reservations {
+		res.Reservations[i].sent = msg.date
+	}
+	for i := range res.NotImported {
+		res.NotImported[i].sent = msg.date
+	}
+	if res.empty() {
+		for _, f := range msg.forwarded {
+			if f.depth <= maxNesting {
+				res.add(parse(f.raw, f.depth))
 			}
 		}
 	}
-	res.Date = msg.date
 	return res
 }
 
@@ -88,6 +121,10 @@ func fromText(msg message) Result {
 				continue
 			}
 			if rec, legs, ok := p.parse(fields); ok {
+				// Only the subject: "free cancellation" stands in many bodies.
+				if containsAny(msg.subject, "cancelled", "canceled", "cancellation confirm") {
+					return Result{NotImported: []NotImported{{Type: rec.Type, Provider: rec.Provider, Reference: rec.Reference, Start: legs[0].StartTime, Status: cancelled}}}
+				}
 				r := Reservation{Record: rec, Legs: legs}
 				r.Record.Price, r.Record.Currency = textTotal(body)
 				r.priceSingleLeg()
@@ -111,7 +148,7 @@ func htmlText(page string) string {
 		end := ""
 		switch {
 		case n.Type == html.TextNode:
-			sb.WriteString(strings.Join(strings.Fields(n.Data), " ") + " ")
+			sb.WriteString(strings.NewReplacer("\n", " ", "\r", " ").Replace(n.Data))
 			return
 		case n.Type != html.ElementNode:
 		case n.Data == "script" || n.Data == "style" || n.Data == "head":
@@ -124,8 +161,10 @@ func htmlText(page string) string {
 				}
 			}
 			inRow, end = cells > 1, "\n"
-		case !inRow && blockElements[n.Data]:
-			end = "\n"
+		case blockElements[n.Data]:
+			if end = "\n"; inRow {
+				end = " "
+			}
 		}
 		sb.WriteString(end)
 		for c := range n.ChildNodes() {
@@ -181,7 +220,7 @@ func valueAfter(body, label string) string {
 	for _, line := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if idx := indexFold(trimmed, label); idx == 0 {
-			return cleanText(trimmed[len(label):])
+			return CleanText(trimmed[len(label):])
 		}
 	}
 	return ""

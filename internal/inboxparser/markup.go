@@ -2,6 +2,7 @@ package inboxparser
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -80,7 +81,7 @@ func (n node) text(keys ...string) string {
 		}
 		switch v := v.(type) {
 		case string:
-			if s := cleanText(v); s != "" {
+			if s := CleanText(v); s != "" {
 				return s
 			}
 		case json.Number:
@@ -101,14 +102,43 @@ func (n node) name(keys ...string) string {
 	return ""
 }
 
-// typeName is the last part of the type, so a full URL works too.
-func (n node) typeName() string { return lastSegment(n.text("@type")) }
+// kind is the trip leg type of a reservation, "" for any other object. A type
+// can be a name, a full URL, or a list of either.
+func (n node) kind() string {
+	types, ok := n.props["@type"].([]any)
+	if !ok {
+		types = []any{n.props["@type"]}
+	}
+	for _, t := range types {
+		if s, ok := t.(string); ok && reservationKinds[lastSegment(s)] != "" {
+			return reservationKinds[lastSegment(s)]
+		}
+	}
+	return ""
+}
+
+func (n node) number() string { return n.text("reservationNumber", "reservationId") }
+
+// status is "" for a confirmed reservation, else what the supplier calls it.
+func (n node) status() string {
+	of := n.child("reservationStatus")
+	s := strings.ToLower(lastSegment(firstNonEmpty(n.text("reservationStatus"), of.text("name", "@type", "@id"))))
+	switch s = strings.TrimPrefix(s, "reservation"); s {
+	case "confirmed":
+		return ""
+	case "canceled":
+		return "cancelled"
+	}
+	return s
+}
 
 func lastSegment(s string) string { return s[strings.LastIndexAny(s, "/#")+1:] }
 
-// cleanText drops control characters from text that came in a mail, joins
+const maxField = 200
+
+// CleanText drops control characters from text that came in a mail, joins
 // blanks, and limits the length.
-func cleanText(s string) string {
+func CleanText(s string) string {
 	s = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {
 			return ' '
@@ -118,8 +148,8 @@ func cleanText(s string) string {
 		}
 		return r
 	}, s)), " ")
-	if r := []rune(s); len(r) > 200 {
-		return string(r[:200])
+	if r := []rune(s); len(r) > maxField {
+		return string(r[:maxField])
 	}
 	return s
 }
@@ -160,7 +190,7 @@ func jsonLDReservations(doc *html.Node) []node {
 			}
 		}
 		for _, o := range objects {
-			if n := (node{o, ids}); reservationKinds[n.typeName()] != "" {
+			if n := (node{o, ids}); n.kind() != "" {
 				out = append(out, n)
 			}
 		}
@@ -187,14 +217,16 @@ func microdataItem(item *html.Node) map[string]any {
 			if c.Type != html.ElementNode {
 				continue
 			}
-			scoped := hasAttr(c, "itemscope")
-			for _, prop := range strings.Fields(attr(c, "itemprop")) {
-				var v any
-				if scoped {
-					v = microdataItem(c)
-				} else {
-					v = firstNonEmpty(attr(c, "content"), attr(c, "datetime"), attr(c, "href"), nodeText(c))
-				}
+			scoped, names := hasAttr(c, "itemscope"), strings.Fields(attr(c, "itemprop"))
+			var v any
+			switch {
+			case len(names) == 0:
+			case scoped:
+				v = microdataItem(c)
+			default:
+				v = firstNonEmpty(attr(c, "content"), attr(c, "datetime"), attr(c, "href"), nodeText(c))
+			}
+			for _, prop := range names {
 				list, _ := props[prop].([]any)
 				props[prop] = append(list, v)
 			}
@@ -237,44 +269,51 @@ func nodeText(n *html.Node) string {
 
 // fromMarkup maps the reservations of a mail's HTML parts.
 func fromMarkup(pages []string) Result {
-	var found []node
-	number := func(n node) string { return n.text("reservationNumber", "reservationId") }
+	var res Result
 	for _, page := range pages {
 		doc, err := html.Parse(strings.NewReader(page))
 		if err != nil {
 			continue
 		}
-		known := map[string]bool{}
-		for _, n := range jsonLDReservations(doc) {
-			known[number(n)] = true
-			found = append(found, n)
+		found := mapNodes(jsonLDReservations(doc))
+		// A mail often carries both forms of one booking. The second is read
+		// only for what the first did not settle.
+		settled := map[string]bool{}
+		for _, r := range found.Reservations {
+			settled[r.Record.Reference] = true
 		}
-		// A mail often carries both forms of the same booking.
-		for _, n := range microdataReservations(doc) {
-			if !known[number(n)] {
-				found = append(found, n)
-			}
+		for _, n := range found.NotImported {
+			settled[n.Reference] = settled[n.Reference] || n.Status != incomplete
 		}
+		micro := mapNodes(slices.DeleteFunc(microdataReservations(doc), func(n node) bool { return settled[n.number()] }))
+		for _, r := range micro.Reservations {
+			found.NotImported = slices.DeleteFunc(found.NotImported, func(n NotImported) bool { return n.Reference == r.Record.Reference })
+		}
+		res.add(found)
+		res.add(micro)
 	}
-	objects := map[string]int{}
-	for _, n := range found {
-		objects[number(n)]++
-	}
+	return res
+}
 
+func mapNodes(nodes []node) Result {
+	objects := map[string]int{}
+	for _, n := range nodes {
+		objects[n.kind()+"\x00"+n.number()]++
+	}
 	var res Result
 	index := map[string]int{}
-	for _, n := range found {
-		kind, ref := reservationKinds[n.typeName()], number(n)
-		status := strings.TrimPrefix(lastSegment(n.text("reservationStatus")), "Reservation")
-		for _, thing := range n.all("reservationFor") {
+	for _, n := range nodes {
+		kind, ref, status := n.kind(), n.number(), n.status()
+		things := n.all("reservationFor")
+		if len(things) == 0 {
+			res.NotImported = append(res.NotImported, NotImported{Type: kind, Reference: ref, Status: firstNonEmpty(status, incomplete)})
+		}
+		for _, thing := range things {
 			leg, notes := legFrom(kind, n, thing)
 			leg.Reference = ref
-			problem := ""
-			switch {
-			case status != "" && !strings.EqualFold(status, "Confirmed"):
-				problem = strings.ToLower(status)
-			case ref == "" || leg.From == "" || leg.To == "" || leg.StartTime == "":
-				problem = "incomplete"
+			problem := status
+			if problem == "" && (ref == "" || leg.From == "" || leg.To == "" || leg.StartTime == "") {
+				problem = incomplete
 			}
 			if problem != "" {
 				res.NotImported = append(res.NotImported, NotImported{Type: kind, Provider: leg.Provider, Reference: ref, Start: leg.StartTime, Status: problem})
@@ -286,20 +325,20 @@ func fromMarkup(pages []string) Result {
 				i = len(res.Reservations)
 				index[key] = i
 				res.Reservations = append(res.Reservations, Reservation{Record: trips.ImportedRecord{
-					Type: kind, Provider: leg.Provider, Reference: ref, Source: "email",
-					TravelDate: leg.StartTime[:len("2006-01-02")], From: leg.From, To: leg.To, Notes: notes,
+					Type: kind, Provider: leg.Provider, Reference: ref, Source: "email", Notes: notes,
 				}})
 			}
 			r := &res.Reservations[i]
 			r.Legs = trips.MergeLegs(r.Legs, []trips.TripLeg{leg}) // one leg per passenger becomes one
 			// schema.org's total is for the reservation or for one ticket, so it
 			// is only taken when no second object repeats the number.
-			if objects[ref] == 1 {
+			if objects[kind+"\x00"+ref] == 1 {
 				r.Record.Price, r.Record.Currency = totalPrice(n)
 			}
 		}
 	}
 	for i := range res.Reservations {
+		res.Reservations[i].routeFromLegs()
 		res.Reservations[i].priceSingleLeg()
 	}
 	return res

@@ -106,7 +106,7 @@ Examples:
 				base = *existing
 			}
 
-			result := collectInbox(base, paths, os.ReadFile)
+			result := collectInbox(base, paths, readMail)
 
 			switch {
 			case tripID != "":
@@ -144,6 +144,20 @@ Examples:
 	cmd.Flags().StringVar(&save, "save", "", "Save the import as a new trip with this name")
 	cmd.Flags().StringVar(&tripID, "trip-id", "", "Merge the import into an existing saved trip")
 	return cmd
+}
+
+// readMail reads one file, refusing a too large one before it is in memory.
+func readMail(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(f, inboxparser.MaxMailBytes+1))
+	if err == nil && len(raw) > inboxparser.MaxMailBytes {
+		return nil, fmt.Errorf("larger than %d MB", inboxparser.MaxMailBytes>>20)
+	}
+	return raw, err
 }
 
 // collectInbox is the pure core of import-inbox: it reads each path with the
@@ -241,10 +255,10 @@ func printImportInbox(w io.Writer, res importInboxResult, persisted bool) {
 		_, _ = fmt.Fprintf(w, "  not imported, %s: %s %s %s %s%s\n", n.Status, n.Type, n.Provider, n.Reference, n.Start, still)
 	}
 	for _, p := range res.Unrecognised {
-		_, _ = fmt.Fprintf(w, "  no booking found in %s\n", p)
+		_, _ = fmt.Fprintf(w, "  no booking found in %s\n", inboxparser.CleanText(p))
 	}
 	for _, sk := range res.Skipped {
-		_, _ = fmt.Fprintf(w, "  skipped %s: %s\n", sk.Path, sk.Reason)
+		_, _ = fmt.Fprintf(w, "  skipped %s: %s\n", inboxparser.CleanText(sk.Path), inboxparser.CleanText(sk.Reason))
 	}
 	if persisted && res.Trip.ID != "" {
 		_, _ = fmt.Fprintf(w, "Saved trip: %s\n", res.Trip.ID)

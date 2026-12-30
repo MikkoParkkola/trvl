@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	maxMailBytes = 25 << 20 // a larger file is refused whole, never read in part
-	maxNesting   = 8        // shared by nested parts and forwarded mails
+	// MaxMailBytes is the largest mail read. A larger one is refused whole.
+	MaxMailBytes = 25 << 20
+	maxNesting   = 8 // shared by nested parts and forwarded mails
 )
 
 // message is one mail with its parts decoded to UTF-8.
@@ -26,11 +27,17 @@ type message struct {
 	from, subject string
 	date          time.Time // zero when the mail has no readable Date
 	html, plain   []string
-	forwarded     [][]byte // attached mails, not decoded yet
+	forwarded     []forwarded
+}
+
+// forwarded is an attached mail, not decoded yet.
+type forwarded struct {
+	raw   []byte
+	depth int
 }
 
 func decodeMessage(raw []byte, depth int) (message, error) {
-	if len(raw) > maxMailBytes {
+	if len(raw) > MaxMailBytes {
 		return message{}, errors.New("mail is larger than 25 MB")
 	}
 	msg, err := mail.ReadMessage(bytes.NewReader(raw))
@@ -67,6 +74,15 @@ func (m *message) addPart(header func(string) string, body io.Reader, depth int)
 	case "quoted-printable":
 		body = quotedprintable.NewReader(body)
 	}
+	if kind == "message/rfc822" {
+		if data, err := io.ReadAll(body); err == nil {
+			m.forwarded = append(m.forwarded, forwarded{data, depth + 1})
+		}
+		return
+	}
+	if d, _, _ := mime.ParseMediaType(header("Content-Disposition")); d == "attachment" {
+		return
+	}
 	if strings.HasPrefix(kind, "multipart/") {
 		parts := multipart.NewReader(body, params["boundary"])
 		for {
@@ -77,21 +93,14 @@ func (m *message) addPart(header func(string) string, body io.Reader, depth int)
 			m.addPart(part.Header.Get, part, depth+1)
 		}
 	}
-	if kind == "message/rfc822" {
-		if data, err := io.ReadAll(body); err == nil {
-			m.forwarded = append(m.forwarded, data)
-		}
-		return
-	}
-	disposition, _, _ := mime.ParseMediaType(header("Content-Disposition"))
-	if disposition == "attachment" || (kind != "text/html" && kind != "text/plain") {
+	if kind != "text/html" && kind != "text/plain" {
 		return
 	}
 	data, err := io.ReadAll(body)
 	if err != nil {
 		return
 	}
-	text, ok := toUTF8(data, params["charset"])
+	text, ok := toUTF8(data, params["charset"], kind)
 	if !ok {
 		return
 	}
@@ -103,13 +112,17 @@ func (m *message) addPart(header func(string) string, body io.Reader, depth int)
 }
 
 // toUTF8 trusts the stated charset. Without one, UTF-8 is used when the bytes
-// are valid UTF-8 and Western European otherwise.
-func toUTF8(data []byte, label string) (string, bool) {
+// are valid UTF-8, then the charset an HTML page names itself, then Western
+// European.
+func toUTF8(data []byte, label, kind string) (string, bool) {
 	if label == "" {
 		if utf8.Valid(data) {
 			return string(data), true
 		}
 		label = "windows-1252"
+		if kind == "text/html" {
+			_, label, _ = charset.DetermineEncoding(data, kind)
+		}
 	}
 	r, err := charset.NewReaderLabel(label, bytes.NewReader(data))
 	if err != nil {
