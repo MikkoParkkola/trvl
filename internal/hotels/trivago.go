@@ -43,7 +43,9 @@ const trivagoMCPProtocolVersion = "2025-03-26"
 var trivagoEnabled = true
 
 // trivagoLimiter enforces a 2 req/s rate limit — conservative to avoid 429s.
-var trivagoLimiter = rate.NewLimiter(rate.Every(500*time.Millisecond), 1)
+// Two calls may go back to back: a search opens a session and then asks at
+// once, and the pause between them would come out of the first answer's time.
+var trivagoLimiter = rate.NewLimiter(rate.Every(500*time.Millisecond), 2)
 
 // trivagoHTTPClient is a dedicated HTTP client for Trivago MCP calls.
 var trivagoHTTPClient = &http.Client{
