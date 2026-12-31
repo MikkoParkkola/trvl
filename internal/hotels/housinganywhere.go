@@ -456,6 +456,12 @@ func haGet(ctx context.Context, rawurl, accept string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 }
 
+// haMinMonthlyRent in EUR leaves out listings without a price and bait: on
+// 2026-12-31 apartments in Milan stood on the site for 1 EUR a month, and many
+// for exactly 100. ponytail: one floor for every city; by city if rents that
+// are real turn out to be lower somewhere.
+const haMinMonthlyRent = 150
+
 // SearchHousingAnywhere searches HousingAnywhere's Algolia index for mid-term
 // rentals near a location. It is non-fatal by contract: callers treat any error
 // as "zero results". Returns nil, nil when disabled (test mode).
@@ -473,11 +479,11 @@ func SearchHousingAnywhere(ctx context.Context, location string, opts HotelSearc
 	city, country := haDestinationFromLocation(location)
 	index := haIndexForSort(opts.Sort)
 	hitsPerPage := 20
-	// Only listings with a price: many have priceEUR 0, and sorted by price they
+	// Only listings with a believable rent: sorted by price, those without one
 	// fill the whole page. The caller's bounds stay out: priceEUR is a monthly
 	// rent and opts.Min/MaxPrice are per night; the shared filter compares the
 	// rent per night (#802).
-	params := buildAlgoliaParams(city, hitsPerPage, 0, 1, 0)
+	params := buildAlgoliaParams(city, hitsPerPage, 0, haMinMonthlyRent, 0)
 
 	res, err := haSearchOnce(ctx, index, params)
 	if err != nil {
