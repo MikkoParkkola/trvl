@@ -4,7 +4,8 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Shipped
 
-- **v1.41.0** (2026-12-30): current release line. `trvl import-inbox` reads ordinary booking mails from any supplier that attaches booking details; bag rules match the airlines' own pages; one hotel or room is shown once with every seller's price; stays found through SerpAPI are priced for the whole stay. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.42.0** (2026-12-31): current release line. Trivago's hotels have prices and booking links again; HousingAnywhere shows monthly rents in Berlin; destinations show country, safety advice and exchange rate again; hotel searches finish sooner. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.41.0** (2026-12-30): `trvl import-inbox` reads ordinary booking mails from any supplier that attaches booking details; bag rules match the airlines' own pages; one hotel or room is shown once with every seller's price; stays found through SerpAPI are priced for the whole stay. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.40.0** (2026-12-29): Prices come in the currency of your first saved home; `home` works wherever a command asks for a city; train and bus times are local; car hire without a key leads to prices. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.39.0** (2026-12-29): Every command that searches airports takes city names, for all 4,011 airports with scheduled flights; prices show sooner, because all sources are asked at the same time; restaurants, deals and nearby places give real answers again; lounges come from the airport's own page; help examples can be copied as they are. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.38.0** (2026-12-28): Google Flights is asked for the airline, alliance and connecting airport you want; flights take a time window for each direction; a month of return trips is priced in under a minute; a return search always shows a nonstop when a source has one; multi-city trips are priced on the days they fly; a search that runs out of time keeps what it found. See [CHANGELOG.md](CHANGELOG.md).
@@ -49,7 +50,7 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Next
 
-v1.41.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
+v1.42.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
 
 ## Meta
 
