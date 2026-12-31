@@ -1,6 +1,7 @@
 package hotels
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -173,10 +174,24 @@ func mapTrivagoAccommodations(accoms []trivagoAccommodation, defaultCurrency str
 		// Determine price — new API uses formatted price_per_night string,
 		// legacy uses price.amount and bookingLinks.
 		var price float64
+		var dealURL string
 		cur := defaultCurrency
 
-		if a.PricePerNight != "" {
-			// New API format: parse formatted string like "€211".
+		// Current format: one offer per seller, the cheapest one counts. Offers in
+		// two currencies cannot be compared, so the one searched in goes first.
+		for _, d := range a.Deals {
+			p, c := trivagoParsePrice(d.PricePerNight), cmp.Or(d.Currency, defaultCurrency)
+			asked := strings.EqualFold(c, defaultCurrency) && !strings.EqualFold(cur, defaultCurrency)
+			if p > 0 && (price == 0 || asked || (c == cur && p < price)) {
+				price, dealURL, cur = p, d.DealURL, c
+			}
+		}
+
+		if price > 0 {
+			// A seller's price goes with that seller's link or with none.
+			a.BookingURL, a.AccommodationURL, a.BookingLinks = dealURL, "", nil
+		} else if a.PricePerNight != "" {
+			// Older format: parse formatted string like "€211".
 			price = trivagoParsePrice(a.PricePerNight)
 			if a.Currency != "" {
 				cur = a.Currency
