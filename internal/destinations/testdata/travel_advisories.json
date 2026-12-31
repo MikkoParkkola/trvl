@@ -1,1310 +1,220 @@
 [
-{
-"Title": "Cuba - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cub.html",
-"Published": "2026-12-27T19:00:00-05:00",
-"Updated": "2026-12-27T19:00:00-05:00"
-},
-{
-"Title": "United Arab Emirates - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.are.html",
-"Published": "2026-12-20T19:00:00-05:00",
-"Updated": "2026-12-20T19:00:00-05:00"
-},
-{
-"Title": "Trinidad and Tobago - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tto.html",
-"Published": "2026-12-17T19:00:00-05:00",
-"Updated": "2026-12-17T19:00:00-05:00"
-},
-{
-"Title": "Oman - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.omn.html",
-"Published": "2026-12-10T19:00:00-05:00",
-"Updated": "2026-12-10T19:00:00-05:00"
-},
-{
-"Title": "Barbados - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.brb.html",
-"Published": "2026-12-10T19:00:00-05:00",
-"Updated": "2026-12-10T19:00:00-05:00"
-},
-{
-"Title": "Antigua and Barbuda - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.atg.html",
-"Published": "2026-12-01T19:00:00-05:00",
-"Updated": "2026-12-01T19:00:00-05:00"
-},
-{
-"Title": "Guatemala - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gtm.html",
-"Published": "2026-11-30T19:00:00-05:00",
-"Updated": "2026-11-30T19:00:00-05:00"
-},
-{
-"Title": "Haiti - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hti.html",
-"Published": "2026-11-30T19:00:00-05:00",
-"Updated": "2026-11-30T19:00:00-05:00"
-},
-{
-"Title": "Bermuda - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bmu.html",
-"Published": "2026-11-30T19:00:00-05:00",
-"Updated": "2026-11-30T19:00:00-05:00"
-},
-{
-"Title": "Zimbabwe - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.zwe.html",
-"Published": "2026-11-30T19:00:00-05:00",
-"Updated": "2026-11-30T19:00:00-05:00"
-},
-{
-"Title": "Djibouti - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dji.html",
-"Published": "2026-11-30T19:00:00-05:00",
-"Updated": "2026-11-30T19:00:00-05:00"
-},
-{
-"Title": "Eritrea - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.eri.html",
-"Published": "2026-11-30T19:00:00-05:00",
-"Updated": "2026-11-30T19:00:00-05:00"
-},
-{
-"Title": "Japan - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.jpn.html",
-"Published": "2026-11-29T19:00:00-05:00",
-"Updated": "2026-11-29T19:00:00-05:00"
-},
-{
-"Title": "Afghanistan - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.afg.html",
-"Published": "2026-11-23T19:00:00-05:00",
-"Updated": "2026-11-23T19:00:00-05:00"
-},
-{
-"Title": "Egypt - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.egy.html",
-"Published": "2026-11-23T19:00:00-05:00",
-"Updated": "2026-11-23T19:00:00-05:00"
-},
-{
-"Title": "Denmark - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dnk.html",
-"Published": "2026-11-22T19:00:00-05:00",
-"Updated": "2026-11-22T19:00:00-05:00"
-},
-{
-"Title": "Greenland - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.grl.html",
-"Published": "2026-11-22T19:00:00-05:00",
-"Updated": "2026-11-22T19:00:00-05:00"
-},
-{
-"Title": "Iran - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.irn.html",
-"Published": "2026-10-22T20:00:00-04:00",
-"Updated": "2026-10-22T20:00:00-04:00"
-},
-{
-"Title": "Syria - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.syr.html",
-"Published": "2026-10-22T20:00:00-04:00",
-"Updated": "2026-10-22T20:00:00-04:00"
-},
-{
-"Title": "Yemen - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.yem.html",
-"Published": "2026-10-22T20:00:00-04:00",
-"Updated": "2026-10-22T20:00:00-04:00"
-},
-{
-"Title": "Bahrain - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bhr.html",
-"Published": "2026-10-22T20:00:00-04:00",
-"Updated": "2026-10-22T20:00:00-04:00"
-},
-{
-"Title": "Jordan - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.jor.html",
-"Published": "2026-10-22T20:00:00-04:00",
-"Updated": "2026-10-22T20:00:00-04:00"
-},
-{
-"Title": "Lebanon - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lbn.html",
-"Published": "2026-10-22T20:00:00-04:00",
-"Updated": "2026-10-22T20:00:00-04:00"
-},
-{
-"Title": "Saudi Arabia - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sau.html",
-"Published": "2026-10-22T20:00:00-04:00",
-"Updated": "2026-10-22T20:00:00-04:00"
-},
-{
-"Title": "Kuwait - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kwt.html",
-"Published": "2026-10-22T20:00:00-04:00",
-"Updated": "2026-10-22T20:00:00-04:00"
-},
-{
-"Title": "Iraq - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.irq.html",
-"Published": "2026-10-22T20:00:00-04:00",
-"Updated": "2026-10-22T20:00:00-04:00"
-},
-{
-"Title": "Qatar - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.qat.html",
-"Published": "2026-10-22T20:00:00-04:00",
-"Updated": "2026-10-22T20:00:00-04:00"
-},
-{
-"Title": "Israel - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.isr.html",
-"Published": "2026-10-22T20:00:00-04:00",
-"Updated": "2026-10-22T20:00:00-04:00"
-},
-{
-"Title": "France - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fra.html",
-"Published": "2026-10-20T20:00:00-04:00",
-"Updated": "2026-10-20T20:00:00-04:00"
-},
-{
-"Title": "China - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.chn.html",
-"Published": "2026-10-18T20:00:00-04:00",
-"Updated": "2026-10-18T20:00:00-04:00"
-},
-{
-"Title": "Kenya - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ken.html",
-"Published": "2026-10-18T20:00:00-04:00",
-"Updated": "2026-10-18T20:00:00-04:00"
-},
-{
-"Title": "Tanzania - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tza.html",
-"Published": "2026-10-15T20:00:00-04:00",
-"Updated": "2026-10-15T20:00:00-04:00"
-},
-{
-"Title": "Cambodia - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.khm.html",
-"Published": "2026-09-14T20:00:00-04:00",
-"Updated": "2026-09-14T20:00:00-04:00"
-},
-{
-"Title": "Italy - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ita.html",
-"Published": "2026-09-09T20:00:00-04:00",
-"Updated": "2026-09-09T20:00:00-04:00"
-},
-{
-"Title": "North Macedonia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mkd.html",
-"Published": "2026-09-09T20:00:00-04:00",
-"Updated": "2026-09-09T20:00:00-04:00"
-},
-{
-"Title": "Curaçao - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cuw.html",
-"Published": "2026-09-08T20:00:00-04:00",
-"Updated": "2026-09-08T20:00:00-04:00"
-},
-{
-"Title": "United Kingdom - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gbr.html",
-"Published": "2026-09-08T20:00:00-04:00",
-"Updated": "2026-09-08T20:00:00-04:00"
-},
-{
-"Title": "Suriname - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sur.html",
-"Published": "2026-09-07T20:00:00-04:00",
-"Updated": "2026-09-07T20:00:00-04:00"
-},
-{
-"Title": "Hong Kong - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hkg.html",
-"Published": "2026-09-03T20:00:00-04:00",
-"Updated": "2026-09-03T20:00:00-04:00"
-},
-{
-"Title": "São Tomé and Príncipe - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.stp.html",
-"Published": "2026-09-03T20:00:00-04:00",
-"Updated": "2026-09-03T20:00:00-04:00"
-},
-{
-"Title": "Nepal - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.npl.html",
-"Published": "2026-09-03T20:00:00-04:00",
-"Updated": "2026-09-03T20:00:00-04:00"
-},
-{
-"Title": "Morocco - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mar.html",
-"Published": "2026-09-03T20:00:00-04:00",
-"Updated": "2026-09-03T20:00:00-04:00"
-},
-{
-"Title": "Peru - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.per.html",
-"Published": "2026-09-03T20:00:00-04:00",
-"Updated": "2026-09-03T20:00:00-04:00"
-},
-{
-"Title": "Tajikistan - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tjk.html",
-"Published": "2026-09-03T20:00:00-04:00",
-"Updated": "2026-09-03T20:00:00-04:00"
-},
-{
-"Title": "Bhutan - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.btn.html",
-"Published": "2026-09-03T20:00:00-04:00",
-"Updated": "2026-09-03T20:00:00-04:00"
-},
-{
-"Title": "Macau - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mac.html",
-"Published": "2026-09-03T20:00:00-04:00",
-"Updated": "2026-09-03T20:00:00-04:00"
-},
-{
-"Title": "Philippines - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.phl.html",
-"Published": "2026-08-31T20:00:00-04:00",
-"Updated": "2026-08-31T20:00:00-04:00"
-},
-{
-"Title": "Brazil - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bra.html",
-"Published": "2026-08-30T20:00:00-04:00",
-"Updated": "2026-08-30T20:00:00-04:00"
-},
-{
-"Title": "Libya - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lby.html",
-"Published": "2026-08-30T20:00:00-04:00",
-"Updated": "2026-08-30T20:00:00-04:00"
-},
-{
-"Title": "Ukraine - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ukr.html",
-"Published": "2026-08-27T20:00:00-04:00",
-"Updated": "2026-08-27T20:00:00-04:00"
-},
-{
-"Title": "Serbia - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.srb.html",
-"Published": "2026-08-26T20:00:00-04:00",
-"Updated": "2026-08-26T20:00:00-04:00"
-},
-{
-"Title": "Ethiopia - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.eth.html",
-"Published": "2026-08-26T20:00:00-04:00",
-"Updated": "2026-08-26T20:00:00-04:00"
-},
-{
-"Title": "Bosnia and Herzegovina - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bih.html",
-"Published": "2026-08-26T20:00:00-04:00",
-"Updated": "2026-08-26T20:00:00-04:00"
-},
-{
-"Title": "Montenegro - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mne.html",
-"Published": "2026-08-26T20:00:00-04:00",
-"Updated": "2026-08-26T20:00:00-04:00"
-},
-{
-"Title": "Gaza - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.xgz.html",
-"Published": "2026-08-25T20:00:00-04:00",
-"Updated": "2026-08-25T20:00:00-04:00"
-},
-{
-"Title": "Guyana - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.guy.html",
-"Published": "2026-08-25T20:00:00-04:00",
-"Updated": "2026-08-25T20:00:00-04:00"
-},
-{
-"Title": "Albania - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.alb.html",
-"Published": "2026-08-25T20:00:00-04:00",
-"Updated": "2026-08-25T20:00:00-04:00"
-},
-{
-"Title": "The West Bank - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.xwb.html",
-"Published": "2026-08-25T20:00:00-04:00",
-"Updated": "2026-08-25T20:00:00-04:00"
-},
-{
-"Title": "Algeria - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dza.html",
-"Published": "2026-08-24T20:00:00-04:00",
-"Updated": "2026-08-24T20:00:00-04:00"
-},
-{
-"Title": "Honduras - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hnd.html",
-"Published": "2026-08-24T20:00:00-04:00",
-"Updated": "2026-08-24T20:00:00-04:00"
-},
-{
-"Title": "Kosovo - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.xks.html",
-"Published": "2026-08-24T20:00:00-04:00",
-"Updated": "2026-08-24T20:00:00-04:00"
-},
-{
-"Title": "Sint Maarten - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sxm.html",
-"Published": "2026-08-23T20:00:00-04:00",
-"Updated": "2026-08-23T20:00:00-04:00"
-},
-{
-"Title": "Turkmenistan - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tkm.html",
-"Published": "2026-08-20T20:00:00-04:00",
-"Updated": "2026-08-20T20:00:00-04:00"
-},
-{
-"Title": "Mozambique - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.moz.html",
-"Published": "2026-08-20T20:00:00-04:00",
-"Updated": "2026-08-20T20:00:00-04:00"
-},
-{
-"Title": "Austria - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aut.html",
-"Published": "2026-08-20T20:00:00-04:00",
-"Updated": "2026-08-20T20:00:00-04:00"
-},
-{
-"Title": "Guadeloupe - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.glp.html",
-"Published": "2026-08-19T20:00:00-04:00",
-"Updated": "2026-08-19T20:00:00-04:00"
-},
-{
-"Title": "Saint Barthelemy - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.blm.html",
-"Published": "2026-08-19T20:00:00-04:00",
-"Updated": "2026-08-19T20:00:00-04:00"
-},
-{
-"Title": "Bonaire - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bes.html",
-"Published": "2026-08-19T20:00:00-04:00",
-"Updated": "2026-08-19T20:00:00-04:00"
-},
-{
-"Title": "Saba and Sint Eustatius - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.xqx.html",
-"Published": "2026-08-19T20:00:00-04:00",
-"Updated": "2026-08-19T20:00:00-04:00"
-},
-{
-"Title": "Aruba - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.abw.html",
-"Published": "2026-08-19T20:00:00-04:00",
-"Updated": "2026-08-19T20:00:00-04:00"
-},
-{
-"Title": "Martinique - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mtq.html",
-"Published": "2026-08-19T20:00:00-04:00",
-"Updated": "2026-08-19T20:00:00-04:00"
-},
-{
-"Title": "Panama - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pan.html",
-"Published": "2026-08-18T20:00:00-04:00",
-"Updated": "2026-08-18T20:00:00-04:00"
-},
-{
-"Title": "Paraguay - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pry.html",
-"Published": "2026-08-18T20:00:00-04:00",
-"Updated": "2026-08-18T20:00:00-04:00"
-},
-{
-"Title": "Chile - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.chl.html",
-"Published": "2026-08-18T20:00:00-04:00",
-"Updated": "2026-08-18T20:00:00-04:00"
-},
-{
-"Title": "Mauritania - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mrt.html",
-"Published": "2026-08-17T20:00:00-04:00",
-"Updated": "2026-08-17T20:00:00-04:00"
-},
-{
-"Title": "Liechtenstein - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lie.html",
-"Published": "2026-08-17T20:00:00-04:00",
-"Updated": "2026-08-17T20:00:00-04:00"
-},
-{
-"Title": "Ecuador - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ecu.html",
-"Published": "2026-08-17T20:00:00-04:00",
-"Updated": "2026-08-17T20:00:00-04:00"
-},
-{
-"Title": "Bolivia - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bol.html",
-"Published": "2026-08-17T20:00:00-04:00",
-"Updated": "2026-08-17T20:00:00-04:00"
-},
-{
-"Title": "Australia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aus.html",
-"Published": "2026-08-17T20:00:00-04:00",
-"Updated": "2026-08-17T20:00:00-04:00"
-},
-{
-"Title": "Kazakhstan - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kaz.html",
-"Published": "2026-08-17T20:00:00-04:00",
-"Updated": "2026-08-17T20:00:00-04:00"
-},
-{
-"Title": "Netherlands - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nld.html",
-"Published": "2026-08-17T20:00:00-04:00",
-"Updated": "2026-08-17T20:00:00-04:00"
-},
-{
-"Title": "Switzerland  - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.che.html",
-"Published": "2026-08-13T20:00:00-04:00",
-"Updated": "2026-08-13T20:00:00-04:00"
-},
-{
-"Title": "French Saint Martin - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.maf.html",
-"Published": "2026-08-13T20:00:00-04:00",
-"Updated": "2026-08-13T20:00:00-04:00"
-},
-{
-"Title": "Spain - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.esp.html",
-"Published": "2026-07-31T20:00:00-04:00",
-"Updated": "2026-07-31T20:00:00-04:00"
-},
-{
-"Title": "Bangladesh - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bgd.html",
-"Published": "2026-07-29T20:00:00-04:00",
-"Updated": "2026-07-29T20:00:00-04:00"
-},
-{
-"Title": "Mongolia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mng.html",
-"Published": "2026-07-28T20:00:00-04:00",
-"Updated": "2026-07-28T20:00:00-04:00"
-},
-{
-"Title": "Uruguay - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ury.html",
-"Published": "2026-07-27T20:00:00-04:00",
-"Updated": "2026-07-27T20:00:00-04:00"
-},
-{
-"Title": "The Bahamas - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bhs.html",
-"Published": "2026-07-27T20:00:00-04:00",
-"Updated": "2026-07-27T20:00:00-04:00"
-},
-{
-"Title": "Laos - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lao.html",
-"Published": "2026-07-27T20:00:00-04:00",
-"Updated": "2026-07-27T20:00:00-04:00"
-},
-{
-"Title": "Belgium - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bel.html",
-"Published": "2026-07-22T20:00:00-04:00",
-"Updated": "2026-07-22T20:00:00-04:00"
-},
-{
-"Title": "Democratic Republic of the Congo - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cod.html",
-"Published": "2026-07-14T20:00:00-04:00",
-"Updated": "2026-07-14T20:00:00-04:00"
-},
-{
-"Title": "Saint Lucia - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lca.html",
-"Published": "2026-07-09T20:00:00-04:00",
-"Updated": "2026-07-09T20:00:00-04:00"
-},
-{
-"Title": "Argentina - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.arg.html",
-"Published": "2026-07-09T20:00:00-04:00",
-"Updated": "2026-07-09T20:00:00-04:00"
-},
-{
-"Title": "Eswatini - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.swz.html",
-"Published": "2026-07-09T20:00:00-04:00",
-"Updated": "2026-07-09T20:00:00-04:00"
-},
-{
-"Title": "Malta - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mlt.html",
-"Published": "2026-07-08T20:00:00-04:00",
-"Updated": "2026-07-08T20:00:00-04:00"
-},
-{
-"Title": "Niger - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ner.html",
-"Published": "2026-07-08T20:00:00-04:00",
-"Updated": "2026-07-08T20:00:00-04:00"
-},
-{
-"Title": "French Guiana - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.guf.html",
-"Published": "2026-07-07T20:00:00-04:00",
-"Updated": "2026-07-07T20:00:00-04:00"
-},
-{
-"Title": "Federated States of Micronesia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fsm.html",
-"Published": "2026-07-06T20:00:00-04:00",
-"Updated": "2026-07-06T20:00:00-04:00"
-},
-{
-"Title": "Saint Vincent and the Grenadines - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vct.html",
-"Published": "2026-07-06T20:00:00-04:00",
-"Updated": "2026-07-06T20:00:00-04:00"
-},
-{
-"Title": "Turks and Caicos Islands - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tca.html",
-"Published": "2026-07-06T20:00:00-04:00",
-"Updated": "2026-07-06T20:00:00-04:00"
-},
-{
-"Title": "Ghana - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gha.html",
-"Published": "2026-07-06T20:00:00-04:00",
-"Updated": "2026-07-06T20:00:00-04:00"
-},
-{
-"Title": "Indonesia - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.idn.html",
-"Published": "2026-07-06T20:00:00-04:00",
-"Updated": "2026-07-06T20:00:00-04:00"
-},
-{
-"Title": "Moldova - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mda.html",
-"Published": "2026-07-06T20:00:00-04:00",
-"Updated": "2026-07-06T20:00:00-04:00"
-},
-{
-"Title": "Samoa - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.wsm.html",
-"Published": "2026-07-06T20:00:00-04:00",
-"Updated": "2026-07-06T20:00:00-04:00"
-},
-{
-"Title": "Montserrat - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.msr.html",
-"Published": "2026-07-06T20:00:00-04:00",
-"Updated": "2026-07-06T20:00:00-04:00"
-},
-{
-"Title": "Saint Kitts and Nevis - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kna.html",
-"Published": "2026-07-06T20:00:00-04:00",
-"Updated": "2026-07-06T20:00:00-04:00"
-},
-{
-"Title": "Thailand - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tha.html",
-"Published": "2026-07-06T20:00:00-04:00",
-"Updated": "2026-07-06T20:00:00-04:00"
-},
-{
-"Title": "Norway - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nor.html",
-"Published": "2026-07-05T20:00:00-04:00",
-"Updated": "2026-07-05T20:00:00-04:00"
-},
-{
-"Title": "Venezuela - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ven.html",
-"Published": "2026-06-26T20:00:00-04:00",
-"Updated": "2026-06-26T20:00:00-04:00"
-},
-{
-"Title": "El Salvador - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.slv.html",
-"Published": "2026-06-24T20:00:00-04:00",
-"Updated": "2026-06-24T20:00:00-04:00"
-},
-{
-"Title": "Vietnam - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vnm.html",
-"Published": "2026-06-23T20:00:00-04:00",
-"Updated": "2026-06-23T20:00:00-04:00"
-},
-{
-"Title": "Jamaica - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.jam.html",
-"Published": "2026-06-22T20:00:00-04:00",
-"Updated": "2026-06-22T20:00:00-04:00"
-},
-{
-"Title": "Lesotho - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lso.html",
-"Published": "2026-06-16T20:00:00-04:00",
-"Updated": "2026-06-16T20:00:00-04:00"
-},
-{
-"Title": "Botswana - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bwa.html",
-"Published": "2026-06-16T20:00:00-04:00",
-"Updated": "2026-06-16T20:00:00-04:00"
-},
-{
-"Title": "Pakistan - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pak.html",
-"Published": "2026-06-15T20:00:00-04:00",
-"Updated": "2026-06-15T20:00:00-04:00"
-},
-{
-"Title": "Nigeria - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nga.html",
-"Published": "2026-06-11T20:00:00-04:00",
-"Updated": "2026-06-11T20:00:00-04:00"
-},
-{
-"Title": "Turkey - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tur.html",
-"Published": "2026-06-08T20:00:00-04:00",
-"Updated": "2026-06-08T20:00:00-04:00"
-},
-{
-"Title": "Mali - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mli.html",
-"Published": "2026-06-07T20:00:00-04:00",
-"Updated": "2026-06-07T20:00:00-04:00"
-},
-{
-"Title": "Canada - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.can.html",
-"Published": "2026-06-04T20:00:00-04:00",
-"Updated": "2026-06-04T20:00:00-04:00"
-},
-{
-"Title": "Uganda - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.uga.html",
-"Published": "2026-06-03T20:00:00-04:00",
-"Updated": "2026-06-03T20:00:00-04:00"
-},
-{
-"Title": "Rwanda - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.rwa.html",
-"Published": "2026-06-03T20:00:00-04:00",
-"Updated": "2026-06-03T20:00:00-04:00"
-},
-{
-"Title": "Cyprus - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cyp.html",
-"Published": "2026-05-31T20:00:00-04:00",
-"Updated": "2026-05-31T20:00:00-04:00"
-},
-{
-"Title": "Mexico Travel Advisory - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mex.html",
-"Published": "2026-05-28T20:00:00-04:00",
-"Updated": "2026-05-28T20:00:00-04:00"
-},
-{
-"Title": "British Virgin Islands - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vgb.html",
-"Published": "2026-05-21T20:00:00-04:00",
-"Updated": "2026-05-21T20:00:00-04:00"
-},
-{
-"Title": "Anguilla - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aia.html",
-"Published": "2026-05-21T20:00:00-04:00",
-"Updated": "2026-05-21T20:00:00-04:00"
-},
-{
-"Title": "Somalia - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.som.html",
-"Published": "2026-05-20T20:00:00-04:00",
-"Updated": "2026-05-20T20:00:00-04:00"
-},
-{
-"Title": "Tunisia - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tun.html",
-"Published": "2026-05-20T20:00:00-04:00",
-"Updated": "2026-05-20T20:00:00-04:00"
-},
-{
-"Title": "Andorra - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.and.html",
-"Published": "2026-05-20T20:00:00-04:00",
-"Updated": "2026-05-20T20:00:00-04:00"
-},
-{
-"Title": "Timor-Leste - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tls.html",
-"Published": "2026-05-20T20:00:00-04:00",
-"Updated": "2026-05-20T20:00:00-04:00"
-},
-{
-"Title": "Cayman Islands - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cym.html",
-"Published": "2026-05-20T20:00:00-04:00",
-"Updated": "2026-05-20T20:00:00-04:00"
-},
-{
-"Title": "Marshall Islands - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mhl.html",
-"Published": "2026-05-20T20:00:00-04:00",
-"Updated": "2026-05-20T20:00:00-04:00"
-},
-{
-"Title": "New Caledonia - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ncl.html",
-"Published": "2026-05-20T20:00:00-04:00",
-"Updated": "2026-05-20T20:00:00-04:00"
-},
-{
-"Title": "Dominica - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dma.html",
-"Published": "2026-05-19T20:00:00-04:00",
-"Updated": "2026-05-19T20:00:00-04:00"
-},
-{
-"Title": "Croatia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hrv.html",
-"Published": "2026-05-17T20:00:00-04:00",
-"Updated": "2026-05-17T20:00:00-04:00"
-},
-{
-"Title": "Sweden - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.swe.html",
-"Published": "2026-05-17T20:00:00-04:00",
-"Updated": "2026-05-17T20:00:00-04:00"
-},
-{
-"Title": "South Sudan - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ssd.html",
-"Published": "2026-05-16T20:00:00-04:00",
-"Updated": "2026-05-16T20:00:00-04:00"
-},
-{
-"Title": "Sudan - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sdn.html",
-"Published": "2026-05-14T20:00:00-04:00",
-"Updated": "2026-05-14T20:00:00-04:00"
-},
-{
-"Title": "Slovenia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.svn.html",
-"Published": "2026-05-14T20:00:00-04:00",
-"Updated": "2026-05-14T20:00:00-04:00"
-},
-{
-"Title": "Cameroon - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cmr.html",
-"Published": "2026-05-14T20:00:00-04:00",
-"Updated": "2026-05-14T20:00:00-04:00"
-},
-{
-"Title": "Namibia - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nam.html",
-"Published": "2026-05-14T20:00:00-04:00",
-"Updated": "2026-05-14T20:00:00-04:00"
-},
-{
-"Title": "Brunei - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.brn.html",
-"Published": "2026-05-13T20:00:00-04:00",
-"Updated": "2026-05-13T20:00:00-04:00"
-},
-{
-"Title": "Malawi - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mwi.html",
-"Published": "2026-05-13T20:00:00-04:00",
-"Updated": "2026-05-13T20:00:00-04:00"
-},
-{
-"Title": "Nicaragua - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nic.html",
-"Published": "2026-05-13T20:00:00-04:00",
-"Updated": "2026-05-13T20:00:00-04:00"
-},
-{
-"Title": "Burma - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mmr.html",
-"Published": "2026-05-07T20:00:00-04:00",
-"Updated": "2026-05-07T20:00:00-04:00"
-},
-{
-"Title": "Iceland - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.isl.html",
-"Published": "2026-05-04T20:00:00-04:00",
-"Updated": "2026-05-04T20:00:00-04:00"
-},
-{
-"Title": "Burkina Faso - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bfa.html",
-"Published": "2026-05-03T20:00:00-04:00",
-"Updated": "2026-05-03T20:00:00-04:00"
-},
-{
-"Title": "New Zealand - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nzl.html",
-"Published": "2026-04-28T20:00:00-04:00",
-"Updated": "2026-04-28T20:00:00-04:00"
-},
-{
-"Title": "Lithuania - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ltu.html",
-"Published": "2026-04-27T20:00:00-04:00",
-"Updated": "2026-04-27T20:00:00-04:00"
-},
-{
-"Title": "Azerbaijan - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aze.html",
-"Published": "2026-04-27T20:00:00-04:00",
-"Updated": "2026-04-27T20:00:00-04:00"
-},
-{
-"Title": "Chad - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tcd.html",
-"Published": "2026-04-27T20:00:00-04:00",
-"Updated": "2026-04-27T20:00:00-04:00"
-},
-{
-"Title": "Hungary - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hun.html",
-"Published": "2026-04-14T20:00:00-04:00",
-"Updated": "2026-04-14T20:00:00-04:00"
-},
-{
-"Title": "Luxembourg - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lux.html",
-"Published": "2026-04-07T20:00:00-04:00",
-"Updated": "2026-04-07T20:00:00-04:00"
-},
-{
-"Title": "Costa Rica - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cri.html",
-"Published": "2026-04-01T20:00:00-04:00",
-"Updated": "2026-04-01T20:00:00-04:00"
-},
-{
-"Title": "Latvia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lva.html",
-"Published": "2026-03-31T20:00:00-04:00",
-"Updated": "2026-03-31T20:00:00-04:00"
-},
-{
-"Title": "Estonia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.est.html",
-"Published": "2026-03-30T20:00:00-04:00",
-"Updated": "2026-03-30T20:00:00-04:00"
-},
-{
-"Title": "Colombia - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.col.html",
-"Published": "2026-03-30T20:00:00-04:00",
-"Updated": "2026-03-30T20:00:00-04:00"
-},
-{
-"Title": "Gabon - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gab.html",
-"Published": "2026-03-29T20:00:00-04:00",
-"Updated": "2026-03-29T20:00:00-04:00"
-},
-{
-"Title": "Ireland - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.irl.html",
-"Published": "2026-03-19T20:00:00-04:00",
-"Updated": "2026-03-19T20:00:00-04:00"
-},
-{
-"Title": "Finland - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fin.html",
-"Published": "2026-03-12T20:00:00-04:00",
-"Updated": "2026-03-12T20:00:00-04:00"
-},
-{
-"Title": "Belize - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.blz.html",
-"Published": "2026-03-11T20:00:00-04:00",
-"Updated": "2026-03-11T20:00:00-04:00"
-},
-{
-"Title": "Singapore - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sgp.html",
-"Published": "2026-03-08T20:00:00-04:00",
-"Updated": "2026-03-08T20:00:00-04:00"
-},
-{
-"Title": "Togo - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tgo.html",
-"Published": "2026-03-08T20:00:00-04:00",
-"Updated": "2026-03-08T20:00:00-04:00"
-},
-{
-"Title": "Angola - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ago.html",
-"Published": "2026-03-04T19:00:00-05:00",
-"Updated": "2026-03-04T19:00:00-05:00"
-},
-{
-"Title": "Guinea - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gin.html",
-"Published": "2026-02-24T19:00:00-05:00",
-"Updated": "2026-02-24T19:00:00-05:00"
-},
-{
-"Title": "Malaysia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mys.html",
-"Published": "2026-02-21T19:00:00-05:00",
-"Updated": "2026-02-21T19:00:00-05:00"
-},
-{
-"Title": "Côte d’Ivoire - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.civ.html",
-"Published": "2026-02-17T19:00:00-05:00",
-"Updated": "2026-02-17T19:00:00-05:00"
-},
-{
-"Title": "Slovakia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.svk.html",
-"Published": "2026-02-11T19:00:00-05:00",
-"Updated": "2026-02-11T19:00:00-05:00"
-},
-{
-"Title": "The Kyrgyz Republic - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kgz.html",
-"Published": "2026-02-09T19:00:00-05:00",
-"Updated": "2026-02-09T19:00:00-05:00"
-},
-{
-"Title": "Uzbekistan - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.uzb.html",
-"Published": "2026-01-25T19:00:00-05:00",
-"Updated": "2026-01-25T19:00:00-05:00"
-},
-{
-"Title": "The Gambia - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gmb.html",
-"Published": "2026-01-15T19:00:00-05:00",
-"Updated": "2026-01-15T19:00:00-05:00"
-},
-{
-"Title": "Central African Republic - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.caf.html",
-"Published": "2026-01-14T19:00:00-05:00",
-"Updated": "2026-01-14T19:00:00-05:00"
-},
-{
-"Title": "Comoros - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.com.html",
-"Published": "2026-01-11T19:00:00-05:00",
-"Updated": "2026-01-11T19:00:00-05:00"
-},
-{
-"Title": "Czechia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cze.html",
-"Published": "2026-01-07T19:00:00-05:00",
-"Updated": "2026-01-07T19:00:00-05:00"
-},
-{
-"Title": "Palau - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.plw.html",
-"Published": "2026-01-06T19:00:00-05:00",
-"Updated": "2026-01-06T19:00:00-05:00"
-},
-{
-"Title": "Benin - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ben.html",
-"Published": "2026-01-06T19:00:00-05:00",
-"Updated": "2026-01-06T19:00:00-05:00"
-},
-{
-"Title": "Grenada - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.grd.html",
-"Published": "2026-01-04T19:00:00-05:00",
-"Updated": "2026-01-04T19:00:00-05:00"
-},
-{
-"Title": "Russia - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.rus.html",
-"Published": "2025-12-28T19:00:00-05:00",
-"Updated": "2025-12-28T19:00:00-05:00"
-},
-{
-"Title": "Belarus - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.blr.html",
-"Published": "2025-12-28T19:00:00-05:00",
-"Updated": "2025-12-28T19:00:00-05:00"
-},
-{
-"Title": "Portugal - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.prt.html",
-"Published": "2025-12-22T19:00:00-05:00",
-"Updated": "2025-12-22T19:00:00-05:00"
-},
-{
-"Title": "Cabo Verde - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cpv.html",
-"Published": "2025-12-17T19:00:00-05:00",
-"Updated": "2025-12-17T19:00:00-05:00"
-},
-{
-"Title": "Guinea-Bissau - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gnb.html",
-"Published": "2025-12-10T19:00:00-05:00",
-"Updated": "2025-12-10T19:00:00-05:00"
-},
-{
-"Title": "Liberia - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lbr.html",
-"Published": "2025-12-10T19:00:00-05:00",
-"Updated": "2025-12-10T19:00:00-05:00"
-},
-{
-"Title": "Seychelles - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.syc.html",
-"Published": "2025-12-08T19:00:00-05:00",
-"Updated": "2025-12-08T19:00:00-05:00"
-},
-{
-"Title": "Mauritius - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mus.html",
-"Published": "2025-12-07T19:00:00-05:00",
-"Updated": "2025-12-07T19:00:00-05:00"
-},
-{
-"Title": "Madagascar - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mdg.html",
-"Published": "2025-12-04T19:00:00-05:00",
-"Updated": "2025-12-04T19:00:00-05:00"
-},
-{
-"Title": "Senegal - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sen.html",
-"Published": "2025-11-30T19:00:00-05:00",
-"Updated": "2025-11-30T19:00:00-05:00"
-},
-{
-"Title": "Taiwan - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.twn.html",
-"Published": "2025-11-24T19:00:00-05:00",
-"Updated": "2025-11-24T19:00:00-05:00"
-},
-{
-"Title": "Greece - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.grc.html",
-"Published": "2025-10-22T20:00:00-04:00",
-"Updated": "2025-10-22T20:00:00-04:00"
-},
-{
-"Title": "Romania - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.rou.html",
-"Published": "2025-10-13T20:00:00-04:00",
-"Updated": "2025-10-13T20:00:00-04:00"
-},
-{
-"Title": "Sri Lanka - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lka.html",
-"Published": "2025-10-13T20:00:00-04:00",
-"Updated": "2025-10-13T20:00:00-04:00"
-},
-{
-"Title": "Bulgaria - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bgr.html",
-"Published": "2025-10-08T20:00:00-04:00",
-"Updated": "2025-10-08T20:00:00-04:00"
-},
-{
-"Title": "Equatorial Guinea - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gnq.html",
-"Published": "2025-10-06T20:00:00-04:00",
-"Updated": "2025-10-06T20:00:00-04:00"
-},
-{
-"Title": "Maldives - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mdv.html",
-"Published": "2025-10-06T20:00:00-04:00",
-"Updated": "2025-10-06T20:00:00-04:00"
-},
-{
-"Title": "Antarctica - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ata.html",
-"Published": "2025-09-22T20:00:00-04:00",
-"Updated": "2025-09-22T20:00:00-04:00"
-},
-{
-"Title": "Sierra Leone - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sle.html",
-"Published": "2025-09-14T20:00:00-04:00",
-"Updated": "2025-09-14T20:00:00-04:00"
-},
-{
-"Title": "Armenia - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.arm.html",
-"Published": "2025-09-04T20:00:00-04:00",
-"Updated": "2025-09-04T20:00:00-04:00"
-},
-{
-"Title": "India - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ind.html",
-"Published": "2025-06-15T20:00:00-04:00",
-"Updated": "2025-06-15T20:00:00-04:00"
-},
-{
-"Title": "Dominican Republic - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dom.html",
-"Published": "2025-06-11T20:00:00-04:00",
-"Updated": "2025-06-11T20:00:00-04:00"
-},
-{
-"Title": "Poland - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pol.html",
-"Published": "2025-06-04T20:00:00-04:00",
-"Updated": "2025-06-04T20:00:00-04:00"
-},
-{
-"Title": "South Korea - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kor.html",
-"Published": "2025-05-27T20:00:00-04:00",
-"Updated": "2025-05-27T20:00:00-04:00"
-},
-{
-"Title": "South Africa - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.zaf.html",
-"Published": "2025-05-26T20:00:00-04:00",
-"Updated": "2025-05-26T20:00:00-04:00"
-},
-{
-"Title": "Vanuatu - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vut.html",
-"Published": "2025-05-21T20:00:00-04:00",
-"Updated": "2025-05-21T20:00:00-04:00"
-},
-{
-"Title": "Germany - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.deu.html",
-"Published": "2025-05-12T20:00:00-04:00",
-"Updated": "2025-05-12T20:00:00-04:00"
-},
-{
-"Title": "Burundi - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bdi.html",
-"Published": "2025-04-28T20:00:00-04:00",
-"Updated": "2025-04-28T20:00:00-04:00"
-},
-{
-"Title": "Papua New Guinea - Level 3: Reconsider Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.png.html",
-"Published": "2025-04-28T20:00:00-04:00",
-"Updated": "2025-04-28T20:00:00-04:00"
-},
-{
-"Title": "Solomon Islands - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.slb.html",
-"Published": "2025-04-28T20:00:00-04:00",
-"Updated": "2025-04-28T20:00:00-04:00"
-},
-{
-"Title": "North Korea - Level 4: Do Not Travel",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.prk.html",
-"Published": "2025-04-28T20:00:00-04:00",
-"Updated": "2025-04-28T20:00:00-04:00"
-},
-{
-"Title": "Georgia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.geo.html",
-"Published": "2025-03-12T20:00:00-04:00",
-"Updated": "2025-03-12T20:00:00-04:00"
-},
-{
-"Title": "Tonga - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ton.html",
-"Published": "2024-12-01T19:00:00-05:00",
-"Updated": "2024-12-01T19:00:00-05:00"
-},
-{
-"Title": "Kiribati - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kir.html",
-"Published": "2024-12-01T19:00:00-05:00",
-"Updated": "2024-12-01T19:00:00-05:00"
-},
-{
-"Title": "Tuvalu - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tuv.html",
-"Published": "2024-12-01T19:00:00-05:00",
-"Updated": "2024-12-01T19:00:00-05:00"
-},
-{
-"Title": "Fiji - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fji.html",
-"Published": "2024-12-01T19:00:00-05:00",
-"Updated": "2024-12-01T19:00:00-05:00"
-},
-{
-"Title": "French Polynesia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pyf.html",
-"Published": "2024-12-01T19:00:00-05:00",
-"Updated": "2024-12-01T19:00:00-05:00"
-},
-{
-"Title": "Naoero - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nru.html",
-"Published": "2024-12-01T19:00:00-05:00",
-"Updated": "2024-12-01T19:00:00-05:00"
-},
-{
-"Title": "Tonga - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories/tonga-travel-advisory.html",
-"Published": "2024-12-01T19:00:00-05:00",
-"Updated": "2024-12-01T19:00:00-05:00"
-},
-{
-"Title": "Republic of Congo - Level 2: Exercise Increased Caution",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cog.html",
-"Published": "2024-10-01T20:00:00-04:00",
-"Updated": "2024-10-01T20:00:00-04:00"
-},
-{
-"Title": "French West Indies - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories/french-west-indies-travel-advisory.html",
-"Published": "2024-08-21T20:00:00-04:00",
-"Updated": "2024-08-21T20:00:00-04:00"
-},
-{
-"Title": "Zambia - Level 1: Exercise Normal Precautions",
-"Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.zmb.html",
-"Published": "2023-07-30T20:00:00-04:00",
-"Updated": "2023-07-30T20:00:00-04:00"
-}
+{"Title": "Cuba - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cub.html", "Published": "2026-12-27T19:00:00-05:00", "Updated": "2026-12-27T19:00:00-05:00"},
+{"Title": "United Arab Emirates - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.are.html", "Published": "2026-12-20T19:00:00-05:00", "Updated": "2026-12-20T19:00:00-05:00"},
+{"Title": "Trinidad and Tobago - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tto.html", "Published": "2026-12-17T19:00:00-05:00", "Updated": "2026-12-17T19:00:00-05:00"},
+{"Title": "Oman - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.omn.html", "Published": "2026-12-10T19:00:00-05:00", "Updated": "2026-12-10T19:00:00-05:00"},
+{"Title": "Barbados - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.brb.html", "Published": "2026-12-10T19:00:00-05:00", "Updated": "2026-12-10T19:00:00-05:00"},
+{"Title": "Antigua and Barbuda - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.atg.html", "Published": "2026-12-01T19:00:00-05:00", "Updated": "2026-12-01T19:00:00-05:00"},
+{"Title": "Guatemala - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gtm.html", "Published": "2026-11-30T19:00:00-05:00", "Updated": "2026-11-30T19:00:00-05:00"},
+{"Title": "Haiti - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hti.html", "Published": "2026-11-30T19:00:00-05:00", "Updated": "2026-11-30T19:00:00-05:00"},
+{"Title": "Bermuda - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bmu.html", "Published": "2026-11-30T19:00:00-05:00", "Updated": "2026-11-30T19:00:00-05:00"},
+{"Title": "Zimbabwe - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.zwe.html", "Published": "2026-11-30T19:00:00-05:00", "Updated": "2026-11-30T19:00:00-05:00"},
+{"Title": "Djibouti - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dji.html", "Published": "2026-11-30T19:00:00-05:00", "Updated": "2026-11-30T19:00:00-05:00"},
+{"Title": "Eritrea - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.eri.html", "Published": "2026-11-30T19:00:00-05:00", "Updated": "2026-11-30T19:00:00-05:00"},
+{"Title": "Japan - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.jpn.html", "Published": "2026-11-29T19:00:00-05:00", "Updated": "2026-11-29T19:00:00-05:00"},
+{"Title": "Afghanistan - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.afg.html", "Published": "2026-11-23T19:00:00-05:00", "Updated": "2026-11-23T19:00:00-05:00"},
+{"Title": "Egypt - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.egy.html", "Published": "2026-11-23T19:00:00-05:00", "Updated": "2026-11-23T19:00:00-05:00"},
+{"Title": "Denmark - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dnk.html", "Published": "2026-11-22T19:00:00-05:00", "Updated": "2026-11-22T19:00:00-05:00"},
+{"Title": "Greenland - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.grl.html", "Published": "2026-11-22T19:00:00-05:00", "Updated": "2026-11-22T19:00:00-05:00"},
+{"Title": "Iran - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.irn.html", "Published": "2026-10-22T20:00:00-04:00", "Updated": "2026-10-22T20:00:00-04:00"},
+{"Title": "Syria - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.syr.html", "Published": "2026-10-22T20:00:00-04:00", "Updated": "2026-10-22T20:00:00-04:00"},
+{"Title": "Yemen - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.yem.html", "Published": "2026-10-22T20:00:00-04:00", "Updated": "2026-10-22T20:00:00-04:00"},
+{"Title": "Bahrain - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bhr.html", "Published": "2026-10-22T20:00:00-04:00", "Updated": "2026-10-22T20:00:00-04:00"},
+{"Title": "Jordan - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.jor.html", "Published": "2026-10-22T20:00:00-04:00", "Updated": "2026-10-22T20:00:00-04:00"},
+{"Title": "Lebanon - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lbn.html", "Published": "2026-10-22T20:00:00-04:00", "Updated": "2026-10-22T20:00:00-04:00"},
+{"Title": "Saudi Arabia - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sau.html", "Published": "2026-10-22T20:00:00-04:00", "Updated": "2026-10-22T20:00:00-04:00"},
+{"Title": "Kuwait - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kwt.html", "Published": "2026-10-22T20:00:00-04:00", "Updated": "2026-10-22T20:00:00-04:00"},
+{"Title": "Iraq - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.irq.html", "Published": "2026-10-22T20:00:00-04:00", "Updated": "2026-10-22T20:00:00-04:00"},
+{"Title": "Qatar - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.qat.html", "Published": "2026-10-22T20:00:00-04:00", "Updated": "2026-10-22T20:00:00-04:00"},
+{"Title": "Israel - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.isr.html", "Published": "2026-10-22T20:00:00-04:00", "Updated": "2026-10-22T20:00:00-04:00"},
+{"Title": "France - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fra.html", "Published": "2026-10-20T20:00:00-04:00", "Updated": "2026-10-20T20:00:00-04:00"},
+{"Title": "China - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.chn.html", "Published": "2026-10-18T20:00:00-04:00", "Updated": "2026-10-18T20:00:00-04:00"},
+{"Title": "Kenya - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ken.html", "Published": "2026-10-18T20:00:00-04:00", "Updated": "2026-10-18T20:00:00-04:00"},
+{"Title": "Tanzania - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tza.html", "Published": "2026-10-15T20:00:00-04:00", "Updated": "2026-10-15T20:00:00-04:00"},
+{"Title": "Cambodia - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.khm.html", "Published": "2026-09-14T20:00:00-04:00", "Updated": "2026-09-14T20:00:00-04:00"},
+{"Title": "Italy - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ita.html", "Published": "2026-09-09T20:00:00-04:00", "Updated": "2026-09-09T20:00:00-04:00"},
+{"Title": "North Macedonia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mkd.html", "Published": "2026-09-09T20:00:00-04:00", "Updated": "2026-09-09T20:00:00-04:00"},
+{"Title": "Curaçao - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cuw.html", "Published": "2026-09-08T20:00:00-04:00", "Updated": "2026-09-08T20:00:00-04:00"},
+{"Title": "United Kingdom - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gbr.html", "Published": "2026-09-08T20:00:00-04:00", "Updated": "2026-09-08T20:00:00-04:00"},
+{"Title": "Suriname - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sur.html", "Published": "2026-09-07T20:00:00-04:00", "Updated": "2026-09-07T20:00:00-04:00"},
+{"Title": "Hong Kong - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hkg.html", "Published": "2026-09-03T20:00:00-04:00", "Updated": "2026-09-03T20:00:00-04:00"},
+{"Title": "São Tomé and Príncipe - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.stp.html", "Published": "2026-09-03T20:00:00-04:00", "Updated": "2026-09-03T20:00:00-04:00"},
+{"Title": "Nepal - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.npl.html", "Published": "2026-09-03T20:00:00-04:00", "Updated": "2026-09-03T20:00:00-04:00"},
+{"Title": "Morocco - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mar.html", "Published": "2026-09-03T20:00:00-04:00", "Updated": "2026-09-03T20:00:00-04:00"},
+{"Title": "Peru - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.per.html", "Published": "2026-09-03T20:00:00-04:00", "Updated": "2026-09-03T20:00:00-04:00"},
+{"Title": "Tajikistan - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tjk.html", "Published": "2026-09-03T20:00:00-04:00", "Updated": "2026-09-03T20:00:00-04:00"},
+{"Title": "Bhutan - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.btn.html", "Published": "2026-09-03T20:00:00-04:00", "Updated": "2026-09-03T20:00:00-04:00"},
+{"Title": "Macau - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mac.html", "Published": "2026-09-03T20:00:00-04:00", "Updated": "2026-09-03T20:00:00-04:00"},
+{"Title": "Philippines - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.phl.html", "Published": "2026-08-31T20:00:00-04:00", "Updated": "2026-08-31T20:00:00-04:00"},
+{"Title": "Brazil - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bra.html", "Published": "2026-08-30T20:00:00-04:00", "Updated": "2026-08-30T20:00:00-04:00"},
+{"Title": "Libya - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lby.html", "Published": "2026-08-30T20:00:00-04:00", "Updated": "2026-08-30T20:00:00-04:00"},
+{"Title": "Ukraine - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ukr.html", "Published": "2026-08-27T20:00:00-04:00", "Updated": "2026-08-27T20:00:00-04:00"},
+{"Title": "Serbia - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.srb.html", "Published": "2026-08-26T20:00:00-04:00", "Updated": "2026-08-26T20:00:00-04:00"},
+{"Title": "Ethiopia - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.eth.html", "Published": "2026-08-26T20:00:00-04:00", "Updated": "2026-08-26T20:00:00-04:00"},
+{"Title": "Bosnia and Herzegovina - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bih.html", "Published": "2026-08-26T20:00:00-04:00", "Updated": "2026-08-26T20:00:00-04:00"},
+{"Title": "Montenegro - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mne.html", "Published": "2026-08-26T20:00:00-04:00", "Updated": "2026-08-26T20:00:00-04:00"},
+{"Title": "Gaza - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.xgz.html", "Published": "2026-08-25T20:00:00-04:00", "Updated": "2026-08-25T20:00:00-04:00"},
+{"Title": "Guyana - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.guy.html", "Published": "2026-08-25T20:00:00-04:00", "Updated": "2026-08-25T20:00:00-04:00"},
+{"Title": "Albania - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.alb.html", "Published": "2026-08-25T20:00:00-04:00", "Updated": "2026-08-25T20:00:00-04:00"},
+{"Title": "The West Bank - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.xwb.html", "Published": "2026-08-25T20:00:00-04:00", "Updated": "2026-08-25T20:00:00-04:00"},
+{"Title": "Algeria - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dza.html", "Published": "2026-08-24T20:00:00-04:00", "Updated": "2026-08-24T20:00:00-04:00"},
+{"Title": "Honduras - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hnd.html", "Published": "2026-08-24T20:00:00-04:00", "Updated": "2026-08-24T20:00:00-04:00"},
+{"Title": "Kosovo - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.xks.html", "Published": "2026-08-24T20:00:00-04:00", "Updated": "2026-08-24T20:00:00-04:00"},
+{"Title": "Sint Maarten - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sxm.html", "Published": "2026-08-23T20:00:00-04:00", "Updated": "2026-08-23T20:00:00-04:00"},
+{"Title": "Turkmenistan - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tkm.html", "Published": "2026-08-20T20:00:00-04:00", "Updated": "2026-08-20T20:00:00-04:00"},
+{"Title": "Mozambique - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.moz.html", "Published": "2026-08-20T20:00:00-04:00", "Updated": "2026-08-20T20:00:00-04:00"},
+{"Title": "Austria - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aut.html", "Published": "2026-08-20T20:00:00-04:00", "Updated": "2026-08-20T20:00:00-04:00"},
+{"Title": "Guadeloupe - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.glp.html", "Published": "2026-08-19T20:00:00-04:00", "Updated": "2026-08-19T20:00:00-04:00"},
+{"Title": "Saint Barthelemy - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.blm.html", "Published": "2026-08-19T20:00:00-04:00", "Updated": "2026-08-19T20:00:00-04:00"},
+{"Title": "Bonaire - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bes.html", "Published": "2026-08-19T20:00:00-04:00", "Updated": "2026-08-19T20:00:00-04:00"},
+{"Title": "Saba and Sint Eustatius - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.xqx.html", "Published": "2026-08-19T20:00:00-04:00", "Updated": "2026-08-19T20:00:00-04:00"},
+{"Title": "Aruba - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.abw.html", "Published": "2026-08-19T20:00:00-04:00", "Updated": "2026-08-19T20:00:00-04:00"},
+{"Title": "Martinique - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mtq.html", "Published": "2026-08-19T20:00:00-04:00", "Updated": "2026-08-19T20:00:00-04:00"},
+{"Title": "Panama - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pan.html", "Published": "2026-08-18T20:00:00-04:00", "Updated": "2026-08-18T20:00:00-04:00"},
+{"Title": "Paraguay - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pry.html", "Published": "2026-08-18T20:00:00-04:00", "Updated": "2026-08-18T20:00:00-04:00"},
+{"Title": "Chile - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.chl.html", "Published": "2026-08-18T20:00:00-04:00", "Updated": "2026-08-18T20:00:00-04:00"},
+{"Title": "Mauritania - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mrt.html", "Published": "2026-08-17T20:00:00-04:00", "Updated": "2026-08-17T20:00:00-04:00"},
+{"Title": "Liechtenstein - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lie.html", "Published": "2026-08-17T20:00:00-04:00", "Updated": "2026-08-17T20:00:00-04:00"},
+{"Title": "Ecuador - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ecu.html", "Published": "2026-08-17T20:00:00-04:00", "Updated": "2026-08-17T20:00:00-04:00"},
+{"Title": "Bolivia - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bol.html", "Published": "2026-08-17T20:00:00-04:00", "Updated": "2026-08-17T20:00:00-04:00"},
+{"Title": "Australia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aus.html", "Published": "2026-08-17T20:00:00-04:00", "Updated": "2026-08-17T20:00:00-04:00"},
+{"Title": "Kazakhstan - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kaz.html", "Published": "2026-08-17T20:00:00-04:00", "Updated": "2026-08-17T20:00:00-04:00"},
+{"Title": "Netherlands - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nld.html", "Published": "2026-08-17T20:00:00-04:00", "Updated": "2026-08-17T20:00:00-04:00"},
+{"Title": "Switzerland  - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.che.html", "Published": "2026-08-13T20:00:00-04:00", "Updated": "2026-08-13T20:00:00-04:00"},
+{"Title": "French Saint Martin - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.maf.html", "Published": "2026-08-13T20:00:00-04:00", "Updated": "2026-08-13T20:00:00-04:00"},
+{"Title": "Spain - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.esp.html", "Published": "2026-07-31T20:00:00-04:00", "Updated": "2026-07-31T20:00:00-04:00"},
+{"Title": "Bangladesh - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bgd.html", "Published": "2026-07-29T20:00:00-04:00", "Updated": "2026-07-29T20:00:00-04:00"},
+{"Title": "Mongolia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mng.html", "Published": "2026-07-28T20:00:00-04:00", "Updated": "2026-07-28T20:00:00-04:00"},
+{"Title": "Uruguay - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ury.html", "Published": "2026-07-27T20:00:00-04:00", "Updated": "2026-07-27T20:00:00-04:00"},
+{"Title": "The Bahamas - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bhs.html", "Published": "2026-07-27T20:00:00-04:00", "Updated": "2026-07-27T20:00:00-04:00"},
+{"Title": "Laos - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lao.html", "Published": "2026-07-27T20:00:00-04:00", "Updated": "2026-07-27T20:00:00-04:00"},
+{"Title": "Belgium - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bel.html", "Published": "2026-07-22T20:00:00-04:00", "Updated": "2026-07-22T20:00:00-04:00"},
+{"Title": "Democratic Republic of the Congo - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cod.html", "Published": "2026-07-14T20:00:00-04:00", "Updated": "2026-07-14T20:00:00-04:00"},
+{"Title": "Saint Lucia - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lca.html", "Published": "2026-07-09T20:00:00-04:00", "Updated": "2026-07-09T20:00:00-04:00"},
+{"Title": "Argentina - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.arg.html", "Published": "2026-07-09T20:00:00-04:00", "Updated": "2026-07-09T20:00:00-04:00"},
+{"Title": "Eswatini - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.swz.html", "Published": "2026-07-09T20:00:00-04:00", "Updated": "2026-07-09T20:00:00-04:00"},
+{"Title": "Malta - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mlt.html", "Published": "2026-07-08T20:00:00-04:00", "Updated": "2026-07-08T20:00:00-04:00"},
+{"Title": "Niger - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ner.html", "Published": "2026-07-08T20:00:00-04:00", "Updated": "2026-07-08T20:00:00-04:00"},
+{"Title": "French Guiana - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.guf.html", "Published": "2026-07-07T20:00:00-04:00", "Updated": "2026-07-07T20:00:00-04:00"},
+{"Title": "Federated States of Micronesia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fsm.html", "Published": "2026-07-06T20:00:00-04:00", "Updated": "2026-07-06T20:00:00-04:00"},
+{"Title": "Saint Vincent and the Grenadines - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vct.html", "Published": "2026-07-06T20:00:00-04:00", "Updated": "2026-07-06T20:00:00-04:00"},
+{"Title": "Turks and Caicos Islands - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tca.html", "Published": "2026-07-06T20:00:00-04:00", "Updated": "2026-07-06T20:00:00-04:00"},
+{"Title": "Ghana - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gha.html", "Published": "2026-07-06T20:00:00-04:00", "Updated": "2026-07-06T20:00:00-04:00"},
+{"Title": "Indonesia - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.idn.html", "Published": "2026-07-06T20:00:00-04:00", "Updated": "2026-07-06T20:00:00-04:00"},
+{"Title": "Moldova - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mda.html", "Published": "2026-07-06T20:00:00-04:00", "Updated": "2026-07-06T20:00:00-04:00"},
+{"Title": "Samoa - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.wsm.html", "Published": "2026-07-06T20:00:00-04:00", "Updated": "2026-07-06T20:00:00-04:00"},
+{"Title": "Montserrat - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.msr.html", "Published": "2026-07-06T20:00:00-04:00", "Updated": "2026-07-06T20:00:00-04:00"},
+{"Title": "Saint Kitts and Nevis - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kna.html", "Published": "2026-07-06T20:00:00-04:00", "Updated": "2026-07-06T20:00:00-04:00"},
+{"Title": "Thailand - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tha.html", "Published": "2026-07-06T20:00:00-04:00", "Updated": "2026-07-06T20:00:00-04:00"},
+{"Title": "Norway - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nor.html", "Published": "2026-07-05T20:00:00-04:00", "Updated": "2026-07-05T20:00:00-04:00"},
+{"Title": "Venezuela - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ven.html", "Published": "2026-06-26T20:00:00-04:00", "Updated": "2026-06-26T20:00:00-04:00"},
+{"Title": "El Salvador - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.slv.html", "Published": "2026-06-24T20:00:00-04:00", "Updated": "2026-06-24T20:00:00-04:00"},
+{"Title": "Vietnam - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vnm.html", "Published": "2026-06-23T20:00:00-04:00", "Updated": "2026-06-23T20:00:00-04:00"},
+{"Title": "Jamaica - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.jam.html", "Published": "2026-06-22T20:00:00-04:00", "Updated": "2026-06-22T20:00:00-04:00"},
+{"Title": "Lesotho - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lso.html", "Published": "2026-06-16T20:00:00-04:00", "Updated": "2026-06-16T20:00:00-04:00"},
+{"Title": "Botswana - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bwa.html", "Published": "2026-06-16T20:00:00-04:00", "Updated": "2026-06-16T20:00:00-04:00"},
+{"Title": "Pakistan - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pak.html", "Published": "2026-06-15T20:00:00-04:00", "Updated": "2026-06-15T20:00:00-04:00"},
+{"Title": "Nigeria - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nga.html", "Published": "2026-06-11T20:00:00-04:00", "Updated": "2026-06-11T20:00:00-04:00"},
+{"Title": "Turkey - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tur.html", "Published": "2026-06-08T20:00:00-04:00", "Updated": "2026-06-08T20:00:00-04:00"},
+{"Title": "Mali - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mli.html", "Published": "2026-06-07T20:00:00-04:00", "Updated": "2026-06-07T20:00:00-04:00"},
+{"Title": "Canada - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.can.html", "Published": "2026-06-04T20:00:00-04:00", "Updated": "2026-06-04T20:00:00-04:00"},
+{"Title": "Uganda - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.uga.html", "Published": "2026-06-03T20:00:00-04:00", "Updated": "2026-06-03T20:00:00-04:00"},
+{"Title": "Rwanda - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.rwa.html", "Published": "2026-06-03T20:00:00-04:00", "Updated": "2026-06-03T20:00:00-04:00"},
+{"Title": "Cyprus - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cyp.html", "Published": "2026-05-31T20:00:00-04:00", "Updated": "2026-05-31T20:00:00-04:00"},
+{"Title": "Mexico Travel Advisory - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mex.html", "Published": "2026-05-28T20:00:00-04:00", "Updated": "2026-05-28T20:00:00-04:00"},
+{"Title": "British Virgin Islands - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vgb.html", "Published": "2026-05-21T20:00:00-04:00", "Updated": "2026-05-21T20:00:00-04:00"},
+{"Title": "Anguilla - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aia.html", "Published": "2026-05-21T20:00:00-04:00", "Updated": "2026-05-21T20:00:00-04:00"},
+{"Title": "Somalia - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.som.html", "Published": "2026-05-20T20:00:00-04:00", "Updated": "2026-05-20T20:00:00-04:00"},
+{"Title": "Tunisia - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tun.html", "Published": "2026-05-20T20:00:00-04:00", "Updated": "2026-05-20T20:00:00-04:00"},
+{"Title": "Andorra - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.and.html", "Published": "2026-05-20T20:00:00-04:00", "Updated": "2026-05-20T20:00:00-04:00"},
+{"Title": "Timor-Leste - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tls.html", "Published": "2026-05-20T20:00:00-04:00", "Updated": "2026-05-20T20:00:00-04:00"},
+{"Title": "Cayman Islands - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cym.html", "Published": "2026-05-20T20:00:00-04:00", "Updated": "2026-05-20T20:00:00-04:00"},
+{"Title": "Marshall Islands - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mhl.html", "Published": "2026-05-20T20:00:00-04:00", "Updated": "2026-05-20T20:00:00-04:00"},
+{"Title": "New Caledonia - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ncl.html", "Published": "2026-05-20T20:00:00-04:00", "Updated": "2026-05-20T20:00:00-04:00"},
+{"Title": "Dominica - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dma.html", "Published": "2026-05-19T20:00:00-04:00", "Updated": "2026-05-19T20:00:00-04:00"},
+{"Title": "Croatia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hrv.html", "Published": "2026-05-17T20:00:00-04:00", "Updated": "2026-05-17T20:00:00-04:00"},
+{"Title": "Sweden - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.swe.html", "Published": "2026-05-17T20:00:00-04:00", "Updated": "2026-05-17T20:00:00-04:00"},
+{"Title": "South Sudan - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ssd.html", "Published": "2026-05-16T20:00:00-04:00", "Updated": "2026-05-16T20:00:00-04:00"},
+{"Title": "Sudan - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sdn.html", "Published": "2026-05-14T20:00:00-04:00", "Updated": "2026-05-14T20:00:00-04:00"},
+{"Title": "Slovenia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.svn.html", "Published": "2026-05-14T20:00:00-04:00", "Updated": "2026-05-14T20:00:00-04:00"},
+{"Title": "Cameroon - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cmr.html", "Published": "2026-05-14T20:00:00-04:00", "Updated": "2026-05-14T20:00:00-04:00"},
+{"Title": "Namibia - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nam.html", "Published": "2026-05-14T20:00:00-04:00", "Updated": "2026-05-14T20:00:00-04:00"},
+{"Title": "Brunei - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.brn.html", "Published": "2026-05-13T20:00:00-04:00", "Updated": "2026-05-13T20:00:00-04:00"},
+{"Title": "Malawi - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mwi.html", "Published": "2026-05-13T20:00:00-04:00", "Updated": "2026-05-13T20:00:00-04:00"},
+{"Title": "Nicaragua - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nic.html", "Published": "2026-05-13T20:00:00-04:00", "Updated": "2026-05-13T20:00:00-04:00"},
+{"Title": "Burma - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mmr.html", "Published": "2026-05-07T20:00:00-04:00", "Updated": "2026-05-07T20:00:00-04:00"},
+{"Title": "Iceland - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.isl.html", "Published": "2026-05-04T20:00:00-04:00", "Updated": "2026-05-04T20:00:00-04:00"},
+{"Title": "Burkina Faso - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bfa.html", "Published": "2026-05-03T20:00:00-04:00", "Updated": "2026-05-03T20:00:00-04:00"},
+{"Title": "New Zealand - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nzl.html", "Published": "2026-04-28T20:00:00-04:00", "Updated": "2026-04-28T20:00:00-04:00"},
+{"Title": "Lithuania - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ltu.html", "Published": "2026-04-27T20:00:00-04:00", "Updated": "2026-04-27T20:00:00-04:00"},
+{"Title": "Azerbaijan - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aze.html", "Published": "2026-04-27T20:00:00-04:00", "Updated": "2026-04-27T20:00:00-04:00"},
+{"Title": "Chad - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tcd.html", "Published": "2026-04-27T20:00:00-04:00", "Updated": "2026-04-27T20:00:00-04:00"},
+{"Title": "Hungary - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hun.html", "Published": "2026-04-14T20:00:00-04:00", "Updated": "2026-04-14T20:00:00-04:00"},
+{"Title": "Luxembourg - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lux.html", "Published": "2026-04-07T20:00:00-04:00", "Updated": "2026-04-07T20:00:00-04:00"},
+{"Title": "Costa Rica - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cri.html", "Published": "2026-04-01T20:00:00-04:00", "Updated": "2026-04-01T20:00:00-04:00"},
+{"Title": "Latvia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lva.html", "Published": "2026-03-31T20:00:00-04:00", "Updated": "2026-03-31T20:00:00-04:00"},
+{"Title": "Estonia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.est.html", "Published": "2026-03-30T20:00:00-04:00", "Updated": "2026-03-30T20:00:00-04:00"},
+{"Title": "Colombia - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.col.html", "Published": "2026-03-30T20:00:00-04:00", "Updated": "2026-03-30T20:00:00-04:00"},
+{"Title": "Gabon - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gab.html", "Published": "2026-03-29T20:00:00-04:00", "Updated": "2026-03-29T20:00:00-04:00"},
+{"Title": "Ireland - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.irl.html", "Published": "2026-03-19T20:00:00-04:00", "Updated": "2026-03-19T20:00:00-04:00"},
+{"Title": "Finland - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fin.html", "Published": "2026-03-12T20:00:00-04:00", "Updated": "2026-03-12T20:00:00-04:00"},
+{"Title": "Belize - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.blz.html", "Published": "2026-03-11T20:00:00-04:00", "Updated": "2026-03-11T20:00:00-04:00"},
+{"Title": "Singapore - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sgp.html", "Published": "2026-03-08T20:00:00-04:00", "Updated": "2026-03-08T20:00:00-04:00"},
+{"Title": "Togo - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tgo.html", "Published": "2026-03-08T20:00:00-04:00", "Updated": "2026-03-08T20:00:00-04:00"},
+{"Title": "Angola - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ago.html", "Published": "2026-03-04T19:00:00-05:00", "Updated": "2026-03-04T19:00:00-05:00"},
+{"Title": "Guinea - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gin.html", "Published": "2026-02-24T19:00:00-05:00", "Updated": "2026-02-24T19:00:00-05:00"},
+{"Title": "Malaysia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mys.html", "Published": "2026-02-21T19:00:00-05:00", "Updated": "2026-02-21T19:00:00-05:00"},
+{"Title": "Côte d’Ivoire - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.civ.html", "Published": "2026-02-17T19:00:00-05:00", "Updated": "2026-02-17T19:00:00-05:00"},
+{"Title": "Slovakia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.svk.html", "Published": "2026-02-11T19:00:00-05:00", "Updated": "2026-02-11T19:00:00-05:00"},
+{"Title": "The Kyrgyz Republic - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kgz.html", "Published": "2026-02-09T19:00:00-05:00", "Updated": "2026-02-09T19:00:00-05:00"},
+{"Title": "Uzbekistan - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.uzb.html", "Published": "2026-01-25T19:00:00-05:00", "Updated": "2026-01-25T19:00:00-05:00"},
+{"Title": "The Gambia - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gmb.html", "Published": "2026-01-15T19:00:00-05:00", "Updated": "2026-01-15T19:00:00-05:00"},
+{"Title": "Central African Republic - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.caf.html", "Published": "2026-01-14T19:00:00-05:00", "Updated": "2026-01-14T19:00:00-05:00"},
+{"Title": "Comoros - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.com.html", "Published": "2026-01-11T19:00:00-05:00", "Updated": "2026-01-11T19:00:00-05:00"},
+{"Title": "Czechia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cze.html", "Published": "2026-01-07T19:00:00-05:00", "Updated": "2026-01-07T19:00:00-05:00"},
+{"Title": "Palau - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.plw.html", "Published": "2026-01-06T19:00:00-05:00", "Updated": "2026-01-06T19:00:00-05:00"},
+{"Title": "Benin - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ben.html", "Published": "2026-01-06T19:00:00-05:00", "Updated": "2026-01-06T19:00:00-05:00"},
+{"Title": "Grenada - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.grd.html", "Published": "2026-01-04T19:00:00-05:00", "Updated": "2026-01-04T19:00:00-05:00"},
+{"Title": "Russia - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.rus.html", "Published": "2025-12-28T19:00:00-05:00", "Updated": "2025-12-28T19:00:00-05:00"},
+{"Title": "Belarus - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.blr.html", "Published": "2025-12-28T19:00:00-05:00", "Updated": "2025-12-28T19:00:00-05:00"},
+{"Title": "Portugal - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.prt.html", "Published": "2025-12-22T19:00:00-05:00", "Updated": "2025-12-22T19:00:00-05:00"},
+{"Title": "Cabo Verde - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cpv.html", "Published": "2025-12-17T19:00:00-05:00", "Updated": "2025-12-17T19:00:00-05:00"},
+{"Title": "Guinea-Bissau - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gnb.html", "Published": "2025-12-10T19:00:00-05:00", "Updated": "2025-12-10T19:00:00-05:00"},
+{"Title": "Liberia - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lbr.html", "Published": "2025-12-10T19:00:00-05:00", "Updated": "2025-12-10T19:00:00-05:00"},
+{"Title": "Seychelles - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.syc.html", "Published": "2025-12-08T19:00:00-05:00", "Updated": "2025-12-08T19:00:00-05:00"},
+{"Title": "Mauritius - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mus.html", "Published": "2025-12-07T19:00:00-05:00", "Updated": "2025-12-07T19:00:00-05:00"},
+{"Title": "Madagascar - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mdg.html", "Published": "2025-12-04T19:00:00-05:00", "Updated": "2025-12-04T19:00:00-05:00"},
+{"Title": "Senegal - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sen.html", "Published": "2025-11-30T19:00:00-05:00", "Updated": "2025-11-30T19:00:00-05:00"},
+{"Title": "Taiwan - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.twn.html", "Published": "2025-11-24T19:00:00-05:00", "Updated": "2025-11-24T19:00:00-05:00"},
+{"Title": "Greece - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.grc.html", "Published": "2025-10-22T20:00:00-04:00", "Updated": "2025-10-22T20:00:00-04:00"},
+{"Title": "Romania - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.rou.html", "Published": "2025-10-13T20:00:00-04:00", "Updated": "2025-10-13T20:00:00-04:00"},
+{"Title": "Sri Lanka - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lka.html", "Published": "2025-10-13T20:00:00-04:00", "Updated": "2025-10-13T20:00:00-04:00"},
+{"Title": "Bulgaria - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bgr.html", "Published": "2025-10-08T20:00:00-04:00", "Updated": "2025-10-08T20:00:00-04:00"},
+{"Title": "Equatorial Guinea - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gnq.html", "Published": "2025-10-06T20:00:00-04:00", "Updated": "2025-10-06T20:00:00-04:00"},
+{"Title": "Maldives - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mdv.html", "Published": "2025-10-06T20:00:00-04:00", "Updated": "2025-10-06T20:00:00-04:00"},
+{"Title": "Antarctica - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ata.html", "Published": "2025-09-22T20:00:00-04:00", "Updated": "2025-09-22T20:00:00-04:00"},
+{"Title": "Sierra Leone - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sle.html", "Published": "2025-09-14T20:00:00-04:00", "Updated": "2025-09-14T20:00:00-04:00"},
+{"Title": "Armenia - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.arm.html", "Published": "2025-09-04T20:00:00-04:00", "Updated": "2025-09-04T20:00:00-04:00"},
+{"Title": "India - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ind.html", "Published": "2025-06-15T20:00:00-04:00", "Updated": "2025-06-15T20:00:00-04:00"},
+{"Title": "Dominican Republic - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dom.html", "Published": "2025-06-11T20:00:00-04:00", "Updated": "2025-06-11T20:00:00-04:00"},
+{"Title": "Poland - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pol.html", "Published": "2025-06-04T20:00:00-04:00", "Updated": "2025-06-04T20:00:00-04:00"},
+{"Title": "South Korea - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kor.html", "Published": "2025-05-27T20:00:00-04:00", "Updated": "2025-05-27T20:00:00-04:00"},
+{"Title": "South Africa - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.zaf.html", "Published": "2025-05-26T20:00:00-04:00", "Updated": "2025-05-26T20:00:00-04:00"},
+{"Title": "Vanuatu - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vut.html", "Published": "2025-05-21T20:00:00-04:00", "Updated": "2025-05-21T20:00:00-04:00"},
+{"Title": "Germany - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.deu.html", "Published": "2025-05-12T20:00:00-04:00", "Updated": "2025-05-12T20:00:00-04:00"},
+{"Title": "Burundi - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bdi.html", "Published": "2025-04-28T20:00:00-04:00", "Updated": "2025-04-28T20:00:00-04:00"},
+{"Title": "Papua New Guinea - Level 3: Reconsider Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.png.html", "Published": "2025-04-28T20:00:00-04:00", "Updated": "2025-04-28T20:00:00-04:00"},
+{"Title": "Solomon Islands - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.slb.html", "Published": "2025-04-28T20:00:00-04:00", "Updated": "2025-04-28T20:00:00-04:00"},
+{"Title": "North Korea - Level 4: Do Not Travel", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.prk.html", "Published": "2025-04-28T20:00:00-04:00", "Updated": "2025-04-28T20:00:00-04:00"},
+{"Title": "Georgia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.geo.html", "Published": "2025-03-12T20:00:00-04:00", "Updated": "2025-03-12T20:00:00-04:00"},
+{"Title": "Tonga - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ton.html", "Published": "2024-12-01T19:00:00-05:00", "Updated": "2024-12-01T19:00:00-05:00"},
+{"Title": "Kiribati - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kir.html", "Published": "2024-12-01T19:00:00-05:00", "Updated": "2024-12-01T19:00:00-05:00"},
+{"Title": "Tuvalu - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tuv.html", "Published": "2024-12-01T19:00:00-05:00", "Updated": "2024-12-01T19:00:00-05:00"},
+{"Title": "Fiji - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fji.html", "Published": "2024-12-01T19:00:00-05:00", "Updated": "2024-12-01T19:00:00-05:00"},
+{"Title": "French Polynesia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pyf.html", "Published": "2024-12-01T19:00:00-05:00", "Updated": "2024-12-01T19:00:00-05:00"},
+{"Title": "Naoero - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nru.html", "Published": "2024-12-01T19:00:00-05:00", "Updated": "2024-12-01T19:00:00-05:00"},
+{"Title": "Tonga - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories/tonga-travel-advisory.html", "Published": "2024-12-01T19:00:00-05:00", "Updated": "2024-12-01T19:00:00-05:00"},
+{"Title": "Republic of Congo - Level 2: Exercise Increased Caution", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cog.html", "Published": "2024-10-01T20:00:00-04:00", "Updated": "2024-10-01T20:00:00-04:00"},
+{"Title": "French West Indies - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories/french-west-indies-travel-advisory.html", "Published": "2024-08-21T20:00:00-04:00", "Updated": "2024-08-21T20:00:00-04:00"},
+{"Title": "Zambia - Level 1: Exercise Normal Precautions", "Link": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.zmb.html", "Published": "2023-07-30T20:00:00-04:00", "Updated": "2023-07-30T20:00:00-04:00"}
 ]
