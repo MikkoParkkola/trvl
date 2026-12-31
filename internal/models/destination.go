@@ -1,5 +1,10 @@
 package models
 
+import (
+	"fmt"
+	"strings"
+)
+
 // DestinationInfo aggregates travel intelligence for a city or region.
 type DestinationInfo struct {
 	Location string       `json:"location"`
@@ -12,6 +17,16 @@ type DestinationInfo struct {
 	// Note, when set, says the destination feeds are absent for this answer: the other fields are
 	// empty, not "nothing to report", and must not be shown as data.
 	Note string `json:"note,omitempty"`
+	// Missing names the facts that could not be loaded: country, currency, holidays, safety, weather.
+	Missing []string `json:"missing,omitempty"`
+}
+
+// MissingLine tells a reader which facts could not be loaded; empty when all were.
+func (d *DestinationInfo) MissingLine() string {
+	if len(d.Missing) == 0 {
+		return ""
+	}
+	return "Not available: " + strings.Join(d.Missing, ", ")
 }
 
 // CountryInfo holds basic facts about a country.
@@ -48,17 +63,31 @@ type Holiday struct {
 
 // SafetyInfo holds travel advisory information.
 type SafetyInfo struct {
-	Level       float64 `json:"level"`    // 1-5 scale
-	Advisory    string  `json:"advisory"` // e.g. "exercise normal caution"
+	Level       float64 `json:"level,omitempty"`     // 1 (lowest risk) to LevelMax; absent when there is none
+	LevelMax    int     `json:"level_max,omitempty"` // top of the scale
+	Advisory    string  `json:"advisory"`            // e.g. "Exercise Increased Caution"
 	Source      string  `json:"source"`
 	LastUpdated string  `json:"last_updated"`
+	URL         string  `json:"url,omitempty"` // the full advice
+}
+
+// Summary is the advice in one line: its level and date when there is one, and always its source.
+func (s SafetyInfo) Summary() string {
+	line, origin := s.Advisory, s.Source
+	if s.Level > 0 {
+		line = fmt.Sprintf("Level %.0f of %d - %s", s.Level, s.LevelMax, s.Advisory)
+	}
+	if s.LastUpdated != "" {
+		origin += ", updated " + s.LastUpdated
+	}
+	return line + " (" + origin + ")"
 }
 
 // CurrencyInfo holds exchange rate data for the destination.
 type CurrencyInfo struct {
 	LocalCurrency string  `json:"local_currency"`
-	ExchangeRate  float64 `json:"exchange_rate"` // vs EUR
-	BaseCurrency  string  `json:"base_currency"` // EUR
+	ExchangeRate  float64 `json:"exchange_rate,omitempty"` // vs EUR; absent when the source has none
+	BaseCurrency  string  `json:"base_currency"`           // EUR
 	// Attribution is the credit line for the rate source; empty when no rate is shown.
 	Attribution string `json:"attribution,omitempty"`
 }

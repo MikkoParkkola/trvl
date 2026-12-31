@@ -233,7 +233,7 @@ func TestDestinationSummary_FullInfo(t *testing.T) {
 				TempLow:     22,
 			},
 		},
-		Safety:   models.SafetyInfo{Level: 1.5, Advisory: "Exercise normal caution", Source: "Travel Advisory"},
+		Safety:   models.SafetyInfo{Level: 1, LevelMax: 4, Advisory: "Exercise Normal Precautions", Source: "US State Department"},
 		Currency: models.CurrencyInfo{LocalCurrency: "JPY", ExchangeRate: 165.50},
 		Holidays: []models.Holiday{{Name: "Test1"}, {Name: "Test2"}},
 	}
@@ -248,7 +248,7 @@ func TestDestinationSummary_FullInfo(t *testing.T) {
 	if !strings.Contains(summary, "Sunny") {
 		t.Error("summary should contain weather")
 	}
-	if !strings.Contains(summary, "1.5") {
+	if !strings.Contains(summary, "Level 1 of 4") {
 		t.Error("summary should contain safety level")
 	}
 	if !strings.Contains(summary, "JPY") {

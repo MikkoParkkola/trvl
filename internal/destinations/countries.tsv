@@ -1,0 +1,254 @@
+# Country facts. Source: Wikidata (CC0), read 2026-12-31, corrected by hand.
+# Query: every item with an ISO 3166-1 alpha-2 code (P297), with its capital (P36), currency (P38), official language (P37) and continent (P30).
+# The currency a visitor uses most comes first. Languages are the main spoken ones, not every official one.
+# code	name	capital	currencies	languages	region
+AD	Andorra	Andorra la Vella	EUR	Catalan	Europe
+AE	United Arab Emirates	Abu Dhabi	AED	Arabic	Asia
+AF	Afghanistan	Kabul	AFN	Dari|Pashto	Asia
+AG	Antigua and Barbuda	St. John's	XCD	English	Americas
+AI	Anguilla	The Valley	XCD	English	Americas
+AL	Albania	Tirana	ALL	Albanian	Europe
+AM	Armenia	Yerevan	AMD	Armenian	Asia
+AO	Angola	Luanda	AOA	Portuguese	Africa
+AQ	Antarctica				Antarctic
+AR	Argentina	Buenos Aires	ARS	Spanish	Americas
+AS	American Samoa	Pago Pago	USD	English|Samoan	Oceania
+AT	Austria	Vienna	EUR	German	Europe
+AU	Australia	Canberra	AUD	English	Oceania
+AW	Aruba	Oranjestad	AWG	Dutch|Papiamento	Americas
+AX	Åland Islands	Mariehamn	EUR	Swedish	Europe
+AZ	Azerbaijan	Baku	AZN	Azerbaijani	Asia
+BA	Bosnia and Herzegovina	Sarajevo	BAM	Bosnian|Croatian|Serbian	Europe
+BB	Barbados	Bridgetown	BBD	English	Americas
+BD	Bangladesh	Dhaka	BDT	Bangla	Asia
+BE	Belgium	Brussels	EUR	Dutch|French|German	Europe
+BF	Burkina Faso	Ouagadougou	XOF	Mooré|Dioula|French	Africa
+BG	Bulgaria	Sofia	EUR	Bulgarian	Europe
+BH	Bahrain	Manama	BHD	Arabic	Asia
+BI	Burundi	Gitega	BIF	English|French|Kirundi	Africa
+BJ	Benin	Porto-Novo	XOF	French	Africa
+BL	Saint Barthélemy	Gustavia	EUR	French	Americas
+BM	Bermuda	Hamilton	BMD	English	Americas
+BN	Brunei	Bandar Seri Begawan	BND	Malay|English	Asia
+BO	Bolivia	Sucre	BOB	Spanish|Quechua|Aymara|Guarani	Americas
+BQ	Caribbean Netherlands	Kralendijk	USD	Dutch|English|Papiamento	Americas
+BR	Brazil	Brasília	BRL	Portuguese	Americas
+BS	Bahamas	Nassau	BSD	English	Americas
+BT	Bhutan	Thimphu	BTN|INR	Dzongkha	Asia
+BV	Bouvet Island		NOK		Antarctic
+BW	Botswana	Gaborone	BWP	English	Africa
+BY	Belarus	Minsk	BYN	Belarusian|Russian	Europe
+BZ	Belize	Belmopan	BZD	English	Americas
+CA	Canada	Ottawa	CAD	English|French	Americas
+CC	Cocos (Keeling) Islands	West Island	AUD	English	Oceania
+CD	Democratic Republic of the Congo	Kinshasa	CDF	French	Africa
+CF	Central African Republic	Bangui	XAF	French|Sango	Africa
+CG	Republic of the Congo	Brazzaville	XAF	French	Africa
+CH	Switzerland	Bern	CHF	German|French|Italian|Romansh	Europe
+CI	Ivory Coast	Yamoussoukro	XOF	French	Africa
+CK	Cook Islands	Avarua	NZD	Cook Islands Maori|English	Oceania
+CL	Chile	Santiago	CLP	Spanish	Americas
+CM	Cameroon	Yaoundé	XAF	English|French	Africa
+CN	China	Beijing	CNY	Mandarin Chinese	Asia
+CO	Colombia	Bogotá	COP	Spanish	Americas
+CR	Costa Rica	San José	CRC	Spanish	Americas
+CU	Cuba	Havana	CUP	Spanish	Americas
+CV	Cape Verde	Praia	CVE	Portuguese|Cape Verdean Creole	Africa
+CW	Curaçao	Willemstad	XCG	Dutch|English|Papiamento	Americas
+CX	Christmas Island	Flying Fish Cove	AUD	English	Oceania
+CY	Cyprus	Nicosia	EUR	Greek|Turkish	Europe
+CZ	Czechia	Prague	CZK	Czech	Europe
+DE	Germany	Berlin	EUR	German	Europe
+DJ	Djibouti	Djibouti	DJF	Arabic|French	Africa
+DK	Denmark	Copenhagen	DKK	Danish	Europe
+DM	Dominica	Roseau	XCD	English	Americas
+DO	Dominican Republic	Santo Domingo	DOP	Spanish	Americas
+DZ	Algeria	Algiers	DZD	Arabic|Tamazight	Africa
+EC	Ecuador	Quito	USD	Spanish	Americas
+EE	Estonia	Tallinn	EUR	Estonian	Europe
+EG	Egypt	Cairo	EGP	Arabic	Africa
+EH	Western Sahara		MAD	Arabic	Africa
+ER	Eritrea	Asmara	ERN	Arabic|English|Tigrinya	Africa
+ES	Spain	Madrid	EUR	Spanish|Catalan|Galician|Basque	Europe
+ET	Ethiopia	Addis Ababa	ETB	Amharic	Africa
+FI	Finland	Helsinki	EUR	Finnish|Swedish	Europe
+FJ	Fiji	Suva	FJD	English|Fiji Hindi|Fijian	Oceania
+FK	Falkland Islands	Stanley	FKP	English	Americas
+FM	Federated States of Micronesia	Palikir	USD	English	Oceania
+FO	Faroe Islands	Tórshavn	DKK	Danish|Faroese	Europe
+FR	France	Paris	EUR	French	Europe
+GA	Gabon	Libreville	XAF	French	Africa
+GB	United Kingdom	London	GBP	English	Europe
+GD	Grenada	St. George's	XCD	English	Americas
+GE	Georgia	Tbilisi	GEL	Georgian	Asia
+GF	French Guiana	Cayenne	EUR	French	Americas
+GG	Guernsey	Saint Peter Port	GBP	English	Europe
+GH	Ghana	Accra	GHS	English	Africa
+GI	Gibraltar	Gibraltar	GIP	English	Europe
+GL	Greenland	Nuuk	DKK	Greenlandic	Americas
+GM	Gambia	Banjul	GMD	English	Africa
+GN	Guinea	Conakry	GNF	French	Africa
+GP	Guadeloupe	Basse-Terre	EUR	French	Americas
+GQ	Equatorial Guinea	Ciudad de la Paz	XAF	Spanish|French|Portuguese	Africa
+GR	Greece	Athens	EUR	Greek	Europe
+GS	South Georgia and the South Sandwich Islands	King Edward Point	GBP	English	Antarctic
+GT	Guatemala	Guatemala City	GTQ	Spanish	Americas
+GU	Guam	Hagåtña	USD	Chamorro|English	Oceania
+GW	Guinea-Bissau	Bissau	XOF	Portuguese	Africa
+GY	Guyana	Georgetown	GYD	English	Americas
+HK	Hong Kong		HKD	Chinese|English	Asia
+HM	Heard Island and McDonald Islands		AUD	English	Antarctic
+HN	Honduras	Tegucigalpa	HNL	Spanish	Americas
+HR	Croatia	Zagreb	EUR	Croatian	Europe
+HT	Haiti	Port-au-Prince	HTG	Haitian Creole|French	Americas
+HU	Hungary	Budapest	HUF	Hungarian	Europe
+ID	Indonesia	Jakarta	IDR	Indonesian	Asia
+IE	Ireland	Dublin	EUR	English|Irish	Europe
+IL	Israel	Jerusalem	ILS	Hebrew	Asia
+IM	Isle of Man	Douglas	GBP	English|Manx	Europe
+IN	India	New Delhi	INR	Hindi|English	Asia
+IO	British Indian Ocean Territory		USD	English	Africa
+IQ	Iraq	Baghdad	IQD	Arabic|Kurdish	Asia
+IR	Iran	Tehran	IRR	Persian	Asia
+IS	Iceland	Reykjavík	ISK	Icelandic	Europe
+IT	Italy	Rome	EUR	Italian	Europe
+JE	Jersey	Saint Helier	GBP	English	Europe
+JM	Jamaica	Kingston	JMD	English|Jamaican Patois	Americas
+JO	Jordan	Amman	JOD	Arabic	Asia
+JP	Japan	Tokyo	JPY	Japanese	Asia
+KE	Kenya	Nairobi	KES	Swahili|English	Africa
+KG	Kyrgyzstan	Bishkek	KGS	Kyrgyz|Russian	Asia
+KH	Cambodia	Phnom Penh	KHR	Khmer	Asia
+KI	Kiribati	South Tarawa	AUD	English|Gilbertese	Oceania
+KM	Comoros	Moroni	KMF	Arabic|Comorian|French	Africa
+KN	Saint Kitts and Nevis	Basseterre	XCD	English	Americas
+KP	North Korea	Pyongyang	KPW	Korean	Asia
+KR	South Korea	Seoul	KRW	Korean	Asia
+KW	Kuwait	Kuwait City	KWD	Arabic	Asia
+KY	Cayman Islands	George Town	KYD	English	Americas
+KZ	Kazakhstan	Astana	KZT	Kazakh|Russian	Asia
+LA	Laos	Vientiane	LAK	Lao	Asia
+LB	Lebanon	Beirut	LBP	Arabic	Asia
+LC	Saint Lucia	Castries	XCD	English	Americas
+LI	Liechtenstein	Vaduz	CHF	German	Europe
+LK	Sri Lanka	Sri Jayawardenepura Kotte	LKR	Sinhala|Tamil	Asia
+LR	Liberia	Monrovia	LRD	English	Africa
+LS	Lesotho	Maseru	LSL|ZAR	English|Sesotho	Africa
+LT	Lithuania	Vilnius	EUR	Lithuanian	Europe
+LU	Luxembourg	Luxembourg	EUR	Luxembourgish|French|German	Europe
+LV	Latvia	Riga	EUR	Latvian	Europe
+LY	Libya	Tripoli	LYD	Arabic	Africa
+MA	Morocco	Rabat	MAD	Arabic|Tamazight	Africa
+MC	Monaco	Monaco	EUR	French	Europe
+MD	Moldova	Chișinău	MDL	Romanian	Europe
+ME	Montenegro	Podgorica	EUR	Montenegrin	Europe
+MF	Saint Martin	Marigot	EUR	French	Americas
+MG	Madagascar	Antananarivo	MGA	French|Malagasy	Africa
+MH	Marshall Islands	Majuro	USD	English|Marshallese	Oceania
+MK	North Macedonia	Skopje	MKD	Macedonian|Albanian	Europe
+ML	Mali	Bamako	XOF	Bambara|French	Africa
+MM	Myanmar	Naypyidaw	MMK	Burmese	Asia
+MN	Mongolia	Ulaanbaatar	MNT	Mongolian	Asia
+MO	Macau		MOP	Chinese|Portuguese	Asia
+MP	Northern Mariana Islands	Saipan	USD	Carolinian|Chamorro|English	Oceania
+MQ	Martinique	Fort-de-France	EUR	French	Americas
+MR	Mauritania	Nouakchott	MRU	Arabic|French	Africa
+MS	Montserrat	Brades	XCD	English	Americas
+MT	Malta	Valletta	EUR	Maltese|English	Europe
+MU	Mauritius	Port Louis	MUR	English|French	Africa
+MV	Maldives	Malé	MVR	Dhivehi	Asia
+MW	Malawi	Lilongwe	MWK	English|Chewa	Africa
+MX	Mexico	Mexico City	MXN	Spanish	Americas
+MY	Malaysia	Kuala Lumpur	MYR	Malay	Asia
+MZ	Mozambique	Maputo	MZN	Portuguese	Africa
+NA	Namibia	Windhoek	NAD|ZAR	English	Africa
+NC	New Caledonia	Nouméa	XPF	French	Oceania
+NE	Niger	Niamey	XOF	Hausa|French	Africa
+NF	Norfolk Island	Kingston	AUD	English|Norfuk	Oceania
+NG	Nigeria	Abuja	NGN	English	Africa
+NI	Nicaragua	Managua	NIO	Spanish	Americas
+NL	Netherlands	Amsterdam	EUR	Dutch	Europe
+NO	Norway	Oslo	NOK	Norwegian	Europe
+NP	Nepal	Kathmandu	NPR	Nepali	Asia
+NR	Nauru	Yaren	AUD	English|Nauruan	Oceania
+NU	Niue	Alofi	NZD	English|Niuean	Oceania
+NZ	New Zealand	Wellington	NZD	English|Māori	Oceania
+OM	Oman	Muscat	OMR	Arabic	Asia
+PA	Panama	Panama City	USD|PAB	Spanish	Americas
+PE	Peru	Lima	PEN	Spanish|Quechua|Aymara	Americas
+PF	French Polynesia	Papeete	XPF	French	Oceania
+PG	Papua New Guinea	Port Moresby	PGK	English|Tok Pisin|Hiri Motu	Oceania
+PH	Philippines	Manila	PHP	Filipino|English	Asia
+PK	Pakistan	Islamabad	PKR	Urdu|English	Asia
+PL	Poland	Warsaw	PLN	Polish	Europe
+PM	Saint Pierre and Miquelon	Saint-Pierre	EUR	French	Americas
+PN	Pitcairn Islands	Adamstown	NZD	English|Pitkern	Oceania
+PR	Puerto Rico	San Juan	USD	English|Spanish	Americas
+PS	Palestine	Ramallah	ILS	Arabic	Asia
+PT	Portugal	Lisbon	EUR	Portuguese	Europe
+PW	Palau	Ngerulmud	USD	Palauan|English	Oceania
+PY	Paraguay	Asunción	PYG	Spanish|Guarani	Americas
+QA	Qatar	Doha	QAR	Arabic	Asia
+RE	Réunion	Saint-Denis	EUR	French	Africa
+RO	Romania	Bucharest	RON	Romanian	Europe
+RS	Serbia	Belgrade	RSD	Serbian	Europe
+RU	Russia	Moscow	RUB	Russian	Europe
+RW	Rwanda	Kigali	RWF	Kinyarwanda|English|French|Swahili	Africa
+SA	Saudi Arabia	Riyadh	SAR	Arabic	Asia
+SB	Solomon Islands	Honiara	SBD	English	Oceania
+SC	Seychelles	Victoria	SCR	English|French|Seychellois Creole	Africa
+SD	Sudan	Khartoum	SDG	Arabic|English	Africa
+SE	Sweden	Stockholm	SEK	Swedish	Europe
+SG	Singapore	Singapore	SGD	English|Malay|Mandarin Chinese|Tamil	Asia
+SH	Saint Helena, Ascension and Tristan da Cunha	Jamestown	SHP	English	Africa
+SI	Slovenia	Ljubljana	EUR	Slovene	Europe
+SJ	Svalbard and Jan Mayen	Longyearbyen	NOK	Norwegian	Europe
+SK	Slovakia	Bratislava	EUR	Slovak	Europe
+SL	Sierra Leone	Freetown	SLE	English|Krio	Africa
+SM	San Marino	San Marino	EUR	Italian	Europe
+SN	Senegal	Dakar	XOF	French|Wolof	Africa
+SO	Somalia	Mogadishu	SOS	Somali|Arabic	Africa
+SR	Suriname	Paramaribo	SRD	Dutch	Americas
+SS	South Sudan	Juba	SSP	English	Africa
+ST	São Tomé and Príncipe	São Tomé	STN	Portuguese	Africa
+SV	El Salvador	San Salvador	USD	Spanish	Americas
+SX	Sint Maarten	Philipsburg	XCG	Dutch|English	Americas
+SY	Syria	Damascus	SYP	Arabic	Asia
+SZ	Eswatini	Mbabane	SZL	Swazi|English	Africa
+TC	Turks and Caicos Islands	Cockburn Town	USD	English	Americas
+TD	Chad	N'Djamena	XAF	Arabic|French	Africa
+TF	French Southern Territories	Port-aux-Français	EUR	French	Antarctic
+TG	Togo	Lomé	XOF	French	Africa
+TH	Thailand	Bangkok	THB	Thai	Asia
+TJ	Tajikistan	Dushanbe	TJS	Tajik	Asia
+TK	Tokelau		NZD	English|Tokelauan	Oceania
+TL	Timor-Leste	Dili	USD	Portuguese|Tetum	Asia
+TM	Turkmenistan	Ashgabat	TMT	Turkmen	Asia
+TN	Tunisia	Tunis	TND	Arabic	Africa
+TO	Tonga	Nukuʻalofa	TOP	English|Tongan	Oceania
+TR	Turkey	Ankara	TRY	Turkish	Asia
+TT	Trinidad and Tobago	Port of Spain	TTD	English	Americas
+TV	Tuvalu	Funafuti	AUD	English|Tuvaluan	Oceania
+TW	Taiwan	Taipei	TWD	Mandarin Chinese	Asia
+TZ	Tanzania	Dodoma	TZS	Swahili|English	Africa
+UA	Ukraine	Kyiv	UAH	Ukrainian	Europe
+UG	Uganda	Kampala	UGX	English|Swahili	Africa
+UM	U.S. Minor Outlying Islands		USD	English	Americas
+US	United States	Washington, D.C.	USD	English	Americas
+UY	Uruguay	Montevideo	UYU	Spanish	Americas
+UZ	Uzbekistan	Tashkent	UZS	Uzbek	Asia
+VA	Vatican City	Vatican City	EUR	Italian|Latin	Europe
+VC	Saint Vincent and the Grenadines	Kingstown	XCD	English	Americas
+VE	Venezuela	Caracas	VES	Spanish	Americas
+VG	British Virgin Islands	Road Town	USD	English	Americas
+VI	U.S. Virgin Islands	Charlotte Amalie	USD	English	Americas
+VN	Vietnam	Hanoi	VND	Vietnamese	Asia
+VU	Vanuatu	Port Vila	VUV	Bislama|English|French	Oceania
+WF	Wallis and Futuna	Mata-Utu	XPF	French|Futunan|Wallisian	Oceania
+WS	Samoa	Apia	WST	English|Samoan	Oceania
+XK	Kosovo	Pristina	EUR	Albanian|Serbian	Europe
+YE	Yemen	Sanaa	YER	Arabic	Asia
+YT	Mayotte	Mamoudzou	EUR	French	Africa
+ZA	South Africa	Pretoria	ZAR	English|Afrikaans|Zulu|Xhosa|Northern Sotho|Sesotho|Southern Ndebele|Swazi|Tsonga|Tswana|Venda	Africa
+ZM	Zambia	Lusaka	ZMW	English	Africa
+ZW	Zimbabwe	Harare	USD|ZWG	English|Shona|Ndebele	Africa

@@ -109,7 +109,7 @@ func printDestinationFooter(info *models.DestinationInfo, dates models.DateRange
 		lines = append(lines, fmt.Sprintf("Weather: %s, %.0f–%.0f°C", w.Description, w.TempLow, w.TempHigh))
 	}
 	if info.Safety.Source != "" {
-		lines = append(lines, fmt.Sprintf("Safety: %.1f/5.0 — %s", info.Safety.Level, info.Safety.Advisory))
+		lines = append(lines, "Safety: "+info.Safety.Summary())
 	}
 	if len(info.Holidays) > 0 {
 		names := make([]string, 0, len(info.Holidays))
@@ -121,6 +121,9 @@ func printDestinationFooter(info *models.DestinationInfo, dates models.DateRange
 	if info.Currency.LocalCurrency != "" && info.Currency.ExchangeRate > 0 {
 		lines = append(lines, fmt.Sprintf("Currency: 1 %s = %.2f %s",
 			info.Currency.BaseCurrency, info.Currency.ExchangeRate, info.Currency.LocalCurrency))
+	}
+	if missing := info.MissingLine(); missing != "" {
+		lines = append(lines, missing)
 	}
 	if len(lines) == 0 {
 		return
@@ -187,19 +190,27 @@ func formatDestinationCard(info *models.DestinationInfo) error {
 	// Safety
 	if info.Safety.Source != "" {
 		fmt.Println("  SAFETY")
-		fmt.Printf("    Level: %.1f/5.0 - %s\n", info.Safety.Level, info.Safety.Advisory)
-		fmt.Printf("    Source: %s (updated %s)\n", info.Safety.Source, info.Safety.LastUpdated)
+		fmt.Printf("    %s\n", info.Safety.Summary())
+		if info.Safety.URL != "" {
+			fmt.Printf("    %s\n", info.Safety.URL)
+		}
 		fmt.Println()
 	}
 
 	// Currency
 	if info.Currency.LocalCurrency != "" {
 		fmt.Println("  CURRENCY")
-		fmt.Printf("    %s = %.2f %s\n", info.Currency.BaseCurrency, info.Currency.ExchangeRate, info.Currency.LocalCurrency)
-		if info.Currency.ExchangeRate > 0 {
+		if info.Currency.ExchangeRate == 0 {
+			fmt.Printf("    %s\n", info.Currency.LocalCurrency)
+		} else {
+			fmt.Printf("    %s = %.2f %s\n", info.Currency.BaseCurrency, info.Currency.ExchangeRate, info.Currency.LocalCurrency)
 			fmt.Printf("    1 %s = %.4f %s\n", info.Currency.LocalCurrency, 1.0/info.Currency.ExchangeRate, info.Currency.BaseCurrency)
 		}
 		fmt.Println()
+	}
+
+	if missing := info.MissingLine(); missing != "" {
+		fmt.Printf("  %s\n\n", missing)
 	}
 
 	return nil
