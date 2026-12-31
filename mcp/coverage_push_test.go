@@ -252,12 +252,12 @@ func TestDestinationSummary_AllFields(t *testing.T) {
 		Weather: models.WeatherInfo{
 			Current: models.WeatherDay{Date: "2026-06-15", Description: "Sunny", TempLow: 22, TempHigh: 30},
 		},
-		Safety:   models.SafetyInfo{Level: 4.5, Advisory: "Safe", Source: "DFAT"},
+		Safety:   models.SafetyInfo{Level: 3, LevelMax: 4, Advisory: "Reconsider Travel", Source: "US State Department"},
 		Currency: models.CurrencyInfo{LocalCurrency: "JPY", ExchangeRate: 165.0},
 		Holidays: []models.Holiday{{Date: "2026-06-15", Name: "Marine Day"}},
 	}
 	s := destinationSummary(info)
-	for _, want := range []string{"Tokyo", "Japan", "Asia", "Sunny", "4.5", "JPY", "165", "1 public"} {
+	for _, want := range []string{"Tokyo", "Japan", "Asia", "Sunny", "Level 3 of 4 - Reconsider Travel", "JPY", "165", "1 public"} {
 		if !contains(s, want) {
 			t.Errorf("summary missing %q in %q", want, s)
 		}

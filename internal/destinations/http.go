@@ -27,7 +27,7 @@ import (
 // redirect or a DNS answer moves the connection somewhere the URL never named.
 var (
 	// destinationsClient is the default client for most destination APIs
-	// (restcountries, wikivoyage, weather, holidays, etc.).
+	// (travel advisories, wikivoyage, weather, holidays, etc.).
 	destinationsClient = &http.Client{
 		Timeout:   15 * time.Second,
 		Transport: providers.GuardedTransport(),

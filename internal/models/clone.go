@@ -65,5 +65,6 @@ func (d *DestinationInfo) Clone() *DestinationInfo {
 	cp.Country.Currencies = slices.Clone(d.Country.Currencies)
 	cp.Weather.Forecast = slices.Clone(d.Weather.Forecast)
 	cp.Holidays = slices.Clone(d.Holidays)
+	cp.Missing = slices.Clone(d.Missing)
 	return &cp
 }

@@ -34,6 +34,7 @@ var trvlHomeWriters = map[string]string{
 	"internal/cookienotice/notice.go":       "the sites it has told you it reads browser cookies for",
 	"internal/dategrid/dategrid.go":         "search history",
 	"internal/dealquality/dealquality.go":   "search history",
+	"internal/destinations/safety.go":       "the US State Department's list of travel advice reused for a day",
 	"internal/flights/afklm/client.go":      "cached cookies and provider tokens",
 	"internal/flights/google_page_store.go": "Google Flights fares reused for 3 hours",
 	"internal/flights/wizzair_selfheal.go":  "upgrade and provider self-heal bookkeeping",

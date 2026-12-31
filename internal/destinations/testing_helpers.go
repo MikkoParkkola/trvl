@@ -11,7 +11,6 @@ package destinations
 // Mutable URL variables (package-level constants replaced with vars for testability).
 var (
 	openMeteoAPIURL      = openMeteoURL
-	restCountriesAPIURL  = restCountriesURL
 	nagerDateAPIURL      = nagerDateURL
 	travelAdvisoryAPIURL = travelAdvisoryURL
 	exchangeRateAPIURL   = exchangeRateURL
@@ -24,13 +23,6 @@ func setTestOpenMeteoURL(url string) string {
 	return prev
 }
 
-// setTestRestCountriesURL overrides the REST Countries URL and returns the previous value.
-func setTestRestCountriesURL(url string) string {
-	prev := restCountriesAPIURL
-	restCountriesAPIURL = url
-	return prev
-}
-
 // setTestNagerDateURL overrides the Nager.Date URL and returns the previous value.
 func setTestNagerDateURL(url string) string {
 	prev := nagerDateAPIURL
@@ -38,7 +30,7 @@ func setTestNagerDateURL(url string) string {
 	return prev
 }
 
-// setTestTravelAdvisoryURL overrides the travel-advisory.info URL and returns the previous value.
+// setTestTravelAdvisoryURL overrides the US State Department URL and returns the previous value.
 func setTestTravelAdvisoryURL(url string) string {
 	prev := travelAdvisoryAPIURL
 	travelAdvisoryAPIURL = url
@@ -100,16 +92,12 @@ func clearAllCaches() {
 	weatherCache.entries = make(map[string]weatherCacheEntry)
 	weatherCache.Unlock()
 
-	countryCache.Lock()
-	countryCache.entries = make(map[string]countryCacheEntry)
-	countryCache.Unlock()
-
 	holidayCache.Lock()
 	holidayCache.entries = make(map[string]holidayCacheEntry)
 	holidayCache.Unlock()
 
 	safetyCache.Lock()
-	safetyCache.entries = make(map[string]safetyCacheEntry)
+	safetyCache.entries = nil
 	safetyCache.Unlock()
 
 	currencyCache.Lock()

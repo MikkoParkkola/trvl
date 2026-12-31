@@ -1522,7 +1522,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 ### CurrencyInfo
 
 - local_currency: string
-- exchange_rate: number
+- exchange_rate: number (optional)
 - base_currency: string
 - attribution: string (optional)
 
@@ -1536,6 +1536,7 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 - currency: object CurrencyInfo
 - timezone: string
 - note: string (optional)
+- missing: array of string (optional)
 
 ### FlightLeg
 
@@ -1806,10 +1807,12 @@ What `--format json` returns for flight, hotel and ground searches (other comman
 
 ### SafetyInfo
 
-- level: number
+- level: number (optional)
+- level_max: number (optional)
 - advisory: string
 - source: string
 - last_updated: string
+- url: string (optional)
 
 ### SeaState
 
@@ -1937,6 +1940,12 @@ Excerpts from docs/integrating.md; each decodes into the type named. Never claim
 
 ```json
 {"success": true, "destination": {"location": "Oslo", "note": "Destination info unavailable right now."}}
+```
+
+### HotelSearchResult example
+
+```json
+{"success": true, "destination": {"location": "Oslo", "country": {"name": "Norway", "code": "NO", "capital": "Oslo"}, "weather": {"forecast": [{"date": "2027-05-16", "temp_high_c": 15, "temp_low_c": 6}]}, "holidays": [{"date": "2027-05-17", "name": "Constitution Day", "type": "Public"}], "safety": {"level": 1, "level_max": 4, "advisory": "Exercise Normal Precautions", "source": "US State Department"}, "currency": {"local_currency": "NOK", "base_currency": "EUR"}, "missing": ["currency"]}}
 ```
 
 ## Names that do not exist

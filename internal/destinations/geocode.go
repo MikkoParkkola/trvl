@@ -1,7 +1,7 @@
 // Package destinations provides travel intelligence: weather, country info,
 // holidays, safety advisories, and currency exchange rates for any city.
 //
-// All data comes from free public APIs (no API keys required).
+// Country facts ship with trvl; the rest comes from free public APIs (no API keys required).
 package destinations
 
 import (

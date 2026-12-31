@@ -1,116 +1,45 @@
 package destinations
 
 import (
-	"context"
-	"encoding/json"
+	_ "embed"
 	"fmt"
-	"io"
-	"net/http"
-	"sync"
-	"time"
+	"slices"
+	"strings"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
 )
 
-const restCountriesURL = "https://restcountries.com/v3.1/alpha/"
+// countriesTSV holds name, capital, currencies, languages and region of every country. It ships with
+// trvl because these facts change about once a year, while the free services for them come and go.
+//
+//go:embed countries.tsv
+var countriesTSV string
 
-// countryCache stores country info keyed by ISO alpha-2 code.
-var countryCache = struct {
-	sync.RWMutex
-	entries map[string]countryCacheEntry
-}{entries: make(map[string]countryCacheEntry)}
-
-type countryCacheEntry struct {
-	info    models.CountryInfo
-	fetched time.Time
-}
-
-const countryCacheTTL = 24 * time.Hour
-
-// restCountryResponse is the JSON shape for a single country from restcountries.com.
-type restCountryResponse struct {
-	Name struct {
-		Common string `json:"common"`
-	} `json:"name"`
-	CCA2       string            `json:"cca2"`
-	Capital    []string          `json:"capital"`
-	Languages  map[string]string `json:"languages"`
-	Currencies map[string]struct {
-		Name   string `json:"name"`
-		Symbol string `json:"symbol"`
-	} `json:"currencies"`
-	Region    string   `json:"region"`
-	Timezones []string `json:"timezones"`
-}
-
-// FetchCountry retrieves country information from restcountries.com.
-func FetchCountry(ctx context.Context, countryCode string) (models.CountryInfo, error) {
-	if countryCode == "" {
-		return models.CountryInfo{}, fmt.Errorf("empty country code")
+// countries maps ISO 3166-1 alpha-2 codes (and XK for Kosovo) to the facts in countriesTSV.
+var countries = func() map[string]models.CountryInfo {
+	table := make(map[string]models.CountryInfo)
+	list := func(s string) []string {
+		return strings.FieldsFunc(s, func(r rune) bool { return r == '|' })
 	}
-
-	countryCache.RLock()
-	if entry, ok := countryCache.entries[countryCode]; ok && time.Since(entry.fetched) < countryCacheTTL {
-		countryCache.RUnlock()
-		return entry.info, nil
+	for line := range strings.Lines(countriesTSV) {
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(strings.TrimRight(line, "\r\n"), "\t")
+		table[f[0]] = models.CountryInfo{
+			Code: f[0], Name: f[1], Capital: f[2], Currencies: list(f[3]), Languages: list(f[4]), Region: f[5],
+		}
 	}
-	countryCache.RUnlock()
+	return table
+}()
 
-	apiURL := restCountriesAPIURL + countryCode
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
-	if err != nil {
-		return models.CountryInfo{}, fmt.Errorf("create country request: %w", err)
+// FetchCountry returns the facts trvl carries for a country code, in upper or lower case.
+func FetchCountry(countryCode string) (models.CountryInfo, error) {
+	c, ok := countries[strings.ToUpper(countryCode)]
+	if !ok {
+		return models.CountryInfo{Languages: []string{}, Currencies: []string{}}, fmt.Errorf("no country data for code %q", countryCode)
 	}
-	req.Header.Set("User-Agent", "trvl/1.0 (destination country)")
-
-	resp, err := destinationsClient.Do(req)
-	if err != nil {
-		return models.CountryInfo{}, fmt.Errorf("country request: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return models.CountryInfo{}, fmt.Errorf("read country response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return models.CountryInfo{}, fmt.Errorf("restcountries returned status %d: %s", resp.StatusCode, string(body))
-	}
-
-	var countries []restCountryResponse
-	if err := json.Unmarshal(body, &countries); err != nil {
-		return models.CountryInfo{}, fmt.Errorf("parse country response: %w", err)
-	}
-
-	if len(countries) == 0 {
-		return models.CountryInfo{}, fmt.Errorf("no country data for code %q", countryCode)
-	}
-
-	c := countries[0]
-
-	info := models.CountryInfo{
-		Name:   c.Name.Common,
-		Code:   c.CCA2,
-		Region: c.Region,
-	}
-
-	if len(c.Capital) > 0 {
-		info.Capital = c.Capital[0]
-	}
-
-	for _, lang := range c.Languages {
-		info.Languages = append(info.Languages, lang)
-	}
-
-	for code := range c.Currencies {
-		info.Currencies = append(info.Currencies, code)
-	}
-
-	countryCache.Lock()
-	countryCache.entries[countryCode] = countryCacheEntry{info: info, fetched: time.Now()}
-	countryCache.Unlock()
-
-	return info, nil
+	c.Currencies = slices.Clone(c.Currencies)
+	c.Languages = slices.Clone(c.Languages)
+	return c, nil
 }

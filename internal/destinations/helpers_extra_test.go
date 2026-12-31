@@ -7,32 +7,6 @@ import (
 )
 
 // ============================================================
-// advisoryText — boundary values matching actual implementation
-// ============================================================
-
-func TestAdvisoryText_BoundaryValues(t *testing.T) {
-	tests := []struct {
-		score float64
-		want  string
-	}{
-		{0.0, "Exercise normal caution"},
-		{2.5, "Exercise normal caution"},
-		{2.6, "Exercise increased caution"},
-		{3.5, "Exercise increased caution"},
-		{3.6, "Reconsider travel"},
-		{4.0, "Reconsider travel"},
-		{4.1, "Do not travel"},
-		{5.0, "Do not travel"},
-	}
-	for _, tt := range tests {
-		got := advisoryText(tt.score)
-		if got != tt.want {
-			t.Errorf("advisoryText(%.1f) = %q, want %q", tt.score, got, tt.want)
-		}
-	}
-}
-
-// ============================================================
 // filterHolidays — edge cases
 // ============================================================
 

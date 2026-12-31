@@ -50,16 +50,39 @@ func TestPrintDestinationFooter_RendersPresentSignals(t *testing.T) {
 	info := &models.DestinationInfo{
 		Location: "Paris, France",
 		Weather:  models.WeatherInfo{Current: models.WeatherDay{Description: "clear", TempLow: 14, TempHigh: 24}},
-		Safety:   models.SafetyInfo{Level: 2, Advisory: "normal caution", Source: "travel-advisory"},
+		Safety:   models.SafetyInfo{Level: 2, LevelMax: 4, Advisory: "Exercise Increased Caution", Source: "US State Department", LastUpdated: "2026-05-12"},
 		Holidays: []models.Holiday{{Name: "Bastille Day", Date: "2026-07-14", Type: "public"}},
 		Currency: models.CurrencyInfo{LocalCurrency: "EUR", BaseCurrency: "EUR", ExchangeRate: 1},
 	}
 	out := capture(t, func() {
 		printDestinationFooter(info, models.DateRange{CheckIn: "2026-07-12", CheckOut: "2026-07-16"})
 	})
-	for _, want := range []string{"Paris, France", "Weather: clear", "Safety: 2.0/5.0", "Bastille Day", "Currency: 1 EUR"} {
+	for _, want := range []string{"Paris, France", "Weather: clear", "Safety: Level 2 of 4 - Exercise Increased Caution (US State Department, updated 2026-05-12)", "Bastille Day", "Currency: 1 EUR"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("footer missing %q\n--- output ---\n%s", want, out)
+		}
+	}
+}
+
+// A fact that could not be loaded is named, and one without a rate shows no rate of zero.
+func TestDestinationTextsNameWhatIsMissing(t *testing.T) {
+	info := &models.DestinationInfo{
+		Location: "Pyongyang",
+		Country:  models.CountryInfo{Name: "North Korea", Code: "KP"},
+		Currency: models.CurrencyInfo{LocalCurrency: "KPW", BaseCurrency: "EUR"},
+		Safety:   models.SafetyInfo{Advisory: "No advice published for this place.", Source: "US State Department"},
+		Missing:  []string{"currency", "weather"},
+	}
+	card := capture(t, func() { _ = formatDestinationCard(info) })
+	footer := capture(t, func() { printDestinationFooter(info, models.DateRange{}) })
+	for name, out := range map[string]string{"card": card, "footer": footer} {
+		for _, want := range []string{"Not available: currency, weather", "No advice published for this place."} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s lacks %q:\n%s", name, want, out)
+			}
+		}
+		if strings.Contains(out, "0.00") || strings.Contains(out, "Level") || strings.Contains(out, "updated )") {
+			t.Errorf("%s shows an empty value as a fact:\n%s", name, out)
 		}
 	}
 }
