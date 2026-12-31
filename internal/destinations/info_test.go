@@ -38,24 +38,6 @@ func mockAPIs(t *testing.T) func() {
 		_ = json.NewEncoder(w).Encode(resp)
 	}))
 
-	// --- REST Countries mock ---
-	countries := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode([]restCountryResponse{{
-			Name: struct {
-				Common string `json:"common"`
-			}{Common: "Japan"},
-			CCA2:      "JP",
-			Capital:   []string{"Tokyo"},
-			Languages: map[string]string{"jpn": "Japanese"},
-			Currencies: map[string]struct {
-				Name   string `json:"name"`
-				Symbol string `json:"symbol"`
-			}{"JPY": {Name: "Japanese yen", Symbol: "\u00a5"}},
-			Region:    "Asia",
-			Timezones: []string{"UTC+09:00"},
-		}})
-	}))
-
 	// --- Nager.Date mock ---
 	nager := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]nagerHoliday{
@@ -64,26 +46,9 @@ func mockAPIs(t *testing.T) func() {
 		})
 	}))
 
-	// --- travel-advisory.info mock ---
+	// --- US State Department mock ---
 	advisory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		resp := map[string]interface{}{
-			"api_status": map[string]interface{}{
-				"request": map[string]interface{}{"item": "JP"},
-			},
-			"data": map[string]interface{}{
-				"JP": map[string]interface{}{
-					"name":      "Japan",
-					"continent": "AS",
-					"advisory": map[string]interface{}{
-						"score":   1.5,
-						"message": "",
-						"updated": "2026-03-01",
-						"source":  "travel-advisory.info",
-					},
-				},
-			},
-		}
-		_ = json.NewEncoder(w).Encode(resp)
+		http.ServeFile(w, r, "testdata/travel_advisories.json")
 	}))
 
 	// --- ExchangeRate mock ---
@@ -101,7 +66,6 @@ func mockAPIs(t *testing.T) func() {
 	// into unexported vars (we use a test-only setter pattern).
 	origNominatim := setTestNominatimURL(nominatim.URL)
 	origMeteo := setTestOpenMeteoURL(meteo.URL)
-	origCountries := setTestRestCountriesURL(countries.URL + "/")
 	origNager := setTestNagerDateURL(nager.URL)
 	origAdvisory := setTestTravelAdvisoryURL(advisory.URL)
 	origExchange := setTestExchangeRateURL(exchange.URL)
@@ -112,14 +76,12 @@ func mockAPIs(t *testing.T) func() {
 	return func() {
 		nominatim.Close()
 		meteo.Close()
-		countries.Close()
 		nager.Close()
 		advisory.Close()
 		exchange.Close()
 
 		setTestNominatimURL(origNominatim)
 		setTestOpenMeteoURL(origMeteo)
-		setTestRestCountriesURL(origCountries)
 		setTestNagerDateURL(origNager)
 		setTestTravelAdvisoryURL(origAdvisory)
 		setTestExchangeRateURL(origExchange)
@@ -167,11 +129,11 @@ func TestGetDestinationInfo(t *testing.T) {
 	}
 
 	// Verify safety.
-	if info.Safety.Level != 1.5 {
-		t.Errorf("Safety.Level = %.1f, want 1.5", info.Safety.Level)
+	if info.Safety.Level != 1 {
+		t.Errorf("Safety.Level = %.1f, want 1", info.Safety.Level)
 	}
-	if info.Safety.Advisory != "Exercise normal caution" {
-		t.Errorf("Safety.Advisory = %q, want 'Exercise normal caution'", info.Safety.Advisory)
+	if info.Safety.Advisory != "Exercise Normal Precautions" {
+		t.Errorf("Safety.Advisory = %q, want 'Exercise Normal Precautions'", info.Safety.Advisory)
 	}
 
 	// Verify currency.
@@ -207,40 +169,13 @@ func TestGetDestinationInfo_GracefulDegradation(t *testing.T) {
 	}))
 	defer meteo.Close()
 
-	countries := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode([]restCountryResponse{{
-			Name: struct {
-				Common string `json:"common"`
-			}{Common: "France"},
-			CCA2:      "FR",
-			Capital:   []string{"Paris"},
-			Languages: map[string]string{"fra": "French"},
-			Currencies: map[string]struct {
-				Name   string `json:"name"`
-				Symbol string `json:"symbol"`
-			}{"EUR": {Name: "Euro", Symbol: "\u20ac"}},
-			Region: "Europe",
-		}})
-	}))
-	defer countries.Close()
-
 	nager := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode([]nagerHoliday{})
 	}))
 	defer nager.Close()
 
 	advisory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		resp := map[string]interface{}{
-			"data": map[string]interface{}{
-				"FR": map[string]interface{}{
-					"advisory": map[string]interface{}{
-						"score":   2.0,
-						"updated": "2026-01-01",
-					},
-				},
-			},
-		}
-		_ = json.NewEncoder(w).Encode(resp)
+		http.ServeFile(w, r, "testdata/travel_advisories.json")
 	}))
 	defer advisory.Close()
 
@@ -254,7 +189,6 @@ func TestGetDestinationInfo_GracefulDegradation(t *testing.T) {
 
 	origNominatim := setTestNominatimURL(nominatim.URL)
 	origMeteo := setTestOpenMeteoURL(meteo.URL)
-	origCountries := setTestRestCountriesURL(countries.URL + "/")
 	origNager := setTestNagerDateURL(nager.URL)
 	origAdvisory := setTestTravelAdvisoryURL(advisory.URL)
 	origExchange := setTestExchangeRateURL(exchange.URL)
@@ -262,7 +196,6 @@ func TestGetDestinationInfo_GracefulDegradation(t *testing.T) {
 	defer func() {
 		setTestNominatimURL(origNominatim)
 		setTestOpenMeteoURL(origMeteo)
-		setTestRestCountriesURL(origCountries)
 		setTestNagerDateURL(origNager)
 		setTestTravelAdvisoryURL(origAdvisory)
 		setTestExchangeRateURL(origExchange)
@@ -315,26 +248,6 @@ func TestWeatherCodeDescription(t *testing.T) {
 	}
 }
 
-func TestAdvisoryText(t *testing.T) {
-	tests := []struct {
-		score float64
-		want  string
-	}{
-		{1.0, "Exercise normal caution"},
-		{2.5, "Exercise normal caution"},
-		{3.0, "Exercise increased caution"},
-		{3.5, "Exercise increased caution"},
-		{4.0, "Reconsider travel"},
-		{4.5, "Do not travel"},
-	}
-	for _, tt := range tests {
-		got := advisoryText(tt.score)
-		if got != tt.want {
-			t.Errorf("advisoryText(%.1f) = %q, want %q", tt.score, got, tt.want)
-		}
-	}
-}
-
 func TestFilterHolidays(t *testing.T) {
 	holidays := []models.Holiday{
 		{Date: "2026-06-10", Name: "Before"},
@@ -373,7 +286,7 @@ func TestCaching(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second FetchSafety: %v", err)
 	}
-	if info.Level != 1.5 {
-		t.Errorf("cached Safety.Level = %.1f, want 1.5", info.Level)
+	if info.Level != 1 {
+		t.Errorf("cached Safety.Level = %.1f, want 1", info.Level)
 	}
 }

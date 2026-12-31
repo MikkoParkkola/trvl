@@ -3,9 +3,9 @@ name: trvl_destination_info
 description: >-
   Get comprehensive travel intelligence for any city: 7-day weather forecast,
   country info (capital, languages, currencies, region), public holidays during
-  travel dates, safety advisory (1-5 scale), and currency exchange rates vs EUR.
-  All data from free APIs (Open-Meteo, REST Countries, Nager.Date,
-  travel-advisory.info, ExchangeRate-API). No API keys required.
+  travel dates, safety advice of the US State Department
+  (level 1 to 4), and currency exchange rates vs EUR.
+  Facts that could not be loaded are named in missing. No API keys required.
 
 schema:
   input:
@@ -89,11 +89,15 @@ schema:
         properties:
           level:
             type: number
+          level_max:
+            type: integer
           advisory:
             type: string
           source:
             type: string
           last_updated:
+            type: string
+          url:
             type: string
       currency:
         type: object
@@ -106,6 +110,10 @@ schema:
             type: string
       timezone:
         type: string
+      missing:
+        type: array
+        items:
+          type: string
 
 providers:
   primary:
@@ -136,7 +144,7 @@ metadata:
   read_only: true
   source: https://github.com/MikkoParkkola/trvl
   notes: >-
-    Aggregates 5 free APIs in parallel: Open-Meteo (weather), REST Countries
-    (country info), Nager.Date (public holidays), travel-advisory.info (safety),
-    and ExchangeRate-API (currency vs EUR). Graceful degradation if any single
-    source fails. No API keys required.
+    Country info comes from a table inside trvl (made from Wikidata). Four free
+    sources are asked at the same time: Open-Meteo (weather), Nager.Date (public
+    holidays), the US State Department (safety) and ExchangeRate-API (currency
+    vs EUR). A source that fails is named in missing. No API keys required.

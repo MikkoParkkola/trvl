@@ -701,8 +701,9 @@ func TestFormatDestinationCard_Full(t *testing.T) {
 			{Date: "2026-06-15", Name: "Mountain Day", Type: "public"},
 		},
 		Safety: models.SafetyInfo{
-			Level:       1.5,
-			Advisory:    "exercise normal caution",
+			Level:       1,
+			LevelMax:    4,
+			Advisory:    "Exercise Normal Precautions",
 			Source:      "Travel Advisory",
 			LastUpdated: "2026-01-01",
 		},
@@ -733,13 +734,28 @@ func TestFormatDestinationCard_Full(t *testing.T) {
 		"HOLIDAYS",
 		"Mountain Day",
 		"SAFETY",
-		"1.5/5.0",
+		"Level 1 of 4 - Exercise Normal Precautions",
 		"CURRENCY",
 		"JPY",
 		"160.50",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q", want)
+		}
+	}
+}
+
+func TestFormatDestinationCard_InverseRate(t *testing.T) {
+	for rate, want := range map[float64]string{
+		30000: "1 XYZ = 0.00003333 EUR",
+		172.3: "1 XYZ = 0.005804 EUR",
+		24.49: "1 XYZ = 0.04083 EUR",
+		1.08:  "1 XYZ = 0.9259 EUR",
+		0.4:   "1 XYZ = 2.5000 EUR",
+	} {
+		info := &models.DestinationInfo{Currency: models.CurrencyInfo{LocalCurrency: "XYZ", ExchangeRate: rate, BaseCurrency: "EUR"}}
+		if out := captureStdout(t, func() { _ = formatDestinationCard(info) }); !strings.Contains(out, want) {
+			t.Errorf("rate %v: %q not in %s", rate, want, out)
 		}
 	}
 }

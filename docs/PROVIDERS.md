@@ -174,7 +174,7 @@ Google's travel frontend uses an internal gRPC-over-HTTP protocol called **batch
 3. **Hotels** — `TravelFrontendUi` embedded JSON parsing from `AF_initDataCallback` blocks
 4. **Hotel prices** — `TravelFrontendUi/data/batchexecute` with rpcid `yY52ce`
 5. **Explore** — `GetExploreDestinations` for destination discovery
-6. **Destination info** — Parallel aggregation of 5 free APIs (Open-Meteo, REST Countries, Nager.Date, travel-advisory.info, ExchangeRate-API)
+6. **Destination info** — Country facts from a table inside trvl (made from Wikidata), and four free sources asked at the same time: Open-Meteo (weather), Nager.Date (holidays), the US State Department's travel advisories (level 1 to 4) and ExchangeRate-API
 7. **Buses** — FlixBus public API (`global.api.flixbus.com`) with city autocomplete + search
 8. **Trains (RegioJet)** — RegioJet public API (`brn-ybus-pubapi.sa.cz`) with route search + pricing
 9. **Trains (Eurostar)** — `site-api.eurostar.com/gateway` GraphQL for London↔Paris/Brussels/Amsterdam/Cologne
