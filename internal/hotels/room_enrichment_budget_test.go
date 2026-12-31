@@ -215,6 +215,36 @@ func TestSearchHotels_RefusalKeepsTheRelayUnasked(t *testing.T) {
 	}
 }
 
+// Another search can start Google's cooldown while this one still gets its
+// pages: the relay stays unasked then too.
+func TestSearchHotels_SharedCooldownKeepsTheRelayUnasked(t *testing.T) {
+	for _, cooling := range []bool{false, true} {
+		withRoomSource(t, "")
+		withRelay(t, func(http.ResponseWriter, *http.Request) {})
+		asked := recordRoomLookups(t, nil)
+		orig := HotelRateManager
+		HotelRateManager = NewRateManager()
+		t.Cleanup(func() { HotelRateManager = orig })
+		stubGooglePages(t, func(offset int) (parseResult, error) {
+			for i := 0; cooling && i < throttleAfter; i++ {
+				HotelRateManager.Record429("google")
+			}
+			if offset > 0 {
+				return parseResult{}, nil
+			}
+			return parseResult{Hotels: []models.HotelResult{{HotelID: "h", Name: "Hotel One", Price: 100, Currency: "EUR"}}}, nil
+		})
+		if _, err := SearchHotels(context.Background(), "Corfu", HotelSearchOptions{
+			CheckIn: "2027-08-10", CheckOut: "2027-08-17", Currency: "EUR", MaxPages: 1, EnrichRooms: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := asked(); (len(got) == 0) != cooling {
+			t.Errorf("cooling=%v: rooms asked for %q", cooling, got)
+		}
+	}
+}
+
 func TestGetRoomAvailability_RefusalKeepsTheRelayUnasked(t *testing.T) {
 	for _, refused := range []bool{false, true} {
 		gone := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }

@@ -115,7 +115,8 @@ type HotelSearchOptions struct {
 	// EnrichRooms looks up real room prices for the top ranked hotels that
 	// have a source to ask; see canAskForRooms.
 	EnrichRooms bool
-	// googleRefused says Google turned this search away, so no later step asks it.
+	// googleRefused says Google turned this search away, or is cooling down after
+	// turning another one away, so no later step asks it.
 	googleRefused bool
 
 	// MaxPages overrides the default pagination depth (maxPages).
@@ -612,7 +613,7 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	// Agoda), so a --provider selection skips it rather than reach sources the
 	// caller left out.
 	if opts.EnrichRooms && len(opts.Providers) == 0 {
-		opts.googleRefused = call.refusal() != nil
+		opts.googleRefused = call.refusal() != nil || HotelRateManager.IsThrottled("google")
 		hotels = enrichHotelRooms(ctx, hotels, opts, started.Add(hotelRoomsDoneBy))
 		// Enrichment adds quotes: check them before the headline is re-picked.
 		var enrichQuotesDropped int
