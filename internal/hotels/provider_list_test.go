@@ -22,6 +22,7 @@ func TestParseHotelProviders(t *testing.T) {
 		{name: "empty means every source", raw: "", want: ""},
 		{name: "list is lowercased, trimmed, deduped", raw: " Booking , trivago,booking", want: "booking,trivago"},
 		{name: "google alias maps to the source id", raw: "google,agoda", want: "google_hotels,agoda"},
+		{name: "anyplace stays accepted for old scripts", raw: "trivago,anyplace", want: "trivago,anyplace"},
 		{name: "unknown id lists the valid ones", raw: "booking,nope", wantErr: `unsupported provider "nope" (valid: `},
 		{name: "delimiters only is an error, not every source", raw: " , ,", wantErr: "empty --provider list"},
 	}
@@ -245,4 +246,48 @@ func TestSearchHotels_ProvidersRunOnlyTheNamedSources(t *testing.T) {
 			t.Errorf("hotels = %+v, want the google result", res.Hotels)
 		}
 	})
+}
+
+// TestSourcesNamedAreSourcesAsked: Anyplace gives trvl no listings, so it is not
+// among the sources a search asks or the documents count.
+func TestSourcesNamedAreSourcesAsked(t *testing.T) {
+	for _, id := range append(hotelProviderIDs(), MarketedKeylessProviderNames()...) {
+		if id == hotelAnyplaceID {
+			t.Error("Anyplace is listed as a source, but no search can ask it")
+		}
+	}
+	if n := len(MarketedKeylessProviderNames()); n != 12 {
+		t.Errorf("%d keyless hotel sources; README, docs/PROVIDERS.md, docs/POSITIONING.md and docs/CLI.md say 12", n)
+	}
+}
+
+// Old scripts that name Anyplace read that it is switched off, however often
+// they ask; a search that does not name it never mentions it.
+func TestSearchHotels_AnyplaceIsSwitchedOff(t *testing.T) {
+	stubHotelSources(t)
+	for name, tc := range map[string]struct {
+		providers []string
+		want      string
+	}{
+		"named":       {[]string{"google_hotels", "anyplace"}, models.StatusDisabled},
+		"named again": {[]string{"anyplace", "google_hotels", "expedia"}, models.StatusDisabled},
+		"not named":   {nil, ""},
+	} {
+		opts := providerSearchOpts()
+		opts.CheckIn, opts.CheckOut = "2027-03-01", "2027-04-01"
+		opts.Providers, opts.ProviderTimeout = tc.providers, 40*time.Millisecond
+		res, err := SearchHotels(context.Background(), "Rome anyplace "+name, opts)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got := ""
+		for _, st := range res.ProviderStatuses {
+			if st.ID == hotelAnyplaceID {
+				got = st.Status
+			}
+		}
+		if got != tc.want {
+			t.Errorf("%s: Anyplace status = %q, want %q", name, got, tc.want)
+		}
+	}
 }

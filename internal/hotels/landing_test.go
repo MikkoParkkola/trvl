@@ -301,7 +301,7 @@ func TestSearchLandingLive(t *testing.T) {
 		// transport block — hellolanding.com now serves 403 anti-bot
 		// challenges to non-browser clients — is isolated in production and
 		// contributes zero results, never breaking the multi-provider hotel
-		// search. Mirror the easyJet AKAMAI_BLOCK / Anyplace precedent: skip on
+		// search. Mirror the easyJet AKAMAI_BLOCK precedent: skip on
 		// an upstream transport failure we do not control rather than fail CI on
 		// it. The shipped parser contract stays guarded offline by
 		// TestSearchLandingEndToEnd + TestParseLandingHomesFixture.

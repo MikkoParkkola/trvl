@@ -7,7 +7,6 @@ var marketedKeylessProviderNames = []string{
 	"google_hotels",
 	"trivago",
 	"hometogo",
-	"anyplace",
 	"uniplaces",
 	"wunderflats",
 	"housinganywhere",

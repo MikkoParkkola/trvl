@@ -391,6 +391,9 @@ func TestSearchHousingAnywhereEndToEnd(t *testing.T) {
 	if !strings.Contains(gotBody, "city%3ABerlin") {
 		t.Errorf("body missing Berlin city facet: %q", gotBody)
 	}
+	if !strings.Contains(gotBody, "priceEUR%3E%3D1%22") {
+		t.Errorf("body asks for listings without a price too: %q", gotBody)
+	}
 
 	algoliaBody = []byte(`{"results":[{"hits":[{"objectID":"wrong-country","priceEUR":1200,"currency":"EUR","city":"Berlin","country":"United States","path":"/listing/wrong-country"}],"nbHits":1}]}`)
 	hotels, err = SearchHousingAnywhere(context.Background(), "Berlin, Germany", HotelSearchOptions{Currency: "EUR"})
@@ -492,7 +495,8 @@ func TestSearchHousingAnywhereLiveProbe(t *testing.T) {
 	housinganywhereEnabled = true
 	defer func() { housinganywhereEnabled = origEnabled }()
 
-	hotels, err := SearchHousingAnywhere(context.Background(), "Berlin, Germany", HotelSearchOptions{Currency: "EUR"})
+	// By price, because the cheapest page is the one that listings without a price fill.
+	hotels, err := SearchHousingAnywhere(context.Background(), "Berlin, Germany", HotelSearchOptions{Currency: "EUR", Sort: "cheapest"})
 	if err != nil {
 		t.Fatalf("live SearchHousingAnywhere: %v", err)
 	}

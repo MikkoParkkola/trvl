@@ -473,9 +473,11 @@ func SearchHousingAnywhere(ctx context.Context, location string, opts HotelSearc
 	city, country := haDestinationFromLocation(location)
 	index := haIndexForSort(opts.Sort)
 	hitsPerPage := 20
-	// No price bounds: priceEUR is a monthly rent and opts.Min/MaxPrice are per
-	// night; the shared filter compares the rent per night (#802).
-	params := buildAlgoliaParams(city, hitsPerPage, 0, 0, 0)
+	// Only listings with a price: many have priceEUR 0, and sorted by price they
+	// fill the whole page. The caller's bounds stay out: priceEUR is a monthly
+	// rent and opts.Min/MaxPrice are per night; the shared filter compares the
+	// rent per night (#802).
+	params := buildAlgoliaParams(city, hitsPerPage, 0, 1, 0)
 
 	res, err := haSearchOnce(ctx, index, params)
 	if err != nil {
