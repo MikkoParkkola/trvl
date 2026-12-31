@@ -22,7 +22,6 @@ func TestDestinationScopedProviderGettersRejectUnscopedResponses(t *testing.T) {
 	originalWunderflatsClient, originalWunderflatsLimiter := wunderflatsHTTPClient, wunderflatsLimiter
 	originalSpotahomeClient, originalSpotahomeLimiter := spotahomeClient, spotahomeLimiter
 	originalBluegroundClient, originalBluegroundLimiter := bluegroundClient, bluegroundLimiter
-	originalAnyplaceClient, originalAnyplaceLimiter := anyplaceHTTPClient, anyplaceLimiter
 	originalLandingClient, originalLandingLimiter := landingHTTPClient, landingLimiter
 	t.Cleanup(func() {
 		hometogoHTTPClient, hometogoLimiter = originalHomeToGoClient, originalHomeToGoLimiter
@@ -30,7 +29,6 @@ func TestDestinationScopedProviderGettersRejectUnscopedResponses(t *testing.T) {
 		wunderflatsHTTPClient, wunderflatsLimiter = originalWunderflatsClient, originalWunderflatsLimiter
 		spotahomeClient, spotahomeLimiter = originalSpotahomeClient, originalSpotahomeLimiter
 		bluegroundClient, bluegroundLimiter = originalBluegroundClient, originalBluegroundLimiter
-		anyplaceHTTPClient, anyplaceLimiter = originalAnyplaceClient, originalAnyplaceLimiter
 		landingHTTPClient, landingLimiter = originalLandingClient, originalLandingLimiter
 	})
 
@@ -85,16 +83,6 @@ func TestDestinationScopedProviderGettersRejectUnscopedResponses(t *testing.T) {
 			set: func(client *http.Client) {
 				bluegroundClient = client
 				bluegroundLimiter = rate.NewLimiter(rate.Inf, 1)
-			},
-		},
-		{
-			name: "anyplace", path: "/listings/lisbon", generic: "/listings", sibling: "/listings/porto", lookalike: "/listings/lisbon-cheap",
-			get: func(ctx context.Context, rawURL string) ([]byte, error) {
-				return anyplaceGet(ctx, rawURL, "text/html")
-			},
-			set: func(client *http.Client) {
-				anyplaceHTTPClient = client
-				anyplaceLimiter = rate.NewLimiter(rate.Inf, 1)
 			},
 		},
 		{

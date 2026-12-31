@@ -157,3 +157,19 @@ func TestReasonOf(t *testing.T) {
 		}
 	}
 }
+
+func TestSwitchedOffNoteNamesOnlySwitchedOffSources(t *testing.T) {
+	statuses := []ProviderStatus{
+		{ID: "a", Name: "Alpha", Status: StatusDisabled, Error: "cannot be read", FixHint: "leave it out"},
+		{ID: "b", Name: "Beta", Status: StatusDisabled, Error: "switched off"},
+		{ID: "c", Name: "Gamma", Status: StatusFailed, Error: "HTTP 500"},
+		{ID: "d", Name: "Delta", Status: StatusSkipped, Error: "not for this stay"},
+	}
+	want := "\nAlpha was not asked: cannot be read; leave it out.\nBeta was not asked: switched off."
+	if got := SwitchedOffNote(statuses); got != want {
+		t.Errorf("SwitchedOffNote = %q, want %q", got, want)
+	}
+	if got := SwitchedOffNote(statuses[2:]); got != "" {
+		t.Errorf("no source is switched off, got %q", got)
+	}
+}

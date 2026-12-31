@@ -22,3 +22,12 @@ func TestHotelSummaryText_CountsBothBookingTags(t *testing.T) {
 		t.Fatalf("summary = %q, want it to count both Booking tags", got)
 	}
 }
+
+func TestHotelSummaryNamesSwitchedOffSource(t *testing.T) {
+	result := &models.HotelSearchResult{Success: true, ProviderStatuses: []models.ProviderStatus{
+		{ID: "anyplace", Name: "Anyplace", Status: models.StatusDisabled, Error: "cannot be read", FixHint: "leave this source out"},
+	}}
+	if got := hotelSummaryText(result, "Berlin"); !strings.Contains(got, "Anyplace was not asked: cannot be read") {
+		t.Fatalf("summary = %q, want the switched-off source named", got)
+	}
+}

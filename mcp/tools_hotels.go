@@ -454,7 +454,7 @@ func hotelSummaryText(result *models.HotelSearchResult, location string) string 
 		if result.FartherOmitted > 0 {
 			return fmt.Sprintf("No hotels found within %g km of the centre of %s.%s", result.MaxDistanceKm, location, hotelFartherNote(result.FartherOmitted, result.MaxDistanceKm, result.ProviderStatuses))
 		}
-		return fmt.Sprintf("No hotels found in %s.", location) + hotelFartherNote(result.FartherOmitted, result.MaxDistanceKm, result.ProviderStatuses)
+		return fmt.Sprintf("No hotels found in %s.", location) + models.SwitchedOffNote(result.ProviderStatuses) + hotelFartherNote(result.FartherOmitted, result.MaxDistanceKm, result.ProviderStatuses)
 	}
 
 	summary := fmt.Sprintf("Found %d hotels in %s.", result.Count, location) + hotelFartherNote(result.FartherOmitted, result.MaxDistanceKm, result.ProviderStatuses)
