@@ -80,6 +80,9 @@ func FetchCurrency(ctx context.Context, currencyCode string) (models.CurrencyInf
 	if err := json.Unmarshal(body, &erResp); err != nil {
 		return models.CurrencyInfo{}, fmt.Errorf("parse currency response: %w", err)
 	}
+	if erResp.Base != "EUR" || len(erResp.Rates) == 0 {
+		return models.CurrencyInfo{}, fmt.Errorf("no euro exchange rates in the answer")
+	}
 
 	currencyCache.Lock()
 	currencyCache.rates = erResp.Rates

@@ -20,7 +20,7 @@ func destinationInfoTool() ToolDef {
 	return ToolDef{
 		Name:        "destination_info",
 		Title:       "Destination Info",
-		Description: "Get travel intelligence for any city: weather forecast, country info, public holidays, safety advisory, and currency exchange rates. All from free APIs, no keys required.",
+		Description: "Get travel intelligence for any city: weather forecast, country info, public holidays, safety advice of the US State Department (level 1 to 4), and currency exchange rates. Facts that could not be loaded are named in missing. No keys required.",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
@@ -91,10 +91,12 @@ func destinationInfoOutputSchema() interface{} {
 			"safety": map[string]interface{}{
 				"type": "object",
 				"properties": map[string]interface{}{
-					"level":        schemaNum(),
+					"level":        schemaNumDesc("1 (lowest risk) to level_max; absent when the source gives none"),
 					"advisory":     schemaString(),
 					"source":       schemaString(),
 					"last_updated": schemaString(),
+					"level_max":    schemaInt(),
+					"url":          schemaString(),
 				},
 			},
 			"currency": map[string]interface{}{
@@ -106,6 +108,7 @@ func destinationInfoOutputSchema() interface{} {
 				},
 			},
 			"timezone": schemaString(),
+			"missing":  schemaStringArrayDesc("Facts that could not be loaded in full; an empty field of theirs is unknown, not \"nothing to report\""),
 		},
 		"required": []string{"location"},
 	}
@@ -158,7 +161,7 @@ func destinationSummary(info *models.DestinationInfo) string {
 	}
 
 	if info.Safety.Source != "" {
-		parts = append(parts, fmt.Sprintf("Safety: %.1f/5 - %s", info.Safety.Level, info.Safety.Advisory))
+		parts = append(parts, "Safety: "+info.Safety.Summary())
 	}
 
 	if info.Currency.LocalCurrency != "" && info.Currency.ExchangeRate > 0 {
@@ -167,6 +170,10 @@ func destinationSummary(info *models.DestinationInfo) string {
 
 	if len(info.Holidays) > 0 {
 		parts = append(parts, fmt.Sprintf("%d public holidays during travel dates", len(info.Holidays)))
+	}
+
+	if missing := info.MissingLine(); missing != "" {
+		parts = append(parts, missing)
 	}
 
 	return strings.Join(parts, ". ") + "."
