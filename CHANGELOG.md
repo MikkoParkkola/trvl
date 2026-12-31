@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-12-31
+
 ### Changed
 
 - Flight, hotel and ground searches look up the facts about the destination (weather, safety, holidays, currency) while they search, not afterwards. Three hotel searches with `--format json` ended 1.4 to 2.4 seconds sooner, with the same facts (MIK-11819).
