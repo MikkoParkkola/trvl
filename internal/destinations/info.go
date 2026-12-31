@@ -52,13 +52,13 @@ func GetDestinationInfo(ctx context.Context, location string, travelDates models
 			return nil
 		}
 		currency, err := FetchCurrency(ctx, country.Currencies[0])
+		if err == nil && currency.ExchangeRate <= 0 {
+			err = fmt.Errorf("no exchange rate for %s", currency.LocalCurrency)
+		}
 		if err != nil {
 			currency = models.CurrencyInfo{LocalCurrency: country.Currencies[0], BaseCurrency: "EUR"}
 		}
 		info.Currency = currency
-		if err == nil && currency.ExchangeRate <= 0 {
-			err = fmt.Errorf("no exchange rate for %s", currency.LocalCurrency)
-		}
 		return err
 	})
 	ask("weather", func() (err error) {

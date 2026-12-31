@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -204,7 +205,9 @@ func formatDestinationCard(info *models.DestinationInfo) error {
 			fmt.Printf("    %s\n", info.Currency.LocalCurrency)
 		} else {
 			fmt.Printf("    %s = %.2f %s\n", info.Currency.BaseCurrency, info.Currency.ExchangeRate, info.Currency.LocalCurrency)
-			fmt.Printf("    1 %s = %.4f %s\n", info.Currency.LocalCurrency, 1.0/info.Currency.ExchangeRate, info.Currency.BaseCurrency)
+			inverse := 1 / info.Currency.ExchangeRate
+			digits := max(4, 3-int(math.Floor(math.Log10(inverse)))) // 1 VND is 0.00003333 EUR, not 0.0000
+			fmt.Printf("    1 %s = %.*f %s\n", info.Currency.LocalCurrency, digits, inverse, info.Currency.BaseCurrency)
 		}
 		fmt.Println()
 	}

@@ -75,6 +75,15 @@ var advisoryNames = map[string]string{
 	"west bank":               "PS",
 }
 
+// advisoryAreas counts the areas a country has in the list under names of their own.
+var advisoryAreas = func() map[string]int {
+	areas := make(map[string]int)
+	for _, code := range advisoryNames {
+		areas[code]++
+	}
+	return areas
+}()
+
 var countryCodeByName = func() map[string]string {
 	byName := make(map[string]string, len(countries))
 	for code, c := range countries {
@@ -148,23 +157,31 @@ func parseAdvisories(body []byte) (map[string][]advisoryEntry, error) {
 		return nil, fmt.Errorf("parse safety response: %w", err)
 	}
 	list := make(map[string][]advisoryEntry)
-	good := 0
 	for _, item := range items {
 		area, rest, _ := strings.Cut(item.Title, " - ")
 		e := advisoryEntry{area: strings.TrimSpace(area), url: item.Link}
 		code, known := advisoryCountry(e.area)
 		m := advisoryLevel.FindStringSubmatch(rest)
 		updated, err := time.Parse(time.RFC3339, item.Updated)
+		if err == nil {
+			e.updated = updated
+		}
 		if m != nil && err == nil {
 			e.level, _ = strconv.Atoi(m[1])
-			e.advice, e.updated = m[2], updated
+			e.advice = m[2]
 		}
-		if known && e.level > 0 {
-			good++
-		} else {
+		if !known || e.level == 0 {
 			slog.Warn("travel advisory not understood", "title", item.Title, "updated", item.Updated)
 		}
 		list[code] = addAdvisory(list[code], e)
+	}
+	good := 0
+	for code, entries := range list {
+		for _, e := range entries {
+			if code != "" && e.level > 0 {
+				good++
+			}
+		}
 	}
 	if good < safetyMinEntries {
 		return nil, fmt.Errorf("the list of travel advisories has %d readable entries of %d", good, len(items))
@@ -180,11 +197,12 @@ func parseAdvisories(body []byte) (map[string][]advisoryEntry, error) {
 	return list, nil
 }
 
-// addAdvisory adds an entry; of two for the same area the newer one stays.
+// addAdvisory adds an entry; of two for the same area the newer one stays. One without a date might
+// be the newer one, so it stays too.
 func addAdvisory(entries []advisoryEntry, e advisoryEntry) []advisoryEntry {
 	for i := range entries {
 		if entries[i].area == e.area {
-			if e.updated.After(entries[i].updated) {
+			if old := entries[i].updated; !old.IsZero() && (e.updated.IsZero() || e.updated.After(old)) {
 				entries[i] = e
 			}
 			return entries
@@ -206,6 +224,9 @@ func safetyFrom(list map[string][]advisoryEntry, code string) (models.SafetyInfo
 		}
 		info.Advisory = "No advice published for this place."
 		return info, nil
+	}
+	if len(entries) < advisoryAreas[code] {
+		return models.SafetyInfo{}, fmt.Errorf("%s has advice for %d of its %d areas", code, len(entries), advisoryAreas[code])
 	}
 	first := entries[0]
 	sameLevel := true

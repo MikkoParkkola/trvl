@@ -36,7 +36,7 @@ BR	Brazil	Brasília	BRL	Portuguese	Americas
 BS	Bahamas	Nassau	BSD	English	Americas
 BT	Bhutan	Thimphu	BTN|INR	Dzongkha	Asia
 BV	Bouvet Island		NOK		Antarctic
-BW	Botswana	Gaborone	BWP	English	Africa
+BW	Botswana	Gaborone	BWP	English|Tswana	Africa
 BY	Belarus	Minsk	BYN	Belarusian|Russian	Europe
 BZ	Belize	Belmopan	BZD	English	Americas
 CA	Canada	Ottawa	CAD	English|French	Americas
@@ -155,7 +155,7 @@ MQ	Martinique	Fort-de-France	EUR	French	Americas
 MR	Mauritania	Nouakchott	MRU	Arabic|French	Africa
 MS	Montserrat	Brades	XCD	English	Americas
 MT	Malta	Valletta	EUR	Maltese|English	Europe
-MU	Mauritius	Port Louis	MUR	English|French	Africa
+MU	Mauritius	Port Louis	MUR	English|French|Mauritian Creole	Africa
 MV	Maldives	Malé	MVR	Dhivehi	Asia
 MW	Malawi	Lilongwe	MWK	English|Chewa	Africa
 MX	Mexico	Mexico City	MXN	Spanish	Americas

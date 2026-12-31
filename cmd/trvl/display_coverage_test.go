@@ -745,6 +745,21 @@ func TestFormatDestinationCard_Full(t *testing.T) {
 	}
 }
 
+func TestFormatDestinationCard_InverseRate(t *testing.T) {
+	for rate, want := range map[float64]string{
+		30000: "1 XYZ = 0.00003333 EUR",
+		172.3: "1 XYZ = 0.005804 EUR",
+		24.49: "1 XYZ = 0.04083 EUR",
+		1.08:  "1 XYZ = 0.9259 EUR",
+		0.4:   "1 XYZ = 2.5000 EUR",
+	} {
+		info := &models.DestinationInfo{Currency: models.CurrencyInfo{LocalCurrency: "XYZ", ExchangeRate: rate, BaseCurrency: "EUR"}}
+		if out := captureStdout(t, func() { _ = formatDestinationCard(info) }); !strings.Contains(out, want) {
+			t.Errorf("rate %v: %q not in %s", rate, want, out)
+		}
+	}
+}
+
 // A script sees by the exit status that no feed answered.
 func TestDealsCmd_AllFeedsFailed(t *testing.T) {
 	all := deals.AllSources

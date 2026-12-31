@@ -103,6 +103,7 @@ func readTestdata(t *testing.T, name string) string {
 
 // Every title of the list read on 2026-12-31 must reach exactly the code a person read for it.
 func TestAdvisoryTitlesReachTheirCountry(t *testing.T) {
+	expected := map[string]string{}
 	lines := strings.Split(strings.TrimSpace(readTestdata(t, "travel_advisory_codes.tsv")), "\n")
 	if len(lines) != 217 {
 		t.Fatalf("%d titles, want 217", len(lines))
@@ -112,6 +113,7 @@ func TestAdvisoryTitlesReachTheirCountry(t *testing.T) {
 		if want == "-" {
 			want = frenchWestIndies
 		}
+		expected[title] = want
 		if got, known := advisoryCountry(title); !known || got != want {
 			t.Errorf("%s: %q (known %v), want %q", title, got, known, want)
 		}
@@ -125,7 +127,7 @@ func TestAdvisoryTitlesReachTheirCountry(t *testing.T) {
 	for code, entries := range list {
 		for _, e := range entries {
 			kept++
-			if got, _ := advisoryCountry(e.area); e.level == 0 || got != code || code == "" {
+			if e.level == 0 || expected[e.area] != code || code == "" {
 				t.Errorf("%s is under %q with level %d", e.area, code, e.level)
 			}
 		}
@@ -151,6 +153,8 @@ func TestUnreadableAdviceIsMissingNotMilder(t *testing.T) {
 		"no level":  {"Gaza - Level 4: Do Not Travel", "Gaza - See the page", "PS"},
 		"new name":  {"Yemen - Level", "Republic of Yemen - Level", "YE"},
 		"new level": {"Yemen - Level 4", "Yemen - Level 5", "YE"},
+		// The West Bank's milder level must not stand for Gaza.
+		"new name of one area": {"Gaza - Level", "Gaza Strip - Level", "PS"},
 	} {
 		if !strings.Contains(saved, tc.old) {
 			t.Fatalf("%s: %q is not in the saved list", name, tc.old)
@@ -164,6 +168,22 @@ func TestUnreadableAdviceIsMissingNotMilder(t *testing.T) {
 		}
 		if s := safetyIn(t, list, "DE"); s.Level != 2 {
 			t.Errorf("%s: Germany = %+v", name, s)
+		}
+	}
+}
+
+func TestOfTwoEntriesAnUnreadableOneIsNotPassedOver(t *testing.T) {
+	saved := strings.TrimPrefix(strings.TrimSpace(readTestdata(t, "travel_advisories.json")), "[")
+	for name, first := range map[string]string{
+		"newer, no level": `{"Title":"Yemen - See the page","Updated":"2027-02-01T19:00:00-05:00"}`,
+		"no date":         `{"Title":"Yemen - Level 4: Do Not Travel","Updated":"soon"}`,
+	} {
+		list, err := parseAdvisories([]byte("[" + first + "," + saved))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s, err := safetyFrom(list, "YE"); err == nil {
+			t.Errorf("%s: %+v, want an error", name, s)
 		}
 	}
 }
@@ -241,11 +261,13 @@ func answer(t *testing.T, redirect func(string) string, status int, body string)
 
 func TestFetchSafetyFailureIsAnErrorAndIsNotKept(t *testing.T) {
 	saved := readTestdata(t, "travel_advisories.json")
+	one := `{"Title":"Germany - Level 2: Exercise Increased Caution","Updated":"2027-01-01T19:00:00-05:00"}`
 	for name, tc := range map[string]testutil.MockResponse{
 		"server error":   {StatusCode: 500, Body: saved},
 		"not JSON":       {Body: "<html>moved</html>"},
 		"refusal as 200": {Body: refusal},
 		"empty list":     {Body: "[]"},
+		"one place":      {Body: "[" + strings.Repeat(one+",", 200) + one + "]"},
 		"other titles":   {Body: strings.ReplaceAll(saved, "Level", "Stage")},
 		"no dates":       {Body: strings.ReplaceAll(saved, `"Updated": "20`, `"Updated": "soon 20`)},
 	} {
@@ -327,9 +349,13 @@ func TestMissingFactsAreNamed(t *testing.T) {
 
 	t.Run("no rate for the currency", func(t *testing.T) {
 		defer mockAPIs(t)()
-		answer(t, setTestExchangeRateURL, 200, `{"base":"EUR","rates":{"USD":1.08}}`)
-		if info, _ := tokyo(t); !slices.Equal(info.Missing, []string{"currency"}) || info.Currency.LocalCurrency != "JPY" {
-			t.Errorf("missing %v, currency %+v", info.Missing, info.Currency)
+		for _, rates := range []string{`{"USD":1.08}`, `{"JPY":-3}`} {
+			clearAllCaches()
+			answer(t, setTestExchangeRateURL, 200, `{"base":"EUR","rates":`+rates+`}`)
+			info, _ := tokyo(t)
+			if !slices.Equal(info.Missing, []string{"currency"}) || info.Currency.LocalCurrency != "JPY" || info.Currency.ExchangeRate != 0 {
+				t.Errorf("%s: missing %v, currency %+v", rates, info.Missing, info.Currency)
+			}
 		}
 	})
 
