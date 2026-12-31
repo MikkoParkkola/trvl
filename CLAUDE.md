@@ -9,7 +9,7 @@ trvl is a travel MCP server + CLI that gives any AI assistant (Claude, Cursor, W
 ## Current Status
 
 - Go 1.27.5 · MCP 2026-07-28 and 2025-11-25 · single binary · 24 transport providers (+ flight & hotel sources below)
-- Default hotel search: 13 keyless sources (Google Hotels, Trivago, Booking.com via browser cookies, Agoda, HomeToGo, and 8 mid-term rental sites whose monthly rents appear for stays of a calendar month or more). Airbnb is a built-in definition, off until `trvl providers enable airbnb`. Hostelworld is a catalog template only. See docs/PROVIDERS.md "Hotel Sources".
+- Default hotel search: 12 keyless sources (Google Hotels, Trivago, Booking.com via browser cookies, Agoda, HomeToGo, and 7 mid-term rental sites whose monthly rents appear for stays of a calendar month or more). Airbnb is a built-in definition, off until `trvl providers enable airbnb`. Hostelworld is a catalog template only. See docs/PROVIDERS.md "Hotel Sources".
 - Flight providers: the default path merges Google Flights, Kiwi, and Skiplagged. Solo or opt-in integrations cover Ryanair, Wizz Air, Air France–KLM, Transavia, easyJet, Vueling, and Norwegian; protected or credentialed paths return typed setup/block statuses when unavailable. Travelpayouts/Aviasales price signals are opt-in through `trvl pricetrends` and are not part of the bookable merge.
 - Enrichment (free, unauthenticated): weather (Open-Meteo), air quality (`trvl air`), sun times (`trvl sun`, sunrise-sunset.org), bike-share (`trvl bikes`, CityBikes)
 - CI: build, vet, and race tests on Ubuntu and Windows; staticcheck, golangci-lint, govulncheck, and the >=80% coverage gate run on Ubuntu
@@ -73,7 +73,7 @@ trvl is a travel MCP server + CLI that gives any AI assistant (Claude, Cursor, W
 
 ## Hotel Sources
 
-The default search and its 13 keyless sources are listed under Current Status; docs/PROVIDERS.md "Hotel Sources" is the authority. Implementation notes:
+The default search and its 12 keyless sources are listed under Current Status; docs/PROVIDERS.md "Hotel Sources" is the authority. Implementation notes:
 
 - **Google Hotels**: direct scraping, no auth; quota refusals read as `rate_limited`
 - **Booking.com**: direct GraphQL (dml/graphql) with browser cookies (auto-detected via kooky); room pages keep every rate per room
