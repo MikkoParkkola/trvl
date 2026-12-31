@@ -125,8 +125,7 @@ func TestTrivagoFlexIntFormats(t *testing.T) {
 }
 
 // TestSearchTrivagoNoSuggestionsCall is the end-to-end guard: SearchTrivago must
-// NOT call trivago-search-suggestions, must discover the tool via tools/list,
-// and must pass a free-text `query` to the accommodation-search tool.
+// NOT call trivago-search-suggestions and must pass a free-text `query` to the accommodation-search tool.
 func TestSearchTrivagoNoSuggestionsCall(t *testing.T) {
 	origEnabled := trivagoEnabled
 	trivagoEnabled = true

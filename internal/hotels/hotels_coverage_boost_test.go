@@ -68,10 +68,7 @@ func TestExtractTrivagoContent_RPCError(t *testing.T) {
 	rpc := trivagoRPCResponse{
 		JSONRPC: "2.0",
 		ID:      1,
-		Error: &struct {
-			Code    int    `json:"code"`
-			Message string `json:"message"`
-		}{Code: -32600, Message: "invalid request"},
+		Error:   &trivagoRPCError{Code: -32600, Message: "invalid request"},
 	}
 	_, err := extractTrivagoContent(rpc)
 	if err == nil {
@@ -357,9 +354,7 @@ func TestSearchTrivago_AccomSearchFails(t *testing.T) {
 	trivagoEnabled = true
 	defer func() { trivagoEnabled = origEnabled }()
 
-	callCount := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		callCount++
 		var req trivagoRPCRequest
 		_ = json.NewDecoder(r.Body).Decode(&req)
 
@@ -371,14 +366,7 @@ func TestSearchTrivago_AccomSearchFails(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 			_, _ = fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{}}`)
 		case "tools/call":
-			if callCount == 2 {
-				// Suggestions succeed.
-				w.WriteHeader(http.StatusOK)
-				_, _ = fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"{}"}],"structuredContent":{"suggestions":[{"ns":200,"id":22235,"location":"Paris"}]}}}`)
-			} else {
-				// Accommodation search returns 500.
-				w.WriteHeader(http.StatusInternalServerError)
-			}
+			w.WriteHeader(http.StatusInternalServerError)
 		}
 	}))
 	defer srv.Close()
