@@ -23,6 +23,10 @@ func withRoomSource(t *testing.T, key string) {
 	serpapiAPIKeyFunc = func() string { return key }
 	t.Cleanup(func() { serpapiAPIKeyFunc = orig })
 	t.Setenv("GOOGLE_HOTELS_DETAIL_API_BASE", "")
+	// Refusals recorded by other tests would keep the relay unasked.
+	limits := HotelRateManager
+	HotelRateManager = NewRateManager()
+	t.Cleanup(func() { HotelRateManager = limits })
 }
 
 // recordRoomLookups replaces the room lookup with fn and returns the hotel IDs
@@ -222,9 +226,6 @@ func TestSearchHotels_SharedCooldownKeepsTheRelayUnasked(t *testing.T) {
 		withRoomSource(t, "")
 		withRelay(t, func(http.ResponseWriter, *http.Request) {})
 		asked := recordRoomLookups(t, nil)
-		orig := HotelRateManager
-		HotelRateManager = NewRateManager()
-		t.Cleanup(func() { HotelRateManager = orig })
 		stubGooglePages(t, func(offset int) (parseResult, error) {
 			for i := 0; cooling && i < throttleAfter; i++ {
 				HotelRateManager.Record429("google")
