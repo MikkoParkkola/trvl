@@ -8,18 +8,18 @@ package hotels
 // that returns an Mcp-Session-Id header, then tool calls are made with
 // that session ID.
 //
-// Tool sequence:
-//  1. trivago-search-suggestions(query) -> location with ns + id
-//  2. trivago-accommodation-search(ns, id, arrival, departure, adults) -> hotel list
+// SearchTrivago describes the calls one search makes.
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -122,13 +122,20 @@ type trivagoClientInfo struct {
 }
 
 type trivagoRPCResponse struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      int             `json:"id"`
-	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-	} `json:"error,omitempty"`
+	JSONRPC string           `json:"jsonrpc"`
+	ID      int              `json:"id"`
+	Result  json.RawMessage  `json:"result,omitempty"`
+	Error   *trivagoRPCError `json:"error,omitempty"`
+}
+
+// trivagoRPCError is the error Trivago puts in a JSON-RPC reply.
+type trivagoRPCError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *trivagoRPCError) Error() string {
+	return fmt.Sprintf("trivago: RPC error %d: %s", e.Code, e.Message)
 }
 
 // trivagoToolResult is the outer envelope returned in result.
@@ -188,6 +195,9 @@ type trivagoAccommodation struct {
 	TopAmenities      string                   `json:"top_amenities"`
 	Distance          string                   `json:"distance"`
 	DistToCenter      *trivagoDistanceToCenter `json:"distance_to_city_center,omitempty"`
+	// Deals holds one offer per seller. Since late 2026 the price and the link
+	// are only here; the fields above are from older replies.
+	Deals []trivagoDeal `json:"deals"`
 
 	// Legacy fields — kept for backward compatibility with older API responses
 	// and unit tests that use the original format.
@@ -196,6 +206,12 @@ type trivagoAccommodation struct {
 	Stars        int                  `json:"stars"`
 	Price        trivagoPrice         `json:"price"`
 	BookingLinks []trivagoBookingLink `json:"bookingLinks"`
+}
+
+type trivagoDeal struct {
+	PricePerNight string `json:"price_per_night"`
+	Currency      string `json:"currency"`
+	DealURL       string `json:"deal_url"`
 }
 
 type trivagoDistanceToCenter struct {
@@ -388,7 +404,7 @@ func parseTrivagoResponse(body []byte) (json.RawMessage, error) {
 //  2. content[0].text — stringified JSON for text-only clients (fallback)
 func extractTrivagoContent(rpc trivagoRPCResponse) (json.RawMessage, error) {
 	if rpc.Error != nil {
-		return nil, fmt.Errorf("trivago: RPC error %d: %s", rpc.Error.Code, rpc.Error.Message)
+		return nil, rpc.Error
 	}
 	if rpc.Result == nil {
 		return nil, fmt.Errorf("trivago: empty result")
@@ -455,9 +471,10 @@ func trivagoAccommodationArgs(location string, opts HotelSearchOptions, currency
 // flow. The current `trivago-accommodation-search` tool resolves the location
 // itself from a free-text `query`, so trvl now performs:
 //  1. initialize — handshake to obtain a session ID.
-//  2. tools/list — discover the live accommodation-search tool name (resilient
-//     to further upstream renames; falls back to the documented default).
-//  3. <accommodation-search>(query, arrival, departure, adults, …) — hotel list.
+//  2. trivago-accommodation-search(query, arrival, departure, adults, …) — hotel
+//     list.
+//  3. Only when Trivago rejects that tool: tools/list for its new name, and the
+//     same search with it.
 //
 // Each returned HotelResult is tagged with a PriceSource for "trivago".
 func SearchTrivago(ctx context.Context, location string, opts HotelSearchOptions) ([]models.HotelResult, error) {
@@ -479,30 +496,28 @@ func SearchTrivago(ctx context.Context, location string, opts HotelSearchOptions
 		return nil, fmt.Errorf("trivago init: %w", err)
 	}
 
-	// Step 1: Discover the accommodation-search tool from tools/list rather
-	// than hard-coding it. If discovery fails (network/parse), fall back to
-	// the documented default so a transient list error doesn't take Trivago
-	// down. If the server genuinely no longer exposes any query-based search
-	// tool, return a clear, actionable error.
-	toolName := trivagoDefaultSearchTool
-	if names, lerr := trivagoListToolNames(ctx, sessionID); lerr == nil {
-		selected, serr := selectTrivagoSearchTool(names)
-		if serr != nil {
-			return nil, fmt.Errorf("trivago: %w", serr)
-		}
-		toolName = selected
-	} else {
-		slog.Debug("trivago tools/list failed, using default tool", "tool", toolName, "error", logredact.Err(lerr))
-	}
-
-	// Step 2: Search accommodations. The current tool resolves the location
-	// from a free-text query, so no separate suggestions lookup is required.
 	// Location plus check-in, check-out and guest count is the journey itself.
-	// Only the resolved tool name is kept: it is the thing that varies between
-	// runs and the only field this line was ever diagnosed from.
-	slog.Debug("trivago accommodation search", "tool", toolName)
+	// Only the tool name is logged: it is the thing that varies between runs and
+	// the only field this line was ever diagnosed from.
+	slog.Debug("trivago accommodation search", "tool", trivagoDefaultSearchTool)
 	accomArgs := trivagoAccommodationArgs(location, opts, currency)
-	accomRaw, err := trivagoMCPCall(ctx, sessionID, toolName, accomArgs)
+	accomRaw, err := trivagoMCPCall(ctx, sessionID, trivagoDefaultSearchTool, accomArgs)
+	if trivagoRejectedTool(err) {
+		// A renamed tool and a bad argument give the same code; only a new name
+		// is worth a second search. A failed list leaves the first error.
+		if names, lerr := trivagoListToolNames(ctx, sessionID); lerr == nil {
+			toolName, serr := selectTrivagoSearchTool(names)
+			if serr != nil {
+				return nil, fmt.Errorf("trivago: %w (first reply: %w)", serr, err)
+			}
+			if toolName != trivagoDefaultSearchTool {
+				slog.Debug("trivago accommodation search", "tool", toolName)
+				accomRaw, err = trivagoMCPCall(ctx, sessionID, toolName, accomArgs)
+			}
+		} else {
+			slog.Debug("trivago tools/list failed", "error", logredact.Err(lerr))
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("trivago accommodation search: %w", err)
 	}
@@ -513,11 +528,22 @@ func SearchTrivago(ctx context.Context, location string, opts HotelSearchOptions
 	}
 
 	slog.Debug("trivago results", "count", len(hotels))
+	if len(hotels) > 0 && !slices.ContainsFunc(hotels, func(h models.HotelResult) bool { return h.Price > 0 }) {
+		// This is how a changed reply format shows: hotels, but no price at all.
+		slog.Warn("trivago returned hotels without any price", "count", len(hotels))
+	}
 	return hotels, nil
 }
 
+// trivagoRejectedTool reports whether Trivago refused the call itself, which is
+// how it answers a tool name it does not know (-32602; -32601 in other servers).
+func trivagoRejectedTool(err error) bool {
+	var rpc *trivagoRPCError
+	return errors.As(err, &rpc) && (rpc.Code == -32602 || rpc.Code == -32601)
+}
+
 // trivagoDefaultSearchTool is the documented query-based accommodation search
-// tool. Used as a fallback when tools/list discovery is unavailable.
+// tool.
 const trivagoDefaultSearchTool = "trivago-accommodation-search"
 
 // trivagoToolsListResult is the minimal shape of a tools/list response.
