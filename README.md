@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/license-PolyForm%20NC%201.0-blue)](LICENSE)
 [![Go Reference](https://pkg.go.dev/badge/github.com/MikkoParkkola/trvl.svg)](https://pkg.go.dev/github.com/MikkoParkkola/trvl)
 [![MCP](https://img.shields.io/badge/MCP-2026--07--28-blue)](https://modelcontextprotocol.io/specification/2026-07-28)
-[![Providers](https://img.shields.io/badge/keyless%20providers-41-brightgreen)](https://github.com/MikkoParkkola/trvl#what-it-can-do)
+[![Providers](https://img.shields.io/badge/keyless%20providers-40-brightgreen)](https://github.com/MikkoParkkola/trvl#what-it-can-do)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/MikkoParkkola/trvl)](https://go.dev/)
 [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MCP-0078d4?logo=visualstudiocode)](https://insiders.vscode.dev/redirect/mcp/install?name=trvl&config=%7B%22command%22%3A%22trvl%22%2C%22args%22%3A%5B%22mcp%22%5D%7D)
 [![Install in Cursor](https://img.shields.io/badge/Cursor-Install_MCP-black?logo=cursor)](cursor://anysphere.cursor-deeplink/mcp/install?name=trvl&config=%7B%22command%22%3A%22trvl%22%2C%22args%22%3A%5B%22mcp%22%5D%7D)
@@ -51,7 +51,7 @@ Full head-to-head against Google Flights, KAYAK, Skyscanner, Kiwi, and other tra
 | **MCP tools** | 1 smart `travel` router — a natural-language tool that advertises a single tool (~450 tokens) instead of a full per-domain list (~49,000 tokens): ~99% smaller `tools/list` footprint. Older clients that call legacy tool names still work (66 legacy-compatible capabilities). | [MCP-TOOLS-REFERENCE.md](docs/MCP-TOOLS-REFERENCE.md) |
 | **Flights** | Google Flights + Kiwi + Skiplagged merged (Google Flights is read from its public results page; see [Troubleshooting](#troubleshooting) for its limits); LCC fares, AFKLM award scan, round-trip (both legs) | [PROVIDERS.md](docs/PROVIDERS.md) |
 | **Ground** | 22 train, bus and ferry providers, mostly European. FlixBus fares also in the US, Brazil and Australia, and [Transitous](https://transitous.org/sources/) timetables, without fares, wherever its data reaches | [PROVIDERS.md](docs/PROVIDERS.md) |
-| **Hotels** | 13 keyless sources plus opt-in Airbnb, discovery → verification trust model | [PROVIDERS.md](docs/PROVIDERS.md#hotel-sources) |
+| **Hotels** | 12 keyless sources plus opt-in Airbnb, discovery → verification trust model | [PROVIDERS.md](docs/PROVIDERS.md#hotel-sources) |
 | **Travel hacks** | 36 parallel detectors (hidden-city, positioning, stopover, multimodal, error-fare…) | [PROVIDERS.md](docs/PROVIDERS.md) |
 | **CLI** | Standalone tool, 58 commands, table/JSON output | [CLI.md](docs/CLI.md) |
 | **Profile** | Learns home airports, FF status, luggage, preferences from your booking history | [traveller-workspace.md](docs/traveller-workspace.md) |

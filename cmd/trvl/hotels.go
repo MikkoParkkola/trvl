@@ -680,6 +680,7 @@ func hotelsEmptyMessage(result *models.HotelSearchResult) string {
 	if c.MayClaimExhaustive() {
 		msg = "No hotels found."
 	}
+	msg += models.SwitchedOffNote(result.ProviderStatuses)
 	if note := hotelsFartherNote(result); note != "" {
 		msg += "\n" + note
 	}

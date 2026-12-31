@@ -18,7 +18,7 @@ package hotels
 //     200 (~676 KB) response with no cookies attached.
 //   - Transient 502s occur (server-side flakiness); a small retry loop recovers.
 //
-// Two-step flow, mirroring HomeToGo/Anyplace's resolve-then-fetch pattern:
+// Two-step flow, mirroring HomeToGo's resolve-then-fetch pattern:
 //  1. resolveAgodaCityID(ctx, location) -> numeric cityId
 //     via GET /api/cronos/search/GetUnifiedSuggestResult (autocomplete), taking
 //     the first city-type suggestion (ObjectTypeID == 5). Overridable with the

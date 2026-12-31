@@ -10,7 +10,7 @@ Last updated: 2026-08-09
 
 **trvl makes your AI assistant a competent travel agent.**
 
-trvl gives an agent structured access to 24 transport providers, 10 flight integrations, 13 keyless hotel sources, and destination-enrichment services through one compact `travel` MCP tool plus 66 legacy-compatible capabilities. Current MCP clients such as Claude, Cursor, Windsurf, and Codex can call it directly.
+trvl gives an agent structured access to 24 transport providers, 10 flight integrations, 12 keyless hotel sources, and destination-enrichment services through one compact `travel` MCP tool plus 66 legacy-compatible capabilities. Current MCP clients such as Claude, Cursor, Windsurf, and Codex can call it directly.
 
 ## 2. The problem we solve
 
@@ -83,7 +83,7 @@ The maintained head-to-head matrix lives in [COMPARISON.md](COMPARISON.md). It c
 - 1 smart MCP tool plus 66 legacy-compatible capabilities live on `main` ([tool list](../AGENTS.md))
 - Traveller Workspace v2 adds confirmation import, booking-candidate readiness, itinerary route-time warnings, and conservative fare intelligence without automatic purchase claims ([workspace docs](traveller-workspace.md)).
 - Hotel detail enrichment surfaces best-effort room cancellation/refundability, board/breakfast, nightly-vs-total pricing, and tax/fee metadata when providers expose it through structured detail pages.
-- 24 transport providers wired: 22 ground/ferry providers (`flixbus`, `regiojet`, `eurostar`, `db`, `oebb`, `swiss_transport`, `ns`, `vr`, `trainline`, `transitous`, `renfe`, `trenitalia`, `italo`, `european-sleeper`, `snalltaget`, `tallink`, `viking-line`, `eckero-line`, `finnlines`, `stena-line`, `dfds`, `ferryhopper`) plus taxi estimates and optional Skyscanner Car Hire. Flights and hotels are separate rosters: 10 flight integrations (`google-flights`, `kiwi`, `skiplagged`, `afklm`, `ryanair`, `wizzair`, `transavia`, `easyjet`, `vueling`, `norwegian`) and 13 keyless hotel sources (`google_hotels`, `trivago`, `booking`, `agoda`, `hometogo` and eight mid-term rental sites) plus opt-in `airbnb`.
+- 24 transport providers wired: 22 ground/ferry providers (`flixbus`, `regiojet`, `eurostar`, `db`, `oebb`, `swiss_transport`, `ns`, `vr`, `trainline`, `transitous`, `renfe`, `trenitalia`, `italo`, `european-sleeper`, `snalltaget`, `tallink`, `viking-line`, `eckero-line`, `finnlines`, `stena-line`, `dfds`, `ferryhopper`) plus taxi estimates and optional Skyscanner Car Hire. Flights and hotels are separate rosters: 10 flight integrations (`google-flights`, `kiwi`, `skiplagged`, `afklm`, `ryanair`, `wizzair`, `transavia`, `easyjet`, `vueling`, `norwegian`) and 12 keyless hotel sources (`google_hotels`, `trivago`, `booking`, `agoda`, `hometogo` and seven mid-term rental sites) plus opt-in `airbnb`.
 - Real protobuf reverse-engineering for Google Flights (not HTML scrape — see `internal/flights/`); Google currently refuses these automated requests, so they read `blocked` and other sources carry flight results
 - Single-binary distribution: macOS / Linux / Windows / Docker
 - License: PolyForm NC 1.0 — free for non-commercial agents, paid for commercial integrations (see [LICENSE](../LICENSE))

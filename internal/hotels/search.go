@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -312,6 +313,9 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	// zero results.
 	for _, src := range hotelAuxSources() {
 		addAux(src.id, src.name, src.source, src.search)
+	}
+	if slices.Contains(opts.Providers, hotelAnyplaceID) {
+		auxTasks = append(auxTasks, anyplaceTask())
 	}
 
 	// Expedia OTA (opt-in, endpoint-gated). Expedia's hotel search surface is

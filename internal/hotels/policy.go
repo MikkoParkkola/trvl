@@ -180,7 +180,7 @@ func addCalendarMonths(t time.Time, n int) time.Time {
 // terms (checked 2026-12-04): Wunderflats help 75000054568, Blueground stay
 // agreements (1/30 per day), Landing lease; HousingAnywhere, Uniplaces and
 // Spotahome let each listing pick daily, fortnightly/half-month or full-month
-// billing; Flatio and Anyplace publish no rule.
+// billing; Flatio publishes no rule.
 var monthlyBilling = map[string]string{
 	"wunderflats":     models.MonthlyBillingProratedDaily,
 	"blueground":      models.MonthlyBillingProratedDaily,
