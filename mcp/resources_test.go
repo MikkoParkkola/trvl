@@ -290,7 +290,9 @@ func TestWatchResourceInvalidURI(t *testing.T) {
 }
 
 func TestDynamicResourcesListAfterSearch(t *testing.T) {
-	t.Parallel()
+	// The list includes saved watches and trips, so a count needs its own home:
+	// in the shared one, a parallel test can add an entry between the two calls.
+	emptyWatchHome(t)
 	s := NewServer()
 
 	// Before any search: only static resources.
