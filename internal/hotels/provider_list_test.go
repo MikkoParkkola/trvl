@@ -270,6 +270,7 @@ func TestSearchHotels_AnyplaceIsSwitchedOff(t *testing.T) {
 		want      string
 	}{
 		"named":       {[]string{"google_hotels", "anyplace"}, models.StatusDisabled},
+		"alone":       {[]string{"anyplace"}, models.StatusDisabled},
 		"named again": {[]string{"anyplace", "google_hotels", "expedia"}, models.StatusDisabled},
 		"not named":   {nil, ""},
 	} {

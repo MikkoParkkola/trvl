@@ -66,7 +66,8 @@ func anyplaceTask() hotelAuxTask {
 	}}
 }
 
-// hotelProviderIDs are the source ids a --provider list may name.
+// hotelProviderIDs are the sources offered for a --provider list. The parser also
+// accepts hotelAnyplaceID, for old scripts.
 func hotelProviderIDs() []string {
 	ids := []string{hotelGoogleID}
 	for _, src := range hotelAuxSources() {

@@ -164,6 +164,22 @@ func ProviderFailureLines(statuses []ProviderStatus) string {
 	return "Provider status:\n" + strings.Join(lines, "\n")
 }
 
+// SwitchedOffNote names each source that is switched off and why, with a leading
+// newline, so an empty answer does not read as if that source had been asked.
+func SwitchedOffNote(statuses []ProviderStatus) string {
+	var b strings.Builder
+	for _, st := range statuses {
+		if st.Status == StatusDisabled && st.Error != "" {
+			b.WriteString("\n" + st.Name + " was not asked: " + st.Error)
+			if st.FixHint != "" {
+				b.WriteString("; " + st.FixHint)
+			}
+			b.WriteString(".")
+		}
+	}
+	return b.String()
+}
+
 // PartialCoverageNote returns the caveat for a search where some providers
 // did not answer: the completeness note plus one failure line per provider.
 // It is "" when every attempted provider answered (or nothing was assessed),

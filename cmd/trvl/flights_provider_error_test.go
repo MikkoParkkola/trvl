@@ -69,4 +69,8 @@ func TestHotelsEmptyMessageAdmitsFailedProviders(t *testing.T) {
 	if msg := hotelsEmptyMessage(&models.HotelSearchResult{ProviderStatuses: failed[1:]}); msg != "No hotels found." {
 		t.Fatalf("a fully checked empty search may say so, got %q", msg)
 	}
+	off := []models.ProviderStatus{{ID: "anyplace", Name: "Anyplace", Status: models.StatusDisabled, Error: "cannot be read", FixHint: "leave this source out"}}
+	if msg := hotelsEmptyMessage(&models.HotelSearchResult{ProviderStatuses: off}); !strings.Contains(msg, "Anyplace was not asked: cannot be read") {
+		t.Fatalf("an empty answer must name the source that is switched off, got %q", msg)
+	}
 }
