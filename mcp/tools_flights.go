@@ -301,6 +301,8 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	// preferences.BudgetFlightMax (applied uniformly to both CLI and MCP
 	// below via FilterFlightsByBudget).
 
+	arrival, stopFacts := enrichDestination(ctx, argString(args, "destination"), models.DateRange{CheckIn: date, CheckOut: opts.ReturnDate})
+	defer stopFacts()
 	result, err := dispatchFlightSearchFunc(ctx, args, origin, dest, date, opts)
 	if err != nil {
 		if result != nil {
@@ -514,7 +516,7 @@ func handleSearchFlights(ctx context.Context, args map[string]any, elicit Elicit
 	// search path: weather, safety, holidays, currency, country facts inline,
 	// with no extra switch. Geocodes the user-supplied destination (city name or
 	// airport code). Silent degrade — never blocks the search.
-	resp.Destination = enrichDestination(ctx, argString(args, "destination"), models.DateRange{CheckIn: date, CheckOut: opts.ReturnDate})
+	resp.Destination = arrival()
 	if seat := strings.TrimSpace(argString(args, "seat_preference")); seat != "" {
 		for i := range enrichedFlights {
 			enrichedFlights[i].BookingURL = seaturl.Apply(enrichedFlights[i].BookingURL, seat)

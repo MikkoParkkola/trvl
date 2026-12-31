@@ -448,7 +448,9 @@ func PlanTrip(ctx context.Context, input PlanInput) (*PlanResult, error) {
 		defer enrichWg.Done()
 		location := models.ResolveLocationName(input.Destination)
 		dates := models.DateRange{CheckIn: input.DepartDate, CheckOut: input.ReturnDate}
-		info := destinations.EnrichBestEffort(enrichCtx, location, dates)
+		facts, stopFacts := destinations.StartEnrich(enrichCtx, location, dates, destinations.GetDestinationInfo)
+		defer stopFacts()
+		info := facts()
 		eventsKeyOn := os.Getenv("TICKETMASTER_API_KEY") != ""
 		var events []models.Event
 		if eventsKeyOn {
