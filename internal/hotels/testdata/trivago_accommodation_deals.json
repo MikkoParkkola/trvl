@@ -1,0 +1,87 @@
+{
+ "jsonrpc": "2.0",
+ "id": 3,
+ "result": {
+  "content": [],
+  "structuredContent": {
+   "accommodations": [
+    {
+     "accommodation_id": "100-5119450",
+     "arrival": "2027-04-14",
+     "departure": "2027-04-17",
+     "accommodation_name": "Clarion Hotel Helsinki",
+     "hotel_rating": 4,
+     "country_city": "Helsinki, Finland",
+     "review_rating": "8.7",
+     "review_count": "16,183",
+     "top_amenities": "WiFi, A/C, Gym",
+     "latitude": 60.15964889526367,
+     "longitude": 24.92205047607422,
+     "distance": "1.5 miles to Uspenski Cathedral",
+     "main_image": "https://imgcy.trivago.com/c_fill,d_dummy.jpeg,e_sharpen:60,f_auto,h_267,q_40,w_400/partner-images/28/53/33d67bd41f2163c3204be1fc0c96037aac7eea28067c913513c1094b025d",
+     "deals": [
+      {
+       "advertiser": "Hotels.com",
+       "price_per_night": "€112",
+       "price_per_stay": "€337",
+       "currency": "EUR",
+       "deal_url": "https://www.trivago.com/en-US/lm/clarion-hotel-helsinki?cip=234716015&currencyCode=EUR&search=100-5119450%3B200-62244%3Bdr-20270414-20270417%3Bdrs-40%3Brc-1-2&cds=deal1&cdsOrigin=DEAL_ON_DEALFINDER"
+      },
+      {
+       "advertiser": "TravelUp",
+       "price_per_night": "€140",
+       "price_per_stay": "€421",
+       "currency": "EUR",
+       "deal_url": "https://www.trivago.com/en-US/lm/clarion-hotel-helsinki?cip=234716015&currencyCode=EUR&search=100-5119450%3B200-62244%3Bdr-20270414-20270417%3Bdrs-40%3Brc-1-2&cds=deal2&cdsOrigin=DEAL_ON_DEALFINDER"
+      },
+      {
+       "advertiser": "Prestigia",
+       "price_per_night": "€130",
+       "price_per_stay": "€389",
+       "currency": "EUR",
+       "deal_url": "https://www.trivago.com/en-US/lm/clarion-hotel-helsinki?cip=234716015&currencyCode=EUR&search=100-5119450%3B200-62244%3Bdr-20270414-20270417%3Bdrs-40%3Brc-1-2&cds=deal3&cdsOrigin=DEAL_ON_DEALFINDER"
+      }
+     ]
+    },
+    {
+     "accommodation_id": "100-21061662",
+     "arrival": "2027-04-14",
+     "departure": "2027-04-17",
+     "accommodation_name": "The Folks Hotel Konepaja",
+     "hotel_rating": 4,
+     "country_city": "Helsinki, Finland",
+     "review_rating": "9.2",
+     "review_count": "4,078",
+     "top_amenities": "WiFi, Spa, Parking, Gym",
+     "latitude": 60.192588806152344,
+     "longitude": 24.945289611816406,
+     "distance": "Helsinki, 1.6 miles to City center",
+     "main_image": "https://imgcy.trivago.com/c_fill,d_dummy.jpeg,e_sharpen:60,f_auto,h_267,q_40,w_400/partner-images/4c/23/63466a1b5440953a05bc90eca50824387456e8fce7c3ff917841714c8e05",
+     "deals": [
+      {
+       "advertiser": "trivago DEALS",
+       "price_per_night": "€118",
+       "price_per_stay": "€355",
+       "currency": "EUR",
+       "deal_url": "https://www.trivago.com/en-US/lm/the-folks-hotel-konepaja-helsinki?cip=234716015&currencyCode=EUR&search=100-21061662%3B200-62244%3Bdr-20270414-20270417%3Bdrs-40%3Brc-1-2&cds=deal4&cdsOrigin=DEAL_ON_DEALFINDER"
+      },
+      {
+       "advertiser": "Trip.com",
+       "price_per_night": "€107",
+       "price_per_stay": "€320",
+       "currency": "EUR",
+       "deal_url": "https://www.trivago.com/en-US/lm/the-folks-hotel-konepaja-helsinki?cip=234716015&currencyCode=EUR&search=100-21061662%3B200-62244%3Bdr-20270414-20270417%3Bdrs-40%3Brc-1-2&cds=deal5&cdsOrigin=DEAL_ON_DEALFINDER"
+      },
+      {
+       "advertiser": "Priceline",
+       "price_per_night": "€140",
+       "price_per_stay": "€421",
+       "currency": "EUR",
+       "deal_url": "https://www.trivago.com/en-US/lm/the-folks-hotel-konepaja-helsinki?cip=234716015&currencyCode=EUR&search=100-21061662%3B200-62244%3Bdr-20270414-20270417%3Bdrs-40%3Brc-1-2&cds=deal6&cdsOrigin=DEAL_ON_DEALFINDER"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}
