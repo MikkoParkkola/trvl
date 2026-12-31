@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Flight, hotel and ground searches look up the facts about the destination (weather, safety, holidays, currency) while they search, not afterwards. Three hotel searches with `--format json` ended 1.4 to 2.4 seconds sooner, with the same facts (MIK-11819).
+
 ### Fixed
 
 - `trvl import-inbox` names the PDFs, wallet passes, calendar files and Outlook files in a folder that it cannot read. It used to pass over them without a word, so a missing booking looked like a finished import. With no booking to import, `--save` says so and no longer saves an empty trip (MIK-11747).

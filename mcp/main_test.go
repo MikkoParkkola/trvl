@@ -39,7 +39,7 @@ func redirectHomeForTests() (cleanup func()) {
 // unit tests never reach the live destination-intelligence APIs.
 //
 // The production seam (destinationEnricher = destinations.GetDestinationInfo)
-// makes real best-effort HTTP calls bounded by destinationEnrichTimeout (8s).
+// makes real best-effort HTTP calls bounded by destinations.StartEnrich (8s).
 // It sits on every default search path — accommodations, flights, ground — so
 // any handler test transitively triggers it. On a network-restricted CI runner
 // the call cannot resolve and burns the full 8s budget, which both slows the

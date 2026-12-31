@@ -67,6 +67,9 @@ Examples:
 				opts.Providers = strings.Split(providers, ",")
 			}
 
+			arrivalDates := models.DateRange{CheckIn: date, CheckOut: opts.ReturnDate}
+			arrival, stopFacts := startArrivalFacts(cmd.Context(), to, arrivalDates)
+			defer stopFacts()
 			result, err := ground.SearchByName(cmd.Context(), from, to, date, opts)
 			if err != nil {
 				return err
@@ -92,7 +95,7 @@ Examples:
 				// JSON parity with the text path: attach best-effort
 				// destination intelligence for the arrival city.
 				if result != nil {
-					result.Destination = enrichArrival(cmd.Context(), to, models.DateRange{CheckIn: date, CheckOut: opts.ReturnDate})
+					result.Destination = arrival()
 				}
 				return models.FormatJSON(os.Stdout, result)
 			}
@@ -103,7 +106,7 @@ Examples:
 
 			// Additive destination intelligence for the arrival city. to is
 			// already a resolved city name. Best-effort: nil prints nothing.
-			showDestinationFooter(cmd.Context(), to, models.DateRange{CheckIn: date, CheckOut: opts.ReturnDate})
+			printDestinationFooter(arrival(), arrivalDates)
 
 			if openFlag && result.Success && len(result.Routes) > 0 && result.Routes[0].BookingURL != "" {
 				_ = openBrowser(result.Routes[0].BookingURL)

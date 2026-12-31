@@ -27,7 +27,8 @@ func TestEnrichDestination_ContextGatedOnEmptyLocation(t *testing.T) {
 	})
 
 	for _, loc := range []string{"", "   ", "\t"} {
-		if got := enrichDestination(context.Background(), loc, models.DateRange{}); got != nil {
+		wait, _ := enrichDestination(context.Background(), loc, models.DateRange{})
+		if got := wait(); got != nil {
 			t.Errorf("location %q: expected nil enrichment, got %+v", loc, got)
 		}
 	}
@@ -41,7 +42,9 @@ func TestEnrichDestination_PlaceholderWithNoteOnError(t *testing.T) {
 		return nil, errors.New("geocode unavailable")
 	})
 
-	got := enrichDestination(context.Background(), "Paris", models.DateRange{})
+	wait, stop := enrichDestination(context.Background(), "Paris", models.DateRange{})
+	defer stop()
+	got := wait()
 	if got == nil || got.Note == "" || got.Location != "Paris" {
 		t.Fatalf("expected a placeholder with a Note on provider error, got %+v", got)
 	}
@@ -66,7 +69,9 @@ func TestEnrichDestination_AttachesOnSuccess(t *testing.T) {
 	})
 
 	dates := models.DateRange{CheckIn: "2026-07-01", CheckOut: "2026-07-04"}
-	got := enrichDestination(context.Background(), "Paris", dates)
+	wait, stop := enrichDestination(context.Background(), "Paris", dates)
+	defer stop()
+	got := wait()
 	if got == nil {
 		t.Fatal("expected enrichment to attach on success, got nil")
 	}

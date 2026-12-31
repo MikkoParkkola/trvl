@@ -68,20 +68,11 @@ func runDestination(cmd *cobra.Command, args []string) error {
 	return formatDestinationCard(info)
 }
 
-// showDestinationFooter enriches the arrival location best-effort and prints a
-// compact destination footer beneath search results. A blank location or a
-// failed lookup prints nothing, so search commands call it unconditionally on
-// their human-readable output path.
-func showDestinationFooter(ctx context.Context, location string, dates models.DateRange) {
-	printDestinationFooter(enrichArrival(ctx, location, dates), dates)
-}
-
-// enrichArrival returns best-effort destination intelligence for an arrival
-// location, or nil when the location is blank and when the lookup fails. It is
-// the shared enricher behind both the human-readable footer and the JSON
-// `destination` field, so text and JSON output stay at parity.
-func enrichArrival(ctx context.Context, location string, dates models.DateRange) *models.DestinationInfo {
-	return destinations.EnrichBestEffort(ctx, location, dates)
+// startArrivalFacts starts looking up the facts about an arrival place. Search
+// commands call it before they search and stop it when they return; the text
+// footer and the JSON `destination` field both read it.
+func startArrivalFacts(ctx context.Context, location string, dates models.DateRange) (wait func() *models.DestinationInfo, stop context.CancelFunc) {
+	return destinations.StartEnrich(ctx, location, dates, destinations.GetDestinationInfo)
 }
 
 // holidayFooterLabel names the days the holiday line covers, dates included:

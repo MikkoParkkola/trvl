@@ -265,6 +265,8 @@ func handleSearchAccommodations(ctx context.Context, args map[string]any, elicit
 	}
 	note := hotelOfferNote(ctx, offerRegistry.Load(), elicit) // #912: ask before searching
 
+	facts, stopFacts := enrichDestination(ctx, req.Location, models.DateRange{CheckIn: req.CheckIn, CheckOut: req.CheckOut})
+	defer stopFacts()
 	result, err := runHotelSearch(ctx, req)
 	if err != nil {
 		return nil, nil, err
@@ -437,7 +439,7 @@ func handleSearchAccommodations(ctx context.Context, args map[string]any, elicit
 	// Best-effort destination intelligence on the default search path: a plain
 	// hotel search returns weather, safety, holidays, currency, and country
 	// facts inline, with no extra switch. Silent degrade — never blocks search.
-	resp.Destination = enrichDestination(ctx, req.Location, models.DateRange{CheckIn: req.CheckIn, CheckOut: req.CheckOut})
+	resp.Destination = facts()
 	content, structured, err := fitAccommodationReply(resp, summary)
 	return withOfferNote(note, content), structured, err
 }
