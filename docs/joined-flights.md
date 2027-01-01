@@ -152,4 +152,6 @@ Added after the first score and before its own run: the second rule is compared 
 
 The gain in the hard case comes mostly from choosing safer *single* tickets, which the second rule also does, not from better joined trips. With a cabin bag paid at booking that is about 1.4 of the 1.57 points.
 
-**Limits:** summer 2022, 16 US airports, same-day pairs of nonstop flights. The 1-day-ahead fare stands in for the airport price. Fees of Spirit, Frontier and Sun Country are typical examples. The extra hours are not priced. 7,353 fares of airlines without a fee in the table were left out.
+**Limits:** summer 2022, 16 US airports, same-day pairs of nonstop flights. One-way trips only: the data has no return fares, and a discounted return ticket can be cheaper than two joined one-way trips. The 1-day-ahead fare stands in for the airport price. Fees of Spirit, Frontier and Sun Country are typical examples. The extra hours are not priced. 7,353 fares of airlines without a fee in the table were left out.
+
+**Decision, 1 January 2027:** no prediction of missed changes will be built. The three-hour rule is enough.
