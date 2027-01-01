@@ -37,9 +37,9 @@ func yes(b bool, word, other string) string {
 
 func report(w io.Writer, d *data) {
 	names := []string{"small bag", "cabin bag", "checked bag"}
-	fmt.Fprintf(w, "Fares left out because the airline has no fee in the table: %d\n\n", d.unpriced)
-	fmt.Fprintln(w, "| Rule | Traveller | Bags paid | Case | Saving | 95% range | Fare and bags only | Offered | Mean saving then | Ended dearer | Mean loss then |")
-	fmt.Fprintln(w, "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+	_, _ = fmt.Fprintf(w, "Fares left out because the airline has no fee in the table: %d\n\n", d.unpriced)
+	_, _ = fmt.Fprintln(w, "| Rule | Traveller | Bags paid | Case | Saving | 95% range | Fare and bags only | Offered | Mean saving then | Ended dearer | Mean loss then |")
+	_, _ = fmt.Fprintln(w, "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 	var main, hard [3]int // settings, out of 2, with the whole range above zero
 	plain := map[setting][]outcome{}
 	gains := ""
@@ -62,7 +62,7 @@ func report(w io.Writer, d *data) {
 						}
 					}
 				}
-				fmt.Fprintf(w, "| %s | %s | %s | %s | %.2f%% | %.2f%% to %.2f%% | %.2f%% | %.1f%% of %d | $%.0f | %.1f%% | $%.0f |\n",
+				_, _ = fmt.Fprintf(w, "| %s | %s | %s | %s | %.2f%% | %.2f%% to %.2f%% | %.2f%% | %.1f%% of %d | $%.0f | %.1f%% | $%.0f |\n",
 					yes(priced, "priced risk", "three hours"), names[who], yes(s.atAirport, "airport", "booking"), yes(s.hard, "hard", "main"),
 					100*r.saving, 100*r.low, 100*r.high, 100*(1-pickPaid/paid),
 					100*float64(offered)/float64(max(len(all), 1)), len(all), gain/float64(max(offered, 1)), 100*float64(dearer)/float64(max(offered, 1)), loss/float64(max(dearer, 1)))
@@ -88,7 +88,7 @@ func report(w io.Writer, d *data) {
 			}
 		}
 	}
-	fmt.Fprintf(w, "\n%s\nThe goal of the parent ticket is a saving of at least 3%%.\n", verdict(main, hard))
+	_, _ = fmt.Fprintf(w, "\n%s\nThe goal of the parent ticket is a saving of at least 3%%.\n", verdict(main, hard))
 	fmt.Fprintf(w, "\n## Gain of the priced risk rule over the three hours rule\n\n| Traveller | Bags paid | Case | Gain | 95%% range |\n| --- | --- | --- | --- | --- |\n%s", gains)
 }
 
