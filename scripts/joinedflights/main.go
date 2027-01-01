@@ -17,12 +17,12 @@ import (
 
 func main() {
 	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: joinedflights fares.csv flight-records-folder")
+		_, _ = fmt.Fprintln(os.Stderr, "usage: joinedflights fares.csv flight-records-folder")
 		os.Exit(2)
 	}
 	d, err := load(os.Args[1], os.Args[2])
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "joinedflights:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "joinedflights:", err)
 		os.Exit(1)
 	}
 	report(os.Stdout, d)
@@ -89,7 +89,7 @@ func report(w io.Writer, d *data) {
 		}
 	}
 	_, _ = fmt.Fprintf(w, "\n%s\nThe goal of the parent ticket is a saving of at least 3%%.\n", verdict(main, hard))
-	fmt.Fprintf(w, "\n## Gain of the priced risk rule over the three hours rule\n\n| Traveller | Bags paid | Case | Gain | 95%% range |\n| --- | --- | --- | --- | --- |\n%s", gains)
+	_, _ = fmt.Fprintf(w, "\n## Gain of the priced risk rule over the three hours rule\n\n| Traveller | Bags paid | Case | Gain | 95%% range |\n| --- | --- | --- | --- | --- |\n%s", gains)
 }
 
 // verdict applies the table that was fixed before the first score.
@@ -119,8 +119,8 @@ func verdict(main, hard [3]int) string {
 
 // detail prints the splits of the main setting for one traveller.
 func detail(w io.Writer, name string, all []outcome, r summary) {
-	fmt.Fprintf(w, "\n## %s, three hours, bags paid at booking, main case\n\n", name)
-	fmt.Fprintf(w, "Week by week: %s\nWith each week left out: %s\n", percents(r.weeks), percents(r.without))
+	_, _ = fmt.Fprintf(w, "\n## %s, three hours, bags paid at booking, main case\n\n", name)
+	_, _ = fmt.Fprintf(w, "Week by week: %s\nWith each week left out: %s\n", percents(r.weeks), percents(r.without))
 	split := map[string][]outcome{}
 	each, extra, offered := 0.0, 0, 0
 	for _, o := range all {
@@ -134,11 +134,11 @@ func detail(w io.Writer, name string, all []outcome, r summary) {
 			split["offered: "+o.airlines] = append(split["offered: "+o.airlines], o)
 		}
 	}
-	fmt.Fprintf(w, "Plain average per case: %.2f%%. Offered trips are planned %.1f hours longer. Groups under 200 cases are not shown.\n\n", 100*each/float64(max(len(all), 1)), float64(extra)/60/float64(max(offered, 1)))
+	_, _ = fmt.Fprintf(w, "Plain average per case: %.2f%%. Offered trips are planned %.1f hours longer. Groups under 200 cases are not shown.\n\n", 100*each/float64(max(len(all), 1)), float64(extra)/60/float64(max(offered, 1)))
 	for _, k := range slices.Sorted(maps.Keys(split)) {
 		if len(split[k]) >= 200 {
 			part := summarise(split[k])
-			fmt.Fprintf(w, "- %s: %d cases, %.2f%% (%.2f%% to %.2f%%)\n", k, len(split[k]), 100*part.saving, 100*part.low, 100*part.high)
+			_, _ = fmt.Fprintf(w, "- %s: %d cases, %.2f%% (%.2f%% to %.2f%%)\n", k, len(split[k]), 100*part.saving, 100*part.low, 100*part.high)
 		}
 	}
 }
