@@ -79,6 +79,13 @@ func TestFlightWarnings_ExplicitWarnings(t *testing.T) {
 	}
 }
 
+func TestFlightWarnings_ShowsEveryWarning(t *testing.T) {
+	got := flightWarnings(models.FlightResult{SelfConnect: true, Warnings: []string{"separate tickets", "Short change: 1h20 at AMS."}})
+	if !strings.Contains(got, "separate tickets") || !strings.Contains(got, "1h20 at AMS") {
+		t.Errorf("a warning is missing from %q", got)
+	}
+}
+
 func TestFlightWarnings_WarningsTakePrecedence(t *testing.T) {
 	// Explicit Warnings should be returned, not the SelfConnect fallback.
 	f := models.FlightResult{SelfConnect: true, Warnings: []string{"Custom warning"}}
