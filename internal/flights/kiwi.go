@@ -471,11 +471,8 @@ func mapKiwiItinerary(itinerary kiwiItinerary, fallbackCurrency string) models.F
 		stops = itinerary.Outbound.Stops
 	}
 	// Self-connect risk: a connection is typically Kiwi virtual interlining
-	// (separate tickets, self-transfer bag re-check). Derived from the outbound
-	// only (so the return never flags the outbound), from EITHER the stops count
-	// or the segment count — a summary-only leg reports stops without segments.
-	selfConnect := itinerary.Outbound != nil &&
-		(itinerary.Outbound.Stops > 0 || len(itinerary.Outbound.Segments) > 1)
+	// (separate tickets, self-transfer bag re-check), on the way out or back.
+	selfConnect := itinerary.Outbound.hasChange() || itinerary.Inbound.hasChange()
 
 	if roundTrip {
 		inbound := buildKiwiLegs(*itinerary.Inbound)
@@ -529,8 +526,17 @@ func mapKiwiItinerary(itinerary kiwiItinerary, fallbackCurrency string) models.F
 	}
 	if selfConnect {
 		flight.Warnings = []string{kiwiSelfConnectWarning}
+		if short := shortChangeWarning(legs); short != "" {
+			flight.Warnings = append(flight.Warnings, short)
+		}
 	}
 	return flight
+}
+
+// hasChange reads EITHER the stops count or the segment count: a summary-only
+// leg reports stops without segments.
+func (l *kiwiLeg) hasChange() bool {
+	return l != nil && (l.Stops > 0 || len(l.Segments) > 1)
 }
 
 // sumLegDurations totals each leg's per-segment duration (minutes), used as a

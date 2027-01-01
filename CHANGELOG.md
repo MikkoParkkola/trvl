@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - When Google refuses a hotel search, that search no longer asks for room prices through a relay set with `GOOGLE_HOTELS_DETAIL_API_BASE` (MIK-11819).
+- Kiwi flights that may be on separate tickets now say when there is less than three hours to change, with the airport and the time. A Kiwi round trip with a change only on the way back carries the separate-tickets warning too; before, only the way out was checked (MIK-12077).
 
 ## [1.42.0] - 2026-12-31
 
