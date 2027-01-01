@@ -2,6 +2,7 @@ package flights
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/testutil"
 )
 
 // MIK-11547: a search that comes too soon after another Google page waits,
@@ -78,6 +80,23 @@ func TestASearchTooSoonSaysWhenGoogleCanBeAsked(t *testing.T) {
 				t.Errorf("fix hint %q lacks the page link", st.FixHint)
 			}
 		})
+	}
+}
+
+// When Google comes too soon and no other source can serve the search, the
+// error keeps the reason, and a live probe reads it as a pause, not a fault.
+func TestNoSourceAskedKeepsTheReason(t *testing.T) {
+	g := newHourApart(t)
+	g.ask(t, "2026-06-15", "")
+	res, err := SearchFlightsWithClient(WithGoogleGrant(t.Context()), g.client, "HEL", "NRT", "2026-06-16", SearchOptions{NoHacks: true})
+	if !errors.Is(err, errNoSourceAsked) || !strings.Contains(err.Error(), "another Google Flights search ran") {
+		t.Fatalf("err = %v, want no source asked, naming the other search", err)
+	}
+	if res == nil || res.Error != err.Error() {
+		t.Errorf("result %+v does not carry the error %q", res, err)
+	}
+	if !testutil.IsTransientProbeErr(err) {
+		t.Errorf("a live probe reads %q as a provider fault", err)
 	}
 }
 

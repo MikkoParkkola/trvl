@@ -3,6 +3,7 @@ package flights
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"sync/atomic"
 
@@ -127,3 +128,18 @@ func googleSkipNote(ctx context.Context, err error) string {
 
 // pageAllowanceSpent reports err as that allowance, not a Google failure.
 func pageAllowanceSpent(err error) bool { return errors.Is(err, errGoogleNotAsked) }
+
+// errNoSourceAsked is a search in which every source was skipped: nothing
+// failed. A round trip still counts it as a leg error when no row is left
+// (a known limit, kept because a failed native provider then still reads
+// as a failed search).
+var errNoSourceAsked = errors.New("no flight source was asked: every source was skipped for this search")
+
+// noSourceAsked is errNoSourceAsked with the reason Google was not asked, when
+// another page went out too short a time ago.
+func noSourceAsked(googleErr error) error {
+	if soon := pageTooSoon(googleErr); soon != nil {
+		return fmt.Errorf("%w; google flights %w", errNoSourceAsked, soon)
+	}
+	return errNoSourceAsked
+}

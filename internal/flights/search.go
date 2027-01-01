@@ -673,17 +673,12 @@ func searchFlightsCore(ctx context.Context, client *batchexec.Client, origin, de
 	if isListSkip(googleErr) {
 		return &models.FlightSearchResult{Error: googleErr.Error(), ProviderStatuses: statuses}, googleErr
 	}
+	err := noSourceAsked(googleErr)
 	return &models.FlightSearchResult{
-		Error:            errNoSourceAsked.Error(),
+		Error:            err.Error(),
 		ProviderStatuses: statuses,
-	}, errNoSourceAsked
+	}, err
 }
-
-// errNoSourceAsked is a search in which every source was skipped: nothing
-// failed. A round trip still counts it as a leg error when no row is left
-// (a known limit, kept because a failed native provider then still reads
-// as a failed search).
-var errNoSourceAsked = errors.New("no flight source was asked: every source was skipped for this search")
 
 // annotateFlightConfidence attaches an honest bookability Confidence to every
 // flight (innovation #3). Prices are scored from the freshness of the just-
