@@ -3,6 +3,7 @@ package hotels
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
@@ -48,6 +49,15 @@ const (
 // Google. One slow source is enough to use all of it, so it stays well under
 // the 10 seconds a first answer may take (MIK-11819). A variable for tests.
 var hotelAuxProviderTimeout = 8 * time.Second
+
+// googleHotelsPatience is how long after a search began Google Hotels is still
+// waited for once another source has hotels. Longer than the others get: a
+// lookup of one hotel or a filtered list may need Google's rows, and a normal
+// search with Google took up to 11.3 s in all. A variable for tests.
+var googleHotelsPatience = 12 * time.Second
+
+// errGoogleHotelsLate is Google Hotels cut after googleHotelsPatience.
+var errGoogleHotelsLate = fmt.Errorf("google hotels ran out of time: %w", context.DeadlineExceeded)
 
 // externalProviderRuntime is set by the MCP server when providers are configured.
 // It is nil when no external providers are available.
@@ -424,31 +434,61 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 
 	auxTasks = scopedAuxTasks(auxTasks, opts.Scope)
 	auxTasks = providerAuxTasks(auxTasks, opts.Providers)
-	// Google's pages come one after another; the other sources are asked
-	// meanwhile.
-	auxDone := make(chan []hotelAuxOutcome, 1)
-	go func() { auxDone <- collectHotelAuxTasks(ctx, effectiveHotelProviderTimeout(opts), auxTasks) }()
-
 	// Google Hotels gets the per-provider deadline too, when the caller or
-	// TRVL_PROVIDER_TIMEOUT set one; without one its fetch stays bounded by the
-	// whole-search budget only, as before.
-	gctx := ctx
-	if d, ok := explicitHotelProviderTimeout(opts); ok {
+	// TRVL_PROVIDER_TIMEOUT set one. Without one it has the whole search's time
+	// while it is the only hope; once another source has hotels it has
+	// googleHotelsPatience, so a hanging Google cannot cost the user what the
+	// others found (MIK-11819).
+	budget := effectiveHotelProviderTimeout(opts)
+	_, explicit := explicitHotelProviderTimeout(opts)
+	gctx, cutGoogle := context.WithCancelCause(ctx)
+	defer cutGoogle(nil)
+	if explicit {
 		var gcancel context.CancelFunc
-		gctx, gcancel = context.WithTimeout(ctx, d)
+		gctx, gcancel = context.WithTimeout(gctx, budget)
 		defer gcancel()
 	}
 
-	for page := 0; page < pageLimit && gctx.Err() == nil; page++ {
-		got, err := fetchHotelPageFullFn(gctx, client, googleLocation, opts, page*pageSize)
+	// Google's pages come one after another; the other sources are asked
+	// meanwhile.
+	auxDone := make(chan []hotelAuxOutcome, 1)
+	lateAt := started.Add(googleHotelsPatience)
+	go func() {
+		got := collectHotelAuxTasks(ctx, budget, auxTasks)
+		auxDone <- got
+		if explicit || !slices.ContainsFunc(got, func(o hotelAuxOutcome) bool { return len(o.results) > 0 }) {
+			return
+		}
+		select {
+		case <-time.After(time.Until(lateAt)):
+			cutGoogle(errGoogleHotelsLate)
+		case <-gctx.Done(): // the search is over
+		}
+	}()
+
+	var googleLate error // a page after the first that ran out of time
+	for page := 0; page < pageLimit; page++ {
+		var got parseResult
+		err := context.Cause(gctx) // out of time between two pages
+		if err == nil {
+			got, err = fetchHotelPageFullFn(gctx, client, googleLocation, opts, page*pageSize)
+			if errors.Is(err, context.Canceled) && !errors.Is(err, models.ErrRateLimited) && context.Cause(gctx) == errGoogleHotelsLate {
+				err = errGoogleHotelsLate
+			}
+		}
 		call.note(0, err)
 		if err != nil {
 			// Keep what the earlier pages and the other sources returned. A
 			// failed first page surfaces only if every source comes back empty
 			// (see the post-merge check below).
+			late := errors.Is(err, context.DeadlineExceeded)
 			if page == 0 {
 				googlePrimaryErr = err
-				HotelRateManager.Record429("google")
+				if !late { // running out of time is not a refusal
+					HotelRateManager.Record429("google")
+				}
+			} else if late {
+				googleLate = err
 			}
 			break
 		}
@@ -478,6 +518,11 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		// Google answered, then refused a later page or sort: a partial
 		// answer, never a complete one (#834).
 		st := hotelProviderStatusFromError("google_hotels", "Google Hotels", call.refusal())
+		st.Results = googleRows
+		addProviderStatus(st)
+	case googleLate != nil:
+		// The first pages came, a later one ran out of time: also partial.
+		st := hotelProviderStatusFromError("google_hotels", "Google Hotels", googleLate)
 		st.Results = googleRows
 		addProviderStatus(st)
 	default:

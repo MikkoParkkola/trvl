@@ -466,7 +466,7 @@ Flags:
 - --min-rating float64: Minimum guest rating on 0-10 scale (e.g. 8.0)
 - --property-type string: Property type: hotel, apartment, hostel, resort, bnb, villa. Filters the merged results by exact match (vacation_rental is its own type, so Airbnb listings do not match apartment); results with no inferred type pass unless --unverified drop
 - --provider string: Restrict to sources, comma-separated ids (e.g. google_hotels,booking,trivago,agoda; an unknown id lists the valid ones). Empty = every source
-- --provider-timeout duration: Time budget per source (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT if set, else 8s for the other sources with Google Hotels unbounded. A set timeout also bounds Google Hotels. A --provider list skips room enrichment
+- --provider-timeout duration: Time budget per source (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT if set, else 8s; Google Hotels gets 12s, or longer while no other source has hotels. A set timeout also bounds Google Hotels. A --provider list skips room enrichment
 - --room-type string: Room type: entire_home, private_room, shared_room, hotel_room (Airbnb)
 - --rooms int: Number of rooms (default: 1)
 - --sort string (default cheapest): Sort by: cheapest, rating, distance, stars

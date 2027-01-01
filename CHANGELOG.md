@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A hotel search no longer loses every hotel when Google hangs. Once another source has hotels, Google gets 12 seconds, and the result then says that Google ran out of time. Before, the search ran for 60 seconds and then failed (MIK-11819).
 - When Google refuses a hotel search, that search no longer asks for room prices through a relay set with `GOOGLE_HOTELS_DETAIL_API_BASE` (MIK-11819).
 - Kiwi flights that may be on separate tickets now say when there is less than three hours to change, with the airport and the time. A Kiwi round trip with a change only on the way back carries the separate-tickets warning too; before, only the way out was checked (MIK-12077).
 - A flight search that only Google can serve now says why Google was not asked when another search ran a moment before. It used to say only that every source was skipped (MIK-12078).

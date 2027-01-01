@@ -189,7 +189,7 @@ func hotelSearchInputProperties() map[string]Property {
 		"must_have_workspace": {Type: "boolean", Description: "Require a dedicated workspace or desk in the returned accommodation offer (default: false)"},
 		"unverified":          {Type: "string", Description: "What stars and property_type do with results that report no star rating or no property type: keep (default) or drop. Property types match exactly (vacation_rental is its own type, so Airbnb listings do not match apartment)."},
 		"provider":            {Type: "string", Description: "Restrict the search to these sources, comma-separated ids (e.g. google_hotels,booking,trivago,agoda; an unknown id lists the valid ones). Default: every source. A provider list skips room-level enrichment."},
-		"provider_timeout":    {Type: "string", Description: "Time budget per source as a duration, e.g. \"8s\". Empty or 0 = TRVL_PROVIDER_TIMEOUT if set, else 8s for the other sources with Google Hotels unbounded. A set timeout also bounds Google Hotels. A source over budget reports status timeout in provider_statuses."},
+		"provider_timeout":    {Type: "string", Description: "Time budget per source as a duration, e.g. \"8s\". Empty or 0 = TRVL_PROVIDER_TIMEOUT if set, else 8s; Google Hotels gets 12s, or longer while no other source has hotels. A set timeout also bounds Google Hotels. A source over budget reports status timeout in provider_statuses."},
 	}
 }
 
