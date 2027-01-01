@@ -60,7 +60,8 @@ func TestDestinationSummary(t *testing.T) {
 			},
 		},
 		Safety: models.SafetyInfo{
-			Level:    4.5,
+			Level:    2,
+			LevelMax: 4,
 			Advisory: "Exercise normal caution",
 			Source:   "test",
 		},
@@ -84,7 +85,7 @@ func TestDestinationSummary(t *testing.T) {
 	if !strings.Contains(got, "Humid") {
 		t.Error("should contain weather")
 	}
-	if !strings.Contains(got, "4.5/5") {
+	if !strings.Contains(got, "Level 2 of 4") {
 		t.Error("should contain safety level")
 	}
 	if !strings.Contains(got, "160.50") {
@@ -258,5 +259,12 @@ func TestGetSetLogLevel(t *testing.T) {
 	setLogLevel("error")
 	if got := getLogLevel(); got != "error" {
 		t.Errorf("got %q, want error", got)
+	}
+}
+
+func TestDestinationSummaryNamesWhatIsMissing(t *testing.T) {
+	got := destinationSummary(&models.DestinationInfo{Location: "Berlin", Missing: []string{"safety"}})
+	if !strings.Contains(got, "Not available: safety") {
+		t.Errorf("summary = %q", got)
 	}
 }

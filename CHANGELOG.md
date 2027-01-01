@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-12-31
+
+### Changed
+
+- Flight, hotel and ground searches look up the facts about the destination (weather, safety, holidays, currency) while they search, not afterwards. Three hotel searches with `--format json` ended 1.4 to 2.4 seconds sooner, with the same facts (MIK-11819).
+- Safety advice comes from the US State Department, with its own wording, date and page. Its levels run from 1 to 4, and `level_max` in the JSON says so; the old source used 1 to 5. A place whose areas have different levels shows each area instead of one level (MIK-12070).
+
+### Fixed
+
+- Month-long stays in Berlin show the offers of HousingAnywhere. trvl asked for the 20 cheapest listings, and those had no price, so none were left. Listings under 150 euros a month are left out too: some landlords enter 1 or 100 euros for a whole apartment.
+- Anyplace no longer counts as a hotel source. Its site stopped giving trvl its listings in June, yet every monthly search said it was checked. `--provider anyplace` still works and now says that the source cannot be read.
+- Destinations show their country, safety advice and exchange rate again. Two free services had stopped answering, and trvl showed empty fields and a safety level of 0 without a word. Country facts now ship inside trvl, and a fact that could not be loaded is named in `missing` and in the text; a place without published advice says so (MIK-12070).
+- Trivago's hotels have their prices and booking links back. Trivago had moved both into a list of sellers, so its hotels were shown without a price. trvl now takes the cheapest seller. A search also skips one request to Trivago that is only needed when Trivago renames its search (MIK-12069).
+- `trvl import-inbox` names the PDFs, wallet passes, calendar files and Outlook files in a folder that it cannot read. It used to pass over them without a word, so a missing booking looked like a finished import. With no booking to import, `--save` says so and no longer saves an empty trip (MIK-11747).
+
 ## [1.41.0] - 2026-12-30
 
 ### Added

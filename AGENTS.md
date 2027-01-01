@@ -422,7 +422,7 @@ Stores active holds in `~/.trvl/active_holds.json`, fetches current provider pri
 ```
 Optional: `travel_dates` ("2027-06-15,2027-06-18" — comma-separated check-in,check-out)
 
-Returns: weather forecast, country info (capital, languages, currencies), public holidays during travel dates, safety advisory (1-5 scale), currency exchange rates vs EUR, timezone.
+Returns: weather forecast, country info (capital, languages, currencies), public holidays during travel dates, safety advisory (level 1-4), currency exchange rates vs EUR, timezone.
 
 ### calculate_trip_cost — Estimate total trip cost
 ```json

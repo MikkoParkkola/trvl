@@ -257,6 +257,8 @@ func handleSearchGround(ctx context.Context, args map[string]any, elicit ElicitF
 	// show all modes unless the caller passes `type`/`--type` explicitly.
 	// Profile mode-preference as a soft ranking signal remains future work.
 
+	arrival, stopFacts := enrichDestination(ctx, to, models.DateRange{CheckIn: date, CheckOut: opts.ReturnDate})
+	defer stopFacts()
 	result, err := searchGroundByNameFunc(ctx, from, to, date, opts)
 	if err != nil {
 		return nil, nil, toolExecutionError("Ground transport search", err)
@@ -285,7 +287,7 @@ func handleSearchGround(ctx context.Context, args map[string]any, elicit ElicitF
 	// Best-effort destination intelligence for the arrival city on the default
 	// ground search path: weather, safety, holidays, currency, country facts
 	// inline, with no extra switch. Silent degrade — never blocks the search.
-	result.Destination = enrichDestination(ctx, to, models.DateRange{CheckIn: date, CheckOut: opts.ReturnDate})
+	result.Destination = arrival()
 
 	// trvl sizes the result itself (no limit knob): the best-ranked rows per
 	// direction, then fewer while the reply would pass the shared budget.

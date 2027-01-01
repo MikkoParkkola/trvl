@@ -36,7 +36,6 @@ func hotelAuxSources() []hotelAuxSource {
 		// HomeToGo vacation-rental aggregator (Airbnb/Vrbo/Booking + local hosts).
 		{"hometogo", "HomeToGo", "hometogo", SearchHomeToGo},
 		// Mid-term / furnished-rental sources for monthly stays.
-		{"anyplace", "Anyplace", "anyplace", SearchAnyplace},
 		{"uniplaces", "Uniplaces", "uniplaces", SearchUniplaces},
 		{"wunderflats", "Wunderflats", "wunderflats", SearchWunderflats},
 		{"housinganywhere", "HousingAnywhere", "housinganywhere", SearchHousingAnywhere},
@@ -50,7 +49,25 @@ func hotelAuxSources() []hotelAuxSource {
 	}
 }
 
-// hotelProviderIDs are the source ids a --provider list may name.
+// hotelAnyplaceID is still accepted by --provider so that old scripts keep
+// working. Anyplace no longer gives its apartments to a plain request, so no
+// search asks it, and a search that names it says so.
+const hotelAnyplaceID = "anyplace"
+
+func anyplaceTask() hotelAuxTask {
+	return hotelAuxTask{id: hotelAnyplaceID, name: "Anyplace", run: func(context.Context) hotelAuxOutcome {
+		return hotelAuxOutcome{statuses: []models.ProviderStatus{{
+			ID:      hotelAnyplaceID,
+			Name:    "Anyplace",
+			Status:  models.StatusDisabled,
+			Error:   "trvl can no longer read Anyplace's listings",
+			FixHint: "leave this source out",
+		}}}
+	}}
+}
+
+// hotelProviderIDs are the sources offered for a --provider list. The parser also
+// accepts hotelAnyplaceID, for old scripts.
 func hotelProviderIDs() []string {
 	ids := []string{hotelGoogleID}
 	for _, src := range hotelAuxSources() {
@@ -73,7 +90,7 @@ func ParseHotelProviders(raw string) ([]string, error) {
 		if p == "google" {
 			p = hotelGoogleID
 		}
-		if !slices.Contains(valid, p) {
+		if p != hotelAnyplaceID && !slices.Contains(valid, p) {
 			return nil, fmt.Errorf("unsupported provider %q (valid: %s)", p, strings.Join(valid, ", "))
 		}
 		if !slices.Contains(out, p) {

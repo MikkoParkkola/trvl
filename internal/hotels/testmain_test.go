@@ -24,7 +24,6 @@ import (
 func TestMain(m *testing.M) {
 	trivagoEnabled = false
 	hometogoEnabled = false
-	anyplaceEnabled = false
 	uniplacesEnabled = false
 	wunderflatsEnabled = false
 	housinganywhereEnabled = false

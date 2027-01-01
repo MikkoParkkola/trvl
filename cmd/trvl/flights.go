@@ -233,6 +233,9 @@ Examples:
 					return fmt.Errorf("--provider supports exactly one origin and one destination")
 				}
 			}
+			arrivalDates := models.DateRange{CheckIn: date, CheckOut: returnDate}
+			arrival, stopFacts := startArrivalFacts(cmd.Context(), destArg, arrivalDates)
+			defer stopFacts()
 			searchCtx := cmd.Context()
 			if format != "json" { // a table can be added to; JSON is printed once
 				searchCtx = flights.WithLateFares(searchCtx)
@@ -322,7 +325,7 @@ Examples:
 				// destination intelligence. The wrapper embeds *result, so
 				// setting it once covers both the wrapped and bare branches.
 				if result != nil {
-					result.Destination = enrichArrival(cmd.Context(), destArg, models.DateRange{CheckIn: date, CheckOut: returnDate})
+					result.Destination = arrival()
 				}
 				if pricePos != nil || len(savings) > 0 {
 					return models.FormatJSON(os.Stdout, struct {
@@ -348,7 +351,7 @@ Examples:
 			// Additive destination intelligence for the arrival city. destArg is
 			// the user's typed destination (city or airport code); Nominatim
 			// resolves either. Best-effort: nil prints nothing.
-			showDestinationFooter(cmd.Context(), destArg, models.DateRange{CheckIn: date, CheckOut: returnDate})
+			printDestinationFooter(arrival(), arrivalDates)
 
 			// Auto-trigger: run applicable hack detectors and print tips
 			// below the flight results.

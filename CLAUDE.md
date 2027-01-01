@@ -9,11 +9,11 @@ trvl is a travel MCP server + CLI that gives any AI assistant (Claude, Cursor, W
 ## Current Status
 
 - Go 1.27.5 · MCP 2026-07-28 and 2025-11-25 · single binary · 24 transport providers (+ flight & hotel sources below)
-- Default hotel search: 13 keyless sources (Google Hotels, Trivago, Booking.com via browser cookies, Agoda, HomeToGo, and 8 mid-term rental sites whose monthly rents appear for stays of a calendar month or more). Airbnb is a built-in definition, off until `trvl providers enable airbnb`. Hostelworld is a catalog template only. See docs/PROVIDERS.md "Hotel Sources".
+- Default hotel search: 12 keyless sources (Google Hotels, Trivago, Booking.com via browser cookies, Agoda, HomeToGo, and 7 mid-term rental sites whose monthly rents appear for stays of a calendar month or more). Airbnb is a built-in definition, off until `trvl providers enable airbnb`. Hostelworld is a catalog template only. See docs/PROVIDERS.md "Hotel Sources".
 - Flight providers: the default path merges Google Flights, Kiwi, and Skiplagged. Solo or opt-in integrations cover Ryanair, Wizz Air, Air France–KLM, Transavia, easyJet, Vueling, and Norwegian; protected or credentialed paths return typed setup/block statuses when unavailable. Travelpayouts/Aviasales price signals are opt-in through `trvl pricetrends` and are not part of the bookable merge.
 - Enrichment (free, unauthenticated): weather (Open-Meteo), air quality (`trvl air`), sun times (`trvl sun`, sunrise-sunset.org), bike-share (`trvl bikes`, CityBikes)
 - CI: build, vet, and race tests on Ubuntu and Windows; staticcheck, golangci-lint, govulncheck, and the >=80% coverage gate run on Ubuntu
-- Latest release is v1.41.0 (2026-12-30), shipped from `main` to all six channels (GitHub, Homebrew, npm, GHCR, Go proxy, MCP Registry); CHANGELOG.md lists what each release changed.
+- Latest release is v1.42.0 (2026-12-31), shipped from `main` to all six channels (GitHub, Homebrew, npm, GHCR, Go proxy, MCP Registry); CHANGELOG.md lists what each release changed.
 - v1.29.0 added keyless Swiss timetables with ÖBB fares and a built-in Airbnb that stays off until enabled; v1.29.1 fixed visas, Google refusals, room merging and duplicate trains; v1.30.0 offers Airbnb on the first hotel search (terminal prompt or MCP elicitation, consent from the user only), lists monthly rentals for month-long stays, and hardens provider clients and MCP replies; v1.30.1 locks provider settings so parallel trvl processes keep each other's changes.
 - v1.31.0: forecast compares a quote with recorded prices, round trips get separate price history, a quote equal to a flat price history reads as typical; `trvl forecast` changes are breaking for scripts.
 - v1.33.0: price drops arrive as MCP events; each OAuth subject sees only its own watches; an MCP server counts tool use and sends the counts with the heartbeat; `trvl airports` and `trvl capabilities` are new; ground stops carry provider ids and coordinates; flight, hotel and deal results drop entries that cannot be real.
@@ -73,7 +73,7 @@ trvl is a travel MCP server + CLI that gives any AI assistant (Claude, Cursor, W
 
 ## Hotel Sources
 
-The default search and its 13 keyless sources are listed under Current Status; docs/PROVIDERS.md "Hotel Sources" is the authority. Implementation notes:
+The default search and its 12 keyless sources are listed under Current Status; docs/PROVIDERS.md "Hotel Sources" is the authority. Implementation notes:
 
 - **Google Hotels**: direct scraping, no auth; quota refusals read as `rate_limited`
 - **Booking.com**: direct GraphQL (dml/graphql) with browser cookies (auto-detected via kooky); room pages keep every rate per room

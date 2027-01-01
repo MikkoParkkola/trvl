@@ -244,6 +244,9 @@ func runHotels(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	stay := models.DateRange{CheckIn: checkin, CheckOut: checkout}
+	facts, stopFacts := startArrivalFacts(ctx, location, stay)
+	defer stopFacts()
 	result, err := hotels.SearchHotels(ctx, location, opts)
 	if err == nil && prefs != nil {
 		result.Hotels = preferences.FilterHotels(result.Hotels, location, prefs)
@@ -293,7 +296,7 @@ func runHotels(cmd *cobra.Command, args []string) error {
 		// JSON parity with the text path: attach best-effort destination
 		// intelligence so machine consumers get the same enrichment.
 		if result != nil {
-			result.Destination = enrichArrival(ctx, location, models.DateRange{CheckIn: checkin, CheckOut: checkout})
+			result.Destination = facts()
 		}
 		return models.FormatJSON(os.Stdout, result)
 	}
@@ -304,7 +307,7 @@ func runHotels(cmd *cobra.Command, args []string) error {
 
 	// Additive destination intelligence beneath the results — weather, safety,
 	// holidays during the stay, currency. Best-effort: nil prints nothing.
-	showDestinationFooter(ctx, location, models.DateRange{CheckIn: checkin, CheckOut: checkout})
+	printDestinationFooter(facts(), stay)
 
 	if openFlag && len(result.Hotels) > 0 && result.Hotels[0].BookingURL != "" {
 		_ = openBrowser(result.Hotels[0].BookingURL)
@@ -677,6 +680,7 @@ func hotelsEmptyMessage(result *models.HotelSearchResult) string {
 	if c.MayClaimExhaustive() {
 		msg = "No hotels found."
 	}
+	msg += models.SwitchedOffNote(result.ProviderStatuses)
 	if note := hotelsFartherNote(result); note != "" {
 		msg += "\n" + note
 	}

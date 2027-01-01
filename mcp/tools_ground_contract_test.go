@@ -106,7 +106,7 @@ func stubDestination(t *testing.T) {
 				},
 			},
 			Holidays: []models.Holiday{{Date: "2027-03-29", Name: "Easter Monday", Type: "public"}},
-			Safety:   models.SafetyInfo{Level: 1.2, Advisory: "Exercise normal caution", Source: "travel-advisory.info", LastUpdated: "2027-03-01"},
+			Safety:   models.SafetyInfo{Level: 1, LevelMax: 4, Advisory: "Exercise Normal Precautions", Source: "US State Department", LastUpdated: "2027-03-01"},
 			Currency: models.CurrencyInfo{LocalCurrency: "EUR", ExchangeRate: 1, BaseCurrency: "EUR"},
 			Timezone: "Europe/Vienna",
 		}, nil

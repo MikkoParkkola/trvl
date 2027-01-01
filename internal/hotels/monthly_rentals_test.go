@@ -59,16 +59,9 @@ func TestMonthlyRentalProvidersTagMonthlyPrices(t *testing.T) {
 	assertMonthly(t, "spotahome", spot)
 }
 
-// TestMoreMonthlyProvidersTagMonthlyPrices: Anyplace (headline 4,645 USD next
-// to a 4,170 USD/mo monthlyPrice) and Blueground (lowestRent 1,120 EUR with a
-// 2-month minimum stay) quote monthly rents too.
+// TestMoreMonthlyProvidersTagMonthlyPrices: Blueground (lowestRent 1,120 EUR
+// with a 2-month minimum stay) quotes monthly rents too.
 func TestMoreMonthlyProvidersTagMonthlyPrices(t *testing.T) {
-	anyplace, err := parseAnyplaceListings(loadAnyplaceCityFixture(t), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertMonthly(t, "anyplace", anyplace)
-
 	listBody, _ := os.ReadFile("testdata/blueground_list_athens.html")
 	detailBody, _ := os.ReadFile("testdata/blueground_detail_ath327.html")
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
