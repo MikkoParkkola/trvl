@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `trvl optimize` and `optimize_booking` move the outbound and the return date each on its own, up to three days, and weigh nearby airports on all those days, also when the return lands at another one than the outbound left from. It sends Kiwi up to two extra requests. On 200 recorded 2022 trips the cheapest one was found in 65 % instead of 50 %, and the average extra cost fell from 12.1 % to 5.5 %. This search leaves out trips with a change under three hours, because Kiwi does not say whether the flights are on one ticket (MIK-11663).
+- `trvl optimize` and `optimize_booking` move the outbound and the return date each on its own, up to three days, and weigh nearby airports on all those days, also when the return lands at another one than the outbound left from. It sends Kiwi up to two extra requests. On 200 recorded 2022 trips the cheapest one was found in 65 % instead of 50 %, and the average extra cost fell from 12.1 % to 5.5 %. This search leaves out trips with a change under three hours, because Kiwi does not say whether the flights are on one ticket, and trips home from another airport on the day of landing (MIK-11663).
 - New York's JFK, LaGuardia and Newark, and San Francisco and Oakland, count as nearby airports of each other (MIK-11663).
 
 ### Changed

@@ -72,22 +72,34 @@ func TestSearchKiwiAnyDates_StopsAfterARefusal(t *testing.T) {
 }
 
 func TestMakeable(t *testing.T) {
-	change := func(minutes int, self bool) models.FlightResult {
-		return models.FlightResult{SelfConnect: self, Legs: []models.FlightLeg{
-			{Direction: "outbound", ArrivalTime: "2027-02-10T12:00"},
-			{Direction: "outbound", DepartureTime: "2027-02-10T12:50", ArrivalTime: "2027-02-10T15:00", LayoverMinutes: minutes},
-		}}
+	leg := func(way, from, to, leaves, lands string) models.FlightLeg {
+		return models.FlightLeg{Direction: way, DepartureAirport: models.AirportInfo{Code: from}, ArrivalAirport: models.AirportInfo{Code: to},
+			DepartureTime: leaves, ArrivalTime: lands}
+	}
+	change := func(leaves string, self bool) models.FlightResult {
+		return models.FlightResult{SelfConnect: self, Stops: 1, Legs: []models.FlightLeg{
+			leg("outbound", "HEL", "RIX", "2027-02-10T11:00", "2027-02-10T12:00"), leg("outbound", "RIX", "BCN", leaves, "2027-02-10T19:00")}}
+	}
+	back := func(lands, from, leaves string) models.FlightResult {
+		return models.FlightResult{Legs: []models.FlightLeg{
+			leg("outbound", "HEL", "GRO", "2027-02-10T09:00", lands), leg("inbound", from, "HEL", leaves, "2027-02-11T23:00")}}
 	}
 	for name, c := range map[string]struct {
 		f    models.FlightResult
 		want bool
 	}{
-		"separate tickets, 50 minutes": {change(50, true), false},
-		"separate tickets, 3 hours":    {change(180, true), true},
-		"one ticket, 50 minutes":       {change(50, false), true},
-		"no flights":                   {models.FlightResult{}, false},
-		"landing time unknown": {models.FlightResult{Legs: []models.FlightLeg{
-			{Direction: "outbound", DepartureTime: "2027-03-10T10:00"}, {Direction: "inbound", DepartureTime: "2027-03-09T10:00"}}}, false},
+		"separate tickets, 50 minutes":          {change("2027-02-10T12:50", true), false},
+		"separate tickets, 3 hours":             {change("2027-02-10T15:00", true), true},
+		"one ticket, 50 minutes":                {change("2027-02-10T12:50", false), true},
+		"leaves before it lands":                {change("2027-02-10T11:50", false), false},
+		"leaves as it lands, separate tickets":  {change("2027-02-10T12:00", true), false},
+		"no flights":                            {models.FlightResult{}, false},
+		"landing time unknown":                  {back("", "GRO", "2027-02-11T10:00"), false},
+		"back from there the same evening":      {back("2027-02-10T13:00", "GRO", "2027-02-10T19:00"), true},
+		"back from there ten minutes later":     {back("2027-02-10T13:00", "GRO", "2027-02-10T13:10"), false},
+		"back from elsewhere ten minutes later": {back("2027-02-10T13:00", "BCN", "2027-02-10T13:10"), false},
+		"back from elsewhere the same evening":  {back("2027-02-10T13:00", "BCN", "2027-02-10T19:00"), false},
+		"back from elsewhere the next day":      {back("2027-02-10T13:00", "BCN", "2027-02-11T10:00"), true},
 	} {
 		if got := makeable(c.f); got != c.want {
 			t.Errorf("%s: makeable %v, want %v", name, got, c.want)
