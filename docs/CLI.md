@@ -207,6 +207,15 @@ trvl weekend HEL --month july-2027 --budget 500    # Under EUR 500 total
 trvl suggest HEL BCN --around 2027-07-15 --flex 7  # Best dates +/- 7 days
 ```
 
+### Cheapest Way to Make a Trip
+
+`trvl optimize` moves both dates up to three days, weighs nearby airports, trains and ferries, and ranks the options by what they cost in all: fare, bags and transfers.
+
+```bash
+trvl optimize HEL BCN --depart 2027-07-10 --return 2027-07-17          # five cheapest options
+trvl optimize LHR ATH --depart 2027-07-10 --guests 2 --currency GBP    # one way, two people
+```
+
 ### Multi-City Optimizer
 
 ```bash

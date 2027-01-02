@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.44.0] - 2027-01-02
+
 ### Security
 
 - The HTTP server refuses to start when `--oauth-introspection-url` is not `https://`, because each caller's token is sent there. Plain `http://` still works to the same machine. It also no longer follows redirects from that address, which would send the token on (MIK-12082).
