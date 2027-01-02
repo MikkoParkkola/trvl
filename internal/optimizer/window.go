@@ -1,6 +1,7 @@
 package optimizer
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -115,6 +116,20 @@ func nearbyAirports(input OptimizeInput) (origins, dests map[string]nearby) {
 	return origins, dests
 }
 
+// cityCodes maps every airport of an asked city code (LON) to that code: a fare
+// names the airport, and any of them is the asked trip.
+func cityCodes(asked ...string) map[string]string {
+	codes := map[string]string{}
+	for _, code := range asked {
+		if city := models.MetroCity(code); city != "" {
+			for _, a := range models.AirportsInCity(city) {
+				codes[a.Code] = strings.ToUpper(code)
+			}
+		}
+	}
+	return codes
+}
+
 // addWindowFares gives each fare to the candidate for the same trip, or makes
 // one. Fares outside the window or from an airport nobody asked for are left.
 func addWindowFares(candidates []*candidate, found []models.FlightResult, input OptimizeInput, origins, dests map[string]nearby) []*candidate {
@@ -124,8 +139,12 @@ func addWindowFares(candidates []*candidate, found []models.FlightResult, input 
 			byTrip[c.trip()] = c
 		}
 	}
+	asked := cityCodes(input.Origin, input.Destination)
 	for _, f := range found {
 		t, ok := tripOf(f)
+		for _, end := range []*string{&t.from, &t.to, &t.backFrom, &t.backTo} {
+			*end = cmp.Or(asked[*end], *end)
+		}
 		flex := min(input.FlexDays, windowDays)
 		if !ok || !inWindow(t.out, input.DepartDate, flex) || (t.back != "") != (input.ReturnDate != "") ||
 			(t.back != "" && !inWindow(t.back, input.ReturnDate, flex)) {
@@ -173,9 +192,6 @@ func inWindow(day, asked string, flex int) bool {
 
 // windowCandidate is the option for a trip only the wide search found, or nil
 // when an end is neither the asked airport nor a nearby one.
-//
-// ponytail: an asked city code (LON) matches no fare, which names the airport, so
-// such a trip gets the other searches only; a city table would add it here.
 func windowCandidate(t trip, input OptimizeInput, origins, dests map[string]nearby) *candidate {
 	home, there := strings.ToUpper(input.Origin), strings.ToUpper(input.Destination)
 	c := &candidate{origin: t.from, dest: t.to, departDate: t.out, returnDate: t.back, backFrom: t.backFrom, backTo: t.backTo, fromWindow: true}

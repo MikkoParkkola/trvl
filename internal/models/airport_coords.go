@@ -47,6 +47,9 @@ type AirportLookupResult struct {
 // lists similar known city names.
 func LookupAirports(query string) AirportLookupResult {
 	found := AirportsInCity(query)
+	if city := MetroCity(query); len(found) == 0 && city != "" {
+		found = AirportsInCity(city)
+	}
 	res := AirportLookupResult{Success: len(found) > 0, Query: strings.TrimSpace(query), Count: len(found), Airports: found}
 	if !res.Success {
 		res.Suggestions = SimilarCities(query, 3)

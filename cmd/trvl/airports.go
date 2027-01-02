@@ -13,8 +13,8 @@ func airportsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "airports CITY_OR_CODE",
 		Short: "Find the airports serving a city, with coordinates",
-		Long: `List the airports that serve a city, or look one up by IATA code, with
-name, country and latitude/longitude. Works offline.
+		Long: `List the airports that serve a city, or look one up by IATA code (HEL,
+or NYC for a whole city), with name, country and latitude/longitude. Works offline.
 
 Examples:
   trvl airports Berlin

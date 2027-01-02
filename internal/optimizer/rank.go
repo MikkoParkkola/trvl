@@ -345,6 +345,13 @@ func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOptio
 	}
 	home, there := strings.ToUpper(input.Origin), strings.ToUpper(input.Destination)
 	transfer(0, home, c.origin, c.departDate, "Ground transfer")
+	var flown trip
+	if len(c.flights) > 0 {
+		// A fare that does not tell its two ways apart names no airport.
+		if t, ok := tripOf(cheapestFlight(c.flights)); ok && (t.back != "") == (c.returnDate != "") {
+			flown = t
+		}
+	}
 
 	// Add outbound leg: ground for pre-priced, flight otherwise.
 	if c.prePriced {
@@ -366,8 +373,8 @@ func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOptio
 		notes := strings.Join(best.Warnings, " ")
 		legs = append(legs, Leg{
 			Type:     "flight",
-			From:     c.origin,
-			To:       c.dest,
+			From:     airportOf(c.origin, flown.from),
+			To:       airportOf(c.dest, flown.to),
 			Date:     c.departDate,
 			Price:    best.Price,
 			Currency: best.Currency,
@@ -388,7 +395,7 @@ func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOptio
 			legs = append(legs, Leg{Type: "ground", From: from, To: to, Date: day, Currency: c.currency, Notes: wayBackNote})
 		} else if len(c.flights) > 0 {
 			airline, duration := oneWay(cheapestFlight(c.flights), true)
-			legs = append(legs, Leg{Type: "flight", From: from, To: to, Date: day, Currency: c.currency, Airline: airline, Duration: duration, Notes: wayBackNote})
+			legs = append(legs, Leg{Type: "flight", From: airportOf(from, flown.backFrom), To: airportOf(to, flown.backTo), Date: day, Currency: c.currency, Airline: airline, Duration: duration, Notes: wayBackNote})
 		}
 		transfer(3, to, home, landingDay(c, true, day), "Ground transfer")
 	}
@@ -405,6 +412,14 @@ func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOptio
 		Currency:     c.currency,
 		HacksApplied: append([]string(nil), c.hackTypes...),
 	}
+}
+
+// airportOf is the airport a fare uses where a city code (LON) was asked.
+func airportOf(asked, flown string) string {
+	if flown != "" && models.MetroCity(asked) != "" {
+		return flown
+	}
+	return asked
 }
 
 // cheapestFlight returns the flight with the lowest positive price.

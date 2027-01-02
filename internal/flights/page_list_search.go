@@ -15,22 +15,6 @@ import (
 // 2026-12-22: "max 5 departure cities or airports and max 5 destination").
 const listPageMax = 5
 
-// metroCodes are IATA codes for a city with several airports that are not
-// themselves an airport code. Source: Wikipedia, "IATA airport code",
-// section "Cities with multiple commercial airports", the list of cities
-// whose code is reserved for the city (read 2026-12-22). A code like BKK,
-// which is both the city and an airport, is not here. Such a code is not put
-// on a list page: Google answers it as a city, and M1 has no member table to
-// place that city's rows (MIK-11488 M1; city lists are M2). REK is added
-// because Google's own place dictionary names it "Metropolitan Area" in every
-// saved page, as it does LON, MIL, PAR, ROM and STO.
-var metroCodes = map[string]bool{
-	"BHZ": true, "BJS": true, "BUE": true, "BUH": true, "CHI": true, "JKT": true,
-	"LON": true, "MIL": true, "MOW": true, "NYC": true, "OSA": true, "PAR": true,
-	"REK": true, "RIO": true, "ROM": true, "SAO": true, "SEL": true, "SPK": true, "STO": true,
-	"TCI": true, "TYO": true, "WAS": true, "YMQ": true, "YTO": true,
-}
-
 // listSkip is the Google status note of a pair that the list page did not
 // answer for a stated reason. It is a skip, never a failure and never an
 // answer: completeness does not count it either way.
@@ -97,7 +81,9 @@ func onListPage(codes []string, skipped map[string]string) []string {
 	for _, c := range codes {
 		switch {
 		case slices.Contains(page, c):
-		case metroCodes[c]:
+		case models.MetroCity(c) != "":
+			// Google answers a city code as a city, and M1 has no member table to
+			// place that city's rows (MIK-11488 M1; city lists are M2).
 			skipped[c] = fmt.Sprintf("not asked on Google's list page: %s is a city code; search it alone to ask Google", c)
 		case len(page) == listPageMax:
 			skipped[c] = "not asked: Google's page holds 5 airports per side"
