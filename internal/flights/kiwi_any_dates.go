@@ -42,8 +42,8 @@ func SearchKiwiAnyDates(ctx context.Context, origins, dests []string, depart, re
 }
 
 // makeable reports a trip that keeps the rules of every other fare, leaves three
-// hours for a change on separate tickets and before the return, and a night when
-// the return leaves from another airport. A time that cannot be read fails.
+// hours for a change on separate tickets or to another airport and before the
+// return, and a night when the return leaves from another airport. A time that cannot be read fails.
 //
 // ponytail: a night covers every ground transfer in the airport tables; their
 // minutes would allow a same-day return.
@@ -59,10 +59,11 @@ func makeable(f models.FlightResult) bool {
 			return false
 		}
 		turn := l.Direction != before.Direction
-		if (turn || f.SelfConnect) && leaves.Sub(landed) < shortChangeMinutes*time.Minute {
+		moves := l.DepartureAirport.Code != before.ArrivalAirport.Code
+		if (turn || moves || f.SelfConnect) && leaves.Sub(landed) < shortChangeMinutes*time.Minute {
 			return false
 		}
-		if turn && l.DepartureAirport.Code != before.ArrivalAirport.Code && legLocalDate(l.DepartureTime) <= legLocalDate(before.ArrivalTime) {
+		if turn && moves && legLocalDate(l.DepartureTime) <= legLocalDate(before.ArrivalTime) {
 			return false
 		}
 	}

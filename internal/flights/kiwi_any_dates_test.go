@@ -92,6 +92,11 @@ func TestMakeable(t *testing.T) {
 		return models.FlightResult{SelfConnect: self, Stops: 1, Legs: []models.FlightLeg{
 			leg("outbound", "HEL", "RIX", "2027-02-10T11:00", "2027-02-10T12:00"), leg("outbound", "RIX", "BCN", leaves, "2027-02-10T19:00")}}
 	}
+	across := func(leaves string) models.FlightResult {
+		f := change(leaves, false)
+		f.Legs[0].ArrivalAirport.Code, f.Legs[1].DepartureAirport.Code = "LHR", "LGW"
+		return f
+	}
 	back := func(lands, from, leaves string) models.FlightResult {
 		return models.FlightResult{Legs: []models.FlightLeg{
 			leg("outbound", "HEL", "GRO", "2027-02-10T09:00", lands), leg("inbound", from, "HEL", leaves, "2027-02-11T23:00")}}
@@ -103,6 +108,8 @@ func TestMakeable(t *testing.T) {
 		"separate tickets, 50 minutes":          {change("2027-02-10T12:50", true), false},
 		"separate tickets, 3 hours":             {change("2027-02-10T15:00", true), true},
 		"one ticket, 50 minutes":                {change("2027-02-10T12:50", false), true},
+		"one ticket, another airport, 1 hour":   {across("2027-02-10T13:00"), false},
+		"one ticket, another airport, 3 hours":  {across("2027-02-10T15:00"), true},
 		"leaves before it lands":                {change("2027-02-10T11:50", false), false},
 		"leaves as it lands, separate tickets":  {change("2027-02-10T12:00", true), false},
 		"no flights":                            {models.FlightResult{}, false},
