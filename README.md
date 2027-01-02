@@ -268,7 +268,7 @@ export DO_NOT_TRACK=1        # cross-tool Do-Not-Track signal
 
 ## Run it as an HTTP / remote server
 
-Local stdio is the default and safest transport. `trvl mcp --http` binds to `127.0.0.1`, requires a bearer token, and generates one at startup if unset. Remote exposure, scoped read/write tokens, and OAuth 2.1 introspection: [docs/REMOTE-MCP-OAUTH.md](docs/REMOTE-MCP-OAUTH.md).
+Local stdio is the default and safest transport. `trvl mcp --http` binds to `127.0.0.1`, and refuses to start until you set a bearer token or OAuth introspection. Remote exposure, scoped read/write tokens, and OAuth 2.1 introspection: [docs/REMOTE-MCP-OAUTH.md](docs/REMOTE-MCP-OAUTH.md).
 
 ## Troubleshooting
 

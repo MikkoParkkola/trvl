@@ -244,11 +244,14 @@ func (h *HTTPServer) ListenAndServe() error {
 	return h.serve(ln, addr)
 }
 
-// listen checks the public URL and binds the listener, so a caller can start
+// listen checks the public URL and token check, then binds, so a caller can start
 // work that should only run once the server really serves.
 func (h *HTTPServer) listen() (net.Listener, string, error) {
 	if h.publicURLErr != nil {
 		return nil, "", h.publicURLErr
+	}
+	if h.auth.oauthErr != nil {
+		return nil, "", fmt.Errorf("refusing to start: %w", h.auth.oauthErr)
 	}
 	addr := net.JoinHostPort(h.host, strconv.Itoa(h.port))
 	ln, err := net.Listen("tcp", addr)
