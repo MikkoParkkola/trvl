@@ -182,12 +182,15 @@ func extractBoardMetadata(text string) (string, *bool) {
 		strings.Contains(lower, "without breakfast") ||
 		strings.Contains(lower, "breakfast not included") ||
 		strings.Contains(lower, "no breakfast") ||
+		strings.Contains(lower, "no free breakfast") ||
 		strings.Contains(lower, "no meals") {
 		return "room_only", boolValue(false)
 	}
 	if strings.Contains(lower, "breakfast included") ||
 		strings.Contains(lower, "included breakfast") ||
 		strings.Contains(lower, "free breakfast") ||
+		strings.Contains(lower, "complimentary breakfast") ||
+		strings.Contains(lower, "includes breakfast") ||
 		strings.Contains(lower, "with breakfast") {
 		return "breakfast_included", boolValue(true)
 	}
