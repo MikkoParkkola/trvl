@@ -68,6 +68,7 @@ func TestBestRoomSource_NoSellerWhenFetcherSells(t *testing.T) {
 // TestEnrichHotelRooms_HeadlineNamesFetcher replays the MEININGER case from
 // #808 through enrichment, the trust rule and confidence scoring.
 func TestEnrichHotelRooms_HeadlineNamesFetcher(t *testing.T) {
+	withRoomSource(t, "k")
 	orig := fetchRoomAvailability
 	t.Cleanup(func() { fetchRoomAvailability = orig })
 	origRM := HotelRateManager
@@ -89,7 +90,7 @@ func TestEnrichHotelRooms_HeadlineNamesFetcher(t *testing.T) {
 	}
 
 	hotels := []models.HotelResult{{
-		HotelID:  "/g/11meininger",
+		HotelID:  "0x1:0x2",
 		Name:     seller,
 		Price:    40,
 		Currency: "EUR",
@@ -98,7 +99,7 @@ func TestEnrichHotelRooms_HeadlineNamesFetcher(t *testing.T) {
 	now := time.Now()
 	hotels = enrichHotelRooms(context.Background(), hotels, HotelSearchOptions{
 		EnrichRooms: true, CheckIn: "2026-11-18", CheckOut: "2026-11-20", Currency: "EUR",
-	})
+	}, soon())
 	models.FinalizeHotelPriceTrust(hotels, "EUR", now, nil)
 	annotateHotelConfidence(hotels, now)
 
@@ -315,6 +316,7 @@ func TestRoomConvertersTagSource(t *testing.T) {
 // candidate, credited to its own seller and fetcher, and must count as a
 // verified room so later paid fallbacks are skipped (#817 review).
 func TestEnrichHotelRooms_VerifiedQuoteWinsUnderItsSeller(t *testing.T) {
+	withRoomSource(t, "k")
 	yes := true
 	merged := mergeRoomTypes(
 		[]RoomType{{
@@ -343,12 +345,12 @@ func TestEnrichHotelRooms_VerifiedQuoteWinsUnderItsSeller(t *testing.T) {
 	}
 
 	hotels := []models.HotelResult{{
-		HotelID: "/g/11x", Name: "Hotel X", Price: 120, Currency: "EUR",
+		HotelID: "0x1:0x2", Name: "Hotel X", Price: 120, Currency: "EUR",
 		Sources: []models.PriceSource{{Provider: "google_hotels", Price: 120, Currency: "EUR"}},
 	}}
 	hotels = enrichHotelRooms(context.Background(), hotels, HotelSearchOptions{
 		EnrichRooms: true, CheckIn: "2026-11-18", CheckOut: "2026-11-20", Currency: "EUR",
-	})
+	}, soon())
 	models.FinalizeHotelPriceTrust(hotels, "EUR", time.Now(), nil)
 
 	h := hotels[0]
@@ -377,6 +379,7 @@ func TestEnrichHotelRooms_VerifiedQuoteWinsUnderItsSeller(t *testing.T) {
 // verified rate whose nightly amount is only in Price (TotalPrice set,
 // NightlyPrice 0) still reaches the headline, as the room itself would.
 func TestEnrichHotelRooms_TotalOnlyVerifiedQuoteHeadlines(t *testing.T) {
+	withRoomSource(t, "k")
 	yes := true
 	merged := mergeRoomTypes(
 		[]RoomType{{Name: "Double Room", Price: 100, Currency: "EUR", Provider: "Hotels.com", Source: "google_hotels",
@@ -409,9 +412,9 @@ func TestEnrichHotelRooms_TotalOnlyVerifiedQuoteHeadlines(t *testing.T) {
 		return &RoomAvailability{Success: true, Rooms: merged}, nil
 	}
 	hotels := enrichHotelRooms(context.Background(), []models.HotelResult{{
-		HotelID: "/g/11x", Name: "Hotel X", Price: 120, Currency: "EUR",
+		HotelID: "0x1:0x2", Name: "Hotel X", Price: 120, Currency: "EUR",
 		Sources: []models.PriceSource{{Provider: "google_hotels", Price: 120, Currency: "EUR"}},
-	}}, HotelSearchOptions{EnrichRooms: true, CheckIn: "2026-11-18", CheckOut: "2026-11-20", Currency: "EUR"})
+	}}, HotelSearchOptions{EnrichRooms: true, CheckIn: "2026-11-18", CheckOut: "2026-11-20", Currency: "EUR"}, soon())
 	models.FinalizeHotelPriceTrust(hotels, "EUR", time.Now(), nil)
 	if h := hotels[0]; h.HeadlineProvider != "booking.com" || h.Price != 95 || h.PriceConfidence != models.PriceConfidenceVerified {
 		t.Errorf("headline = %v by %q (%s), want Booking's verified 95", h.Price, h.HeadlineProvider, h.PriceConfidence)

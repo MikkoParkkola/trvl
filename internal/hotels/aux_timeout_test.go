@@ -23,7 +23,7 @@ func TestSearchHotels_ReturnsPartialResultsWhenAuxProviderIgnoresCancellation(t 
 	})
 	hotelBreaker = breaker.NewWithConfig(1, time.Minute)
 
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int) (parseResult, error) {
 		return parseResult{Hotels: []models.HotelResult{{
 			Name:     "Fast Ischia Hotel",
 			Price:    120,

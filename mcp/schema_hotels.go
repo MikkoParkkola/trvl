@@ -168,7 +168,7 @@ func hotelSearchInputProperties() map[string]Property {
 		"max_distance":        {Type: "number", Description: "Maximum distance from city center in km (default: 25; 0 = no limit). Farther hotels are left out and counted in farther_omitted."},
 		"amenities":           {Type: "string", Description: "Filter by amenities (comma-separated, e.g. pool,wifi,breakfast)"},
 		"enrich_amenities":    {Type: "boolean", Description: "Fetch detail pages for top results to get full amenity lists (slower, default: false)"},
-		"enrich_rooms":        {Type: "boolean", Description: "Drill into the top results for real room-level prices (Google/Booking/SerpAPI/Agoda) instead of headline teasers; verified room rates lead the ranking. Bounded to the top 5 hotels and rate-limit aware. Default: true; set false for a faster headline-only search."},
+		"enrich_rooms":        {Type: "boolean", Description: "Look up real room prices for the top 5 results that have a Booking.com page, or for any of them with a SerpAPI key; verified room prices lead the ranking. Stops 9 seconds into the search. For one hotel use hotel_rooms. Default: true."},
 		"free_cancellation":   {Type: "boolean", Description: "Only show hotels with free cancellation (default: false)"},
 		"refundable_required": {Type: "boolean", Description: "Only treat refundable or free-cancellation room rates as matching the requested need (default: false)"},
 		"property_type":       {Type: "string", Description: "Filter by property type: hotel, apartment, hostel, resort, bnb, or villa (default: no filter). Filters the merged results by exact match (vacation_rental is its own type); results with no inferred type pass unless unverified is drop."},
@@ -189,7 +189,7 @@ func hotelSearchInputProperties() map[string]Property {
 		"must_have_workspace": {Type: "boolean", Description: "Require a dedicated workspace or desk in the returned accommodation offer (default: false)"},
 		"unverified":          {Type: "string", Description: "What stars and property_type do with results that report no star rating or no property type: keep (default) or drop. Property types match exactly (vacation_rental is its own type, so Airbnb listings do not match apartment)."},
 		"provider":            {Type: "string", Description: "Restrict the search to these sources, comma-separated ids (e.g. google_hotels,booking,trivago,agoda; an unknown id lists the valid ones). Default: every source. A provider list skips room-level enrichment."},
-		"provider_timeout":    {Type: "string", Description: "Time budget per source as a duration, e.g. \"8s\". Empty or 0 = TRVL_PROVIDER_TIMEOUT if set, else 8s for the other sources with Google Hotels unbounded. A set timeout also bounds Google Hotels. A source over budget reports status timeout in provider_statuses."},
+		"provider_timeout":    {Type: "string", Description: "Time budget per source as a duration, e.g. \"8s\". Empty or 0 = TRVL_PROVIDER_TIMEOUT if set, else 8s; Google Hotels gets 12s, or longer while no other source has hotels. A set timeout also bounds Google Hotels. A source over budget reports status timeout in provider_statuses."},
 	}
 }
 

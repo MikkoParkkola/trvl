@@ -24,7 +24,7 @@ func googleRowOf(t *testing.T, statuses []models.ProviderStatus) models.Provider
 	return models.ProviderStatus{}
 }
 
-func stubGooglePages(t *testing.T, page func(offset int, sort string) (parseResult, error)) {
+func stubGooglePages(t *testing.T, page func(offset int) (parseResult, error)) {
 	t.Helper()
 	// Pinned places keep the auxiliary providers' geocoding offline.
 	for _, q := range []string{"Corfu", "Hotel Nowhere"} {
@@ -32,8 +32,8 @@ func stubGooglePages(t *testing.T, page func(offset int, sort string) (parseResu
 	}
 	orig := fetchHotelPageFullFn
 	t.Cleanup(func() { fetchHotelPageFullFn = orig })
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, offset int, sort string) (parseResult, error) {
-		return page(offset, sort)
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, offset int) (parseResult, error) {
+		return page(offset)
 	}
 }
 
@@ -48,26 +48,26 @@ func googleHotels(prefix string, n int) []models.HotelResult {
 var errGoogleQuota = fmt.Errorf("google hotel search: %w: %w", models.ErrRateLimited, batchexec.ErrRefused)
 
 // refuseOne answers every Google page with two hotels and an empty next
-// page, except the one (offset, sort) request it refuses; it reports whether
+// page, except the one request it refuses; it reports whether
 // that request ran.
-func refuseOne(t *testing.T, offset int, sort string) *bool {
+func refuseOne(t *testing.T, offset int) *bool {
 	t.Helper()
 	ran := new(bool)
-	stubGooglePages(t, func(o int, s string) (parseResult, error) {
-		if o == offset && s == sort {
+	stubGooglePages(t, func(o int) (parseResult, error) {
+		if o == offset {
 			*ran = true
 			return parseResult{}, errGoogleQuota
 		}
 		if o > pageSize {
-			return parseResult{}, nil // end of this sort's results
+			return parseResult{}, nil // end of the results
 		}
-		return parseResult{Hotels: googleHotels(fmt.Sprintf("s%s-o%d", s, o), 2)}, nil
+		return parseResult{Hotels: googleHotels(fmt.Sprintf("o%d", o), 2)}, nil
 	})
 	return ran
 }
 
 func TestSearchHotels_LaterPageRefusalMarksGooglePartial(t *testing.T) {
-	ran := refuseOne(t, pageSize, "")
+	ran := refuseOne(t, pageSize)
 	res, err := SearchHotels(context.Background(), "Corfu", HotelSearchOptions{
 		CheckIn: "2027-08-10", CheckOut: "2027-08-17", Currency: "EUR", MaxPages: 3,
 	})
@@ -83,30 +83,10 @@ func TestSearchHotels_LaterPageRefusalMarksGooglePartial(t *testing.T) {
 	}
 }
 
-func TestSearchHotels_SecondarySortRefusalMarksGooglePartial(t *testing.T) {
-	if len(googleSortOrders) < 2 {
-		t.Skip("no secondary sort order configured")
-	}
-	ran := refuseOne(t, 0, googleSortOrders[1])
-	res, err := SearchHotels(context.Background(), "Corfu", HotelSearchOptions{
-		CheckIn: "2027-08-10", CheckOut: "2027-08-17", Currency: "EUR", MaxPages: 3,
-	})
-	if err != nil {
-		t.Fatalf("search: %v", err)
-	}
-	if !*ran {
-		t.Fatal("precondition: the secondary sort's first page was never requested")
-	}
-	row := googleRowOf(t, res.ProviderStatuses)
-	if row.Status != models.StatusRateLimited || row.Results == 0 {
-		t.Fatalf("google_hotels row = %+v, want rate_limited with the rows Google returned", row)
-	}
-}
-
 func TestSearchHotels_AnsweredZeroThenRefusedIsRateLimited(t *testing.T) {
 	ran := false
-	stubGooglePages(t, func(offset int, sort string) (parseResult, error) {
-		if offset == 0 && sort == "" {
+	stubGooglePages(t, func(offset int) (parseResult, error) {
+		if offset == 0 {
 			return parseResult{}, nil
 		}
 		ran = true
@@ -130,9 +110,9 @@ func TestSearchHotels_AnsweredZeroThenRefusedIsRateLimited(t *testing.T) {
 }
 
 func TestSearchHotels_CleanAnswerStaysCheckedHit(t *testing.T) {
-	stubGooglePages(t, func(offset int, sort string) (parseResult, error) {
+	stubGooglePages(t, func(offset int) (parseResult, error) {
 		if offset == 0 {
-			return parseResult{Hotels: googleHotels("S"+sort, 2)}, nil
+			return parseResult{Hotels: googleHotels("S", 2)}, nil
 		}
 		return parseResult{}, nil
 	})

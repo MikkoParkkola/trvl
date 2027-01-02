@@ -25,7 +25,7 @@ func TestSearchHotels_AsksTheOtherSourcesWhileGoogleIsStillAnswering(t *testing.
 		return []models.HotelResult{{Name: "Harbour House", Price: 90, Currency: "EUR"}}, nil
 	}
 	inTime := false
-	fetchHotelPageFullFn = func(context.Context, *batchexec.Client, string, HotelSearchOptions, int, string) (parseResult, error) {
+	fetchHotelPageFullFn = func(context.Context, *batchexec.Client, string, HotelSearchOptions, int) (parseResult, error) {
 		select {
 		case <-asked:
 			inTime = true

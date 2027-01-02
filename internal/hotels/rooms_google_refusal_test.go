@@ -474,7 +474,7 @@ func TestSearchHotelByName_LaterAnswerDropsAStaleRefusal(t *testing.T) {
 	roomLookupWorld(t, googleRoutes{shortEntity, answer(404), noSacherPage}, false)
 	orig := fetchHotelPageFullFn
 	t.Cleanup(func() { fetchHotelPageFullFn = orig })
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, loc string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, loc string, _ HotelSearchOptions, _ int) (parseResult, error) {
 		if !strings.Contains(loc, "Sacher") {
 			return parseResult{}, fmt.Errorf("google hotel search refused (HTTP 429): %w", models.ErrRateLimited)
 		}

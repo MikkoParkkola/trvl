@@ -49,23 +49,15 @@ func normalizeHotelCity(location string) string {
 	return location
 }
 
-// maxPages is the maximum number of paginated requests per sort order.
-// Each page returns ~20-26 hotels; 3 sort orders x 3 pages = up to ~180 unique.
-// Kept at 3 per sort to limit total requests (9 max) and avoid 429 rate limits.
+// maxPages is how many Google result pages one search asks for by default.
+// Later pages mostly repeat hotels: in Lisbon they added 29, 4 and 7. Google's
+// other sort orders added almost none, at three more requests each.
 const maxPages = 3
 
 // pageSize is the offset step between paginated requests. Google Travel
 // Hotels returns ~20 results per page and uses a "start" query parameter
 // for offset-based pagination.
 const pageSize = 20
-
-// googleSortOrders are the Google Hotels &sort= parameter values used to
-// diversify results. The primary sort (empty string = Google's default
-// relevance) is always fetched first. Additional sort orders pull in hotels
-// that rank differently, significantly increasing unique coverage.
-//
-// Known values: 3=highest rated, 4=most reviewed, 8=price low-to-high.
-var googleSortOrders = []string{"", "3", "8"}
 
 // hotelSearchKey builds a singleflight dedup key from every option that can
 // affect fetched, enriched, or post-filtered hotel results.
@@ -197,17 +189,6 @@ func hotelPageLimit(requested int) int {
 	return pageLimit
 }
 
-// fetchHotelPage fetches a single page of hotel results at the given offset.
-// offset=0 is the first page, offset=20 is the second, etc.
-// googleSort is the Google Hotels &sort= parameter value ("" for default).
-func fetchHotelPage(ctx context.Context, client *batchexec.Client, location string, opts HotelSearchOptions, offset int, googleSort string) ([]models.HotelResult, error) {
-	pr, err := fetchHotelPageFullFn(ctx, client, location, opts, offset, googleSort)
-	if err != nil {
-		return nil, err
-	}
-	return pr.Hotels, nil
-}
-
 // googleConsentCookie is the cookie string sent on consent-bypass retries.
 //
 // Google's EU consent gate is gated by two cookies:
@@ -230,12 +211,8 @@ func isGoogleConsentPage(body []byte) bool {
 
 // fetchHotelPageFull fetches a single page and returns the full parseResult
 // including metadata like total available count.
-// googleSort is the Google Hotels &sort= parameter value ("" for default).
-func fetchHotelPageFull(ctx context.Context, client *batchexec.Client, location string, opts HotelSearchOptions, offset int, googleSort string) (parseResult, error) {
+func fetchHotelPageFull(ctx context.Context, client *batchexec.Client, location string, opts HotelSearchOptions, offset int) (parseResult, error) {
 	travelURL := buildTravelURL(location, opts)
-	if googleSort != "" {
-		travelURL += "&sort=" + googleSort
-	}
 	if offset > 0 {
 		travelURL += "&start=" + strconv.Itoa(offset)
 	}

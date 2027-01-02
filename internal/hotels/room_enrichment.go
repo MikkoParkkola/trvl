@@ -3,11 +3,12 @@ package hotels
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/serpapi"
 )
 
 // fetchRoomAvailability is the seam used to drill into a single hotel's
@@ -90,31 +91,43 @@ func hotelHasVerifiedRoom(h models.HotelResult) bool {
 	return len(h.RoomTypes) > 0 && h.RoomTypes[0].PriceConfidence == models.PriceConfidenceVerified
 }
 
-// enrichHotelRooms drills into the top-N ranked hotels to attach real
-// room-level pricing, mirroring enrichHotelAmenities. It is opt-in
-// (opts.EnrichRooms) and rate-limit aware: it skips a fetch when the room
-// provider is throttled rather than provoking a persistent 429 block. Hotels
-// that already carry a verified room price are left untouched.
-func enrichHotelRooms(ctx context.Context, hotels []models.HotelResult, opts HotelSearchOptions) []models.HotelResult {
-	limit := opts.EnrichRoomsLimit
-	if limit <= 0 {
-		limit = 5
-	}
-	if limit > 10 {
-		limit = 10
-	}
+// hotelRoomsDoneBy is how long after a hotel search began its room step stops,
+// so the list is on screen within ten seconds. A variable for tests.
+var hotelRoomsDoneBy = 9 * time.Second
 
+// canAskForRooms reports whether any source can name rooms and prices for h:
+// its Booking.com page, SerpAPI when a key is set and the row has a Google Maps
+// ID (the lookup passes no name, and another site's plain number would be taken
+// for some other hotel's), or the Google room-detail relay when configured, which cannot price children and is not asked after
+// Google refused this search: it would be the same question by another route. Agoda is not among them:
+// the search already asked it, and its rows arrive with their rooms.
+func canAskForRooms(h models.HotelResult, opts HotelSearchOptions) bool {
+	_, notGoogles := serpapi.GoogleMapsDataCID(h.HotelID)
+	return BookingSourceURL(h) != "" ||
+		(strings.TrimSpace(serpapiAPIKeyFunc()) != "" && notGoogles == nil && models.IsGoogleHotelID(h.HotelID)) ||
+		(googleRoomDetailConfigured() && len(opts.ChildrenAges) == 0 && !opts.googleRefused)
+}
+
+// enrichHotelRooms drills into the top ranked hotels to attach real
+// room-level pricing, mirroring enrichHotelAmenities. It is opt-in
+// (opts.EnrichRooms) and asks only for hotels a source can answer for. Hotels
+// that already carry a verified room price are left untouched. It returns at
+// the deadline with the rooms that have arrived; the other hotels keep their
+// list price and its own confidence label.
+func enrichHotelRooms(ctx context.Context, hotels []models.HotelResult, opts HotelSearchOptions, deadline time.Time) []models.HotelResult {
+	const limit = 5 // hotels, all asked at once
 	var indices []int
 	for i := range hotels {
-		if hotels[i].HotelID != "" && !hotelHasVerifiedRoom(hotels[i]) && len(indices) < limit {
+		if hotels[i].HotelID != "" && !hotelHasVerifiedRoom(hotels[i]) && len(indices) < limit && canAskForRooms(hotels[i], opts) {
 			indices = append(indices, i)
 		}
 	}
-	if len(indices) == 0 {
+	if len(indices) == 0 || !time.Now().Before(deadline) {
 		return hotels
 	}
+	askCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
 
-	const concurrency = 3
 	type result struct {
 		index      int
 		rooms      []models.Room
@@ -126,58 +139,53 @@ func enrichHotelRooms(ctx context.Context, hotels []models.HotelResult, opts Hot
 		fetch = GetRoomAvailabilityWithOpts
 	}
 
+	// Buffered, so a lookup that outlives the deadline can still finish.
 	results := make(chan result, len(indices))
-	sem := make(chan struct{}, concurrency)
-
-	var wg sync.WaitGroup
 	for _, idx := range indices {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-
-			// Respect the shared rate limiter: a throttled provider stays
-			// throttled, so skip rather than deepen the block.
-			if HotelRateManager.IsThrottled("google") {
+		ask := RoomSearchOptions{
+			HotelID:       hotels[idx].HotelID,
+			CheckIn:       opts.CheckIn,
+			CheckOut:      opts.CheckOut,
+			Currency:      opts.Currency,
+			Guests:        opts.Guests,
+			ChildrenAges:  slices.Clone(opts.ChildrenAges), // may outlive the search
+			Rooms:         opts.Rooms,
+			BookingURL:    BookingSourceURL(hotels[idx]),
+			searchRow:     true,
+			googleRefused: opts.googleRefused,
+		}
+		go func() {
+			got := result{index: idx}
+			defer func() { results <- got }()
+			av, err := fetch(askCtx, ask)
+			if err != nil || av == nil {
 				return
 			}
-			HotelRateManager.RecordRequest("google")
-
-			av, err := fetch(ctx, RoomSearchOptions{
-				HotelID:      hotels[i].HotelID,
-				CheckIn:      opts.CheckIn,
-				CheckOut:     opts.CheckOut,
-				Currency:     opts.Currency,
-				Guests:       opts.Guests,
-				ChildrenAges: opts.ChildrenAges,
-				Rooms:        opts.Rooms,
-				BookingURL:   BookingSourceURL(hotels[i]),
-			})
-			if err != nil || av == nil || len(av.Rooms) == 0 {
-				return
-			}
-
-			rooms := make([]models.Room, 0, len(av.Rooms))
-			candidates := make([]models.Room, 0, len(av.Rooms))
 			for _, rt := range av.Rooms {
-				rooms = append(rooms, roomTypeToModelRoom(rt))
-				candidates = append(candidates, roomTypeToModelRoom(rt))
+				got.rooms = append(got.rooms, roomTypeToModelRoom(rt))
+				got.candidates = append(got.candidates, roomTypeToModelRoom(rt))
 				for _, q := range rt.InventoryOptions {
-					candidates = append(candidates, quoteCandidate(q))
+					got.candidates = append(got.candidates, quoteCandidate(q))
 				}
 			}
-			results <- result{index: i, rooms: rooms, candidates: candidates}
-		}(idx)
+		}()
 	}
 
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-
-	conv := trustConverter(ctx) // results are read one at a time below
-	for r := range results {
+	conv := trustConverter(askCtx) // results are read one at a time below
+	for range indices {
+		var r result
+		select {
+		case r = <-results:
+		case <-askCtx.Done():
+			select {
+			case r = <-results: // arrived just in time
+			default:
+				return hotels
+			}
+		}
+		if len(r.rooms) == 0 {
+			continue
+		}
 		hotels[r.index].RoomTypes = r.rooms
 		// Feed the strongest drilled room into the price sources so the
 		// verified room price can win the headline when the caller re-runs

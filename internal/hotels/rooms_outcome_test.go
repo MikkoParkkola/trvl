@@ -31,7 +31,7 @@ func TestGetRoomAvailability_MixedSourceRowDoesNotSettle(t *testing.T) {
 	roomLookupWorld(t, googleRoutes{answer(http.StatusForbidden), answer(404), noSacherPage}, false)
 	orig := fetchHotelPageFullFn
 	t.Cleanup(func() { fetchHotelPageFullFn = orig })
-	fetchHotelPageFullFn = func(context.Context, *batchexec.Client, string, HotelSearchOptions, int, string) (parseResult, error) {
+	fetchHotelPageFullFn = func(context.Context, *batchexec.Client, string, HotelSearchOptions, int) (parseResult, error) {
 		return parseResult{Hotels: []models.HotelResult{{Name: "Hotel Sacher Vienna", HotelID: sacherPlaceIDRooms, Lat: sacherLat, Lon: sacherLon}}, TotalAvailable: 1}, nil
 	}
 	withBookingResult(t, models.HotelResult{

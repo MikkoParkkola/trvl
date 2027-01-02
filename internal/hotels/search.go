@@ -3,6 +3,7 @@ package hotels
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
@@ -49,6 +50,15 @@ const (
 // the 10 seconds a first answer may take (MIK-11819). A variable for tests.
 var hotelAuxProviderTimeout = 8 * time.Second
 
+// googleHotelsPatience is how long after a search began Google Hotels is still
+// waited for once another source has hotels. Longer than the others get: a
+// lookup of one hotel or a filtered list may need Google's rows, and a normal
+// search with Google took up to 11.3 s in all. A variable for tests.
+var googleHotelsPatience = 12 * time.Second
+
+// errGoogleHotelsLate is Google Hotels cut after googleHotelsPatience.
+var errGoogleHotelsLate = fmt.Errorf("google hotels ran out of time: %w", context.DeadlineExceeded)
+
 // externalProviderRuntime is set by the MCP server when providers are configured.
 // It is nil when no external providers are available.
 var (
@@ -76,8 +86,8 @@ func getExternalProviderRuntime() *providers.Runtime {
 func DefaultClient() *batchexec.Client {
 	defaultClientOnce.Do(func() {
 		defaultClient = batchexec.NewClient()
-		// Hotel searches make many sequential page requests across multiple
-		// sort orders. Google Travel rate-limits at ~2 req/s; the default
+		// Hotel searches make several sequential page requests.
+		// Google Travel rate-limits at ~2 req/s; the default
 		// 10 req/s triggers persistent 429 blocks.
 		defaultClient.SetRateLimit(2)
 	})
@@ -112,10 +122,12 @@ type HotelSearchOptions struct {
 	EnrichAmenities bool // fetch detail pages for top hotels to get full amenity lists
 	EnrichLimit     int  // max hotels to enrich (default: 5, max: 10)
 
-	// EnrichRooms drills into the top-N ranked hotels for real room-level
-	// pricing (Google/Booking/SerpAPI/Agoda). Opt-in and rate-limit aware.
-	EnrichRooms      bool
-	EnrichRoomsLimit int // max hotels to room-enrich (default: 5, max: 10)
+	// EnrichRooms looks up real room prices for the top ranked hotels that
+	// have a source to ask; see canAskForRooms.
+	EnrichRooms bool
+	// googleRefused says Google turned this search away, or is cooling down after
+	// turning another one away, so no later step asks it.
+	googleRefused bool
 
 	// MaxPages overrides the default pagination depth (maxPages).
 	// Compound commands (trip-cost, weekend, multi-city) set this to 1
@@ -206,19 +218,14 @@ func SearchHotelsWithClient(ctx context.Context, client *batchexec.Client, locat
 // searchHotelsCore performs the actual hotel search without singleflight wrapping.
 // call records every Google request, in order, for the run's caller (#826).
 func searchHotelsCore(ctx context.Context, client *batchexec.Client, location string, opts HotelSearchOptions, call *googleCall) (*models.HotelSearchResult, error) {
+	started := time.Now()
 	googleLocation := normalizeHotelCity(location)
 	pageLimit := hotelPageLimit(opts.MaxPages)
 
-	// Determine which sort orders to use. When MaxPages is 1 (compound
-	// commands that only need the cheapest result), skip sort diversity.
-	sortOrders := googleSortOrders
-	if pageLimit <= 1 {
-		sortOrders = []string{""}
-	}
 	// A --provider list that leaves Google Hotels out skips its fetch.
 	wantGoogle := providerWanted(opts.Providers, "google_hotels")
 	if !wantGoogle {
-		sortOrders = nil
+		pageLimit = 0
 	}
 
 	// Check rate limit status and warn the user.
@@ -427,79 +434,76 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 
 	auxTasks = scopedAuxTasks(auxTasks, opts.Scope)
 	auxTasks = providerAuxTasks(auxTasks, opts.Providers)
-	// Google's pages come one after another; the other sources are asked
-	// meanwhile.
-	auxDone := make(chan []hotelAuxOutcome, 1)
-	go func() { auxDone <- collectHotelAuxTasks(ctx, effectiveHotelProviderTimeout(opts), auxTasks) }()
-
 	// Google Hotels gets the per-provider deadline too, when the caller or
-	// TRVL_PROVIDER_TIMEOUT set one; without one its fetch stays bounded by the
-	// whole-search budget only, as before.
-	gctx := ctx
-	if d, ok := explicitHotelProviderTimeout(opts); ok {
+	// TRVL_PROVIDER_TIMEOUT set one. Without one it has the whole search's time
+	// while it is the only hope; once another source has hotels it has
+	// googleHotelsPatience, so a hanging Google cannot cost the user what the
+	// others found (MIK-11819).
+	budget := effectiveHotelProviderTimeout(opts)
+	_, explicit := explicitHotelProviderTimeout(opts)
+	gctx, cutGoogle := context.WithCancelCause(ctx)
+	defer cutGoogle(nil)
+	if explicit {
 		var gcancel context.CancelFunc
-		gctx, gcancel = context.WithTimeout(ctx, d)
+		gctx, gcancel = context.WithTimeout(gctx, budget)
 		defer gcancel()
 	}
 
-	for sortIdx, googleSort := range sortOrders {
-		// Bail if context is already cancelled (tool timeout hit).
-		if gctx.Err() != nil {
-			break
+	// Google's pages come one after another; the other sources are asked
+	// meanwhile.
+	auxDone := make(chan []hotelAuxOutcome, 1)
+	lateAt := started.Add(googleHotelsPatience)
+	go func() {
+		got := collectHotelAuxTasks(ctx, budget, auxTasks)
+		// Only hotels that pass the filters make Google dispensable. Looked at
+		// before the results are handed over, on a copy: the filter reuses its input.
+		found := slices.ContainsFunc(got, func(o hotelAuxOutcome) bool {
+			return len(filterHotels(slices.Clone(o.results), opts)) > 0
+		})
+		auxDone <- got
+		if explicit || !found {
+			return
 		}
-		// Brief cooldown between sort orders to avoid Google 429 rate limits.
-		if sortIdx > 0 {
-			select {
-			case <-time.After(500 * time.Millisecond):
-			case <-gctx.Done():
-			}
-			if gctx.Err() != nil {
-				break
-			}
+		select {
+		case <-time.After(time.Until(lateAt)):
+			cutGoogle(errGoogleHotelsLate)
+		case <-gctx.Done(): // the search is over
 		}
+	}()
 
-		// Fetch first page for this sort order (with metadata on the primary sort).
-		firstPage, err := fetchHotelPageFullFn(gctx, client, googleLocation, opts, 0, googleSort)
+	var googleLate error // a page after the first that ran out of time
+	for page := 0; page < pageLimit; page++ {
+		var got parseResult
+		err := context.Cause(gctx) // out of time between two pages
+		if err == nil {
+			got, err = fetchHotelPageFullFn(gctx, client, googleLocation, opts, page*pageSize)
+			if errors.Is(err, context.Canceled) && !errors.Is(err, models.ErrRateLimited) && context.Cause(gctx) == errGoogleHotelsLate {
+				err = errGoogleHotelsLate
+			}
+		}
 		call.note(0, err)
 		if err != nil {
-			if sortIdx == 0 {
-				// Primary Google sort failed. Don't abort the whole search:
-				// auxiliary providers (Booking, Trivago, HomeToGo, Agoda, …)
-				// run in parallel and may still return real hotels. Capture
-				// the error and surface it only if every provider comes back
-				// empty (see the post-merge check below). A single bot-blocked
-				// provider must never discard results the others found.
+			// Keep what the earlier pages and the other sources returned. A
+			// failed first page surfaces only if every source comes back empty
+			// (see the post-merge check below).
+			late := errors.Is(err, context.DeadlineExceeded)
+			if page == 0 {
 				googlePrimaryErr = err
-				HotelRateManager.Record429("google")
-				break
+				if !late { // running out of time is not a refusal
+					HotelRateManager.Record429("google")
+				}
+			} else if late {
+				googleLate = err
 			}
-			// Secondary sort failed — non-fatal, keep what we have.
-			HotelRateManager.Record429("google")
 			break
 		}
-		HotelRateManager.RecordRequest("google")
-
-		if sortIdx == 0 {
-			totalAvailable = firstPage.TotalAvailable
+		if page == 0 {
+			HotelRateManager.RecordRequest("google")
+			totalAvailable = got.TotalAvailable
+		} else if len(got.Hotels) == 0 {
+			break // end of results
 		}
-
-		tagged := tagHotelSource(firstPage.Hotels, "google_hotels")
-		rawBatches = append(rawBatches, tagged)
-
-		// Paginate within this sort order.
-		for page := 1; page < pageLimit; page++ {
-			pageHotels, err := fetchHotelPage(gctx, client, googleLocation, opts, page*pageSize, googleSort)
-			call.note(0, err)
-			if err != nil {
-				// Non-fatal: keep what we have from previous pages.
-				break
-			}
-			if len(pageHotels) == 0 {
-				// End of results for this sort order.
-				break
-			}
-			rawBatches = append(rawBatches, tagHotelSource(pageHotels, "google_hotels"))
-		}
+		rawBatches = append(rawBatches, tagHotelSource(got.Hotels, "google_hotels"))
 	}
 	googleRows := countHotelBatchResults(rawBatches)
 	switch {
@@ -519,6 +523,11 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		// Google answered, then refused a later page or sort: a partial
 		// answer, never a complete one (#834).
 		st := hotelProviderStatusFromError("google_hotels", "Google Hotels", call.refusal())
+		st.Results = googleRows
+		addProviderStatus(st)
+	case googleLate != nil:
+		// The first pages came, a later one ran out of time: also partial.
+		st := hotelProviderStatusFromError("google_hotels", "Google Hotels", googleLate)
 		st.Results = googleRows
 		addProviderStatus(st)
 	default:
@@ -543,7 +552,7 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 		addProviderStatuses(outcome.statuses)
 	}
 
-	// Deduplicate across all pages, sort orders, Trivago, and external
+	// Deduplicate across all pages, Trivago, and external
 	// providers using name-normalisation + geo-proximity. MergeHotelResults
 	// preserves all provider price sources and keeps the lowest price as the
 	// primary.
@@ -654,7 +663,8 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	// Agoda), so a --provider selection skips it rather than reach sources the
 	// caller left out.
 	if opts.EnrichRooms && len(opts.Providers) == 0 {
-		hotels = enrichHotelRooms(ctx, hotels, opts)
+		opts.googleRefused = call.refusal() != nil || HotelRateManager.IsThrottled("google")
+		hotels = enrichHotelRooms(ctx, hotels, opts, started.Add(hotelRoomsDoneBy))
 		// Enrichment adds quotes: check them before the headline is re-picked.
 		var enrichQuotesDropped int
 		hotels, enrichQuotesDropped = dropImplausibleQuotes(hotels)

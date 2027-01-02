@@ -2,7 +2,7 @@
 
 > Flights, hotels, trains, buses and ferries from your terminal. Free, no API keys.
 
-Generated for trvl 1.42.1 (the newest release in CHANGELOG.md). Do not edit by hand: it is rendered from the command tree and the JSON tags of the result types by `go test ./cmd/trvl -run LLMSTxt -update`, and a test fails when it is stale. When something was added: see CHANGELOG.md.
+Generated for trvl 1.43.0 (the newest release in CHANGELOG.md). Do not edit by hand: it is rendered from the command tree and the JSON tags of the result types by `go test ./cmd/trvl -run LLMSTxt -update`, and a test fails when it is stale. When something was added: see CHANGELOG.md.
 
 ## Global flags
 
@@ -449,7 +449,7 @@ Flags:
 - --children-ages string: Comma-separated child ages, e.g. 7,10; the children are part of --guests (without --guests: 2 adults plus the children)
 - --currency string: Target currency (e.g. EUR, USD). Empty = API default. Passed to Google if supported, otherwise converted
 - --eco-certified bool: Only show eco-certified/sustainable hotels
-- --enrich-rooms bool (default true): Drill into top results for real room-level prices (Google/Booking/SerpAPI/Agoda); verified room rates lead the ranking. Use --enrich-rooms=false for a faster headline-only search.
+- --enrich-rooms bool (default true): Look up real room prices for the top 5 results that have a Booking.com page, or for any of them with a SerpAPI key; verified room prices lead the ranking. Stops 9 seconds into the search.
 - --explain bool: Show per-factor profile match breakdown for each result
 - --free-cancellation bool: Only show hotels with free cancellation
 - --guests int (default 2): Number of guests in the whole party, children included
@@ -466,7 +466,7 @@ Flags:
 - --min-rating float64: Minimum guest rating on 0-10 scale (e.g. 8.0)
 - --property-type string: Property type: hotel, apartment, hostel, resort, bnb, villa. Filters the merged results by exact match (vacation_rental is its own type, so Airbnb listings do not match apartment); results with no inferred type pass unless --unverified drop
 - --provider string: Restrict to sources, comma-separated ids (e.g. google_hotels,booking,trivago,agoda; an unknown id lists the valid ones). Empty = every source
-- --provider-timeout duration: Time budget per source (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT if set, else 8s for the other sources with Google Hotels unbounded. A set timeout also bounds Google Hotels. A --provider list skips room enrichment
+- --provider-timeout duration: Time budget per source (e.g. 8s). 0 = TRVL_PROVIDER_TIMEOUT if set, else 8s; Google Hotels gets 12s, or longer while no other source has hotels. A set timeout also bounds Google Hotels. A --provider list skips room enrichment
 - --room-type string: Room type: entire_home, private_room, shared_room, hotel_room (Airbnb)
 - --rooms int: Number of rooms (default: 1)
 - --sort string (default cheapest): Sort by: cheapest, rating, distance, stars

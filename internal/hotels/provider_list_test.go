@@ -109,7 +109,7 @@ func stubHotelSources(t *testing.T) (googleCalls, bookingCalls *atomic.Int32, re
 	releaseBooking = make(chan struct{})
 	t.Cleanup(func() { close(releaseBooking) })
 
-	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(_ context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int) (parseResult, error) {
 		googleCalls.Add(1)
 		return parseResult{Hotels: []models.HotelResult{{Name: "Google Rome Hotel", Price: 120, Currency: "EUR"}}}, nil
 	}
@@ -172,7 +172,7 @@ func TestSearchHotels_ProviderTimeoutKeepsTheOtherProvider(t *testing.T) {
 // answer of a fast source.
 func TestSearchHotels_SlowGoogleTimesOutAndOthersReturn(t *testing.T) {
 	_, _, _ = stubHotelSources(t)
-	fetchHotelPageFullFn = func(ctx context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int, _ string) (parseResult, error) {
+	fetchHotelPageFullFn = func(ctx context.Context, _ *batchexec.Client, _ string, _ HotelSearchOptions, _ int) (parseResult, error) {
 		<-ctx.Done() // a Google that never answers within budget
 		return parseResult{}, ctx.Err()
 	}

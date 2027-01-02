@@ -40,7 +40,7 @@ func runHotelPageFetch(t *testing.T, opts HotelSearchOptions, body string) {
 	defer ts.Close()
 	client := batchexec.NewTestClient(ts.URL)
 	// Best-effort: errors from parsing are ignored; the gate already fired.
-	_, _ = fetchHotelPageFull(t.Context(), client, "Helsinki", opts, 0, "")
+	_, _ = fetchHotelPageFull(t.Context(), client, "Helsinki", opts, 0)
 }
 
 // TestHotelStealth_DefaultOff proves Stealth=false never consults the stealth
