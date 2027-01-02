@@ -58,7 +58,7 @@ func recordRoomLookups(t *testing.T, fn func(RoomSearchOptions) (*RoomAvailabili
 func TestEnrichHotelRooms_AsksOnlyWhereASourceCanAnswer(t *testing.T) {
 	booking := []models.PriceSource{{Provider: "booking", BookingURL: "https://www.booking.com/hotel/at/x.html"}}
 	// A rental site's own ID means nothing to SerpAPI, which looks up Google's.
-	hotels := []models.HotelResult{{HotelID: "6ccdb0dd13d37e0ab4defaca367939d5"}, {HotelID: "0x1:0x2"}, {HotelID: "linked", Sources: booking}}
+	hotels := []models.HotelResult{{HotelID: "6ccdb0dd13d37e0ab4defaca367939d5"}, {HotelID: "4711"}, {HotelID: "0x1:0x2"}, {HotelID: "linked", Sources: booking}}
 	for _, tt := range []struct {
 		name     string
 		key      string
@@ -69,7 +69,7 @@ func TestEnrichHotelRooms_AsksOnlyWhereASourceCanAnswer(t *testing.T) {
 	}{
 		{name: "nothing configured", want: []string{"linked"}},
 		{name: "SerpAPI key", key: "k", want: []string{"0x1:0x2", "linked"}},
-		{name: "relay", relay: true, want: []string{"0x1:0x2", "6ccdb0dd13d37e0ab4defaca367939d5", "linked"}},
+		{name: "relay", relay: true, want: []string{"0x1:0x2", "4711", "6ccdb0dd13d37e0ab4defaca367939d5", "linked"}},
 		{name: "relay after Google refused", relay: true, refused: true, want: []string{"linked"}},
 		{name: "relay cannot price children", relay: true, children: []int{7}, want: []string{"linked"}},
 	} {
@@ -268,5 +268,55 @@ func TestGetRoomAvailability_RefusalKeepsTheRelayUnasked(t *testing.T) {
 		if (hits.Load() == 0) != refused {
 			t.Errorf("refused=%v: %d requests to the relay", refused, hits.Load())
 		}
+	}
+}
+
+// A search row that Booking.com has answered does not wait for the relay.
+func TestGetRoomAvailability_AnsweredSearchRowSkipsTheRelay(t *testing.T) {
+	roomLookupWorld(t, googleRoutes{}, false)
+	taxes := true
+	orig := FetchBookingRooms
+	t.Cleanup(func() { FetchBookingRooms = orig })
+	FetchBookingRooms = func(context.Context, string, string, string, string) ([]RoomType, error) {
+		return []RoomType{{Name: "Double", Price: 120, NightlyPrice: 120, TotalPrice: 240, TaxesFeesIncluded: &taxes, Currency: "EUR", Provider: "Booking.com"}}, nil
+	}
+	for _, row := range []bool{false, true} {
+		asked := make(chan struct{}, 8)
+		withRelay(t, func(w http.ResponseWriter, _ *http.Request) {
+			asked <- struct{}{}
+			w.WriteHeader(http.StatusNotFound)
+		})
+		av, err := GetRoomAvailabilityWithOpts(context.Background(), RoomSearchOptions{
+			HotelID: sacherPlaceIDRooms, CheckIn: lookupCheckIn, CheckOut: lookupCheckOut, Currency: "EUR",
+			BookingURL: "https://www.booking.com/hotel/at/x.html", searchRow: row, Location: "",
+		})
+		if err != nil || len(av.Rooms) == 0 {
+			t.Fatalf("searchRow=%v: rooms %+v, err %v", row, av, err)
+		}
+		if row && len(asked) > 0 {
+			t.Error("the relay was asked although Booking.com had answered")
+		}
+	}
+}
+
+// Converting a room's price is part of the room step: it ends at the deadline.
+func TestEnrichHotelRooms_ConvertsPricesWithinTheDeadline(t *testing.T) {
+	withRoomSource(t, "k")
+	recordRoomLookups(t, func(RoomSearchOptions) (*RoomAvailability, error) {
+		return &RoomAvailability{Rooms: []RoomType{{Name: "Double", Price: 100, Currency: "CZK"}, {Name: "Twin", Price: 90, Currency: "CZK"}}}, nil
+	})
+	orig := convertCurrencyFn
+	t.Cleanup(func() { convertCurrencyFn = orig })
+	converted := false
+	convertCurrencyFn = func(ctx context.Context, amount float64, from, _ string) (float64, string) {
+		converted = true
+		if _, limited := ctx.Deadline(); !limited {
+			t.Error("the conversion has no deadline")
+		}
+		return amount, from
+	}
+	enrichHotelRooms(context.Background(), []models.HotelResult{{HotelID: "0x1:0x2"}}, HotelSearchOptions{Currency: "EUR"}, soon())
+	if !converted {
+		t.Error("no price was converted, so this test proves nothing")
 	}
 }

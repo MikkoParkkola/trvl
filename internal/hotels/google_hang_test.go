@@ -14,6 +14,11 @@ import (
 // then hangs until it is stopped; other says what another source finds.
 func slowGoogle(t *testing.T, pages int, patience time.Duration, other ...models.HotelResult) (*models.HotelSearchResult, error) {
 	t.Helper()
+	return slowGoogleForBrand(t, "", pages, patience, other...)
+}
+
+func slowGoogleForBrand(t *testing.T, brand string, pages int, patience time.Duration, other ...models.HotelResult) (*models.HotelSearchResult, error) {
+	t.Helper()
 	t.Setenv("TRVL_PROVIDER_TIMEOUT", "")
 	fetch, booking, budget, brk, rate := fetchHotelPageFullFn, SearchBooking, googleHotelsPatience, hotelBreaker, HotelRateManager
 	t.Cleanup(func() {
@@ -40,7 +45,7 @@ func slowGoogle(t *testing.T, pages int, patience time.Duration, other ...models
 	defer cancel()
 	return SearchHotels(ctx, "Ischia "+t.Name(), HotelSearchOptions{
 		CheckIn: "2027-09-03", CheckOut: "2027-09-08", Currency: "EUR", MaxPages: pages + 1,
-		Providers: []string{"google_hotels", "booking"}, CenterLat: 40.73, CenterLon: 13.96,
+		Providers: []string{"google_hotels", "booking"}, CenterLat: 40.73, CenterLon: 13.96, Brand: brand,
 	})
 }
 
@@ -86,6 +91,14 @@ func TestALateSecondGooglePageKeepsTheFirst(t *testing.T) {
 // With nothing from the others, a slow Google is worth waiting for.
 func TestASlowGoogleIsWaitedForWhenItIsTheOnlyHope(t *testing.T) {
 	res, err := slowGoogle(t, 0, 400*time.Millisecond)
+	if err != nil || len(res.Hotels) != 1 || res.Hotels[0].Name != "Hotel Patience" {
+		t.Fatalf("result %+v, err %v; want the slow Google page", res, err)
+	}
+}
+
+// Hotels the filters will drop are nothing from the others.
+func TestASlowGoogleIsWaitedForWhenTheOthersDoNotMatch(t *testing.T) {
+	res, err := slowGoogleForBrand(t, "patience", 0, 400*time.Millisecond, elsewhere)
 	if err != nil || len(res.Hotels) != 1 || res.Hotels[0].Name != "Hotel Patience" {
 		t.Fatalf("result %+v, err %v; want the slow Google page", res, err)
 	}

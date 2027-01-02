@@ -97,14 +97,14 @@ var hotelRoomsDoneBy = 9 * time.Second
 
 // canAskForRooms reports whether any source can name rooms and prices for h:
 // its Booking.com page, SerpAPI when a key is set and the row has a Google Maps
-// ID (the lookup passes no name, so any other ID finds nothing), or the Google room-detail
-// relay when configured, which cannot price children and is not asked after
+// ID (the lookup passes no name, and another site's plain number would be taken
+// for some other hotel's), or the Google room-detail relay when configured, which cannot price children and is not asked after
 // Google refused this search: it would be the same question by another route. Agoda is not among them:
 // the search already asked it, and its rows arrive with their rooms.
 func canAskForRooms(h models.HotelResult, opts HotelSearchOptions) bool {
 	_, notGoogles := serpapi.GoogleMapsDataCID(h.HotelID)
 	return BookingSourceURL(h) != "" ||
-		(strings.TrimSpace(serpapiAPIKeyFunc()) != "" && notGoogles == nil) ||
+		(strings.TrimSpace(serpapiAPIKeyFunc()) != "" && notGoogles == nil && models.IsGoogleHotelID(h.HotelID)) ||
 		(googleRoomDetailConfigured() && len(opts.ChildrenAges) == 0 && !opts.googleRefused)
 }
 
@@ -171,7 +171,7 @@ func enrichHotelRooms(ctx context.Context, hotels []models.HotelResult, opts Hot
 		}()
 	}
 
-	conv := trustConverter(ctx) // results are read one at a time below
+	conv := trustConverter(askCtx) // results are read one at a time below
 	for range indices {
 		var r result
 		select {

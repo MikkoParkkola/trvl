@@ -455,8 +455,13 @@ func searchHotelsCore(ctx context.Context, client *batchexec.Client, location st
 	lateAt := started.Add(googleHotelsPatience)
 	go func() {
 		got := collectHotelAuxTasks(ctx, budget, auxTasks)
+		// Only hotels that pass the filters make Google dispensable. Looked at
+		// before the results are handed over, on a copy: the filter reuses its input.
+		found := slices.ContainsFunc(got, func(o hotelAuxOutcome) bool {
+			return len(filterHotels(slices.Clone(o.results), opts)) > 0
+		})
 		auxDone <- got
-		if explicit || !slices.ContainsFunc(got, func(o hotelAuxOutcome) bool { return len(o.results) > 0 }) {
+		if explicit || !found {
 			return
 		}
 		select {

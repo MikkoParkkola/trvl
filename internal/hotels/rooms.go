@@ -239,7 +239,10 @@ func roomAvailabilityFor(ctx context.Context, opts RoomSearchOptions) (*RoomAvai
 	// and merge so any existing lead-ins stay while the bookability sort leads
 	// with the real room rate.
 	var relayNote string
-	if googleRoomDetailConfigured() && !opts.googleRefused && (len(rooms) == 0 || !hasVerifiedRoom(rooms)) {
+	// A search row with a verified Booking.com room is answered: waiting for a slow
+	// relay could cost it that room at the search's deadline.
+	answered := opts.searchRow && hasVerifiedRoom(bookingRooms)
+	if googleRoomDetailConfigured() && !opts.googleRefused && !answered && (len(rooms) == 0 || !hasVerifiedRoom(rooms)) {
 		if len(opts.ChildrenAges) > 0 {
 			// The relay's request has no field for children: it is not asked,
 			// and the reply says so rather than leaving a silent gap.
