@@ -2,6 +2,7 @@ package hotels
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -422,9 +423,9 @@ func roomTypesFromSerpAPIHotel(hotel *serpapi.Hotel, currency string, nights int
 				if !rate.FreeCancellation {
 					rate.FreeCancellation = offer.FreeCancellation
 				}
-				if rate.Benefits == "" {
-					rate.Benefits = offer.Benefits
-				}
+				// The seller's benefits text is not copied to the rate: it
+				// describes the seller's own lead offer, so "breakfast included"
+				// there says nothing about this rate.
 				// The room's total and nightly are single representatives
 				// across all its rates. Blank each one for this call only when
 				// the rate supplies its own, so a rate keeps its own figure
@@ -603,10 +604,7 @@ func roomTypeFromSerpAPIOffer(offer serpapi.PriceOption, room *serpapi.RoomOptio
 		result.Refundable = boolPtr(true)
 		result.CancellationPolicy = freeCancellationPolicy(offer)
 	}
-	if strings.Contains(strings.ToLower(offer.Benefits), "breakfast") {
-		result.BreakfastIncluded = boolPtr(true)
-		result.Board = "breakfast included"
-	}
+	result.Board, result.BreakfastIncluded = serpapiBoard(offer)
 	// A before-fees figure beside the total tells whether the shown total already
 	// includes taxes and fees. Equal figures mean fees are added at checkout (not
 	// yet included); a higher total means they are baked in, and the gap is the
@@ -621,6 +619,27 @@ func roomTypeFromSerpAPIOffer(offer serpapi.PriceOption, room *serpapi.RoomOptio
 		}
 	}
 	return result, true
+}
+
+// serpapiBoard returns the meals a rate includes: the rate's own breakfast flag
+// first, then its list of inclusions, then plain words in its benefits text. A
+// text that only mentions breakfast ("available for a fee") leaves both empty.
+func serpapiBoard(offer serpapi.PriceOption) (string, *bool) {
+	benefits := strings.Join(strings.Fields(offer.Benefits), " ")
+	board, breakfast := extractBoardMetadata(benefits)
+	isBreakfast := func(s string) bool { return strings.EqualFold(strings.TrimSpace(s), "breakfast") }
+	stated := offer.BreakfastIncluded
+	if stated == nil && (slices.ContainsFunc(offer.Inclusions, isBreakfast) || isBreakfast(benefits)) {
+		stated = boolPtr(true)
+	}
+	switch {
+	case stated == nil || breakfast != nil && *breakfast == *stated:
+		return board, breakfast
+	case *stated:
+		return "breakfast_included", stated
+	default: // no breakfast; other meals are not known
+		return "", stated
+	}
 }
 
 func freeCancellationPolicy(offer serpapi.PriceOption) string {

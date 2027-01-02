@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The HTTP server refuses to start when `--oauth-introspection-url` is not `https://`, because each caller's token is sent there. Plain `http://` still works to the same machine. It also no longer follows redirects from that address, which would send the token on (MIK-12082).
 - A Go program that embeds the HTTP server with an introspection address but no audience or public URL now gets an error at start instead of a log line. Without an audience the server accepted tokens meant for other services. A program that uses `mcp.HTTPAuth` in a server of its own gets the same rule: with an unsafe setup it refuses OAuth tokens. The `trvl` command already refused this (MIK-12082).
 
+### Fixed
+
+- Hotel rates read through a SerpAPI key say "breakfast included" only when the seller does. "No breakfast" and "breakfast available for a fee" used to count as included. trvl now also reads the breakfast flag and the list of inclusions SerpAPI sends with each rate, and no longer copies a seller's general benefits text to every rate. Also, `board` uses the same words as the other sources, such as `breakfast_included` instead of `breakfast included` (MIK-12060).
+
 ## [1.43.0] - 2027-01-02
 
 ### Changed

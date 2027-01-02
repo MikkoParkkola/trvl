@@ -679,3 +679,25 @@ func TestSearchHotelsWithOptions_PaginationToken(t *testing.T) {
 		t.Fatalf("parsed next_page_token = %q, want NEXT_PAGE_3 (pagination field not parsed)", resp.SerpapiPagination.NextPageToken)
 	}
 }
+
+// breakfast_included has three states: yes, no, and not said.
+func TestRoomRateKeepsBreakfastTerms(t *testing.T) {
+	var hotel Hotel
+	reply := `{"prices":[{"source":"X","rooms":[{"name":"King","rates":[
+		{"breakfast_included":true,"inclusions":["1 king bed","breakfast"]},
+		{"breakfast_included":false},
+		{}]}]}]}`
+	if err := json.Unmarshal([]byte(reply), &hotel); err != nil {
+		t.Fatal(err)
+	}
+	rates := hotel.Prices[0].Rooms[0].Rates
+	if b := rates[0].BreakfastIncluded; b == nil || !*b || len(rates[0].Inclusions) != 2 {
+		t.Errorf("first rate lost its breakfast: %+v", rates[0])
+	}
+	if b := rates[1].BreakfastIncluded; b == nil || *b {
+		t.Errorf("a stated no must stay a no: %+v", rates[1])
+	}
+	if rates[2].BreakfastIncluded != nil {
+		t.Errorf("not said must stay unknown: %+v", rates[2])
+	}
+}
