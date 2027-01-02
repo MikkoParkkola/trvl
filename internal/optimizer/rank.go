@@ -207,11 +207,13 @@ func oneWay(f models.FlightResult, inbound bool) (airline string, minutes int) {
 		if (l.Direction == "inbound") != inbound {
 			continue
 		}
-		if first {
+		if first { // its layover, when set, is the stay
 			airline, first = cmp.Or(l.Airline, l.AirlineCode), false
+		} else {
+			minutes += l.LayoverMinutes
 		}
 		told = told && l.Duration > 0
-		minutes += l.Duration + l.LayoverMinutes
+		minutes += l.Duration
 	}
 	if !told {
 		minutes = 0

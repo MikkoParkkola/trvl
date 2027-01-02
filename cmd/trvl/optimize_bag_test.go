@@ -26,3 +26,16 @@ func TestPrintOptimizeResults_BaselineWithoutItsBagFee(t *testing.T) {
 		t.Errorf("summary calls a fare without its bag fee the cheapest:\n%s", s)
 	}
 }
+
+func TestFlownTo(t *testing.T) {
+	opt := optimizer.BookingOption{Legs: []optimizer.Leg{
+		{Type: "ground", From: "HEL", To: "TLL"}, {Type: "flight", From: "TLL", To: "GRO"}, {Type: "ground", From: "GRO", To: "BCN"},
+		{Type: "flight", From: "BCN", To: "HEL"}}}
+	if got := flownTo(opt, "BCN"); got != "GRO" {
+		t.Errorf("flown to %s, want GRO, not home", got)
+	}
+	opt.Legs = opt.Legs[:1]
+	if got := flownTo(opt, "BCN"); got != "BCN" {
+		t.Errorf("flown to %s, want the asked BCN", got)
+	}
+}
