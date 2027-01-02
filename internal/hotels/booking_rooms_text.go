@@ -164,6 +164,10 @@ func extractCancellationMetadata(text string) (string, *bool, *bool) {
 	return "", nil, nil
 }
 
+// noBreakfastPattern is a "no" about breakfast itself. Only words that can stand
+// between the two are let through: "no prepayment, breakfast included" is a yes.
+var noBreakfastPattern = regexp.MustCompile(`\b(?:no|not|never|without|excludes|excluding) (?:(?:include|includes|including|a|any|free|complimentary) )*breakfast\b|\bbreakfast (?:is )?not included\b`)
+
 func extractBoardMetadata(text string) (string, *bool) {
 	lower := normalizeRoomMetadataText(text)
 	if lower == "" {
@@ -179,15 +183,15 @@ func extractBoardMetadata(text string) (string, *bool) {
 		return "half_board", boolValue(true)
 	}
 	if strings.Contains(lower, "room only") ||
-		strings.Contains(lower, "without breakfast") ||
-		strings.Contains(lower, "breakfast not included") ||
-		strings.Contains(lower, "no breakfast") ||
+		noBreakfastPattern.MatchString(lower) ||
 		strings.Contains(lower, "no meals") {
 		return "room_only", boolValue(false)
 	}
 	if strings.Contains(lower, "breakfast included") ||
 		strings.Contains(lower, "included breakfast") ||
 		strings.Contains(lower, "free breakfast") ||
+		strings.Contains(lower, "complimentary breakfast") ||
+		strings.Contains(lower, "includes breakfast") ||
 		strings.Contains(lower, "with breakfast") {
 		return "breakfast_included", boolValue(true)
 	}

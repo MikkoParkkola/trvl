@@ -105,6 +105,8 @@ type PriceOption struct {
 	RatePerNight              Rate         `json:"rate_per_night"`
 	TotalRate                 Rate         `json:"total_rate"`
 	Benefits                  string       `json:"benefits,omitempty"`
+	BreakfastIncluded         *bool        `json:"breakfast_included,omitempty"` // nil: the seller did not say
+	Inclusions                []string     `json:"inclusions,omitempty"`
 	FreeCancellation          bool         `json:"free_cancellation,omitempty"`
 	FreeCancellationUntilDate string       `json:"free_cancellation_until_date,omitempty"`
 	FreeCancellationUntilTime string       `json:"free_cancellation_until_time,omitempty"`

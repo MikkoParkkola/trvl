@@ -14,13 +14,14 @@ import (
 // rejection path: a bug here could accept a token it should reject.
 
 func oauthAuthForURL(url string) *HTTPAuth {
-	return NewHTTPAuth(HTTPServerOptions{OAuthIntrospectionURL: url})
+	return NewHTTPAuth(HTTPServerOptions{OAuthIntrospectionURL: url, OAuthAudience: "trvl"})
 }
 
 func TestOAuthIntrospection_Non200Rejected(t *testing.T) {
 	t.Parallel()
 	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"active":true,"scope":"trvl:read","sub":"alice","aud":"trvl"}`))
 	}))
 	defer idp.Close()
 	if _, ok := oauthAuthForURL(idp.URL).Authenticate(context.Background(), "tok"); ok {
@@ -55,7 +56,7 @@ func TestOAuthIntrospection_ExpiredTokenRejected(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		// active, with scope, but expired an hour ago.
 		exp := time.Now().Add(-time.Hour).Unix()
-		_, _ = w.Write([]byte(`{"active":true,"scope":"trvl:read","exp":` + strconv.FormatInt(exp, 10) + `}`))
+		_, _ = w.Write([]byte(`{"active":true,"scope":"trvl:read","sub":"alice","aud":"trvl","exp":` + strconv.FormatInt(exp, 10) + `}`))
 	}))
 	defer idp.Close()
 	if _, ok := oauthAuthForURL(idp.URL).Authenticate(context.Background(), "tok"); ok {
@@ -68,7 +69,7 @@ func TestOAuthIntrospection_SubjectFallbackToUsernameThenClientID(t *testing.T) 
 	// sub absent -> falls back to username.
 	idpUser := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"active":true,"scope":"trvl:read","username":"alice"}`))
+		_, _ = w.Write([]byte(`{"active":true,"scope":"trvl:read","aud":"trvl","username":"alice"}`))
 	}))
 	defer idpUser.Close()
 	acc, ok := oauthAuthForURL(idpUser.URL).Authenticate(context.Background(), "tok")
@@ -79,7 +80,7 @@ func TestOAuthIntrospection_SubjectFallbackToUsernameThenClientID(t *testing.T) 
 	// sub + username absent -> falls back to client_id.
 	idpClient := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"active":true,"scope":"trvl:write","client_id":"svc-42"}`))
+		_, _ = w.Write([]byte(`{"active":true,"scope":"trvl:write","aud":"trvl","client_id":"svc-42"}`))
 	}))
 	defer idpClient.Close()
 	acc2, ok2 := oauthAuthForURL(idpClient.URL).Authenticate(context.Background(), "tok")

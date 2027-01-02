@@ -1,6 +1,8 @@
 package hotels
 
 import (
+	"encoding/json"
+	"strconv"
 	"testing"
 
 	"github.com/MikkoParkkola/trvl/internal/serpapi"
@@ -30,9 +32,9 @@ func TestSerpAPIDistinctBoardRatesSurvive(t *testing.T) {
 	var sawBreakfast, sawRoomOnly bool
 	for _, r := range rooms {
 		switch {
-		case r.BreakfastIncluded != nil && *r.BreakfastIncluded && r.Board == "breakfast included":
+		case r.BreakfastIncluded != nil && *r.BreakfastIncluded && r.Board == "breakfast_included":
 			sawBreakfast = true
-		case r.BreakfastIncluded == nil && r.Board == "":
+		case r.BreakfastIncluded != nil && !*r.BreakfastIncluded && r.Board == "room_only":
 			sawRoomOnly = true
 		default:
 			t.Errorf("unexpected board terms: breakfast=%v board=%q", r.BreakfastIncluded, r.Board)
@@ -214,5 +216,101 @@ func TestSerpAPIProviderRoomPriceWins(t *testing.T) {
 	}
 	if rooms[0].TotalPrice != 300 {
 		t.Errorf("provider total overrode the room's own: got %.0f, want 300", rooms[0].TotalPrice)
+	}
+}
+
+// Breakfast is promised only when the rate says so: its own flag first, then its
+// inclusions, then plain words in its benefits; anything else stays unknown.
+func TestSerpAPIBreakfastIsOnlyWhatTheRateSays(t *testing.T) {
+	yes, no := true, false
+	for _, tc := range []struct {
+		name, benefits string
+		inclusions     []string
+		flag, want     *bool
+		board          string
+	}{
+		{"flag yes, no text", "", nil, &yes, &yes, "breakfast_included"},
+		{"flag no beats the text", "Breakfast included", nil, &no, &no, ""},
+		{"flag no keeps quiet about dinner", "Dinner included", nil, &no, &no, ""},
+		{"flag no beats the inclusions", "", []string{"breakfast"}, &no, &no, ""},
+		{"flag yes beats the text", "Room only", nil, &yes, &yes, "breakfast_included"},
+		{"flag yes keeps half board", "Half board", nil, &yes, &yes, "half_board"},
+		{"in the inclusions", "", []string{"1 king bed", "Breakfast"}, nil, &yes, "breakfast_included"},
+		{"text included", "Free WiFi, breakfast included", nil, nil, &yes, "breakfast_included"},
+		{"text free", "Free breakfast", nil, nil, &yes, "breakfast_included"},
+		{"text complimentary", "Complimentary breakfast", nil, nil, &yes, "breakfast_included"},
+		{"text includes", "Includes breakfast for two", nil, nil, &yes, "breakfast_included"},
+		{"text no free", "No free breakfast", nil, nil, &no, "room_only"},
+		{"one word", "Breakfast", nil, nil, &yes, "breakfast_included"},
+		{"text none", "No breakfast", nil, nil, &no, "room_only"},
+		{"text not included", "Breakfast not included", nil, nil, &no, "room_only"},
+		{"extra charge", "Breakfast, available for a fee", nil, nil, nil, ""},
+		{"silent", "Earn points", []string{"Suite"}, nil, nil, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rate := serpRate(tc.benefits)
+			rate.Inclusions, rate.BreakfastIncluded = tc.inclusions, tc.flag
+			rooms := roomTypesFromSerpAPIHotel(oneRoomHotel(rate), "EUR", 1)
+			if len(rooms) != 1 {
+				t.Fatalf("got %d rooms, want 1", len(rooms))
+			}
+			if got := rooms[0]; boolText(got.BreakfastIncluded) != boolText(tc.want) || got.Board != tc.board {
+				t.Errorf("breakfast %s, board %q; want %s, %q", boolText(got.BreakfastIncluded), got.Board, boolText(tc.want), tc.board)
+			}
+		})
+	}
+}
+
+// What a seller says about its own lead offer is not a promise about each rate.
+func TestSerpAPISellerBreakfastIsNotCopiedToRates(t *testing.T) {
+	hotel := oneRoomHotel(serpRate(""))
+	hotel.Prices[0].Benefits = "Breakfast included"
+	rooms := roomTypesFromSerpAPIHotel(hotel, "EUR", 1)
+	if len(rooms) != 1 || rooms[0].BreakfastIncluded != nil || rooms[0].Board != "" || rooms[0].RatePlanName != "" {
+		t.Fatalf("the rate borrowed the seller's breakfast: %+v", rooms)
+	}
+}
+
+func boolText(b *bool) string {
+	if b == nil {
+		return "unknown"
+	}
+	return strconv.FormatBool(*b)
+}
+
+// The flag is read from a reply in SerpAPI's documented shape.
+func TestSerpAPIBreakfastFlagIsDecoded(t *testing.T) {
+	var hotel serpapi.Hotel
+	reply := `{"name":"Hotel X","prices":[{"source":"Booking.com","rooms":[{"name":"King","rates":[
+		{"total_rate":{"extracted_lowest":300},"num_guests":2,"breakfast_included":true,"inclusions":["1 king bed","breakfast"]},
+		{"total_rate":{"extracted_lowest":280},"num_guests":2}]}]}]}`
+	if err := json.Unmarshal([]byte(reply), &hotel); err != nil {
+		t.Fatal(err)
+	}
+	rooms := roomTypesFromSerpAPIHotel(&hotel, "EUR", 1)
+	if len(rooms) != 2 || boolText(rooms[0].BreakfastIncluded) != "unknown" || boolText(rooms[1].BreakfastIncluded) != "true" {
+		t.Fatalf("want 280 with breakfast unknown and 300 with breakfast, got %+v", rooms)
+	}
+}
+
+// A seller can say "no breakfast" in many ways; none may read as a promise.
+func TestBoardTextNegatedBreakfast(t *testing.T) {
+	for text, want := range map[string]string{
+		"No complimentary breakfast":                  "false",
+		"Without complimentary breakfast":             "false",
+		"This rate never includes breakfast":          "false",
+		"This rate does not include breakfast":        "false",
+		"No free breakfast":                           "false",
+		"Breakfast is not included":                   "false",
+		"Breakfast not included":                      "false",
+		"Complimentary breakfast":                     "true",
+		"Rate includes breakfast":                     "true",
+		"No prepayment needed, breakfast included":    "true",
+		"Lunch not included, breakfast included":      "true",
+		"Without prepayment, complimentary breakfast": "true",
+	} {
+		if _, got := extractBoardMetadata(text); boolText(got) != want {
+			t.Errorf("%q: breakfast %s, want %s", text, boolText(got), want)
+		}
 	}
 }
