@@ -173,9 +173,8 @@ func TestFareTruthReplay_KnownDay(t *testing.T) {
 	if got.Status != faretruth.Answered || got.Trip.Cost(q) != 14000 || got.Trip.Back[0].Date != "2022-05-14" {
 		t.Errorf("offer %+v, want 140.00 with the return on the 14th", got)
 	}
-	// Seven days of the calendar, the asked trip, the two wide requests, and four
-	// of the five days the calendar found no fare for, each on its own; the wide
-	// search found the fifth's trip.
+	// Seven days of the calendar, the asked trip, one wide request (no nearby
+	// airport), and the five days neither search found a fare for.
 	if got.Shown != 140 || got.Units != 14 {
 		t.Errorf("shown %v with %d searches, want 140 with 14", got.Shown, got.Units)
 	}

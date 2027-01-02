@@ -60,7 +60,7 @@ var nearbyAirports = map[string][]nearbyEntry{
 		{"VLL", "Valladolid", 20, 90, "Train/bus MAD→VLL (1h30)"},
 	},
 	"FCO": {
-		{"CIA", "Rome Ciampino", 0, 40, "Bus FCO→CIA (40 min)"},
+		{"CIA", "Rome Ciampino", 6, 40, "Bus FCO→CIA (40 min)"},
 		{"NAP", "Naples", 25, 120, "Train FCO→NAP (2h)"},
 	},
 	"MUC": {

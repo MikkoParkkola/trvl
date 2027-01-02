@@ -86,6 +86,8 @@ func TestMakeable(t *testing.T) {
 		"separate tickets, 3 hours":    {change(180, true), true},
 		"one ticket, 50 minutes":       {change(50, false), true},
 		"no flights":                   {models.FlightResult{}, false},
+		"landing time unknown": {models.FlightResult{Legs: []models.FlightLeg{
+			{Direction: "outbound", DepartureTime: "2027-03-10T10:00"}, {Direction: "inbound", DepartureTime: "2027-03-09T10:00"}}}, false},
 	} {
 		if got := makeable(c.f); got != c.want {
 			t.Errorf("%s: makeable %v, want %v", name, got, c.want)

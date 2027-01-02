@@ -42,6 +42,11 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 		}
 	}
 
+	// Both run with at most half of the time left, so the other candidates still
+	// have time to run.
+	hintCtx, cancelHint := halfTimeLeft(sweep)
+	defer cancelHint()
+
 	// The wide search runs beside the range, when the budget holds both and the
 	// asked trip.
 	origins, dests := nearbyAirports(input)
@@ -53,14 +58,11 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 	asks := windowAsks(input, origins, dests)
 	if cost := int64(len(asks)); cost > 0 && input.FlexDays > 0 && budget > cost+int64(2*input.FlexDays+1) {
 		used.Add(cost)
-		widened.Go(func() { wide, wideNote = windowSearches(sweep, input, asks) })
+		widened.Go(func() { wide, wideNote = windowSearches(hintCtx, input, asks) })
 	}
 
-	// Flex-date hint next, with at most half of the time left, so the other
-	// candidates still have time to run. It leaves the asked trip's unit.
-	hintCtx, cancelHint := halfTimeLeft(sweep)
+	// Flex-date hint next. It leaves the asked trip's unit.
 	note := resolveFlexDatesViaCalendar(hintCtx, candidates, input, &used, budget)
-	cancelHint()
 	widened.Wait()
 	candidates = addWindowFares(candidates, wide, input, origins, dests)
 	if asked != nil {

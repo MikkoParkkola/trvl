@@ -73,10 +73,11 @@ func windowSearches(ctx context.Context, input OptimizeInput, asks [][2][]string
 	ctx, cancel := context.WithTimeout(ctx, windowRoom)
 	defer cancel()
 	var (
-		mu sync.Mutex
-		wg sync.WaitGroup
+		mu      sync.Mutex
+		wg      sync.WaitGroup
+		answers = make([][]models.FlightResult, len(asks))
 	)
-	for _, ask := range asks {
+	for i, ask := range asks {
 		wg.Go(func() {
 			fares, err := searchAnyDates(ctx, ask[0], ask[1], input.DepartDate, input.ReturnDate, min(input.FlexDays, windowDays), flights.SearchOptions{
 				SortBy: models.SortCheapest, Adults: input.Guests, Currency: input.Currency,
@@ -86,11 +87,11 @@ func windowSearches(ctx context.Context, input OptimizeInput, asks [][2][]string
 			if err != nil && note == "" { // one reason is enough
 				note = "other dates and nearby airports were not all searched: " + err.Error()
 			}
-			found = append(found, fares...)
+			answers[i] = fares
 		})
 	}
 	wg.Wait()
-	return found, note
+	return slices.Concat(answers...), note
 }
 
 func withNearby(asked string, near map[string]nearby) []string {
@@ -233,6 +234,10 @@ func windowCandidate(t trip, input OptimizeInput, origins, dests map[string]near
 func takeWindowFares(candidates []*candidate, currency string) {
 	for _, c := range candidates {
 		if len(c.window) == 0 {
+			continue
+		}
+		// Fares are compared by their number, so only in one currency.
+		if len(c.flights) > 0 && c.currency != "" && !strings.EqualFold(c.currency, c.window[0].Currency) {
 			continue
 		}
 		c.flights = append(c.flights, c.window...)

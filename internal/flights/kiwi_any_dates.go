@@ -42,7 +42,7 @@ func makeable(f models.FlightResult) bool {
 	landed := ""
 	for _, l := range f.Legs {
 		if l.Direction == "inbound" {
-			if landed != "" && l.DepartureTime <= landed {
+			if landed == "" || l.DepartureTime <= landed {
 				return false
 			}
 			break

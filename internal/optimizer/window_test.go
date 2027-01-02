@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/MikkoParkkola/trvl/internal/baggage"
 	"github.com/MikkoParkkola/trvl/internal/batchexec"
 	"github.com/MikkoParkkola/trvl/internal/flights"
 	"github.com/MikkoParkkola/trvl/internal/models"
@@ -293,9 +294,59 @@ func TestDearerBagAirline(t *testing.T) {
 			{AirlineCode: out}, {AirlineCode: back, Direction: "inbound"}}}
 	}
 	for _, c := range [][3]string{{"BA", "FR", "FR"}, {"FR", "BA", "FR"}, {"BA", "ZZ", "ZZ"}, {"ZZ", "BA", "ZZ"}, {"BA", "", "BA"}, {"BA", "BA", "BA"}} {
-		if got := dearerBagAirline(fare(c[0], c[1]), false, true); got != c[2] {
+		if got := dearerBagAirline(fare(c[0], c[1]), false, true, nil); got != c[2] {
 			t.Errorf("out %s back %s: bags priced by %s, want %s", c[0], c[1], got, c[2])
 		}
+	}
+}
+
+// Separate tickets count every airline, and a card that frees the bag on one does
+// not free it on the other.
+func TestDearerBagAirline_TicketsAndCards(t *testing.T) {
+	f := models.FlightResult{Price: 100, SelfConnect: true, Legs: []models.FlightLeg{{AirlineCode: "BA"}, {AirlineCode: "FR"}}}
+	if got := dearerBagAirline(f, false, true, nil); got != "FR" {
+		t.Errorf("separate tickets priced by %s, want FR", got)
+	}
+	f.SelfConnect = false
+	if got := dearerBagAirline(f, false, true, nil); got != "BA" {
+		t.Errorf("one ticket priced by %s, want BA", got)
+	}
+	f.Legs = []models.FlightLeg{{AirlineCode: "AY"}, {AirlineCode: "FR", Direction: "inbound"}}
+	if got := dearerBagAirline(f, false, true, []baggage.FFStatus{{Alliance: "oneworld", Tier: "sapphire"}}); got != "FR" {
+		t.Errorf("with a card for AY priced by %s, want FR", got)
+	}
+}
+
+func TestOneWay(t *testing.T) {
+	f := models.FlightResult{Duration: 360, Legs: []models.FlightLeg{
+		{Airline: "Finnair", AirlineCode: "AY", Duration: 100}, {AirlineCode: "IB", Duration: 60, LayoverMinutes: 30},
+		{AirlineCode: "FR", Duration: 170, Direction: "inbound"}}}
+	if a, m := oneWay(f, false); a != "Finnair" || m != 190 {
+		t.Errorf("out %s %d, want Finnair 190", a, m)
+	}
+	if a, m := oneWay(f, true); a != "FR" || m != 170 {
+		t.Errorf("back %s %d, want FR 170", a, m)
+	}
+	f.Legs[1].Duration = 0
+	if _, m := oneWay(f, false); m != 0 {
+		t.Errorf("out takes %d, want unknown", m)
+	}
+}
+
+// Fares are compared only in one currency, and the legs add up to the total.
+func TestTakeWindowFares_OneCurrency(t *testing.T) {
+	c := &candidate{currency: "USD", flights: []models.FlightResult{{Price: 100, Currency: "USD"}}, window: []models.FlightResult{{Price: 90, Currency: "EUR"}}}
+	takeWindowFares([]*candidate{c}, "EUR")
+	if len(c.flights) != 1 {
+		t.Errorf("fares %+v mix currencies", c.flights)
+	}
+	o := candidateToOption(&candidate{origin: "STN", dest: "ATH", departDate: "2027-03-10", returnDate: "2027-03-17", ground: [4]float64{15, 0, 0, 15}, transferCost: 70.68, currency: "USD"}, 1, OptimizeInput{Origin: "LHR", Destination: "ATH"})
+	sum := 0.0
+	for _, l := range o.Legs {
+		sum += l.Price
+	}
+	if sum != o.TransferCost {
+		t.Errorf("transfer legs add up to %v, total says %v", sum, o.TransferCost)
 	}
 }
 
