@@ -40,6 +40,7 @@ func (k *kiwiWeeks) RoundTrip(req *http.Request) (*http.Response, error) {
 				DepartureDateFlexDays, Adults int
 				ReturnDate                    string
 				ReturnDateFlexDays            int
+				SelfTransfer                  *bool `json:"allow_self_transfer"`
 			}
 		}
 	}
@@ -53,6 +54,9 @@ func (k *kiwiWeeks) RoundTrip(req *http.Request) (*http.Response, error) {
 		k.mu.Lock()
 		k.asked = append(k.asked, fmt.Sprintf("%s +-%d", day.Format("2006-01-02"), a.DepartureDateFlexDays))
 		k.trip = fmt.Sprintf("%s-%s back %s +-%d", a.FlyFrom, a.FlyTo, a.ReturnDate, a.ReturnDateFlexDays)
+		if a.SelfTransfer != nil && !*a.SelfTransfer {
+			k.trip += " on one ticket"
+		}
 		k.mu.Unlock()
 		payload, status = k.answer(req.Context(), day, a.DepartureDateFlexDays, a.Adults)
 	}

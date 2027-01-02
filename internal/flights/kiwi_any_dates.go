@@ -13,8 +13,9 @@ import (
 // its own. An empty ret asks one way. Kiwi answers with its cheapest few fares,
 // so a date or an airport it does not name is not known to have none.
 //
-// Left out are fares in another currency than asked and trips nobody can make:
-// see makeable.
+// No change between separate tickets is asked for; the way back can still be a
+// ticket of its own. Left out are fares in another currency
+// than asked and trips nobody can make: see makeable.
 // ctx must come from WithDateSweep: its stop list holds Kiwi back once it refused.
 func SearchKiwiAnyDates(ctx context.Context, origins, dests []string, depart, ret string, flex int, opts SearchOptions) ([]models.FlightResult, error) {
 	stops := stopsOf(ctx)
@@ -23,6 +24,7 @@ func SearchKiwiAnyDates(ctx context.Context, origins, dests []string, depart, re
 	}
 	currency := RankingCurrency(opts)
 	opts.ReturnDate, opts.DepartureFlexDays, opts.ReturnFlexDays = ret, flex, flex
+	opts.kiwiOneTicket = true
 	found, err := SearchKiwiFlights(ctx, strings.Join(origins, ","), strings.Join(dests, ","), depart, currency, opts)
 	if err != nil {
 		stops.note(kiwiFailed(err).status)
@@ -30,6 +32,8 @@ func SearchKiwiAnyDates(ctx context.Context, origins, dests []string, depart, re
 	}
 	kept := found[:0]
 	for _, f := range found {
+		// trvl reads any change at Kiwi as separate tickets; those were excluded.
+		f.SelfConnect, f.Warnings = false, nil
 		if f.Price > 0 && strings.EqualFold(f.Currency, currency) && makeable(f) {
 			kept = append(kept, f)
 		}
@@ -38,8 +42,8 @@ func SearchKiwiAnyDates(ctx context.Context, origins, dests []string, depart, re
 }
 
 // makeable reports a trip that keeps the rules of every other fare, leaves three
-// hours for a change on separate tickets and before the return, and a night when
-// the return leaves from another airport. A time that cannot be read fails.
+// hours for a change on separate tickets or to another airport and before the
+// return, and a night when the return leaves from another airport. A time that cannot be read fails.
 //
 // ponytail: a night covers every ground transfer in the airport tables; their
 // minutes would allow a same-day return.
@@ -55,10 +59,11 @@ func makeable(f models.FlightResult) bool {
 			return false
 		}
 		turn := l.Direction != before.Direction
-		if (turn || f.SelfConnect) && leaves.Sub(landed) < shortChangeMinutes*time.Minute {
+		moves := l.DepartureAirport.Code != before.ArrivalAirport.Code
+		if (turn || moves || f.SelfConnect) && leaves.Sub(landed) < shortChangeMinutes*time.Minute {
 			return false
 		}
-		if turn && l.DepartureAirport.Code != before.ArrivalAirport.Code && legLocalDate(l.DepartureTime) <= legLocalDate(before.ArrivalTime) {
+		if turn && moves && legLocalDate(l.DepartureTime) <= legLocalDate(before.ArrivalTime) {
 			return false
 		}
 	}
