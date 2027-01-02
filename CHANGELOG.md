@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `trvl optimize` keeps fares with a short change when it weighs nearby dates and airports. It now asks Kiwi only for trips without a change between separate tickets. Before, it took every change for two separate tickets and dropped fares with less than three hours between flights, which could leave a route without any (MIK-11663).
+
 ## [1.44.0] - 2027-01-02
 
 ### Security

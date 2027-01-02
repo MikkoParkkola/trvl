@@ -13,8 +13,9 @@ import (
 // its own. An empty ret asks one way. Kiwi answers with its cheapest few fares,
 // so a date or an airport it does not name is not known to have none.
 //
-// Left out are fares in another currency than asked and trips nobody can make:
-// see makeable.
+// No change between separate tickets is asked for; the way back can still be a
+// ticket of its own. Left out are fares in another currency
+// than asked and trips nobody can make: see makeable.
 // ctx must come from WithDateSweep: its stop list holds Kiwi back once it refused.
 func SearchKiwiAnyDates(ctx context.Context, origins, dests []string, depart, ret string, flex int, opts SearchOptions) ([]models.FlightResult, error) {
 	stops := stopsOf(ctx)
@@ -23,6 +24,7 @@ func SearchKiwiAnyDates(ctx context.Context, origins, dests []string, depart, re
 	}
 	currency := RankingCurrency(opts)
 	opts.ReturnDate, opts.DepartureFlexDays, opts.ReturnFlexDays = ret, flex, flex
+	opts.kiwiOneTicket = true
 	found, err := SearchKiwiFlights(ctx, strings.Join(origins, ","), strings.Join(dests, ","), depart, currency, opts)
 	if err != nil {
 		stops.note(kiwiFailed(err).status)
@@ -30,6 +32,8 @@ func SearchKiwiAnyDates(ctx context.Context, origins, dests []string, depart, re
 	}
 	kept := found[:0]
 	for _, f := range found {
+		// trvl reads any change at Kiwi as separate tickets; those were excluded.
+		f.SelfConnect, f.Warnings = false, nil
 		if f.Price > 0 && strings.EqualFold(f.Currency, currency) && makeable(f) {
 			kept = append(kept, f)
 		}

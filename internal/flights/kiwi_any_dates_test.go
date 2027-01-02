@@ -39,13 +39,25 @@ func TestSearchKiwiAnyDates(t *testing.T) {
 	if len(k.asked) != 1 || k.asked[0] != "2027-02-10 +-3" {
 		t.Errorf("asked %v, want one request for the 10th, three days either side", k.asked)
 	}
-	if want := "AMS,EIN-LIS back 15/02/2027 +-3"; k.trip != want {
+	if want := "AMS,EIN-LIS back 15/02/2027 +-3 on one ticket"; k.trip != want {
 		t.Errorf("asked %q, want %q", k.trip, want)
 	}
 
 	reply = strings.Replace(reply, `"EUR"`, `"USD"`, 1)
 	if got, err = anyDates(WithDateSweep(t.Context())); err != nil || len(got) != 0 {
 		t.Errorf("got %+v, %v; want no fare in another currency", got, err)
+	}
+}
+
+// One hour to change is enough on one ticket.
+func TestSearchKiwiAnyDates_KeepsAShortChangeOnOneTicket(t *testing.T) {
+	seg := `{"from":%q,"to":%q,"departureTime":"2027-02-10T%s:00","arrivalTime":"2027-02-10T%s:00","carrier":"LH","flightNumber":"1"}`
+	trip := fmt.Sprintf(`{"id":"x","price":80,"outbound":{"from":"AMS","to":"LIS","departureTime":"2027-02-10T08:00:00","arrivalTime":"2027-02-10T13:00:00","segments":[`+seg+`,`+seg+`]}}`,
+		"AMS", "FRA", "08:00", "09:00", "FRA", "LIS", "10:00", "13:00")
+	k := serveKiwiWeeks(t, func(context.Context, time.Time, int, int) (string, int) { return kiwiReply(trip), http.StatusOK })
+	got, err := SearchKiwiAnyDates(WithDateSweep(t.Context()), []string{"AMS"}, []string{"LIS"}, "2027-02-10", "", 3, SearchOptions{Currency: "EUR"})
+	if err != nil || len(got) != 1 || got[0].SelfConnect || len(got[0].Warnings) != 0 || !strings.HasSuffix(k.trip, " on one ticket") {
+		t.Errorf("got %+v, %v; want the trip, without a warning about separate tickets", got, err)
 	}
 }
 

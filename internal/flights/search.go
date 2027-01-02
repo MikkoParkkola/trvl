@@ -48,6 +48,7 @@ type SearchOptions struct {
 	// DepartureFlexDays / ReturnFlexDays enable Kiwi's flexible-date search
 	// (cheapest within +/- N days). Range 0-3; values are clamped. 0 = exact.
 	DepartureFlexDays int
+	kiwiOneTicket     bool       // no change between separate tickets: see SearchKiwiAnyDates
 	kiwiStays         *kiwiStays // a range of departure days and nights in one Kiwi search
 	ReturnFlexDays    int
 
