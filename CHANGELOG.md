@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `trvl optimize` keeps fares with a short change when it weighs nearby dates and airports. It now asks Kiwi only for trips without a change between separate tickets. Before, it took every change for two separate tickets and dropped fares with less than three hours between flights, which could leave a route without any (MIK-11663).
+- City codes such as LON, NYC or PAR work in `trvl airports`, which found nothing for them, and in the comparison of nearby dates in `trvl optimize`, which dropped every fare because a fare names the airport and not the city. The flights of an option then name the real airports, if the fare tells which of them are the way back (MIK-11663).
 
 ## [1.44.0] - 2027-01-02
 

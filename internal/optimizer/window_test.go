@@ -457,3 +457,71 @@ func init() {
 		})
 	})
 }
+
+// Fares name the airport, not the city code that was asked. Any airport of the
+// city is the asked trip: no transfer, no saving, and the legs name the airport.
+func TestWindow_CityCodeTakesEveryAirportOfTheCity(t *testing.T) {
+	legs := func(o BookingOption) string {
+		var s []string
+		for _, l := range o.Legs {
+			s = append(s, l.From+"-"+l.To)
+		}
+		return strings.Join(s, " ")
+	}
+	for name, tc := range map[string]struct {
+		origin, dest string
+		found        []models.FlightResult
+		want         string
+		price        float64
+		hacks        int
+	}{
+		"origin": {"lon", "BCN", []models.FlightResult{
+			fare(90, "STN", "BCN", "2027-03-10", "BCN", "LGW", "2027-03-17"),
+			fare(10, "MAN", "BCN", "2027-03-10", "BCN", "MAN", "2027-03-17"),
+		}, "STN-BCN BCN-LGW", 90, 0},
+		"destination": {"BCN", "LON", []models.FlightResult{
+			fare(90, "BCN", "LGW", "2027-03-10", "STN", "BCN", "2027-03-17"),
+		}, "BCN-LGW STN-BCN", 90, 0},
+		"airport in another town": {"STO", "BCN", []models.FlightResult{
+			fare(90, "NYO", "BCN", "2027-03-10", "BCN", "VST", "2027-03-17"),
+		}, "NYO-BCN BCN-VST", 90, 0},
+		"other day": {"LON", "BCN", []models.FlightResult{
+			fare(90, "STN", "BCN", "2027-03-10", "BCN", "LGW", "2027-03-17"),
+			fare(60, "LTN", "BCN", "2027-03-09", "BCN", "LTN", "2027-03-16"),
+		}, "LTN-BCN BCN-LTN", 60, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := asked()
+			in.Origin, in.Destination = tc.origin, tc.dest
+			asks := stubWindow(t, func(wideAsk) ([]models.FlightResult, error) { return tc.found, nil })
+			got, _ := optimizeWith(t, in, nil)
+			best := got.Options[0]
+			if legs(best) != tc.want || best.AllInCost != tc.price || best.TransferCost != 0 || len(best.HacksApplied) != tc.hacks {
+				t.Errorf("first option %+v, want %s for %v", best, tc.want, tc.price)
+			}
+			if got.Baseline == nil || got.Baseline.AllInCost != 90 {
+				t.Errorf("baseline %+v, want the 90 of the asked days", got.Baseline)
+			}
+			for _, a := range *asks {
+				if slices.Contains(a.origins, "STN") || slices.Contains(a.dests, "STN") {
+					t.Errorf("asked %v to %v, want the city code alone", a.origins, a.dests)
+				}
+			}
+		})
+	}
+}
+
+func TestCityCodeLegs_UnmarkedWayBackNamesNoAirport(t *testing.T) {
+	f := fare(90, "STN", "BCN", "2027-03-10", "BCN", "LGW", "2027-03-17")
+	for i := range f.Legs {
+		f.Legs[i].Direction = ""
+	}
+	c := &candidate{origin: "LON", dest: "BCN", departDate: "2027-03-10", returnDate: "2027-03-17", flights: []models.FlightResult{f}}
+	in := asked()
+	in.Origin, in.Destination = "LON", "BCN"
+	for _, l := range candidateToOption(c, 1, in).Legs {
+		if l.From == l.To || (l.From != "LON" && l.To != "LON") {
+			t.Errorf("leg %s to %s, want the asked LON", l.From, l.To)
+		}
+	}
+}

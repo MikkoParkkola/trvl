@@ -51,6 +51,12 @@ func TestAirportsCmd_TableAndJSON(t *testing.T) {
 	if !strings.Contains(out, "BER") || !strings.Contains(out, "52.36") {
 		t.Errorf("table output lacks BER with coordinates:\n%s", out)
 	}
+	out = executeCommandWithStdout(t, airportsCmd(), "NYC")
+	for _, want := range []string{"JFK", "EWR", "LGA"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("airports of the city code NYC lack %s:\n%s", want, out)
+		}
+	}
 
 	format = "json"
 	out = executeCommandWithStdout(t, airportsCmd(), "ber")

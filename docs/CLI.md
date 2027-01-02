@@ -168,6 +168,7 @@ List the airports that trvl's catalog has for a city, or look one up by IATA cod
 trvl airports Berlin                               # BER, with name, country, lat/lon
 trvl airports london --format json                 # LCY, LGW, LHR, LTN, SEN, STN
 trvl airports HEL
+trvl airports NYC                                  # a city code: EWR, JFK, LGA
 ```
 
 A city with no match exits 0: the JSON shows `"success": false` and `"airports": []`, and stderr says why and, when there are similar city names, suggests them.

@@ -46,7 +46,15 @@ type AirportLookupResult struct {
 // coordinates. Success is false when nothing matches, and Suggestions then
 // lists similar known city names.
 func LookupAirports(query string) AirportLookupResult {
-	found := AirportsInCity(query)
+	var found []Airport
+	for _, code := range MetroAirports(query) {
+		if a, ok := LookupAirport(code); ok {
+			found = append(found, a)
+		}
+	}
+	if found == nil {
+		found = AirportsInCity(query)
+	}
 	res := AirportLookupResult{Success: len(found) > 0, Query: strings.TrimSpace(query), Count: len(found), Airports: found}
 	if !res.Success {
 		res.Suggestions = SimilarCities(query, 3)
