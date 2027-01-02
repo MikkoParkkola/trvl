@@ -1,10 +1,12 @@
 package optimizer
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/baggage"
 	"github.com/MikkoParkkola/trvl/internal/destinations"
@@ -88,9 +90,12 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	// unknownFee is the most the bags could add to a flight whose fare does not
 	// state them all and whose airline has no rules: the highest known fee. It is
 	// not rated when that fee has no exchange rate.
+	bagAirline := func(f models.FlightResult) string {
+		return dearerBagAirline(f, input.NeedCheckedBag, needCarryOn, ffStatuses)
+	}
 	dearest := dearestBagAirline(input.NeedCheckedBag, needCarryOn)
 	unknownFee := func(f models.FlightResult) (fee float64, unknown, rated bool) {
-		if _, known := baggage.Get(firstAirline(f)); known || dearest == "" || flights.BagsOf(f).States(input.NeedCheckedBag, needCarryOn) {
+		if _, known := baggage.Get(bagAirline(f)); known || dearest == "" || flights.BagsOf(f).States(input.NeedCheckedBag, needCarryOn) {
 			return 0, false, true
 		}
 		most, _, ok := allInWith(f, dearest, flights.BagsOf(f), nil)
@@ -111,7 +116,7 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 		if f.Price <= 0 {
 			continue
 		}
-		cost, _, rated := allInWith(f, firstAirline(f), flights.BagsOf(f), ffStatuses)
+		cost, _, rated := allInWith(f, bagAirline(f), flights.BagsOf(f), ffStatuses)
 		if !rated {
 			cost = f.Price
 		}
@@ -145,7 +150,7 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	}
 
 	// Compute baggage costs via AllInCostIn.
-	airlineCode, fareBags := firstAirline(bestFlight), flights.BagsOf(bestFlight)
+	airlineCode, fareBags := bagAirline(bestFlight), flights.BagsOf(bestFlight)
 	allIn, breakdown, rated := allInWith(bestFlight, airlineCode, fareBags, ffStatuses)
 	switch {
 	case !rated:
@@ -175,12 +180,60 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	c.allInCost = allIn + c.transferCost
 }
 
-// firstAirline is the airline of the first flight, or "" when it is not known.
-func firstAirline(f models.FlightResult) string {
-	if len(f.Legs) == 0 {
-		return ""
+// dearerBagAirline is the airline whose bag rules price the fare: the first of
+// each way, and every one on separate tickets. Of several it is the dearest to
+// this traveller, or the first without known rules.
+func dearerBagAirline(f models.FlightResult, needChecked, needCarryOn bool, statuses []baggage.FFStatus) string {
+	best, most := "", 0.0
+	for i, l := range f.Legs {
+		if i > 0 && (l.AirlineCode == "" || (!f.SelfConnect && l.Direction == f.Legs[i-1].Direction)) {
+			continue
+		}
+		if _, known := baggage.Get(l.AirlineCode); !known {
+			return l.AirlineCode
+		}
+		if cost, _ := baggage.AllInCost(f.Price, l.AirlineCode, flights.BagsOf(f), needChecked, needCarryOn, statuses); cost > most {
+			best, most = l.AirlineCode, cost
+		}
 	}
-	return f.Legs[0].AirlineCode
+	return best
+}
+
+// oneWay is the first airline of one direction, by name or else code, and its
+// minutes with the changes; 0 when a flight does not say how long it takes.
+func oneWay(f models.FlightResult, inbound bool) (airline string, minutes int) {
+	told, first := true, true
+	for _, l := range f.Legs {
+		if (l.Direction == "inbound") != inbound {
+			continue
+		}
+		if first { // its layover, when set, is the stay
+			airline, first = cmp.Or(l.Airline, l.AirlineCode), false
+		} else {
+			minutes += l.LayoverMinutes
+		}
+		told = told && l.Duration > 0
+		minutes += l.Duration
+	}
+	if !told {
+		minutes = 0
+	}
+	return airline, minutes
+}
+
+// landingDay is the day the fare's last flight in that direction lands, or the
+// day it leaves when the fare does not say.
+func landingDay(c *candidate, inbound bool, leaves string) string {
+	if len(c.flights) == 0 {
+		return leaves
+	}
+	day := leaves
+	for _, l := range cheapestFlight(c.flights).Legs {
+		if (l.Direction == "inbound") == inbound && len(l.ArrivalTime) >= len(time.DateOnly) {
+			day = l.ArrivalTime[:len(time.DateOnly)]
+		}
+	}
+	return day
 }
 
 // rankCandidates sorts by all-in cost and returns the top N options.
@@ -273,22 +326,25 @@ func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResul
 	return result
 }
 
+// wayBackNote says why the return shows no price.
+const wayBackNote = "Way back: in the price of the way out"
+
 // candidateToOption converts an internal candidate to the public BookingOption.
 func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOption {
 	var legs []Leg
 
-	// Add transfer leg if there is a positioning cost.
-	if c.transferCost > 0 {
-		legs = append(legs, Leg{
-			Type:     "ground",
-			From:     strings.ToUpper(input.Origin),
-			To:       c.origin,
-			Date:     c.departDate,
-			Price:    c.transferCost,
-			Currency: c.currency,
-			Notes:    "Ground transfer",
-		})
+	// transfer adds the ground leg of one end, when it costs something: its part
+	// of the whole, which is by now the party's total in the option's currency.
+	paid := math.Round(c.transferCost) // as the total shows it
+	whole := c.ground[0] + c.ground[1] + c.ground[2] + c.ground[3]
+	transfer := func(end int, from, to, day, notes string) {
+		if c.ground[end] > 0 {
+			legs = append(legs, Leg{Type: "ground", From: from, To: to, Date: day,
+				Price: paid * c.ground[end] / whole, Currency: c.currency, Notes: notes})
+		}
 	}
+	home, there := strings.ToUpper(input.Origin), strings.ToUpper(input.Destination)
+	transfer(0, home, c.origin, c.departDate, "Ground transfer")
 
 	// Add outbound leg: ground for pre-priced, flight otherwise.
 	if c.prePriced {
@@ -303,11 +359,11 @@ func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOptio
 		})
 	} else if len(c.flights) > 0 {
 		best := cheapestFlight(c.flights)
-		airline := ""
-		duration := best.Duration
-		if len(best.Legs) > 0 {
-			airline = best.Legs[0].Airline
+		airline, duration := oneWay(best, false)
+		if c.returnDate == "" {
+			duration = best.Duration
 		}
+		notes := strings.Join(best.Warnings, " ")
 		legs = append(legs, Leg{
 			Type:     "flight",
 			From:     c.origin,
@@ -317,23 +373,24 @@ func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOptio
 			Currency: best.Currency,
 			Airline:  airline,
 			Duration: duration,
+			Notes:    notes,
 		})
 	}
 
-	// Add destination transfer leg if it's an alternative destination.
-	for _, h := range c.hackTypes {
-		if h == "destination_airport" && c.transferCost > 0 {
-			legs = append(legs, Leg{
-				Type:     "ground",
-				From:     c.dest,
-				To:       strings.ToUpper(input.Destination),
-				Date:     c.departDate,
-				Price:    c.transferCost,
-				Currency: c.currency,
-				Notes:    "Ground transfer to final destination",
-			})
-			break
+	transfer(1, c.dest, there, landingDay(c, false, c.departDate), "Ground transfer to final destination")
+
+	// The way back. Its flight has no price of its own: the outbound's is the
+	// whole fare.
+	if c.returnDate != "" {
+		from, to, day := c.wayBack()
+		transfer(2, there, from, day, "Ground transfer")
+		if c.prePriced {
+			legs = append(legs, Leg{Type: "ground", From: from, To: to, Date: day, Currency: c.currency, Notes: wayBackNote})
+		} else if len(c.flights) > 0 {
+			airline, duration := oneWay(cheapestFlight(c.flights), true)
+			legs = append(legs, Leg{Type: "flight", From: from, To: to, Date: day, Currency: c.currency, Airline: airline, Duration: duration, Notes: wayBackNote})
 		}
+		transfer(3, to, home, landingDay(c, true, day), "Ground transfer")
 	}
 
 	return BookingOption{

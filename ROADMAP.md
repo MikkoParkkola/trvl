@@ -4,7 +4,8 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Shipped
 
-- **v1.43.0** (2027-01-02): current release line. A hotel search asks Google for fewer pages, keeps the other sources' hotels when Google hangs, and looks up room prices only where a source can answer. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.44.0** (2027-01-02): current release line. `trvl optimize` weighs travel dates and nearby airports together and finds cheaper trips, and its totals count transfers both ways. See [CHANGELOG.md](CHANGELOG.md).
+- **v1.43.0** (2027-01-02): A hotel search asks Google for fewer pages, keeps the other sources' hotels when Google hangs, and looks up room prices only where a source can answer. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.42.1** (2027-01-02): Flights that may be on separate tickets warn when there is less than three hours to change, and a flight search says why Google was not asked. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.42.0** (2026-12-31): Trivago's hotels have prices and booking links again; HousingAnywhere shows monthly rents in Berlin; destinations show country, safety advice and exchange rate again; hotel searches finish sooner. See [CHANGELOG.md](CHANGELOG.md).
 - **v1.41.0** (2026-12-30): `trvl import-inbox` reads ordinary booking mails from any supplier that attaches booking details; bag rules match the airlines' own pages; one hotel or room is shown once with every seller's price; stays found through SerpAPI are priced for the whole stay. See [CHANGELOG.md](CHANGELOG.md).
@@ -52,7 +53,7 @@ Living roadmap. Sequenced by ROI and dependency, not by wishlist size. Each item
 
 ## Next
 
-v1.43.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
+v1.44.0 is the current release. New work starts as a scoped issue with acceptance criteria; the [issue tracker](https://github.com/MikkoParkkola/trvl/issues) is the live source of truth.
 
 ## Meta
 

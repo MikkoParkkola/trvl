@@ -23,6 +23,9 @@ import (
 // replayExtra replaces what only some versions of the search have.
 var replayExtra []func(*testing.T)
 
+// replaySource does the same with the recorded fares at hand.
+var replaySource []func(*testing.T, *recorded)
+
 // recorded answers searches from one day of fares, as a source would: the
 // cheapest ticket for exactly the asked airports and days.
 type recorded struct {
@@ -33,10 +36,15 @@ type recorded struct {
 }
 
 func (r *recorded) answer(from, to, depart, back string) (models.FlightResult, bool) {
-	q := faretruth.Question{Search: r.day.Search, From: from, To: to, Depart: depart, Return: back}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.units++
+	return r.look(from, to, depart, back)
+}
+
+// look reads the record without counting a search.
+func (r *recorded) look(from, to, depart, back string) (models.FlightResult, bool) {
+	q := faretruth.Question{Search: r.day.Search, From: from, To: to, Depart: depart, Return: back}
 	trip, ok := r.day.Exact(q)
 	if !ok {
 		return models.FlightResult{}, false
@@ -51,14 +59,18 @@ func (r *recorded) answer(from, to, depart, back string) (models.FlightResult, b
 	return models.FlightResult{Price: price, Currency: "USD", Legs: []models.FlightLeg{{Airline: code, AirlineCode: code}}}, true
 }
 
-// trip tells which answer an option was made of. An option does not say the
-// return day, so only one answer may show the same; and it has one flight leg
-// today, so an option with more is unclear until this can put them together.
+// trip tells which answer an option was made of: by its two flights, or, in
+// versions that show the outbound only, when just one answer looks the same.
 func (r *recorded) trip(o BookingOption) (faretruth.Trip, faretruth.Status) {
 	var flown []Leg
 	for _, leg := range o.Legs {
 		if leg.Type == "flight" {
 			flown = append(flown, leg)
+		}
+	}
+	if len(flown) == 2 && flown[1].From == flown[0].To && flown[1].To == flown[0].From {
+		if trip, ok := r.trips[shown(flown[0].From, flown[0].To, flown[0].Date, flown[0].Price)][flown[1].Date]; ok {
+			return trip, faretruth.Answered
 		}
 	}
 	if len(flown) == 1 {
@@ -90,6 +102,9 @@ func replay(t *testing.T, day *faretruth.Day, q faretruth.Question) faretruth.Of
 	savedSearch, savedCalendar, savedNet := candidateSearch, searchCalendar, http.DefaultTransport
 	defer func() { candidateSearch, searchCalendar, http.DefaultTransport = savedSearch, savedCalendar, savedNet }()
 	http.DefaultTransport = refuseNetwork{t}
+	for _, source := range replaySource {
+		source(t, r)
+	}
 	candidateSearch = func(_ context.Context, _ *batchexec.Client, from, to, depart string, o flights.SearchOptions) (*models.FlightSearchResult, error) {
 		f, ok := r.answer(from, to, depart, o.ReturnDate)
 		if !ok {
@@ -155,13 +170,13 @@ func TestFareTruthReplay_KnownDay(t *testing.T) {
 	q := faretruth.Question{Search: "2022-04-20", From: "BOS", To: "ATL", Depart: "2022-05-10", Return: "2022-05-15"}
 
 	got := replay(t, day, q)
-	if got.Status != faretruth.Answered || got.Trip.Cost(q) != 24000 || got.Trip.Back[0].Date != "2022-05-17" {
-		t.Errorf("offer %+v, want 240.00 with the return on the 17th", got)
+	if got.Status != faretruth.Answered || got.Trip.Cost(q) != 14000 || got.Trip.Back[0].Date != "2022-05-14" {
+		t.Errorf("offer %+v, want 140.00 with the return on the 14th", got)
 	}
-	// Seven days of the calendar, the asked trip, and the five days the calendar
-	// found no fare for, each asked again on its own.
-	if got.Shown != 240 || got.Units != 13 {
-		t.Errorf("shown %v with %d searches, want 240 with 13", got.Shown, got.Units)
+	// Seven days of the calendar, the asked trip, one wide request (no nearby
+	// airport), and the five days neither search found a fare for.
+	if got.Shown != 140 || got.Units != 14 {
+		t.Errorf("shown %v with %d searches, want 140 with 14", got.Shown, got.Units)
 	}
 	r := &recorded{trips: map[string]map[string]faretruth.Trip{shown("BOS", "ATL", "2022-05-10", 200): {"": got.Trip}}}
 	leg := Leg{Type: "flight", From: "BOS", To: "ATL", Date: "2022-05-10", Price: 200}
@@ -172,8 +187,8 @@ func TestFareTruthReplay_KnownDay(t *testing.T) {
 		t.Error("a second flight must make the option unclear, not be scored by one of them")
 	}
 	scores := faretruth.Score(map[string]*faretruth.Day{day.Search: day}, []faretruth.Offer{got})
-	if scores[faretruth.ScopeTogether].Found != 1 || scores[faretruth.ScopeDates].Missed != 1 {
-		t.Errorf("scores %+v, want found with dates together, missed with each date alone", scores)
+	if scores[faretruth.ScopeTogether].Outside != 1 || scores[faretruth.ScopeDates].Found != 1 {
+		t.Errorf("scores %+v, want outside with dates together, found with each date alone", scores)
 	}
 
 	q.Depart, q.Return = "2022-07-01", ""

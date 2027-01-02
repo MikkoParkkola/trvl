@@ -9,6 +9,26 @@ import (
 // with an estimated ground-transit cost (EUR) and travel time (minutes).
 // Only airports where the positioning benefit is plausibly significant are listed.
 var nearbyAirports = map[string][]nearbyEntry{
+	// New York and the Bay Area: the operators' one-way fares of January 2027
+	// (AirTrain, MTA, NJ Transit, BART), in euros.
+	"JFK": {
+		{"EWR", "Newark", 27, 120, "AirTrain, subway and NJ Transit JFK→EWR"},
+		{"LGA", "New York LaGuardia", 11, 75, "AirTrain, subway and the free LaGuardia Link bus JFK→LGA"},
+	},
+	"LGA": {
+		{"JFK", "New York JFK", 11, 75, "AirTrain, subway and the free LaGuardia Link bus LGA→JFK"},
+		{"EWR", "Newark", 19, 105, "LaGuardia Link bus, subway and NJ Transit LGA→EWR"},
+	},
+	"EWR": {
+		{"JFK", "New York JFK", 27, 120, "AirTrain, subway and NJ Transit EWR→JFK"},
+		{"LGA", "New York LaGuardia", 19, 105, "LaGuardia Link bus, subway and NJ Transit EWR→LGA"},
+	},
+	"SFO": {
+		{"OAK", "Oakland", 20, 75, "BART SFO→OAK"},
+	},
+	"OAK": {
+		{"SFO", "San Francisco", 20, 75, "BART OAK→SFO"},
+	},
 	"HEL": {
 		{"TLL", "Tallinn", 30, 90, "Ferry HEL→TLL (~2.5h) + bus to airport"},
 		{"RIX", "Riga", 55, 210, "Bus/ferry HEL→TLL→RIX (~4h total)"},
@@ -40,7 +60,7 @@ var nearbyAirports = map[string][]nearbyEntry{
 		{"VLL", "Valladolid", 20, 90, "Train/bus MAD→VLL (1h30)"},
 	},
 	"FCO": {
-		{"CIA", "Rome Ciampino", 0, 40, "Bus FCO→CIA (40 min)"},
+		{"CIA", "Rome Ciampino", 6, 40, "Bus FCO→CIA (40 min)"},
 		{"NAP", "Naples", 25, 120, "Train FCO→NAP (2h)"},
 	},
 	"MUC": {

@@ -3,6 +3,7 @@ package optimizer
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -82,8 +83,21 @@ type candidate struct {
 	returnDate   string
 	strategy     string
 	hackTypes    []string
-	transferCost float64
-	transferTime int // minutes
+	transferCost float64 // ground, in all; euros for one traveller until priced
+	transferTime int     // minutes
+
+	// ground is transferCost by where it is paid, in euros for one traveller:
+	// before the outbound, after it, before the return and after it.
+	ground [4]float64
+
+	// backFrom and backTo are the return's airports when it is not the outbound
+	// reversed.
+	backFrom, backTo string
+
+	// window holds the wide search's fares for this trip; fromWindow marks a trip
+	// no other search looked at.
+	window     []models.FlightResult
+	fromWindow bool
 
 	// via, when set, is the airport where the traveller gets off: only flights
 	// that stop there before their last leg are priced.
@@ -151,7 +165,7 @@ func Optimize(ctx context.Context, input OptimizeInput) (*OptimizeResult, error)
 
 	// Phase 2: SEARCH candidates with budget.
 	client := flights.DefaultClient()
-	note := searchCandidates(ctx, candidates, client, input)
+	candidates, note := searchCandidates(ctx, candidates, client, input)
 
 	// Phase 3: PRICE candidates.
 	for _, c := range candidates {
@@ -159,6 +173,7 @@ func Optimize(ctx context.Context, input OptimizeInput) (*OptimizeResult, error)
 			priceCandidate(ctx, c, input)
 		}
 	}
+	candidates = bestPerRoute(candidates)
 
 	// Phase 4: RANK by all-in cost.
 	result := rankCandidates(candidates, input)
@@ -199,6 +214,10 @@ func expandCandidates(input OptimizeInput) []*candidate {
 	dest := strings.ToUpper(input.Destination)
 
 	var candidates []*candidate
+	ways := 1.0 // the train and ferry tables hold one-way prices
+	if input.ReturnDate != "" {
+		ways = 2
+	}
 
 	// 1. Baseline: direct search with given parameters.
 	candidates = append(candidates, &candidate{
@@ -349,7 +368,7 @@ func expandCandidates(input OptimizeInput) []*candidate {
 			strategy:   fmt.Sprintf("Take train (%s) — fares from €%.0f per person", strings.Join(operators, ", "), minFare),
 			hackTypes:  []string{"rail_competition", "ground_alternative"},
 			prePriced:  true,
-			baseCost:   minFare,
+			baseCost:   minFare * ways,
 			currency:   input.Currency,
 			searched:   true,
 		})
@@ -366,12 +385,27 @@ func expandCandidates(input OptimizeInput) []*candidate {
 			strategy:   fmt.Sprintf("Overnight ferry (%s) — saves €%.0f vs hotel", operator, hotelSavings),
 			hackTypes:  []string{"ferry_cabin_hotel"},
 			prePriced:  true,
-			baseCost:   cabinEUR,
+			baseCost:   cabinEUR * ways,
 			currency:   input.Currency,
 			searched:   true,
 		})
 	}
 
+	// Ground to a nearby airport is paid again on the way back.
+	for _, c := range candidates {
+		if c.transferCost == 0 {
+			continue
+		}
+		out, back := 0, 3
+		if slices.Contains(c.hackTypes, "destination_airport") {
+			out, back = 1, 2
+		}
+		c.ground[out] = c.transferCost
+		if c.returnDate != "" {
+			c.ground[back] = c.transferCost
+			c.transferCost *= 2
+		}
+	}
 	return candidates
 }
 

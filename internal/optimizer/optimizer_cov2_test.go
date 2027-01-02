@@ -259,6 +259,7 @@ func TestCandidateToOption_DestinationAirportLeg(t *testing.T) {
 		strategy:     "Fly to Girona + bus to BCN",
 		hackTypes:    []string{"destination_airport"},
 		transferCost: 15,
+		ground:       [4]float64{0, 15},
 		baseCost:     100,
 		currency:     "EUR",
 		allInCost:    115,

@@ -16,7 +16,7 @@ import (
 // searchCandidates executes flight searches for candidates within the API budget.
 // The trip the user asked for starts first; the date-flex range
 // (resolveFlexDatesViaCalendar) runs beside it, then the alternatives.
-func searchCandidates(ctx context.Context, candidates []*candidate, client *batchexec.Client, input OptimizeInput) string {
+func searchCandidates(ctx context.Context, candidates []*candidate, client *batchexec.Client, input OptimizeInput) ([]*candidate, string) {
 	budget, action := int64(input.MaxAPICalls), flights.WithGoogleGrant(ctx) // one page per run: see searchCtx
 	var used atomic.Int64
 	sweep := flights.WithDateSweep(ctx)
@@ -42,11 +42,29 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 		}
 	}
 
-	// Flex-date hint next, with at most half of the time left, so the other
-	// candidates still have time to run. It leaves the asked trip's unit.
+	// Both run with at most half of the time left, so the other candidates still
+	// have time to run.
 	hintCtx, cancelHint := halfTimeLeft(sweep)
+	defer cancelHint()
+
+	// The wide search runs beside the range, when the budget holds both and the
+	// asked trip.
+	origins, dests := nearbyAirports(input)
+	var (
+		wide     []models.FlightResult
+		wideNote string
+		widened  sync.WaitGroup
+	)
+	asks := windowAsks(input, origins, dests)
+	if cost := int64(len(asks)); cost > 0 && input.FlexDays > 0 && budget > cost+int64(2*input.FlexDays+1) {
+		used.Add(cost)
+		widened.Go(func() { wide, wideNote = windowSearches(hintCtx, input, asks) })
+	}
+
+	// Flex-date hint next. It leaves the asked trip's unit.
 	note := resolveFlexDatesViaCalendar(hintCtx, candidates, input, &used, budget)
-	cancelHint()
+	widened.Wait()
+	candidates = addWindowFares(candidates, wide, input, origins, dests)
 	if asked != nil {
 		used.Add(1)
 	}
@@ -54,8 +72,8 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 	// Sort remaining candidates: baseline (no hacks) first, then by transfer cost.
 	var remaining []*candidate
 	for _, c := range candidates {
-		if c == asked || c.searched || c.prePriced {
-			continue // already resolved (date-flex or pre-priced ground)
+		if c == asked || c.searched || c.prePriced || (len(c.window) > 0 && (c.fromWindow || isFlexDay(c))) {
+			continue // already resolved (by the range or the wide search, or pre-priced ground)
 		}
 		remaining = append(remaining, c)
 	}
@@ -83,7 +101,8 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 	}
 
 	wg.Wait()
-	return withUnpriced(note, candidates)
+	takeWindowFares(candidates, input.Currency)
+	return candidates, strings.TrimSpace(withUnpriced(note, candidates) + " " + wideNote)
 }
 
 // searchCandidate runs one candidate's flight search and keeps its fares, or

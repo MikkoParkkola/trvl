@@ -21,6 +21,7 @@ Dates in the compact examples are illustrative; use future dates for live provid
 | **calculate_trip_cost** | Estimate total trip cost (flights + hotel) | HEL -> BCN, Jul 1-8, 2 guests |
 | **weekend_getaway** | Find cheap weekend destinations | From HEL in July, budget EUR 500 |
 | **suggest_dates** | Smart date suggestions around a target date | HEL -> BCN around Jul 15, +/- 7 days |
+| **optimize_booking** | Cheapest way to make one trip: dates, nearby airports, trains, bags and transfers counted together | HEL -> BCN, Jul 10-17, +/- 3 days |
 | **optimize_multi_city** | Find cheapest routing for multi-city trips | HEL -> BCN, ROM, PAR -> HEL |
 | **nearby_places** | Find points of interest near a location | Restaurants, attractions near hotel |
 | **travel_guide** | Wikivoyage travel guide for a city | Neighbourhoods, getting around, safety |

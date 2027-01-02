@@ -20,6 +20,25 @@ type alternativeAirport struct {
 // destinationAlternatives maps a primary destination airport to nearby
 // alternatives that are often served by low-cost carriers at lower fares.
 var destinationAlternatives = map[string][]alternativeAirport{
+	// New York and the Bay Area, as in nearbyAirports
+	"JFK": {
+		{IATA: "EWR", City: "Newark", TransportCost: 27, TransportMin: 120, TransportMode: "train", Notes: "AirTrain, subway and NJ Transit"},
+		{IATA: "LGA", City: "New York LaGuardia", TransportCost: 11, TransportMin: 75, TransportMode: "train", Notes: "AirTrain, subway and the free LaGuardia Link bus"},
+	},
+	"LGA": {
+		{IATA: "JFK", City: "New York JFK", TransportCost: 11, TransportMin: 75, TransportMode: "train", Notes: "AirTrain, subway and the free LaGuardia Link bus"},
+		{IATA: "EWR", City: "Newark", TransportCost: 19, TransportMin: 105, TransportMode: "train", Notes: "LaGuardia Link bus, subway and NJ Transit"},
+	},
+	"EWR": {
+		{IATA: "JFK", City: "New York JFK", TransportCost: 27, TransportMin: 120, TransportMode: "train", Notes: "AirTrain, subway and NJ Transit"},
+		{IATA: "LGA", City: "New York LaGuardia", TransportCost: 19, TransportMin: 105, TransportMode: "train", Notes: "LaGuardia Link bus, subway and NJ Transit"},
+	},
+	"SFO": {
+		{IATA: "OAK", City: "Oakland", TransportCost: 20, TransportMin: 75, TransportMode: "train", Notes: "BART"},
+	},
+	"OAK": {
+		{IATA: "SFO", City: "San Francisco", TransportCost: 20, TransportMin: 75, TransportMode: "train", Notes: "BART"},
+	},
 	// Milan
 	"MXP": {{IATA: "BGY", City: "Bergamo", TransportCost: 10, TransportMin: 60, TransportMode: "bus", Notes: "Orio al Serio shuttle to Milano Centrale"}},
 	"LIN": {{IATA: "BGY", City: "Bergamo", TransportCost: 10, TransportMin: 60, TransportMode: "bus", Notes: "Orio al Serio shuttle"}},

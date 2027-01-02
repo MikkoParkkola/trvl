@@ -434,6 +434,7 @@ func TestCandidateToOption_groundTransferLeg(t *testing.T) {
 		dest:         "BCN",
 		departDate:   "2026-06-15",
 		transferCost: 30,
+		ground:       [4]float64{30},
 		currency:     "EUR",
 		flights:      []models.FlightResult{{Price: 150, Currency: "EUR"}},
 		strategy:     "Via Tallinn",
@@ -460,21 +461,22 @@ func TestCandidateToOption_destinationTransferLeg(t *testing.T) {
 		dest:         "GRO",
 		departDate:   "2026-06-15",
 		transferCost: 15,
+		ground:       [4]float64{0, 15},
 		currency:     "EUR",
 		hackTypes:    []string{"destination_airport"},
 		flights:      []models.FlightResult{{Price: 80, Currency: "EUR"}},
 		strategy:     "Fly to Girona",
 	}
 	opt := candidateToOption(c, 1, OptimizeInput{Origin: "HEL", Destination: "BCN", Currency: "EUR"})
-	// Should have: ground transfer (origin→origin if transferCost>0) + flight + destination ground.
+	// The flight, then the ground transfer at the destination.
 	groundLegs := 0
 	for _, l := range opt.Legs {
 		if l.Type == "ground" {
 			groundLegs++
 		}
 	}
-	if groundLegs < 1 {
-		t.Errorf("expected at least 1 ground leg for destination_airport, got %d", groundLegs)
+	if groundLegs != 1 {
+		t.Errorf("expected 1 ground leg for destination_airport, got %d", groundLegs)
 	}
 }
 
