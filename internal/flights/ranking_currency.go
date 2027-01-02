@@ -192,19 +192,6 @@ func budgetNoteText(limit float64, cur string, over int, cheapest float64) strin
 	return fmt.Sprintf("%d fare%s above the %s %s limit; the cheapest is %s %s", over, plural, strconv.FormatFloat(math.Round(limit*100)/100, 'f', -1, 64), cur, price, cur)
 }
 
-// appendBookDirect adds the book-direct alternatives to the merged fares: each
-// converted like every fare (one that cannot be goes apart), held to the budget
-// and sorted in with the rest.
-func appendBookDirect(merged, alts []models.FlightResult, intake *fareIntake, opts SearchOptions) []models.FlightResult {
-	alts = withinBudget(intake.take(alts), opts)
-	if len(alts) == 0 {
-		return merged
-	}
-	merged = append(merged, alts...)
-	sortFlightResults(merged, opts.SortBy)
-	return merged
-}
-
 // plausibleDistinct is the fares the search would show, ignoring price: those
 // that pass its plausibility rules, with one itinerary offered by several
 // sources counted once. A budget note counts these, so it never promises a
