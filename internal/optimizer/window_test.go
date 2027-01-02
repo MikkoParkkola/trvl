@@ -139,7 +139,7 @@ func TestWindow_TwoRequests(t *testing.T) {
 		t.Errorf("one way asked %+v, want the nearby airports only", *got)
 	}
 
-	in.MaxAPICalls = 9 // the asked trip, seven days and one more: no room for both
+	in.MaxAPICalls = 8 // the asked trip and seven days: no room for the wide request
 	got = stubWindow(t, none)
 	optimizeWith(t, in, nil)
 	if len(*got) != 0 {
@@ -261,6 +261,57 @@ func TestWindow_RefusalKeepsTheOtherSearches(t *testing.T) {
 	}
 	if !slices.Contains(*searched, "HEL BCN 2027-03-09 2027-03-16") {
 		t.Errorf("the flex days were not searched one by one: %v", *searched)
+	}
+}
+
+// Only the requests that are sent come off the budget, and a failure of either
+// one is named.
+func TestWindow_BudgetAndEitherFailure(t *testing.T) {
+	in := asked()
+	in.MaxAPICalls = 9 // one wide request, seven days and the asked trip
+	in.ReturnDate = ""
+	got := stubWindow(t, func(wideAsk) ([]models.FlightResult, error) { return nil, nil })
+	optimizeWith(t, in, nil)
+	if len(*got) != 1 {
+		t.Errorf("asked %+v, want the one that fits exactly", *got)
+	}
+
+	stubWindow(t, func(a wideAsk) ([]models.FlightResult, error) {
+		if len(a.origins) > 1 {
+			return nil, errors.New("nearby refused")
+		}
+		return nil, nil
+	})
+	if res, _ := optimizeWith(t, asked(), nil); !strings.Contains(res.Note, "nearby refused") {
+		t.Errorf("note %q hides the failed nearby search", res.Note)
+	}
+}
+
+func TestDearerBagAirline(t *testing.T) {
+	fare := func(out, back string) models.FlightResult {
+		return models.FlightResult{Price: 100, Currency: "EUR", Legs: []models.FlightLeg{
+			{AirlineCode: out}, {AirlineCode: back, Direction: "inbound"}}}
+	}
+	for _, c := range [][3]string{{"BA", "FR", "FR"}, {"FR", "BA", "FR"}, {"BA", "ZZ", "ZZ"}, {"ZZ", "BA", "ZZ"}, {"BA", "", "BA"}, {"BA", "BA", "BA"}} {
+		if got := dearerBagAirline(fare(c[0], c[1]), false, true); got != c[2] {
+			t.Errorf("out %s back %s: bags priced by %s, want %s", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+// A transfer after a night flight is on the day it lands.
+func TestTransferIsOnTheLandingDay(t *testing.T) {
+	c := &candidate{origin: "ARN", dest: "GRO", departDate: "2027-03-10", returnDate: "2027-03-17", ground: [4]float64{35, 20, 20, 35}, transferCost: 110, currency: "EUR",
+		flights: []models.FlightResult{{Price: 100, Currency: "EUR", Legs: []models.FlightLeg{
+			{ArrivalTime: "2027-03-11T01:00"}, {Direction: "inbound", ArrivalTime: "2027-03-18T00:30"}}}}}
+	var days []string
+	for _, l := range candidateToOption(c, 1, asked()).Legs {
+		if l.Type == "ground" {
+			days = append(days, l.Date)
+		}
+	}
+	if want := []string{"2027-03-10", "2027-03-11", "2027-03-17", "2027-03-18"}; !slices.Equal(days, want) {
+		t.Errorf("transfers on %v, want %v", days, want)
 	}
 }
 

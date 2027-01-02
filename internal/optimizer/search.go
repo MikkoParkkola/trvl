@@ -50,9 +50,10 @@ func searchCandidates(ctx context.Context, candidates []*candidate, client *batc
 		wideNote string
 		widened  sync.WaitGroup
 	)
-	if wideCost := int64(2); input.FlexDays > 0 && budget > wideCost+int64(2*input.FlexDays+1)+1 {
-		used.Add(wideCost)
-		widened.Go(func() { wide, wideNote = windowSearches(sweep, input, origins, dests) })
+	asks := windowAsks(input, origins, dests)
+	if cost := int64(len(asks)); cost > 0 && input.FlexDays > 0 && budget > cost+int64(2*input.FlexDays+1) {
+		used.Add(cost)
+		widened.Go(func() { wide, wideNote = windowSearches(sweep, input, asks) })
 	}
 
 	// Flex-date hint next, with at most half of the time left, so the other

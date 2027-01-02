@@ -39,6 +39,9 @@ func TestSearchKiwiAnyDates(t *testing.T) {
 	if len(k.asked) != 1 || k.asked[0] != "2027-02-10 +-3" {
 		t.Errorf("asked %v, want one request for the 10th, three days either side", k.asked)
 	}
+	if want := "AMS,EIN-LIS back 15/02/2027 +-3"; k.trip != want {
+		t.Errorf("asked %q, want %q", k.trip, want)
+	}
 
 	reply = strings.Replace(reply, `"EUR"`, `"USD"`, 1)
 	if got, err = anyDates(WithDateSweep(t.Context())); err != nil || len(got) != 0 {

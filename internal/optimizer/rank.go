@@ -5,6 +5,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/baggage"
 	"github.com/MikkoParkkola/trvl/internal/destinations"
@@ -88,9 +89,10 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	// unknownFee is the most the bags could add to a flight whose fare does not
 	// state them all and whose airline has no rules: the highest known fee. It is
 	// not rated when that fee has no exchange rate.
+	bagAirline := func(f models.FlightResult) string { return dearerBagAirline(f, input.NeedCheckedBag, needCarryOn) }
 	dearest := dearestBagAirline(input.NeedCheckedBag, needCarryOn)
 	unknownFee := func(f models.FlightResult) (fee float64, unknown, rated bool) {
-		if _, known := baggage.Get(firstAirline(f)); known || dearest == "" || flights.BagsOf(f).States(input.NeedCheckedBag, needCarryOn) {
+		if _, known := baggage.Get(bagAirline(f)); known || dearest == "" || flights.BagsOf(f).States(input.NeedCheckedBag, needCarryOn) {
 			return 0, false, true
 		}
 		most, _, ok := allInWith(f, dearest, flights.BagsOf(f), nil)
@@ -111,7 +113,7 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 		if f.Price <= 0 {
 			continue
 		}
-		cost, _, rated := allInWith(f, firstAirline(f), flights.BagsOf(f), ffStatuses)
+		cost, _, rated := allInWith(f, bagAirline(f), flights.BagsOf(f), ffStatuses)
 		if !rated {
 			cost = f.Price
 		}
@@ -145,7 +147,7 @@ func priceCandidate(ctx context.Context, c *candidate, input OptimizeInput) {
 	}
 
 	// Compute baggage costs via AllInCostIn.
-	airlineCode, fareBags := firstAirline(bestFlight), flights.BagsOf(bestFlight)
+	airlineCode, fareBags := bagAirline(bestFlight), flights.BagsOf(bestFlight)
 	allIn, breakdown, rated := allInWith(bestFlight, airlineCode, fareBags, ffStatuses)
 	switch {
 	case !rated:
@@ -181,6 +183,48 @@ func firstAirline(f models.FlightResult) string {
 		return ""
 	}
 	return f.Legs[0].AirlineCode
+}
+
+// dearerBagAirline is the airline whose bag rules price the fare. When the return
+// flies with another one it is the dearer of the two, or the one without known
+// rules, so the total is never too low.
+func dearerBagAirline(f models.FlightResult, needChecked, needCarryOn bool) string {
+	out := firstAirline(f)
+	for _, l := range f.Legs {
+		if l.Direction != "inbound" {
+			continue
+		}
+		if l.AirlineCode == "" || l.AirlineCode == out {
+			break
+		}
+		if _, known := baggage.Get(out); !known {
+			break
+		}
+		cost := func(code string) float64 {
+			all, _ := baggage.AllInCost(f.Price, code, flights.BagsOf(f), needChecked, needCarryOn, nil)
+			return all
+		}
+		if _, known := baggage.Get(l.AirlineCode); !known || cost(l.AirlineCode) > cost(out) {
+			return l.AirlineCode
+		}
+		break
+	}
+	return out
+}
+
+// landingDay is the day the fare's last flight in that direction lands, or the
+// day it leaves when the fare does not say.
+func landingDay(c *candidate, inbound bool, leaves string) string {
+	if len(c.flights) == 0 {
+		return leaves
+	}
+	day := leaves
+	for _, l := range cheapestFlight(c.flights).Legs {
+		if (l.Direction == "inbound") == inbound && len(l.ArrivalTime) >= len(time.DateOnly) {
+			day = l.ArrivalTime[:len(time.DateOnly)]
+		}
+	}
+	return day
 }
 
 // rankCandidates sorts by all-in cost and returns the top N options.
@@ -324,7 +368,7 @@ func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOptio
 		})
 	}
 
-	transfer(1, c.dest, there, c.departDate, "Ground transfer to final destination")
+	transfer(1, c.dest, there, landingDay(c, false, c.departDate), "Ground transfer to final destination")
 
 	// The way back. Its flight has no price of its own: the outbound's is the
 	// whole fare.
@@ -343,7 +387,7 @@ func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOptio
 			}
 			legs = append(legs, Leg{Type: "flight", From: from, To: to, Date: day, Currency: c.currency, Airline: airline, Notes: wayBackNote})
 		}
-		transfer(3, to, home, day, "Ground transfer")
+		transfer(3, to, home, landingDay(c, true, day), "Ground transfer")
 	}
 
 	return BookingOption{

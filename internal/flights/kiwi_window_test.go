@@ -27,6 +27,7 @@ import (
 type kiwiWeeks struct {
 	mu     sync.Mutex
 	asked  []string // "2027-02-11 +-3"
+	trip   string   // the last "AMS,EIN-LIS back 15/02/2027 +-3"
 	answer func(ctx context.Context, day time.Time, side, adults int) (string, int)
 }
 
@@ -37,6 +38,8 @@ func (k *kiwiWeeks) RoundTrip(req *http.Request) (*http.Response, error) {
 			Arguments struct {
 				FlyFrom, FlyTo, DepartureDate string
 				DepartureDateFlexDays, Adults int
+				ReturnDate                    string
+				ReturnDateFlexDays            int
 			}
 		}
 	}
@@ -49,6 +52,7 @@ func (k *kiwiWeeks) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		k.mu.Lock()
 		k.asked = append(k.asked, fmt.Sprintf("%s +-%d", day.Format("2006-01-02"), a.DepartureDateFlexDays))
+		k.trip = fmt.Sprintf("%s-%s back %s +-%d", a.FlyFrom, a.FlyTo, a.ReturnDate, a.ReturnDateFlexDays)
 		k.mu.Unlock()
 		payload, status = k.answer(req.Context(), day, a.DepartureDateFlexDays, a.Adults)
 	}

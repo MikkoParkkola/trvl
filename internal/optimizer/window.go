@@ -3,6 +3,8 @@ package optimizer
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -53,31 +55,35 @@ type nearby struct {
 	cost float64
 }
 
-// windowSearches asks both wide requests and returns their fares. A failed one
-// adds its reason to the note.
-func windowSearches(ctx context.Context, input OptimizeInput, origins, dests map[string]nearby) (found []models.FlightResult, note string) {
-	ctx, cancel := context.WithTimeout(ctx, windowRoom)
-	defer cancel()
+// windowAsks lists the wide requests to send: the airports of each end.
+func windowAsks(input OptimizeInput, origins, dests map[string]nearby) (asks [][2][]string) {
 	home, there := strings.ToUpper(input.Origin), strings.ToUpper(input.Destination)
-	var asks [][2][]string
 	if input.ReturnDate != "" { // one way, the range search asks Kiwi for the same days
 		asks = append(asks, [2][]string{{home}, {there}})
 	}
 	if len(origins)+len(dests) > 0 {
 		asks = append(asks, [2][]string{withNearby(home, origins), withNearby(there, dests)})
 	}
+	return asks
+}
+
+// windowSearches sends the wide requests and returns their fares. A failed one
+// adds its reason to the note.
+func windowSearches(ctx context.Context, input OptimizeInput, asks [][2][]string) (found []models.FlightResult, note string) {
+	ctx, cancel := context.WithTimeout(ctx, windowRoom)
+	defer cancel()
 	var (
 		mu sync.Mutex
 		wg sync.WaitGroup
 	)
-	for i, ask := range asks {
+	for _, ask := range asks {
 		wg.Go(func() {
 			fares, err := searchAnyDates(ctx, ask[0], ask[1], input.DepartDate, input.ReturnDate, min(input.FlexDays, windowDays), flights.SearchOptions{
 				SortBy: models.SortCheapest, Adults: input.Guests, Currency: input.Currency,
 			})
 			mu.Lock()
 			defer mu.Unlock()
-			if err != nil && i == 0 { // both fail alike: say it once
+			if err != nil && note == "" { // one reason is enough
 				note = "other dates and nearby airports were not all searched: " + err.Error()
 			}
 			found = append(found, fares...)
@@ -88,11 +94,7 @@ func windowSearches(ctx context.Context, input OptimizeInput, origins, dests map
 }
 
 func withNearby(asked string, near map[string]nearby) []string {
-	codes := []string{asked}
-	for code := range near {
-		codes = append(codes, code)
-	}
-	return codes
+	return append([]string{asked}, slices.Sorted(maps.Keys(near))...)
 }
 
 // nearbyAirports are the tables' stand-ins for the asked airports.
