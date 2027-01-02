@@ -203,15 +203,15 @@ func TestTwoActionsShareOnePageInFlight(t *testing.T) {
 			t.Fatalf("action %d got no Google rows from the shared page: %+v", i, res)
 		}
 	}
-	// The action that joined spent its grant too: nothing later in it, a
-	// cross-shop segment say, may send a page of its own.
+	// The action that joined spent its grant too: nothing later in it may
+	// send a page of its own.
 	for i, action := range actions {
 		if claimGooglePage(action) {
 			t.Fatalf("action %d still had an unspent grant after its page was answered", i)
 		}
 	}
 	if claimGooglePage(withNotPrimary(WithGoogleGrant(t.Context()))) {
-		t.Fatal("a non-primary search (cross-shop's segments) claimed a fresh grant")
+		t.Fatal("a non-primary search claimed a fresh grant")
 	}
 }
 

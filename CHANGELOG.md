@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Kiwi flights that may be on separate tickets now say when there is less than three hours to change, with the airport and the time. A Kiwi round trip with a change only on the way back carries the separate-tickets warning too; before, only the way out was checked (MIK-12077).
 - A flight search that only Google can serve now says why Google was not asked when another search ran a moment before. It used to say only that every source was skipped (MIK-12078).
 
+### Removed
+
+- The environment variable TRVL_CROSSSHOP_ENRICH. Since 1.34.0, setting it only added a line saying that the separate price check for each leg did not run. Flight results keep the same fields (MIK-11547).
+
 ## [1.42.0] - 2026-12-31
 
 ### Changed

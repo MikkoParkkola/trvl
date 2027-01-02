@@ -45,9 +45,9 @@ func TestMapKiwiItineraryMarksSelfConnect(t *testing.T) {
 					To:              "DBV",
 					FromCity:        "Stockholm",
 					ToCity:          "Dubrovnik",
-					DepartureTime:   "2026-07-01T16:00:00",
+					DepartureTime:   "2026-07-01T16:30:00",
 					ArrivalTime:     "2026-07-01T20:00:00",
-					DurationSeconds: 14400,
+					DurationSeconds: 12600,
 				},
 			},
 		},
@@ -73,11 +73,14 @@ func TestMapKiwiItineraryMarksSelfConnect(t *testing.T) {
 	if flight.Legs[0].DepartureAirport.Code != "HEL" || flight.Legs[1].ArrivalAirport.Code != "DBV" {
 		t.Fatalf("unexpected route: %#v", flight.Legs)
 	}
+	if a, b := flight.Legs[0].DepartureTime, flight.Legs[1].DepartureTime; a != "2026-07-01T15:00" || b != "2026-07-01T16:30" {
+		t.Fatalf("leg departures = %q, %q, want the trip's start and the layover's departure", a, b)
+	}
 	if flight.Legs[0].Duration != 60 {
 		t.Fatalf("first leg duration = %d, want 60", flight.Legs[0].Duration)
 	}
-	if flight.Legs[1].Duration != 240 {
-		t.Fatalf("second leg duration = %d, want 240", flight.Legs[1].Duration)
+	if flight.Legs[1].Duration != 210 {
+		t.Fatalf("second leg duration = %d, want 210", flight.Legs[1].Duration)
 	}
 }
 
