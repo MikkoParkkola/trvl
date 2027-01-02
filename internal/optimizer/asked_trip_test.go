@@ -49,7 +49,8 @@ func TestAskedTrip_StartsBeforeTheFlexibleDatesEnd(t *testing.T) {
 	in := flexInput()
 	in.MaxAPICalls = 15
 	asked := askedTrip()
-	if note := searchCandidates(ctx, []*candidate{flexCandidate("2027-03-09"), asked}, nil, in); note != "" {
+	noWindow(t)
+	if _, note := searchCandidates(ctx, []*candidate{flexCandidate("2027-03-09"), asked}, nil, in); note != "" {
 		t.Errorf("note %q, want none", note)
 	}
 	if !inTime || !asked.searched {
@@ -70,7 +71,7 @@ func TestAskedTrip_WithoutAPriceIsNamedWithTheReason(t *testing.T) {
 		stubCandidateSearch(t, func(_, _, _ string) (*models.FlightSearchResult, error) { return answer() })
 		in := flexInput()
 		in.MaxAPICalls = 15
-		note := searchCandidates(t.Context(), []*candidate{askedTrip(), flexCandidate("2027-03-09")}, nil, in)
+		_, note := searchCandidates(t.Context(), []*candidate{askedTrip(), flexCandidate("2027-03-09")}, nil, in)
 		if !strings.HasPrefix(note, "The trip you asked for (HEL to BCN, 2027-03-10) "+want) || !strings.Contains(note, "1 of 7 days") {
 			t.Errorf("note %q, want it to start with the asked trip and %q", note, want)
 		}

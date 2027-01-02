@@ -71,6 +71,7 @@ func TestCandidateToOption_legs(t *testing.T) {
 		strategy:     "Fly from Tallinn",
 		hackTypes:    []string{"positioning"},
 		transferCost: 30,
+		ground:       [4]float64{30},
 		baseCost:     150,
 		currency:     "EUR",
 		allInCost:    180,

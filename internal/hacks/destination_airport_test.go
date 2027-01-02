@@ -77,10 +77,37 @@ func TestDetectDestinationAirport_noOrigin(t *testing.T) {
 func TestDetectDestinationAirport_unknownDestination(t *testing.T) {
 	hacks := detectDestinationAirport(context.Background(), DetectorInput{
 		Origin:      "HEL",
-		Destination: "JFK",
+		Destination: "JNB",
 	})
 	if len(hacks) != 0 {
-		t.Errorf("expected no hacks for JFK, got %d", len(hacks))
+		t.Errorf("expected no hacks for JNB, got %d", len(hacks))
+	}
+}
+
+// New York and the Bay Area stand in for each other at both ends, at the same
+// cost whichever way one goes.
+func TestUSCityAirportsStandInForEachOther(t *testing.T) {
+	for _, city := range [][]string{{"JFK", "LGA", "EWR"}, {"SFO", "OAK"}} {
+		for _, from := range city {
+			costs := map[string]float64{}
+			for _, e := range nearbyAirports[from] {
+				costs[e.Code] = e.GroundCost
+			}
+			if len(costs) != len(city)-1 || len(DestinationAlternatives(from)) != len(costs) {
+				t.Errorf("%s: nearby %v, destinations %v", from, costs, DestinationAlternatives(from))
+			}
+			for _, d := range DestinationAlternatives(from) {
+				back := 0.0
+				for _, e := range nearbyAirports[d.IATA] {
+					if e.Code == from {
+						back = e.GroundCost
+					}
+				}
+				if d.Cost <= 0 || d.Cost != costs[d.IATA] || d.Cost != back {
+					t.Errorf("%s to %s costs %v, %v and back %v", from, d.IATA, d.Cost, costs[d.IATA], back)
+				}
+			}
+		}
 	}
 }
 

@@ -273,22 +273,24 @@ func rankCandidates(candidates []*candidate, input OptimizeInput) *OptimizeResul
 	return result
 }
 
+// wayBackNote says why the return shows no price.
+const wayBackNote = "Way back: in the price of the way out"
+
 // candidateToOption converts an internal candidate to the public BookingOption.
 func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOption {
 	var legs []Leg
 
-	// Add transfer leg if there is a positioning cost.
-	if c.transferCost > 0 {
-		legs = append(legs, Leg{
-			Type:     "ground",
-			From:     strings.ToUpper(input.Origin),
-			To:       c.origin,
-			Date:     c.departDate,
-			Price:    c.transferCost,
-			Currency: c.currency,
-			Notes:    "Ground transfer",
-		})
+	// transfer adds the ground leg of one end, when it costs something: its part
+	// of the whole, which is by now the party's total in the option's currency.
+	whole := c.ground[0] + c.ground[1] + c.ground[2] + c.ground[3]
+	transfer := func(end int, from, to, day, notes string) {
+		if c.ground[end] > 0 {
+			legs = append(legs, Leg{Type: "ground", From: from, To: to, Date: day,
+				Price: c.transferCost * c.ground[end] / whole, Currency: c.currency, Notes: notes})
+		}
 	}
+	home, there := strings.ToUpper(input.Origin), strings.ToUpper(input.Destination)
+	transfer(0, home, c.origin, c.departDate, "Ground transfer")
 
 	// Add outbound leg: ground for pre-priced, flight otherwise.
 	if c.prePriced {
@@ -308,6 +310,7 @@ func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOptio
 		if len(best.Legs) > 0 {
 			airline = best.Legs[0].Airline
 		}
+		notes := strings.Join(best.Warnings, " ")
 		legs = append(legs, Leg{
 			Type:     "flight",
 			From:     c.origin,
@@ -317,23 +320,30 @@ func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOptio
 			Currency: best.Currency,
 			Airline:  airline,
 			Duration: duration,
+			Notes:    notes,
 		})
 	}
 
-	// Add destination transfer leg if it's an alternative destination.
-	for _, h := range c.hackTypes {
-		if h == "destination_airport" && c.transferCost > 0 {
-			legs = append(legs, Leg{
-				Type:     "ground",
-				From:     c.dest,
-				To:       strings.ToUpper(input.Destination),
-				Date:     c.departDate,
-				Price:    c.transferCost,
-				Currency: c.currency,
-				Notes:    "Ground transfer to final destination",
-			})
-			break
+	transfer(1, c.dest, there, c.departDate, "Ground transfer to final destination")
+
+	// The way back. Its flight has no price of its own: the outbound's is the
+	// whole fare.
+	if c.returnDate != "" {
+		from, to, day := c.wayBack()
+		transfer(2, there, from, day, "Ground transfer")
+		if c.prePriced {
+			legs = append(legs, Leg{Type: "ground", From: from, To: to, Date: day, Currency: c.currency, Notes: wayBackNote})
+		} else if len(c.flights) > 0 {
+			airline := ""
+			for _, l := range cheapestFlight(c.flights).Legs {
+				if l.Direction == "inbound" {
+					airline = l.Airline
+					break
+				}
+			}
+			legs = append(legs, Leg{Type: "flight", From: from, To: to, Date: day, Currency: c.currency, Airline: airline, Notes: wayBackNote})
 		}
+		transfer(3, to, home, day, "Ground transfer")
 	}
 
 	return BookingOption{

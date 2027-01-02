@@ -49,7 +49,7 @@ func TestFlexDayTheBudgetCannotCoverIsNamed(t *testing.T) {
 	in := flexInput()
 	in.MaxAPICalls = 1 // the baseline takes the one unit; no unit is left for the flex day
 	base := &candidate{origin: "HEL", dest: "BCN", departDate: in.DepartDate, strategy: baselineStrategy}
-	note := searchCandidates(context.Background(), []*candidate{base, flexCandidate("2027-03-09")}, client, in)
+	_, note := searchCandidates(context.Background(), []*candidate{base, flexCandidate("2027-03-09")}, client, in)
 	if !strings.Contains(note, "2027-03-09") || !strings.Contains(note, "not priced") {
 		t.Fatalf("note %q does not name the unpriced flex day", note)
 	}
