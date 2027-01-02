@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -38,6 +40,7 @@ type HTTPAuth struct {
 	oauthClientID         string
 	oauthClientSecret     string
 	oauthAudience         string
+	oauthErr              error // why OAuth tokens are not accepted; nil when the setup is safe
 	client                *http.Client
 }
 
@@ -55,7 +58,7 @@ func NewHTTPAuth(opts HTTPServerOptions) *HTTPAuth {
 		oauthClientID:         strings.TrimSpace(opts.OAuthClientID),
 		oauthClientSecret:     strings.TrimSpace(opts.OAuthClientSecret),
 		oauthAudience:         strings.TrimSpace(opts.OAuthAudience),
-		client:                client,
+		client:                withoutRedirects(client),
 	}
 	if a.oauthIntrospectionURL != "" && a.oauthAudience == "" {
 		// Derive the confused-deputy guard (RFC 7662 §2.2) from the published
@@ -68,12 +71,47 @@ func NewHTTPAuth(opts HTTPServerOptions) *HTTPAuth {
 			}
 		}
 	}
-	if a.oauthIntrospectionURL != "" && a.oauthAudience == "" {
-		// No --public-url either: nothing to derive from. Warn loudly; do not
-		// hard-fail (single-tenant dev setups).
-		slog.Warn("mcp oauth: no --oauth-audience/--public-url configured; tokens issued for any client at this introspection endpoint will be accepted (set --public-url for production)")
+	if a.oauthErr = a.checkOAuth(); a.oauthErr != nil {
+		slog.Warn("mcp oauth tokens will be refused", "error", a.oauthErr)
 	}
 	return a
+}
+
+// checkOAuth reports an introspection setup that would accept tokens meant for
+// another service, or send tokens unencrypted. HTTPServer does not start with
+// one, and Authenticate accepts no OAuth token.
+func (a *HTTPAuth) checkOAuth() error {
+	if a.oauthIntrospectionURL == "" {
+		return nil
+	}
+	if u, err := url.Parse(a.oauthIntrospectionURL); err != nil || !safeTokenURL(u) {
+		// The address is not repeated: it can carry a password.
+		return errors.New("--oauth-introspection-url must be an https:// URL, because callers' tokens " +
+			"are sent to it (http:// is allowed only to localhost or a loopback IP address)")
+	}
+	if a.oauthAudience == "" {
+		return errors.New("--oauth-introspection-url needs an audience, or tokens meant for " +
+			"other services would be accepted; set --public-url or --oauth-audience")
+	}
+	return nil
+}
+
+// safeTokenURL reports whether a token may be sent to u: encrypted, or to this
+// machine. The plain names are the ones net/http never sends through a proxy;
+// "localhost." is not among them.
+func safeTokenURL(u *url.URL) bool {
+	host := u.Hostname()
+	ip := net.ParseIP(host)
+	return u.Scheme == "https" && host != "" ||
+		u.Scheme == "http" && (host == "localhost" || ip != nil && ip.IsLoopback())
+}
+
+// withoutRedirects returns a copy of client that follows no redirect: a 307 or
+// 308 would send the token to an address nobody configured.
+func withoutRedirects(client *http.Client) *http.Client {
+	c := *client
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &c
 }
 
 // Configured reports whether HTTP auth should be enforced.
@@ -142,6 +180,9 @@ func (a RequestAccess) CanWrite() bool {
 }
 
 func (a *HTTPAuth) authenticateOAuth(ctx context.Context, token string) (RequestAccess, bool) {
+	if a.oauthErr != nil {
+		return RequestAccess{}, false
+	}
 	form := url.Values{}
 	form.Set("token", token)
 	form.Set("token_type_hint", "access_token")

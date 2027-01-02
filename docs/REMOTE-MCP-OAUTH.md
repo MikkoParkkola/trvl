@@ -80,7 +80,7 @@ wiring up a gateway.
 ## Option B: OAuth 2.1 token introspection
 
 Point trvl at your IdP's RFC 7662 introspection endpoint. trvl validates each
-incoming access token against it, checks the `active`, `exp`, plus (optionally)
+incoming access token against it, checks the `active`, `exp` and
 `aud` claims, and reads scopes from the `scope`/`scp` claim.
 
 ```bash
@@ -113,6 +113,13 @@ protection, RFC 7662 §2.2). If you set it explicitly, it must equal
 `<public-url>/mcp` or trvl refuses to start — a mismatched audience would
 otherwise reject every token after a successful IdP consent, which is a
 confusing failure to hit at request time instead of startup.
+
+**`--oauth-introspection-url` must be `https://`**, because trvl sends each
+caller's token to it. Plain `http://` is accepted only for `localhost` or a
+loopback IP address on the same machine. trvl does not follow redirects from
+it, so give the final address. A Go program that embeds the HTTP server gets
+the same checks when the server starts, and must set an audience or a public
+URL.
 
 ### Client-side flow: Authorization Code + PKCE
 

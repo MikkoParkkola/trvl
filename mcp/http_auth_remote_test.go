@@ -342,9 +342,10 @@ func TestSafeTokenCompare_ConstantTime(t *testing.T) {
 	}
 }
 
-// TestNewHTTPAuth_OAuthWithoutAudienceStillConstructs verifies the confused-deputy
-// warning path (security review fix 2) does not break construction or auth.
-func TestNewHTTPAuth_OAuthWithoutAudienceStillConstructs(t *testing.T) {
+// TestNewHTTPAuth_OAuthWithoutAudienceStaysConfigured verifies that an unsafe
+// OAuth setup still counts as configured: otherwise Authenticate would let
+// everyone in as if no authentication had been asked for.
+func TestNewHTTPAuth_OAuthWithoutAudienceStaysConfigured(t *testing.T) {
 	t.Parallel()
 	a := NewHTTPAuth(HTTPServerOptions{OAuthIntrospectionURL: "https://idp.example/introspect"})
 	if a == nil || !a.Configured() {
