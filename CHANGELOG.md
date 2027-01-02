@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Hotel rates read through a SerpAPI key say "breakfast included" only when the seller does. "No breakfast" and "breakfast available for a fee" used to count as included. trvl now also reads the breakfast flag and the list of inclusions SerpAPI sends with each rate, and no longer copies a seller's general benefits text to every rate. Also, `board` uses the same words as the other sources, such as `breakfast_included` instead of `breakfast included` (MIK-12060).
+
 ## [1.43.0] - 2027-01-02
 
 ### Changed
