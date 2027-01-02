@@ -113,7 +113,8 @@ func TestSearchHotelsByName_HeadlineStaysInRequestedCurrency(t *testing.T) {
 // and the search finalizes again. That second pass must also convert: the
 // verified 3000 CZK nightly room becomes a 120 EUR headline.
 func TestSearchHotelsWithClient_EnrichedRoomHeadlineStaysInRequestedCurrency(t *testing.T) {
-	withRoomSource(t, "k")
+	withRoomSource(t, "")
+	t.Setenv("GOOGLE_HOTELS_DETAIL_API_BASE", "http://relay.invalid") // room lookups are stubbed below
 	stubCZKToEUR(t)
 	freshRateManager(t)
 	orig := fetchRoomAvailability
@@ -232,7 +233,8 @@ func TestSearchHotelsByName_FailedConversionFlagsHeadline(t *testing.T) {
 // verified EUR room and the second pass picks it. The final headline is in
 // the requested currency, so no stale currency_not_converted may remain.
 func TestSearchHotelsWithClient_WarningClearedWhenLaterPassWinsInTarget(t *testing.T) {
-	withRoomSource(t, "k")
+	withRoomSource(t, "")
+	t.Setenv("GOOGLE_HOTELS_DETAIL_API_BASE", "http://relay.invalid") // room lookups are stubbed below
 	stubNoFX(t)
 	freshRateManager(t)
 	orig := fetchRoomAvailability

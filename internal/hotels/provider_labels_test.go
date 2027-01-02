@@ -90,7 +90,7 @@ func TestEnrichHotelRooms_HeadlineNamesFetcher(t *testing.T) {
 	}
 
 	hotels := []models.HotelResult{{
-		HotelID:  "/g/11meininger",
+		HotelID:  "0x1:0x2",
 		Name:     seller,
 		Price:    40,
 		Currency: "EUR",
@@ -345,7 +345,7 @@ func TestEnrichHotelRooms_VerifiedQuoteWinsUnderItsSeller(t *testing.T) {
 	}
 
 	hotels := []models.HotelResult{{
-		HotelID: "/g/11x", Name: "Hotel X", Price: 120, Currency: "EUR",
+		HotelID: "0x1:0x2", Name: "Hotel X", Price: 120, Currency: "EUR",
 		Sources: []models.PriceSource{{Provider: "google_hotels", Price: 120, Currency: "EUR"}},
 	}}
 	hotels = enrichHotelRooms(context.Background(), hotels, HotelSearchOptions{
@@ -412,7 +412,7 @@ func TestEnrichHotelRooms_TotalOnlyVerifiedQuoteHeadlines(t *testing.T) {
 		return &RoomAvailability{Success: true, Rooms: merged}, nil
 	}
 	hotels := enrichHotelRooms(context.Background(), []models.HotelResult{{
-		HotelID: "/g/11x", Name: "Hotel X", Price: 120, Currency: "EUR",
+		HotelID: "0x1:0x2", Name: "Hotel X", Price: 120, Currency: "EUR",
 		Sources: []models.PriceSource{{Provider: "google_hotels", Price: 120, Currency: "EUR"}},
 	}}, HotelSearchOptions{EnrichRooms: true, CheckIn: "2026-11-18", CheckOut: "2026-11-20", Currency: "EUR"}, soon())
 	models.FinalizeHotelPriceTrust(hotels, "EUR", time.Now(), nil)

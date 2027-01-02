@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A hotel search asks Google Hotels for 3 result pages instead of 9. The other 6 came from Google's two other sort orders, which returned nearly the same hotels: in tests they added 7 of 47 in Lisbon and 2 of 27 in Tampere, none cheaper. This also sends Google fewer requests, which it limits (MIK-11819).
-- A hotel search looks up room prices only for hotels where a source can answer: those with a Booking.com page, or all of the top 5 with a SerpAPI key. It stops 9 seconds after the search began. Without either it used to spend about 5 seconds and find nothing. `trvl rooms` still tries every source (MIK-11819).
+- A hotel search looks up room prices only for hotels where a source can answer: those with a Booking.com page, those with a Google Maps ID when a SerpAPI key is set, or any of them with a relay set in `GOOGLE_HOTELS_DETAIL_API_BASE`. It stops 9 seconds after the search began, so rooms that arrive later, which can happen with a SerpAPI key, are missing from the list. Without any of these it used to spend about 5 seconds and find nothing. `trvl rooms` still tries every source (MIK-11819).
 
 ### Fixed
 

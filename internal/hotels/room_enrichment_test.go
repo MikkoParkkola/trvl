@@ -36,7 +36,7 @@ func TestEnrichHotelRooms_AttachesRoomLevelPricing(t *testing.T) {
 		}, nil
 	}
 
-	hotels := []models.HotelResult{{HotelID: "/g/abc", Name: "Hotel X"}}
+	hotels := []models.HotelResult{{HotelID: "0x1:0x2", Name: "Hotel X"}}
 	out := enrichHotelRooms(context.Background(), hotels, HotelSearchOptions{
 		EnrichRooms: true,
 		CheckIn:     "2026-07-10",
@@ -72,7 +72,9 @@ func TestEnrichHotelRooms_SkipsWithoutHotelID(t *testing.T) {
 		return &RoomAvailability{Success: true, Rooms: []RoomType{{Name: "x"}}}, nil
 	}
 
-	hotels := []models.HotelResult{{Name: "No ID Hotel"}}
+	hotels := []models.HotelResult{{Name: "No ID Hotel", Sources: []models.PriceSource{
+		{Provider: "booking", BookingURL: "https://www.booking.com/hotel/at/x.html"}, // would be asked if it had an ID
+	}}}
 	out := enrichHotelRooms(context.Background(), hotels, HotelSearchOptions{EnrichRooms: true}, soon())
 
 	if called {

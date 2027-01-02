@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MikkoParkkola/trvl/internal/models"
+	"github.com/MikkoParkkola/trvl/internal/serpapi"
 )
 
 // fetchRoomAvailability is the seam used to drill into a single hotel's
@@ -95,13 +96,15 @@ func hotelHasVerifiedRoom(h models.HotelResult) bool {
 var hotelRoomsDoneBy = 9 * time.Second
 
 // canAskForRooms reports whether any source can name rooms and prices for h:
-// its Booking.com page, SerpAPI when a key is set, or the Google room-detail
+// its Booking.com page, SerpAPI when a key is set and the row has a Google Maps
+// ID (the lookup passes no name, so any other ID finds nothing), or the Google room-detail
 // relay when configured, which cannot price children and is not asked after
 // Google refused this search: it would be the same question by another route. Agoda is not among them:
 // the search already asked it, and its rows arrive with their rooms.
 func canAskForRooms(h models.HotelResult, opts HotelSearchOptions) bool {
+	_, notGoogles := serpapi.GoogleMapsDataCID(h.HotelID)
 	return BookingSourceURL(h) != "" ||
-		strings.TrimSpace(serpapiAPIKeyFunc()) != "" ||
+		(strings.TrimSpace(serpapiAPIKeyFunc()) != "" && notGoogles == nil) ||
 		(googleRoomDetailConfigured() && len(opts.ChildrenAges) == 0 && !opts.googleRefused)
 }
 

@@ -16,7 +16,7 @@ import (
 func soon() time.Time { return time.Now().Add(time.Minute) }
 
 // withRoomSource sets the optional SerpAPI key, so the search's room step has
-// a source to ask for every hotel; "" leaves it none.
+// a source to ask for every hotel with Google's ID (0x…:0x…); "" leaves it none.
 func withRoomSource(t *testing.T, key string) {
 	t.Helper()
 	orig := serpapiAPIKeyFunc
@@ -57,7 +57,8 @@ func recordRoomLookups(t *testing.T, fn func(RoomSearchOptions) (*RoomAvailabili
 
 func TestEnrichHotelRooms_AsksOnlyWhereASourceCanAnswer(t *testing.T) {
 	booking := []models.PriceSource{{Provider: "booking", BookingURL: "https://www.booking.com/hotel/at/x.html"}}
-	hotels := []models.HotelResult{{HotelID: "plain"}, {HotelID: "linked", Sources: booking}}
+	// A rental site's own ID means nothing to SerpAPI, which looks up Google's.
+	hotels := []models.HotelResult{{HotelID: "6ccdb0dd13d37e0ab4defaca367939d5"}, {HotelID: "0x1:0x2"}, {HotelID: "linked", Sources: booking}}
 	for _, tt := range []struct {
 		name     string
 		key      string
@@ -67,8 +68,8 @@ func TestEnrichHotelRooms_AsksOnlyWhereASourceCanAnswer(t *testing.T) {
 		want     []string
 	}{
 		{name: "nothing configured", want: []string{"linked"}},
-		{name: "SerpAPI key", key: "k", want: []string{"linked", "plain"}},
-		{name: "relay", relay: true, want: []string{"linked", "plain"}},
+		{name: "SerpAPI key", key: "k", want: []string{"0x1:0x2", "linked"}},
+		{name: "relay", relay: true, want: []string{"0x1:0x2", "6ccdb0dd13d37e0ab4defaca367939d5", "linked"}},
 		{name: "relay after Google refused", relay: true, refused: true, want: []string{"linked"}},
 		{name: "relay cannot price children", relay: true, children: []int{7}, want: []string{"linked"}},
 	} {
@@ -92,21 +93,24 @@ func TestEnrichHotelRooms_ReturnsAtTheDeadline(t *testing.T) {
 	withRoomSource(t, "k")
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
-	recordRoomLookups(t, func(o RoomSearchOptions) (*RoomAvailability, error) {
-		if o.HotelID == "stuck" {
+	asked := recordRoomLookups(t, func(o RoomSearchOptions) (*RoomAvailability, error) {
+		if o.HotelID == "0x1:0xa" {
 			<-release // ignores its context
 		}
 		return &RoomAvailability{Rooms: []RoomType{{Name: "Double", NightlyPrice: 90, Currency: "EUR"}}}, nil
 	})
 	done := make(chan []models.HotelResult, 1)
 	go func() {
-		done <- enrichHotelRooms(context.Background(), []models.HotelResult{{HotelID: "stuck"}, {HotelID: "quick"}},
+		done <- enrichHotelRooms(context.Background(), []models.HotelResult{{HotelID: "0x1:0xa"}, {HotelID: "0x1:0xb"}},
 			HotelSearchOptions{Currency: "EUR"}, time.Now().Add(300*time.Millisecond))
 	}()
 	select {
 	case got := <-done:
 		if len(got[0].RoomTypes) != 0 || len(got[1].RoomTypes) != 1 {
 			t.Errorf("rooms = %d and %d, want 0 and 1", len(got[0].RoomTypes), len(got[1].RoomTypes))
+		}
+		if want := []string{"0x1:0xa", "0x1:0xb"}; !slices.Equal(asked(), want) {
+			t.Errorf("asked for rooms of %q, want %q", asked(), want)
 		}
 	case <-time.After(4 * time.Second):
 		t.Fatal("the search waited for a source that never answers")
@@ -117,7 +121,7 @@ func TestEnrichHotelRooms_ReturnsAtTheDeadline(t *testing.T) {
 func TestSearchHotels_AHangingRoomSourceDoesNotHoldTheList(t *testing.T) {
 	stubGooglePages(t, func(offset int) (parseResult, error) {
 		rows := googleHotels("H", 1)
-		rows[0].HotelID = "stuck"
+		rows[0].HotelID = "0x1:0xa"
 		if offset > 0 {
 			rows = nil
 		}
@@ -146,7 +150,7 @@ func TestSearchHotels_AHangingRoomSourceDoesNotHoldTheList(t *testing.T) {
 	}()
 	select {
 	case res := <-done:
-		if res == nil || len(res.Hotels) != 1 || !slices.Equal(asked(), []string{"stuck"}) {
+		if res == nil || len(res.Hotels) != 1 || !slices.Equal(asked(), []string{"0x1:0xa"}) {
 			t.Errorf("result = %+v, rooms asked for %q; want the listed hotel, asked once", res, asked())
 		}
 	case <-time.After(20 * time.Second):
@@ -157,7 +161,7 @@ func TestSearchHotels_AHangingRoomSourceDoesNotHoldTheList(t *testing.T) {
 func TestEnrichHotelRooms_NoTimeLeftAsksNobody(t *testing.T) {
 	withRoomSource(t, "k")
 	asked := recordRoomLookups(t, nil)
-	enrichHotelRooms(context.Background(), []models.HotelResult{{HotelID: "a"}}, HotelSearchOptions{}, time.Now().Add(-time.Second))
+	enrichHotelRooms(context.Background(), []models.HotelResult{{HotelID: "0x1:0x2"}}, HotelSearchOptions{}, time.Now().Add(-time.Second))
 	time.Sleep(100 * time.Millisecond) // a lookup would start in the background
 	if got := asked(); len(got) != 0 {
 		t.Errorf("asked for rooms of %q after the deadline", got)
