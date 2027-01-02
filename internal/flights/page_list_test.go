@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -116,6 +117,18 @@ func TestListRowsMustBeWholeAndInsideTheSearch(t *testing.T) {
 	for name, row := range bad {
 		if _, err := decodeListPage(p2Page(t, good, row), p2From, p2To, "2027-02-10", p2Opts); err == nil {
 			t.Errorf("%s: page accepted", name)
+		}
+	}
+}
+
+func TestOnListPage_SkipsCityCodes(t *testing.T) {
+	skipped := map[string]string{}
+	if page := onListPage([]string{"STO", "ARN", "REK"}, skipped); !slices.Equal(page, []string{"ARN"}) {
+		t.Errorf("page %v, want ARN alone", page)
+	}
+	for _, c := range []string{"STO", "REK"} {
+		if !strings.Contains(skipped[c], c+" is a city code") {
+			t.Errorf("%s: note %q, want it named a city code", c, skipped[c])
 		}
 	}
 }

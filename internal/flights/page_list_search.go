@@ -81,7 +81,7 @@ func onListPage(codes []string, skipped map[string]string) []string {
 	for _, c := range codes {
 		switch {
 		case slices.Contains(page, c):
-		case models.MetroCity(c) != "":
+		case models.MetroAirports(c) != nil:
 			// Google answers a city code as a city, and M1 has no member table to
 			// place that city's rows (MIK-11488 M1; city lists are M2).
 			skipped[c] = fmt.Sprintf("not asked on Google's list page: %s is a city code; search it alone to ask Google", c)

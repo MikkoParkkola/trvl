@@ -2,22 +2,44 @@ package models
 
 import "strings"
 
-// metroCities are IATA codes for a city with several airports that are not
-// themselves an airport code. Source: Wikipedia, "IATA airport code", section
-// "Cities with multiple commercial airports", the list of cities whose code is
-// reserved for the city (read 2026-12-22). A code like BKK, which is both the
-// city and an airport, is not here. REK is added because Google's own place
-// dictionary names it "Metropolitan Area", as it does LON, MIL, PAR, ROM and STO.
-var metroCities = map[string]string{
-	"BHZ": "Belo Horizonte", "BJS": "Beijing", "BUE": "Buenos Aires", "BUH": "Bucharest",
-	"CHI": "Chicago", "JKT": "Jakarta", "LON": "London", "MIL": "Milan", "MOW": "Moscow",
-	"NYC": "New York", "OSA": "Osaka", "PAR": "Paris", "REK": "Reykjavik",
-	"RIO": "Rio de Janeiro", "ROM": "Rome", "SAO": "Sao Paulo", "SEL": "Seoul",
-	"SPK": "Sapporo", "STO": "Stockholm", "TCI": "Tenerife", "TYO": "Tokyo",
-	"WAS": "Washington", "YMQ": "Montreal", "YTO": "Toronto",
+// metroAirports are the airports of each IATA code that stands for a city and is
+// not itself an airport code, main airport first. Source: Wikipedia, "IATA
+// airport code", section "Cities with multiple commercial airports" (codes read
+// 2026-12-22, airports 2027-01-02), without airports that airport_coords.csv
+// does not have. The list is needed because the city name misses airports that
+// lie in another town: Skavsta for Stockholm, Beauvais for Paris. A code like
+// BKK, which is both the city and an airport, is not here. REK is added because
+// Google's own place dictionary names it "Metropolitan Area", as it does LON,
+// MIL, PAR, ROM and STO.
+var metroAirports = map[string][]string{
+	"BHZ": {"CNF"},
+	"BJS": {"PEK", "PKX"},
+	"BUE": {"EZE", "AEP"},
+	"BUH": {"OTP", "BBU"},
+	"CHI": {"ORD", "MDW", "RFD"},
+	"JKT": {"CGK", "HLP"},
+	"LON": {"LHR", "LGW", "STN", "LTN", "LCY", "SEN"},
+	"MIL": {"MXP", "BGY", "LIN"},
+	"MOW": {"SVO", "DME", "VKO", "ZIA"},
+	"NYC": {"JFK", "EWR", "LGA"},
+	"OSA": {"KIX", "ITM", "UKB"},
+	"PAR": {"CDG", "ORY", "BVA"},
+	"REK": {"KEF", "RKV"},
+	"RIO": {"GIG", "SDU"},
+	"ROM": {"FCO", "CIA"},
+	"SAO": {"GRU", "CGH", "VCP"},
+	"SEL": {"ICN", "GMP"},
+	"SPK": {"CTS", "OKD"},
+	"STO": {"ARN", "BMA", "NYO", "VST"},
+	"TCI": {"TFS", "TFN"},
+	"TYO": {"HND", "NRT"},
+	"WAS": {"IAD", "DCA", "BWI"},
+	"YMQ": {"YUL", "YHU", "YMX"},
+	"YTO": {"YYZ", "YTZ", "YHM", "YKF"},
 }
 
-// MetroCity is the city a code like LON stands for, or "" for any other code.
-func MetroCity(code string) string {
-	return metroCities[strings.ToUpper(strings.TrimSpace(code))]
+// MetroAirports lists the airports of a city code like LON, or nil for any other
+// code. Callers must not change the list.
+func MetroAirports(code string) []string {
+	return metroAirports[strings.ToUpper(strings.TrimSpace(code))]
 }

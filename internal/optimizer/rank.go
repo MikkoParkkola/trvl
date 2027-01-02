@@ -416,7 +416,7 @@ func candidateToOption(c *candidate, rank int, input OptimizeInput) BookingOptio
 
 // airportOf is the airport a fare uses where a city code (LON) was asked.
 func airportOf(asked, flown string) string {
-	if flown != "" && models.MetroCity(asked) != "" {
+	if flown != "" && models.MetroAirports(asked) != nil {
 		return flown
 	}
 	return asked

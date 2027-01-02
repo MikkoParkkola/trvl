@@ -482,6 +482,9 @@ func TestWindow_CityCodeTakesEveryAirportOfTheCity(t *testing.T) {
 		"destination": {"BCN", "LON", []models.FlightResult{
 			fare(90, "BCN", "LGW", "2027-03-10", "STN", "BCN", "2027-03-17"),
 		}, "BCN-LGW STN-BCN", 90, 0},
+		"airport in another town": {"STO", "BCN", []models.FlightResult{
+			fare(90, "NYO", "BCN", "2027-03-10", "BCN", "VST", "2027-03-17"),
+		}, "NYO-BCN BCN-VST", 90, 0},
 		"other day": {"LON", "BCN", []models.FlightResult{
 			fare(90, "STN", "BCN", "2027-03-10", "BCN", "LGW", "2027-03-17"),
 			fare(60, "LTN", "BCN", "2027-03-09", "BCN", "LTN", "2027-03-16"),

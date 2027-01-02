@@ -121,10 +121,8 @@ func nearbyAirports(input OptimizeInput) (origins, dests map[string]nearby) {
 func cityCodes(asked ...string) map[string]string {
 	codes := map[string]string{}
 	for _, code := range asked {
-		if city := models.MetroCity(code); city != "" {
-			for _, a := range models.AirportsInCity(city) {
-				codes[a.Code] = strings.ToUpper(code)
-			}
+		for _, airport := range models.MetroAirports(code) {
+			codes[airport] = strings.ToUpper(code)
 		}
 	}
 	return codes
