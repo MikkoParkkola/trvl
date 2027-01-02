@@ -72,7 +72,7 @@ func NewHTTPAuth(opts HTTPServerOptions) *HTTPAuth {
 		}
 	}
 	if a.oauthErr = a.checkOAuth(); a.oauthErr != nil {
-		slog.Warn("mcp oauth tokens will be refused", "error", a.oauthErr)
+		slog.Warn("mcp oauth tokens will be refused", "error", logredact.Err(a.oauthErr))
 	}
 	return a
 }
