@@ -292,3 +292,25 @@ func TestSerpAPIBreakfastFlagIsDecoded(t *testing.T) {
 		t.Fatalf("want 280 with breakfast unknown and 300 with breakfast, got %+v", rooms)
 	}
 }
+
+// A seller can say "no breakfast" in many ways; none may read as a promise.
+func TestBoardTextNegatedBreakfast(t *testing.T) {
+	for text, want := range map[string]string{
+		"No complimentary breakfast":                  "false",
+		"Without complimentary breakfast":             "false",
+		"This rate never includes breakfast":          "false",
+		"This rate does not include breakfast":        "false",
+		"No free breakfast":                           "false",
+		"Breakfast is not included":                   "false",
+		"Breakfast not included":                      "false",
+		"Complimentary breakfast":                     "true",
+		"Rate includes breakfast":                     "true",
+		"No prepayment needed, breakfast included":    "true",
+		"Lunch not included, breakfast included":      "true",
+		"Without prepayment, complimentary breakfast": "true",
+	} {
+		if _, got := extractBoardMetadata(text); boolText(got) != want {
+			t.Errorf("%q: breakfast %s, want %s", text, boolText(got), want)
+		}
+	}
+}
