@@ -169,16 +169,7 @@ func printOptimizeResults(result *optimizer.OptimizeResult, destCode string, pre
 	if explain {
 		fmt.Println()
 		for i, opt := range result.Options {
-			// Extract destination from legs: last flight leg's destination.
-			code := destCode
-			if len(opt.Legs) > 0 {
-				for j := len(opt.Legs) - 1; j >= 0; j-- {
-					if strings.EqualFold(opt.Legs[j].Type, "flight") && opt.Legs[j].To != "" {
-						code = opt.Legs[j].To
-						break
-					}
-				}
-			}
+			code := flownTo(opt, destCode)
 			matchScore, breakdown := scoring.ComputeProfileMatch(prefs, scoring.DiscoverInput{
 				AirportCode: code,
 				FlightPrice: opt.AllInCost,
@@ -187,4 +178,15 @@ func printOptimizeResults(result *optimizer.OptimizeResult, destCode string, pre
 			printMatchBreakdown(fmt.Sprintf("#%d %s", i+1, opt.Strategy), matchScore, breakdown)
 		}
 	}
+}
+
+// flownTo is where the option's way out lands, or asked when nothing is flown.
+// The flights after the first are the way back.
+func flownTo(opt optimizer.BookingOption, asked string) string {
+	for _, l := range opt.Legs {
+		if strings.EqualFold(l.Type, "flight") && l.To != "" {
+			return l.To
+		}
+	}
+	return asked
 }

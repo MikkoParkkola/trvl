@@ -320,7 +320,7 @@ func TestDearerBagAirline_TicketsAndCards(t *testing.T) {
 func TestOneWay(t *testing.T) {
 	f := models.FlightResult{Duration: 360, Legs: []models.FlightLeg{
 		{Airline: "Finnair", AirlineCode: "AY", Duration: 100}, {AirlineCode: "IB", Duration: 60, LayoverMinutes: 30},
-		{AirlineCode: "FR", Duration: 170, Direction: "inbound"}}}
+		{AirlineCode: "FR", Duration: 170, LayoverMinutes: 9000, Direction: "inbound"}}}
 	if a, m := oneWay(f, false); a != "Finnair" || m != 190 {
 		t.Errorf("out %s %d, want Finnair 190", a, m)
 	}
